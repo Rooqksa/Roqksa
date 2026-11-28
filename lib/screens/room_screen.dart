@@ -196,7 +196,7 @@ class _RoomScreenState extends State<RoomScreen> {
         unassigned.add(doc);
       }
     }
-    for (final _ in unassigned) {
+    for (var index = 0; index < unassigned.length; index++) {
       var next = 0;
       while (next < capacity && occupied.contains(next)) {
         next++;
