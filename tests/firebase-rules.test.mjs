@@ -197,6 +197,14 @@ test('room participants can publish only their own live presence', async () => {
   await assertSucceeds(updateDoc(presence, {
     lastSeenAt: serverTimestamp(),
   }));
+  await assertSucceeds(updateDoc(presence, {
+    seatIndex: 8,
+    lastSeenAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(presence, {
+    seatIndex: 24,
+    lastSeenAt: serverTimestamp(),
+  }));
   await assertFails(setDoc(doc(bob, 'rooms/room-1/participants/alice'), {
     uid: 'alice',
     displayName: 'Impersonator',
