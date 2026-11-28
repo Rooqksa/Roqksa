@@ -162,9 +162,11 @@ service cloud.firestore {
 
     function canReadRoom(roomId) {
       return signedIn()
-        && exists(/databases/$(database)/documents/rooms/$(roomId))
         && (
-          get(/databases/$(database)/documents/rooms/$(roomId)).data.visibility == 'public'
+          // Preserve legacy rooms whose parent document was never created.
+          !exists(/databases/$(database)/documents/rooms/$(roomId))
+          || !('visibility' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
+          || get(/databases/$(database)/documents/rooms/$(roomId)).data.visibility == 'public'
           || get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
           || request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds
         );
