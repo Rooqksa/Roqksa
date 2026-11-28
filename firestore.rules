@@ -213,7 +213,7 @@ service cloud.firestore {
         allow create: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && request.resource.data.keys().hasOnly([
-            'uid', 'displayName', 'photoUrl', 'joinedAt', 'lastSeenAt'
+            'uid', 'displayName', 'photoUrl', 'joinedAt', 'lastSeenAt', 'seatIndex'
           ])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.displayName is string
@@ -221,19 +221,33 @@ service cloud.firestore {
           && request.resource.data.displayName.size() <= 60
           && request.resource.data.photoUrl is string
           && request.resource.data.joinedAt == request.time
-          && request.resource.data.lastSeenAt == request.time;
+          && request.resource.data.lastSeenAt == request.time
+          && (
+            !('seatIndex' in request.resource.data)
+            || request.resource.data.seatIndex == null
+            || (request.resource.data.seatIndex is int
+              && request.resource.data.seatIndex >= 0
+              && request.resource.data.seatIndex < 24)
+          );
         allow update: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && resource.data.uid == request.auth.uid
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'displayName', 'photoUrl', 'lastSeenAt'
+            'displayName', 'photoUrl', 'lastSeenAt', 'seatIndex'
           ])
           && request.resource.data.displayName is string
           && request.resource.data.displayName.size() > 0
           && request.resource.data.displayName.size() <= 60
           && request.resource.data.photoUrl is string
-          && request.resource.data.lastSeenAt == request.time;
+          && request.resource.data.lastSeenAt == request.time
+          && (
+            !('seatIndex' in request.resource.data)
+            || request.resource.data.seatIndex == null
+            || (request.resource.data.seatIndex is int
+              && request.resource.data.seatIndex >= 0
+              && request.resource.data.seatIndex < 24)
+          );
         allow delete: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && resource.data.uid == request.auth.uid;
