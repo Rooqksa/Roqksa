@@ -37,4 +37,4 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Run Firestore and Storage emulator tests
-        run: npm run test:rules
+        run: npm run test:all
