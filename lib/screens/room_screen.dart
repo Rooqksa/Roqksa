@@ -28,6 +28,7 @@ class _RoomScreenState extends State<RoomScreen> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomSubscription;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _myMicRequestSubscription;
   Map<String, dynamic>? _roomData;
+  bool _roomMetadataLoaded = false;
   bool _micRequestPending = false;
   User? get _currentUser {
     try {
@@ -156,6 +157,12 @@ class _RoomScreenState extends State<RoomScreen> {
       return;
     }
 
+    if (!_roomMetadataLoaded) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('جارٍ تحميل إعدادات الغرفة، حاول بعد لحظة.')),
+      );
+      return;
+    }
     final micMode = _roomData?['micMode'] as String? ?? 'open';
     final hostId = _roomData?['hostId'] as String?;
     if (micMode == 'approval' && user.uid != hostId) {
