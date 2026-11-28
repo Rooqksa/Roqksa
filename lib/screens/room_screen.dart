@@ -7,8 +7,9 @@ import 'package:flutter/material.dart';
 import '../services/agora_voice_service.dart';
 
 class RoomScreen extends StatefulWidget {
-  const RoomScreen({super.key, required this.roomName});
+  const RoomScreen({super.key, required this.roomName, this.initialSeatCount});
   final String roomName;
+  final int? initialSeatCount;
   @override
   State<RoomScreen> createState() => _RoomScreenState();
 }
@@ -44,6 +45,8 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void initState() {
     super.initState();
+    final configuredLayout = _seatCounts.indexOf(widget.initialSeatCount ?? 12);
+    if (configuredLayout >= 0) seatLayout = configuredLayout;
     _joinRoomPresence();
   }
 
