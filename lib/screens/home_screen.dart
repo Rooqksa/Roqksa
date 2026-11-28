@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import '../services/room_service.dart';
 import '../widgets/room_card.dart';
 import 'room_screen.dart';
@@ -553,6 +554,12 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildLiveRooms() {
+    if (Firebase.apps.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.all(18),
+        child: Center(child: Text('خدمة الغرف المباشرة غير مهيأة حالياً.')),
+      );
+    }
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) {
       return const Padding(
@@ -601,7 +608,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     : description,
                 listeners: 0,
                 color: color,
-                onTap: () => _openRoom(title, seatCount: count),
+                onTap: () => _openRoom(title, seatCount: count, roomId: doc.id),
               );
             }).toList(),
           );
@@ -635,10 +642,14 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _openRoom(String roomName, {int? seatCount}) {
+  void _openRoom(String roomName, {int? seatCount, String? roomId}) {
     Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => RoomScreen(roomName: roomName, initialSeatCount: seatCount),
+        builder: (_) => RoomScreen(
+          roomName: roomName,
+          initialSeatCount: seatCount,
+          roomId: roomId,
+        ),
       ),
     );
   }
@@ -756,7 +767,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onPressed: saving ? null : () async {
                   setDialogState(() => saving = true);
                   try {
-                    await RoomService().createRoom(
+                    final roomId = await RoomService().createRoom(
                       name: nameController.text,
                       description: descriptionController.text,
                       category: category,
@@ -766,7 +777,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                     if (!dialogContext.mounted) return;
                     Navigator.pop(dialogContext);
-                    _openRoom(nameController.text.trim(), seatCount: seatCount);
+                    _openRoom(
+                      nameController.text.trim(),
+                      seatCount: seatCount,
+                      roomId: roomId,
+                    );
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('تم إنشاء الغرفة وحفظ إعداداتها.')),
