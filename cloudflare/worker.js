@@ -63,22 +63,35 @@ export async function authorizeRoom(channel, uid, idToken, fetchImpl = fetch) {
   }
   const hostId = fields.hostId?.stringValue;
   const micMode = fields.micMode?.stringValue || "open";
-  if (micMode === "open" || hostId === uid) return true;
-  if (micMode !== "approval") {
-    throw httpError("إعدادات المايك في الغرفة غير صالحة.", 403);
+  const seatCount = Number(fields.seatCount?.integerValue);
+
+  // New Firestore rooms require a live presence record with a claimed seat.
+  // Older room documents without seatCount keep their previous open-room behavior.
+  if (Number.isInteger(seatCount) && seatCount > 0) {
+    const participantPath = `rooms/${encodeURIComponent(channel)}/participants/${encodeURIComponent(uid)}`;
+    const participant = await firestoreDocument(participantPath, idToken, fetchImpl);
+    const participantSeat = Number(participant?.fields?.seatIndex?.integerValue);
+    if (!participant || !Number.isInteger(participantSeat) ||
+        participantSeat < 0 || participantSeat >= seatCount) {
+      throw httpError("اختر مقعداً متاحاً في الغرفة أولاً.", 403);
+    }
+    if (micMode === "open" || hostId === uid) return true;
+    if (micMode !== "approval") {
+      throw httpError("إعدادات المايك في الغرفة غير صالحة.", 403);
+    }
+
+    const grantPath = `rooms/${encodeURIComponent(channel)}/micGrants/${encodeURIComponent(uid)}`;
+    const grant = await firestoreDocument(grantPath, idToken, fetchImpl);
+    const grantFields = grant?.fields || {};
+    const grantedSeat = Number(grantFields.seatIndex?.integerValue);
+    if (grantFields.active?.booleanValue !== true || grantedSeat !== participantSeat) {
+      throw httpError("لم يمنحك مضيف الغرفة صلاحية الصعود إلى المايك.", 403);
+    }
+    return true;
   }
 
-  const grantPath = `rooms/${encodeURIComponent(channel)}/micGrants/${encodeURIComponent(uid)}`;
-  const grant = await firestoreDocument(grantPath, idToken, fetchImpl);
-  const grantFields = grant?.fields || {};
-  const seatIndex = Number(grantFields.seatIndex?.integerValue);
-  const seatCount = Number(fields.seatCount?.integerValue);
-  if (grantFields.active?.booleanValue !== true ||
-      !Number.isInteger(seatIndex) || seatIndex < 0 ||
-      !Number.isInteger(seatCount) || seatIndex >= seatCount) {
-    throw httpError("لم يمنحك مضيف الغرفة صلاحية الصعود إلى المايك.", 403);
-  }
-  return true;
+  if (micMode === "open" || hostId === uid) return true;
+  throw httpError("إعدادات الغرفة لا تسمح بالصعود إلى المايك.", 403);
 }
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
