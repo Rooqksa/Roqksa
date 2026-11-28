@@ -793,25 +793,27 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Widget _bottomBar() => Container(padding: const EdgeInsets.fromLTRB(8, 4, 8, 7),
     color: Colors.black.withOpacity(.25),
-    child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-      _bottomAction(Icons.chat_bubble_outline, 'الدردشة', () {}),
-      _bottomAction(Icons.card_giftcard, 'الهدايا', _giftSheet, color: const Color(0xFFFF9BCB)),
-      _bottomAction(Icons.menu, 'القائمة', _roomMenu),
-      _bottomAction(
+    child: Row(children: [
+      Expanded(child: _bottomAction(Icons.chat_bubble_outline, 'الدردشة', () {})),
+      Expanded(child: _bottomAction(Icons.card_giftcard, 'الهدايا', _giftSheet, color: const Color(0xFFFF9BCB))),
+      Expanded(child: _bottomAction(Icons.menu, 'القائمة', _roomMenu)),
+      Expanded(child: _bottomAction(
         _voiceConnecting ? Icons.hourglass_top_rounded :
           (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
         _voiceButtonLabel,
         _handleMicAction,
         color: aqua,
-      ),
-      _bottomAction(Icons.exit_to_app, 'خروج', () => Navigator.pop(context)),
+      )),
+      Expanded(child: _bottomAction(Icons.exit_to_app, 'خروج', () => Navigator.pop(context))),
     ]));
 
   Widget _bottomAction(IconData icon, String label, VoidCallback onTap, {Color color = Colors.white}) =>
     InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Icon(icon, color: color, size: 25), const SizedBox(height: 2),
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 9)),
+        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Colors.white70, fontSize: 9)),
       ])));
 
   void _giftSheet() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
