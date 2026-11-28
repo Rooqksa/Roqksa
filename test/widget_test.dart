@@ -141,7 +141,7 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.add).first);
     await tester.pumpAndSettle();
-    expect(find.text('بانتظار الموافقة'), findsOneWidget);
+    expect(find.text('المقعد 1 فارغ. طلب المايك يحتاج موافقة المضيف.'), findsOneWidget);
 
     tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).hideCurrentSnackBar();
     await tester.pumpAndSettle();

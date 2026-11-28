@@ -1,5 +1,8 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:async';
 import 'dart:math' as math;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/agora_voice_service.dart';
 
@@ -17,12 +20,93 @@ class _RoomScreenState extends State<RoomScreen> {
   final AgoraVoiceService _voiceService = AgoraVoiceService();
   int requestedSeat = -1;
   final messageController = TextEditingController();
-  final List<String> messages = ['أهلاً وسهلاً بالجميع 🌹', 'نورتوا الغرفة ❤️'];
+  final List<String> messages = <String>[];
+  DocumentReference<Map<String, dynamic>>? _presenceRef;
+  Timer? _presenceHeartbeat;
+  User? get _currentUser {
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>>? get _participantsStream {
+    try {
+      return FirebaseFirestore.instance.collection('rooms')
+          .doc(_channelNameForRoom(widget.roomName))
+          .collection('participants').snapshots();
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _joinRoomPresence();
+  }
+
+  Future<void> _joinRoomPresence() async {
+    final user = _currentUser;
+    if (user == null) return;
+    final ref = FirebaseFirestore.instance.collection('rooms')
+        .doc(_channelNameForRoom(widget.roomName)).collection('participants').doc(user.uid);
+    _presenceRef = ref;
+    var displayName = user.displayName?.trim();
+    var photoUrl = user.photoURL;
+    try {
+      final profile = await FirebaseFirestore.instance
+          .collection('publicProfiles').doc(user.uid).get();
+      final data = profile.data() ?? <String, dynamic>{};
+      final savedName = data['displayName'];
+      final savedPhoto = data['photoUrl'];
+      if (savedName is String && savedName.trim().isNotEmpty) displayName = savedName.trim();
+      if (savedPhoto is String && savedPhoto.trim().isNotEmpty) photoUrl = savedPhoto.trim();
+    } catch (_) {}
+    displayName = (displayName == null || displayName.isEmpty) ? 'عضو' : displayName;
+    try {
+      final existingPresence = await ref.get();
+      if (existingPresence.exists) {
+        await ref.update({
+          'displayName': displayName,
+          'photoUrl': photoUrl ?? '',
+          'lastSeenAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        await ref.set({
+          'uid': user.uid,
+          'displayName': displayName,
+          'photoUrl': photoUrl ?? '',
+          'joinedAt': FieldValue.serverTimestamp(),
+          'lastSeenAt': FieldValue.serverTimestamp(),
+        });
+      }
+      if (!mounted) return;
+      _presenceHeartbeat?.cancel();
+      _presenceHeartbeat = Timer.periodic(const Duration(seconds: 40), (_) async {
+        try {
+          await ref.update({'lastSeenAt': FieldValue.serverTimestamp()});
+        } catch (_) {}
+      });
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تسجيل حضورك في الغرفة: $error')),
+        );
+      }
+    }
+  }
   static const aqua = Color(0xFF31E4D4);
   static const green = Color(0xFF27D34D);
 
   @override
   void dispose() {
+    _presenceHeartbeat?.cancel();
+    final presence = _presenceRef;
+    if (presence != null) {
+      unawaited(presence.delete().catchError((_) {}));
+    }
     _voiceService.leave();
     messageController.dispose();
     super.dispose();
@@ -325,24 +409,43 @@ class _RoomScreenState extends State<RoomScreen> {
           ),
         ),
         const SizedBox(height: 3),
-        Expanded(child: LayoutBuilder(builder: (context, area) {
-          final areaW = area.maxWidth;
-          final areaH = area.maxHeight;
-          return Stack(clipBehavior: Clip.hardEdge, children: [
-            for (var i = 0; i < points.length; i++)
-              Positioned(
-                left: (points[i].dx * areaW - 35).clamp(0.0, areaW - 70).toDouble(),
-                top: (points[i].dy * areaH - 39).clamp(0.0, areaH - 78).toDouble(),
-                child: SizedBox(
-                  width: 70,
-                  height: 78,
-                  child: _seat(i, 'مقعد ${i + 1}',
-                    occupied: i == 0,
-                    host: i == 0,
-                    locked: i == 1),
-                ),
-              ),
-            if (seatLayout == 2)
+        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _participantsStream,
+          builder: (context, snapshot) {
+            final now = DateTime.now();
+            final members = (snapshot.data?.docs ?? [])
+                .map((doc) => doc.data())
+                .where((member) {
+                  final lastSeen = member['lastSeenAt'];
+                  return lastSeen is Timestamp &&
+                      now.difference(lastSeen.toDate()).inSeconds <= 100;
+                }).toList()
+              ..sort((a, b) {
+                final at = a['joinedAt'];
+                final bt = b['joinedAt'];
+                if (at is! Timestamp || bt is! Timestamp) return 0;
+                return at.compareTo(bt);
+              });
+            return LayoutBuilder(builder: (context, area) {
+              final areaW = area.maxWidth;
+              final areaH = area.maxHeight;
+              return Stack(clipBehavior: Clip.hardEdge, children: [
+                for (var i = 0; i < points.length; i++)
+                  Positioned(
+                    left: (points[i].dx * areaW - 35).clamp(0.0, areaW - 70).toDouble(),
+                    top: (points[i].dy * areaH - 39).clamp(0.0, areaH - 78).toDouble(),
+                    child: SizedBox(
+                      width: 70,
+                      height: 78,
+                      child: _seat(i, members.length > i ? members[i] : null),
+                    ),
+                  ),
+                if (snapshot.hasError)
+                  const Positioned(left: 8, right: 8, bottom: 4,
+                    child: Text('تعذر تحديث قائمة أعضاء الغرفة',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Colors.white70, fontSize: 10))),
+                if (seatLayout == 2)
               Positioned(
                 left: areaW / 2 - 27,
                 top: areaH / 2 - 27,
@@ -359,39 +462,86 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               ),
           ]);
-        })),
+            });
+          }),
+        ),
       ]),
     );
   });
 
-  Widget _seat(int index, String name, {bool occupied = false, bool locked = false, bool host = false, String? vip}) =>
-    Tooltip(message: locked ? 'مقعد مقفل' : occupied ? name : 'مقعد فارغ',
-      child: InkWell(borderRadius: BorderRadius.circular(50), onTap: () {
-        if (locked) {
-          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('هذا المقعد مقفل')));
-        } else if (!occupied) {
-          setState(() => requestedSeat = index);
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم إرسال طلب الصعود إلى المقعد رقم ${index + 1}')));
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('عضو الغرفة: $name')));
-        }
-      }, child: LayoutBuilder(builder: (context, box) {
-        final d = math.min(box.maxWidth * .76, box.maxHeight * .72).clamp(38.0, 82.0).toDouble();
-        return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Container(width: d, height: d, decoration: BoxDecoration(
-            shape: BoxShape.circle, color: Colors.white.withOpacity(.17),
-            border: Border.all(color: occupied ? aqua.withOpacity(.7) : Colors.white.withOpacity(.10), width: occupied ? 2 : 1),
-            boxShadow: occupied ? [BoxShadow(color: aqua.withOpacity(.18), blurRadius: 12)] : null,
-          ), child: Center(child: locked ? Icon(Icons.lock_outline, color: Colors.white.withOpacity(.5), size: d * .42)
-            : occupied ? Text(index == 0 ? '👨🏻' : '👤', style: TextStyle(fontSize: d * .45))
-            : Icon(Icons.add, color: Colors.white.withOpacity(.55), size: d * .55))),
-          const SizedBox(height: 4),
-          Text(requestedSeat == index ? 'بانتظار الموافقة' : name, maxLines: 1, overflow: TextOverflow.ellipsis,
-            style: TextStyle(color: host ? green : Colors.white.withOpacity(.82), fontSize: 10, fontWeight: FontWeight.w600)),
-          if (vip != null) Text(vip, style: const TextStyle(color: Color(0xFFB7F7C3), fontSize: 9)),
-        ]);
-      })),
+  Widget _seat(int index, Map<String, dynamic>? member) {
+    final occupied = member != null;
+    final name = member?['displayName'] as String? ?? '';
+    final photoUrl = member?['photoUrl'] as String? ?? '';
+    final isMe = member?['uid'] == _currentUser?.uid;
+    return Tooltip(
+      message: occupied ? name : 'مقعد فارغ',
+      child: InkWell(
+        borderRadius: BorderRadius.circular(50),
+        onTap: () {
+          if (!occupied) {
+            setState(() => requestedSeat = index);
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('المقعد ${index + 1} فارغ. طلب المايك يحتاج موافقة المضيف.')),
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text(isMe ? 'هذا مقعدك' : 'عضو الغرفة: $name')),
+            );
+          }
+        },
+        child: LayoutBuilder(builder: (context, box) {
+          final d = math.min(box.maxWidth * .76, box.maxHeight * .72)
+              .clamp(38.0, 82.0).toDouble();
+          final hasPhoto = photoUrl.startsWith('https://') || photoUrl.startsWith('http://');
+          return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            Container(
+              width: d, height: d,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(.17),
+                border: Border.all(
+                  color: occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
+                  width: occupied ? 2 : 1,
+                ),
+                boxShadow: occupied
+                    ? [BoxShadow(color: aqua.withOpacity(.18), blurRadius: 12)]
+                    : null,
+              ),
+              child: ClipOval(
+                child: occupied && hasPhoto
+                    ? Image.network(photoUrl, fit: BoxFit.cover,
+                        errorBuilder: (_, __, ___) => _memberFallback(name, d))
+                    : occupied
+                        ? _memberFallback(name, d)
+                        : Icon(Icons.add, color: Colors.white.withOpacity(.55), size: d * .55),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              occupied ? (isMe ? '$name (أنت)' : name) : 'مقعد ${index + 1}',
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: isMe ? green : Colors.white.withOpacity(.82),
+                fontSize: 10, fontWeight: FontWeight.w600,
+              ),
+            ),
+          ]);
+        }),
+      ),
     );
+  }
+
+  Widget _memberFallback(String name, double size) {
+    final initial = name.trim().isEmpty ? 'ع' : name.trim().substring(0, 1);
+    return Container(
+      color: const Color(0xFF155B68),
+      alignment: Alignment.center,
+      child: Text(initial, style: TextStyle(
+        color: Colors.white, fontSize: size * .42, fontWeight: FontWeight.bold,
+      )),
+    );
+  }
 
   Widget _chatArea() => SizedBox(height: MediaQuery.of(context).size.height * .28,
     child: Stack(children: [

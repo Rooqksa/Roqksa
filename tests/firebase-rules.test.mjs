@@ -11,6 +11,7 @@ import {
   doc,
   getDoc,
   setDoc,
+  serverTimestamp,
   Timestamp,
   updateDoc,
 } from 'firebase/firestore';
@@ -179,6 +180,39 @@ test('status content is immutable and only its owner can delete it', async () =>
   await assertFails(updateDoc(doc(alice, 'statuses/status-1'), { text: 'تعديل' }));
   await assertFails(deleteDoc(doc(bob, 'statuses/status-1')));
   await assertSucceeds(deleteDoc(doc(alice, 'statuses/status-1')));
+});
+
+test('room participants can publish only their own live presence', async () => {
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const presence = doc(alice, 'rooms/room-1/participants/alice');
+  await assertSucceeds(setDoc(presence, {
+    uid: 'alice',
+    displayName: 'Alice',
+    photoUrl: '',
+    joinedAt: serverTimestamp(),
+    lastSeenAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(bob, 'rooms/room-1/participants/alice')));
+  await assertSucceeds(updateDoc(presence, {
+    lastSeenAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(bob, 'rooms/room-1/participants/alice'), {
+    uid: 'alice',
+    displayName: 'Impersonator',
+    photoUrl: '',
+    joinedAt: serverTimestamp(),
+    lastSeenAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(alice, 'rooms/room-1/participants/bob'), {
+    uid: 'bob',
+    displayName: 'Bob',
+    photoUrl: '',
+    joinedAt: serverTimestamp(),
+    lastSeenAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(presence, { uid: 'bob' }));
+  await assertSucceeds(deleteDoc(presence));
 });
 
 test('room host can edit descriptive fields but cannot transfer ownership', async () => {
