@@ -29,6 +29,7 @@ class _RoomScreenState extends State<RoomScreen> {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _myMicRequestSubscription;
   Map<String, dynamic>? _roomData;
   bool _roomMetadataLoaded = false;
+  bool _roomMetadataLoadFailed = false;
   bool _micRequestPending = false;
   User? get _currentUser {
     try {
@@ -53,18 +54,39 @@ class _RoomScreenState extends State<RoomScreen> {
     super.initState();
     final configuredLayout = _seatCounts.indexOf(widget.initialSeatCount ?? 12);
     if (configuredLayout >= 0) seatLayout = configuredLayout;
-    // Widget previews and offline legacy rooms may run before Firebase is initialized.
+    // Load room permissions before enabling the microphone. A failed read
+    // must never silently fall back to the open-microphone mode.
     if (Firebase.apps.isNotEmpty) {
       _roomSubscription = FirebaseFirestore.instance
           .collection('rooms').doc(_channelNameForRoom(widget.roomName))
-          .snapshots().listen((snapshot) {
-        if (mounted) setState(() => _roomData = snapshot.data());
-      });
+          .snapshots().listen(
+        (snapshot) {
+          if (mounted) {
+            setState(() {
+              _roomData = snapshot.data();
+              _roomMetadataLoaded = true;
+              _roomMetadataLoadFailed = false;
+            });
+          }
+        },
+        onError: (Object error) {
+          if (mounted) {
+            setState(() {
+              _roomMetadataLoaded = true;
+              _roomMetadataLoadFailed = true;
+            });
+          }
+        },
+      );
+      _joinRoomPresence();
+    } else {
+      _roomMetadataLoaded = true;
+      _roomMetadataLoadFailed = true;
     }
-    _joinRoomPresence();
   }
 
   Future<void> _joinRoomPresence() async {
+    if (Firebase.apps.isEmpty) return;
     final user = _currentUser;
     if (user == null) return;
     final ref = FirebaseFirestore.instance.collection('rooms')
@@ -157,9 +179,9 @@ class _RoomScreenState extends State<RoomScreen> {
       return;
     }
 
-    if (!_roomMetadataLoaded) {
+    if (!_roomMetadataLoaded || _roomMetadataLoadFailed) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('جارٍ تحميل إعدادات الغرفة، حاول بعد لحظة.')),
+        const SnackBar(content: Text('تعذر التحقق من إعدادات الغرفة. أعد المحاولة بعد التأكد من الاتصال.')),
       );
       return;
     }
@@ -748,6 +770,19 @@ class _RoomScreenState extends State<RoomScreen> {
     icon: Icon(icon, color: Colors.white.withOpacity(.88), size: 24),
     padding: const EdgeInsets.symmetric(horizontal: 5), constraints: const BoxConstraints(minWidth: 38));
 
+  String get _voiceButtonLabel {
+    if (_voiceConnecting) return 'جاري الاتصال';
+    if (_micRequestPending) return 'بانتظار الموافقة';
+    if (_voiceJoined) return _micMuted ? 'فتح المايك' : 'كتم المايك';
+    if (!_roomMetadataLoaded) return 'جار تحميل الإعدادات';
+    if (_roomMetadataLoadFailed) return 'المايك غير متاح';
+    final mode = _roomData?['micMode'] as String? ?? 'open';
+    final hostId = _roomData?['hostId'] as String?;
+    return mode == 'approval' && hostId != _currentUser?.uid
+        ? 'طلب المايك'
+        : 'تشغيل الصوت';
+  }
+
   Widget _bottomBar() => Container(padding: const EdgeInsets.fromLTRB(8, 4, 8, 7),
     color: Colors.black.withOpacity(.25),
     child: Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
@@ -757,9 +792,7 @@ class _RoomScreenState extends State<RoomScreen> {
       _bottomAction(
         _voiceConnecting ? Icons.hourglass_top_rounded :
           (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
-        _voiceConnecting ? 'جاري الاتصال' :
-          (_micRequestPending ? 'بانتظار الموافقة' :
-            (!_voiceJoined ? 'طلب المايك' : (_micMuted ? 'فتح المايك' : 'كتم المايك'))),
+        _voiceButtonLabel,
         _handleMicAction,
         color: aqua,
       ),
