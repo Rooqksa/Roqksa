@@ -16,6 +16,9 @@ const grant = (seatIndex = 8, active = true) => ({
     active: { booleanValue: active },
   },
 });
+const participant = (seatIndex = 2) => ({
+  fields: { seatIndex: { integerValue: String(seatIndex) } },
+});
 function fakeFetch(documents) {
   return async (url, options) => {
     assert.equal(options.headers.authorization, 'Bearer test-token');
@@ -31,14 +34,28 @@ function fakeFetch(documents) {
 }
 
 test('open rooms allow any authenticated room reader to publish', async () => {
-  const fetchImpl = fakeFetch({ 'rooms/room-open': room('open') });
+  const fetchImpl = fakeFetch({
+    'rooms/room-open': room('open'),
+    'rooms/room-open/participants/bob': participant(2),
+  });
   await assert.doesNotReject(
     authorizeRoom('room-open', 'bob', 'test-token', fetchImpl),
   );
 });
 
+test('new rooms reject publisher tokens when the member has no claimed seat', async () => {
+  const fetchImpl = fakeFetch({ 'rooms/room-open': room('open') });
+  await assert.rejects(
+    authorizeRoom('room-open', 'bob', 'test-token', fetchImpl),
+    /اختر مقعداً متاحاً/,
+  );
+});
+
 test('approval rooms allow the host to publish without a grant', async () => {
-  const fetchImpl = fakeFetch({ 'rooms/room-approval': room('approval', 'alice') });
+  const fetchImpl = fakeFetch({
+    'rooms/room-approval': room('approval', 'alice'),
+    'rooms/room-approval/participants/alice': participant(1),
+  });
   await assert.doesNotReject(
     authorizeRoom('room-approval', 'alice', 'test-token', fetchImpl),
   );
@@ -47,6 +64,7 @@ test('approval rooms allow the host to publish without a grant', async () => {
 test('approval rooms require an active host-issued grant for other members', async () => {
   const fetchImpl = fakeFetch({
     'rooms/room-approval': room('approval', 'alice'),
+    'rooms/room-approval/participants/bob': participant(8),
     'rooms/room-approval/micGrants/bob': grant(8),
   });
   await assert.doesNotReject(
@@ -55,13 +73,17 @@ test('approval rooms require an active host-issued grant for other members', asy
 });
 
 test('approval rooms reject missing or inactive grants', async () => {
-  const noGrant = fakeFetch({ 'rooms/room-approval': room('approval', 'alice') });
+  const noGrant = fakeFetch({
+    'rooms/room-approval': room('approval', 'alice'),
+    'rooms/room-approval/participants/bob': participant(8),
+  });
   await assert.rejects(
     authorizeRoom('room-approval', 'bob', 'test-token', noGrant),
     /لم يمنحك مضيف الغرفة/,
   );
   const inactiveGrant = fakeFetch({
     'rooms/room-approval': room('approval', 'alice'),
+    'rooms/room-approval/participants/bob': participant(8),
     'rooms/room-approval/micGrants/bob': grant(8, false),
   });
   await assert.rejects(
@@ -73,6 +95,7 @@ test('approval rooms reject missing or inactive grants', async () => {
 test('approval rooms reject grants outside the configured seat count', async () => {
   const fetchImpl = fakeFetch({
     'rooms/room-approval': room('approval', 'alice', 8),
+    'rooms/room-approval/participants/bob': participant(7),
     'rooms/room-approval/micGrants/bob': grant(8),
   });
   await assert.rejects(
