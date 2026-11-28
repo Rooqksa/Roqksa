@@ -51,13 +51,22 @@ class _RoomScreenState extends State<RoomScreen> {
     } catch (_) {}
     displayName = (displayName == null || displayName.isEmpty) ? 'عضو' : displayName;
     try {
-      await ref.set({
-        'uid': user.uid,
-        'displayName': displayName,
-        'photoUrl': photoUrl ?? '',
-        'joinedAt': FieldValue.serverTimestamp(),
-        'lastSeenAt': FieldValue.serverTimestamp(),
-      });
+      final existingPresence = await ref.get();
+      if (existingPresence.exists) {
+        await ref.update({
+          'displayName': displayName,
+          'photoUrl': photoUrl ?? '',
+          'lastSeenAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        await ref.set({
+          'uid': user.uid,
+          'displayName': displayName,
+          'photoUrl': photoUrl ?? '',
+          'joinedAt': FieldValue.serverTimestamp(),
+          'lastSeenAt': FieldValue.serverTimestamp(),
+        });
+      }
       if (!mounted) return;
       _presenceHeartbeat?.cancel();
       _presenceHeartbeat = Timer.periodic(const Duration(seconds: 40), (_) async {
