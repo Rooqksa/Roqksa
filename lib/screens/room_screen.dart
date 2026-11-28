@@ -200,8 +200,11 @@ class _RoomScreenState extends State<RoomScreen> {
         final requestRef = _roomRef.collection('micRequests').doc();
         final profile = await FirebaseFirestore.instance
             .collection('publicProfiles').doc(user.uid).get();
-        final displayName = (profile.data()?['displayName'] as String?) ??
-            user.displayName ?? 'عضو';
+        final rawDisplayName = ((profile.data()?['displayName'] as String?) ??
+            user.displayName ?? 'عضو').trim();
+        final displayName = rawDisplayName.isEmpty
+            ? 'عضو'
+            : String.fromCharCodes(rawDisplayName.runes.take(60));
         await requestRef.set({
           'uid': user.uid,
           'displayName': displayName,
@@ -226,6 +229,13 @@ class _RoomScreenState extends State<RoomScreen> {
             setState(() => _micRequestPending = false);
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('لم تتم الموافقة على طلب المايك.')),
+            );
+          }
+        }, onError: (Object error) {
+          if (mounted) {
+            setState(() => _micRequestPending = false);
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('انقطع الاتصال بمتابعة طلب المايك.')),
             );
           }
         });
