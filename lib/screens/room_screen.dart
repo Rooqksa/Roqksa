@@ -23,9 +23,23 @@ class _RoomScreenState extends State<RoomScreen> {
   final List<String> messages = <String>[];
   DocumentReference<Map<String, dynamic>>? _presenceRef;
   Timer? _presenceHeartbeat;
-  CollectionReference<Map<String, dynamic>> get _participants =>
-      FirebaseFirestore.instance.collection('rooms')
-          .doc(_channelNameForRoom(widget.roomName)).collection('participants');
+  User? get _currentUser {
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>>? get _participantsStream {
+    try {
+      return FirebaseFirestore.instance.collection('rooms')
+          .doc(_channelNameForRoom(widget.roomName))
+          .collection('participants').snapshots();
+    } catch (_) {
+      return null;
+    }
+  }
 
   @override
   void initState() {
@@ -34,9 +48,10 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _joinRoomPresence() async {
-    final user = FirebaseAuth.instance.currentUser;
+    final user = _currentUser;
     if (user == null) return;
-    final ref = _participants.doc(user.uid);
+    final ref = FirebaseFirestore.instance.collection('rooms')
+        .doc(_channelNameForRoom(widget.roomName)).collection('participants').doc(user.uid);
     _presenceRef = ref;
     var displayName = user.displayName?.trim();
     var photoUrl = user.photoURL;
@@ -395,7 +410,7 @@ class _RoomScreenState extends State<RoomScreen> {
         ),
         const SizedBox(height: 3),
         Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _participants.snapshots(),
+          stream: _participantsStream,
           builder: (context, snapshot) {
             final now = DateTime.now();
             final members = (snapshot.data?.docs ?? [])
@@ -458,7 +473,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final occupied = member != null;
     final name = member?['displayName'] as String? ?? '';
     final photoUrl = member?['photoUrl'] as String? ?? '';
-    final isMe = member?['uid'] == FirebaseAuth.instance.currentUser?.uid;
+    final isMe = member?['uid'] == _currentUser?.uid;
     return Tooltip(
       message: occupied ? name : 'مقعد فارغ',
       child: InkWell(
