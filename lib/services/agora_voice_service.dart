@@ -12,8 +12,6 @@ class AgoraVoiceService {
   RtcEngine? _engine;
   bool _joined = false;
   bool _renewingToken = false;
-  String? _activeChannel;
-  RtcEngine? get _activeEngine => _engine;
   bool get isJoined => _joined;
 
   Future<Map<String, dynamic>> _requestRtcToken(String channelName) async {
@@ -86,7 +84,6 @@ class AgoraVoiceService {
     final uid = (data['uid'] as num).toInt();
     final engine = createAgoraRtcEngine();
     _engine = engine;
-    _activeChannel = channelName;
     try {
       await engine.initialize(RtcEngineContext(
         appId: appId,
@@ -128,7 +125,6 @@ class AgoraVoiceService {
     } catch (_) {
       await engine.release();
       _engine = null;
-      _activeChannel = null;
       rethrow;
     }
   }
@@ -146,7 +142,6 @@ class AgoraVoiceService {
   Future<void> leave() async {
     final engine = _engine;
     _engine = null;
-    _activeChannel = null;
     _joined = false;
     if (engine == null) return;
     try { await engine.leaveChannel(); } finally { await engine.release(); }
