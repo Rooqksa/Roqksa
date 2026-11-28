@@ -215,6 +215,74 @@ test('room participants can publish only their own live presence', async () => {
   await assertSucceeds(deleteDoc(presence));
 });
 
+test('room creation validates owner settings and keeps private rooms private', async () => {
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+
+  await assertSucceeds(setDoc(doc(alice, 'rooms/private-room'), {
+    hostId: 'alice',
+    title: 'غرفة خاصة',
+    description: 'للأصدقاء',
+    category: 'عام',
+    visibility: 'private',
+    micMode: 'approval',
+    seatCount: 12,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+  await assertSucceeds(getDoc(doc(alice, 'rooms/private-room')));
+  await assertFails(getDoc(doc(bob, 'rooms/private-room')));
+  await assertFails(getDoc(doc(bob, 'rooms/private-room/participants/alice')));
+
+  await assertSucceeds(setDoc(doc(alice, 'rooms/public-room'), {
+    hostId: 'alice',
+    title: 'غرفة عامة',
+    description: '',
+    category: 'مجالس',
+    visibility: 'public',
+    micMode: 'open',
+    seatCount: 20,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+  await assertSucceeds(getDoc(doc(bob, 'rooms/public-room')));
+
+  await assertFails(setDoc(doc(bob, 'rooms/forged-room'), {
+    hostId: 'alice',
+    title: 'انتحال',
+    description: '',
+    category: 'عام',
+    visibility: 'public',
+    micMode: 'open',
+    seatCount: 12,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+  await assertFails(setDoc(doc(alice, 'rooms/invalid-room'), {
+    hostId: 'alice',
+    title: 'غرفة غير صالحة',
+    description: '',
+    category: 'عام',
+    visibility: 'public',
+    micMode: 'unrestricted',
+    seatCount: 12,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+});
+
 test('room host can edit descriptive fields but cannot transfer ownership', async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'rooms/room-1'), {
