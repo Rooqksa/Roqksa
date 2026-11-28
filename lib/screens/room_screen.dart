@@ -184,7 +184,13 @@ class _RoomScreenState extends State<RoomScreen> {
     final configuredCapacity = (_roomData?['seatCount'] as int?) ?? _seatCounts[seatLayout];
     final capacity = math.min(configuredCapacity, _seatCounts[seatLayout]);
     final snapshot = await _roomRef.collection('participants').get();
-    final others = snapshot.docs.where((doc) => doc.id != user.uid).toList()
+    final now = DateTime.now();
+    final others = snapshot.docs.where((doc) {
+      if (doc.id == user.uid) return false;
+      final lastSeen = doc.data()['lastSeenAt'];
+      return lastSeen is Timestamp &&
+          now.difference(lastSeen.toDate()).inSeconds <= 100;
+    }).toList()
       ..sort((a, b) {
         final at = a.data()['joinedAt'];
         final bt = b.data()['joinedAt'];
