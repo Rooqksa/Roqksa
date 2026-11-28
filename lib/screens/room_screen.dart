@@ -973,8 +973,156 @@ class _RoomScreenState extends State<RoomScreen> {
         TextButton(onPressed: () { messageController.text += e; Navigator.pop(ctx); },
           child: Text(e, style: const TextStyle(fontSize: 28)))).toList()))));
 
+  Future<void> _showRoomSettings() async {
+    if (_roomData?['hostId'] != _currentUser?.uid) return;
+    final titleController = TextEditingController(
+      text: (_roomData?['title'] as String?) ?? widget.roomName,
+    );
+    final descriptionController = TextEditingController(
+      text: (_roomData?['description'] as String?) ?? '',
+    );
+    var category = (_roomData?['category'] as String?) ?? 'عام';
+    var visibility = (_roomData?['visibility'] as String?) ?? 'public';
+    var micMode = (_roomData?['micMode'] as String?) ?? 'approval';
+    var seatCount = (_roomData?['seatCount'] as int?) ?? 12;
+    var saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('إعدادات الغرفة'),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: titleController,
+                      maxLength: 40,
+                      decoration: const InputDecoration(labelText: 'اسم الغرفة'),
+                    ),
+                    TextField(
+                      controller: descriptionController,
+                      maxLength: 160,
+                      maxLines: 2,
+                      decoration: const InputDecoration(labelText: 'وصف الغرفة'),
+                    ),
+                    const SizedBox(height: 10),
+                    DropdownButtonFormField<String>(
+                      value: category,
+                      decoration: const InputDecoration(labelText: 'التصنيف'),
+                      items: const ['عام', 'تعـارف', 'مجالس', 'هدوء', 'ألعاب']
+                          .map((value) => DropdownMenuItem(value: value, child: Text(value)))
+                          .toList(),
+                      onChanged: saving ? null : (value) {
+                        if (value != null) setDialogState(() => category = value);
+                      },
+                    ),
+                    DropdownButtonFormField<String>(
+                      value: visibility,
+                      decoration: const InputDecoration(labelText: 'خصوصية الغرفة'),
+                      items: const [
+                        DropdownMenuItem(value: 'public', child: Text('عامة')),
+                        DropdownMenuItem(value: 'private', child: Text('خاصة — للمالك حالياً')),
+                      ],
+                      onChanged: saving ? null : (value) {
+                        if (value != null) setDialogState(() => visibility = value);
+                      },
+                    ),
+                    DropdownButtonFormField<String>(
+                      value: micMode,
+                      decoration: const InputDecoration(labelText: 'نظام المايك'),
+                      items: const [
+                        DropdownMenuItem(value: 'approval', child: Text('طلب مقعد — بموافقة المضيف')),
+                        DropdownMenuItem(value: 'open', child: Text('مفتوح للجميع')),
+                      ],
+                      onChanged: saving ? null : (value) {
+                        if (value != null) setDialogState(() => micMode = value);
+                      },
+                    ),
+                    DropdownButtonFormField<int>(
+                      value: seatCount,
+                      decoration: const InputDecoration(labelText: 'عدد المقاعد'),
+                      items: const [8, 10, 12, 14, 16, 20, 24]
+                          .map((value) => DropdownMenuItem(value: value, child: Text('$value مقعد')))
+                          .toList(),
+                      onChanged: saving ? null : (value) {
+                        if (value != null) setDialogState(() => seatCount = value);
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving ? null : () async {
+                  final title = titleController.text.trim();
+                  final description = descriptionController.text.trim();
+                  if (title.length < 3 || title.length > 40) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('اسم الغرفة يجب أن يكون بين 3 و40 حرفاً.')),
+                    );
+                    return;
+                  }
+                  if (description.length > 160) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('الوصف طويل جداً.')),
+                    );
+                    return;
+                  }
+                  setDialogState(() => saving = true);
+                  try {
+                    await _roomRef.update({
+                      'title': title,
+                      'description': description,
+                      'category': category,
+                      'visibility': visibility,
+                      'micMode': micMode,
+                      'seatCount': seatCount,
+                      'updatedAt': FieldValue.serverTimestamp(),
+                    });
+                    if (!dialogContext.mounted) return;
+                    Navigator.pop(dialogContext);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تم حفظ إعدادات الغرفة.')),
+                      );
+                    }
+                  } catch (error) {
+                    if (dialogContext.mounted) setDialogState(() => saving = false);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('تعذر حفظ الإعدادات: $error')),
+                      );
+                    }
+                  }
+                },
+                child: saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('حفظ الإعدادات'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    titleController.dispose();
+    descriptionController.dispose();
+  }
+
   void _roomMenu() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_roomData?['hostId'] == _currentUser?.uid)
+        ListTile(leading: const Icon(Icons.settings, color: aqua), title: const Text('إعدادات الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomSettings(); }),
       if (_roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.mic, color: aqua), title: const Text('طلبات الصعود للمايك', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showMicRequests(); }),
       ListTile(leading: const Icon(Icons.people, color: aqua), title: const Text('أعضاء الغرفة', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
