@@ -388,12 +388,16 @@ test('only the room host can issue microphone grants and members can read their 
   await assertSucceeds(deleteDoc(doc(alice, grantPath)));
 });
 
-test('room host can edit descriptive fields but cannot transfer ownership', async () => {
+test('room host can edit validated room settings but cannot transfer ownership', async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'rooms/room-1'), {
       hostId: 'alice',
       title: 'غرفة',
       description: 'وصف',
+      category: 'عام',
+      visibility: 'public',
+      micMode: 'open',
+      seatCount: 12,
       updatedAt: Timestamp.now(),
       participantCount: 1,
     });
@@ -401,10 +405,22 @@ test('room host can edit descriptive fields but cannot transfer ownership', asyn
 
   const alice = testEnv.authenticatedContext('alice').firestore();
   const bob = testEnv.authenticatedContext('bob').firestore();
-  await assertSucceeds(updateDoc(doc(alice, 'rooms/room-1'), { title: 'عنوان جديد' }));
+  await assertSucceeds(updateDoc(doc(alice, 'rooms/room-1'), {
+    title: 'عنوان جديد',
+    micMode: 'approval',
+    seatCount: 16,
+    updatedAt: serverTimestamp(),
+  }));
   await assertFails(updateDoc(doc(alice, 'rooms/room-1'), { hostId: 'bob' }));
   await assertFails(updateDoc(doc(alice, 'rooms/room-1'), { participantCount: 99 }));
-  await assertFails(updateDoc(doc(bob, 'rooms/room-1'), { title: 'اختراق' }));
+  await assertFails(updateDoc(doc(alice, 'rooms/room-1'), {
+    micMode: 'anyone',
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(bob, 'rooms/room-1'), {
+    title: 'اختراق',
+    updatedAt: serverTimestamp(),
+  }));
 });
 
 test('reports can be submitted by their reporter but are not client-readable', async () => {
