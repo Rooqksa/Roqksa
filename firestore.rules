@@ -253,6 +253,30 @@ service cloud.firestore {
           && resource.data.uid == request.auth.uid;
       }
 
+      match /micGrants/{memberUid} {
+        allow read: if signedIn()
+          && (
+            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+            || memberUid == request.auth.uid
+          );
+        allow create, update: if signedIn()
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'uid', 'seatIndex', 'active', 'grantedAt'
+          ])
+          && request.resource.data.uid == memberUid
+          && request.resource.data.seatIndex is int
+          && request.resource.data.seatIndex >= 0
+          && request.resource.data.seatIndex < get(/databases/$(database)/documents/rooms/$(roomId)).data.seatCount
+          && request.resource.data.active == true
+          && request.resource.data.grantedAt == request.time;
+        allow delete: if signedIn()
+          && (
+            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+            || memberUid == request.auth.uid
+          );
+      }
+
       match /micRequests/{requestId} {
         allow create: if signedIn()
           && canReadRoom(roomId)
