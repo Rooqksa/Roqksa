@@ -91,7 +91,7 @@ jobs:
               raise SystemExit('Pub cache was not found')
           changed = []
           for path in cache.rglob('build.gradle*'):
-              if 'android' not in path.parts:
+              if path.parent.name != 'android':
                   continue
               original = path.read_text()
               lines = original.splitlines()
