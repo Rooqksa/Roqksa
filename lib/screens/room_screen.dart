@@ -24,6 +24,10 @@ class _RoomScreenState extends State<RoomScreen> {
   final List<String> messages = <String>[];
   DocumentReference<Map<String, dynamic>>? _presenceRef;
   Timer? _presenceHeartbeat;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _myMicRequestSubscription;
+  Map<String, dynamic>? _roomData;
+  bool _micRequestPending = false;
   User? get _currentUser {
     try {
       return FirebaseAuth.instance.currentUser;
@@ -47,6 +51,11 @@ class _RoomScreenState extends State<RoomScreen> {
     super.initState();
     final configuredLayout = _seatCounts.indexOf(widget.initialSeatCount ?? 12);
     if (configuredLayout >= 0) seatLayout = configuredLayout;
+    _roomSubscription = FirebaseFirestore.instance
+        .collection('rooms').doc(_channelNameForRoom(widget.roomName))
+        .snapshots().listen((snapshot) {
+      if (mounted) setState(() => _roomData = snapshot.data());
+    });
     _joinRoomPresence();
   }
 
@@ -106,6 +115,8 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void dispose() {
     _presenceHeartbeat?.cancel();
+    _roomSubscription?.cancel();
+    _myMicRequestSubscription?.cancel();
     final presence = _presenceRef;
     if (presence != null) {
       unawaited(presence.delete().catchError((_) {}));
@@ -121,6 +132,144 @@ class _RoomScreenState extends State<RoomScreen> {
       hash = (hash * 31 + unit) & 0x7fffffff;
     }
     return 'roqksa_room_$hash';
+  }
+
+  DocumentReference<Map<String, dynamic>> get _roomRef =>
+      FirebaseFirestore.instance.collection('rooms')
+          .doc(_channelNameForRoom(widget.roomName));
+
+  Future<void> _handleMicAction() async {
+    if (_voiceJoined) {
+      await _toggleVoice();
+      return;
+    }
+    if (_voiceConnecting || _micRequestPending) return;
+    final user = _currentUser;
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('سجّل الدخول أولاً لاستخدام المايك.')),
+      );
+      return;
+    }
+
+    final micMode = _roomData?['micMode'] as String? ?? 'open';
+    final hostId = _roomData?['hostId'] as String?;
+    if (micMode == 'approval' && user.uid != hostId) {
+      try {
+        final requestRef = _roomRef.collection('micRequests').doc();
+        final profile = await FirebaseFirestore.instance
+            .collection('publicProfiles').doc(user.uid).get();
+        final displayName = (profile.data()?['displayName'] as String?) ??
+            user.displayName ?? 'عضو';
+        await requestRef.set({
+          'uid': user.uid,
+          'displayName': displayName,
+          'seatIndex': requestedSeat < 0 ? 0 : requestedSeat,
+          'status': 'pending',
+          'requestedAt': FieldValue.serverTimestamp(),
+        });
+        if (!mounted) return;
+        setState(() => _micRequestPending = true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تم إرسال طلب المايك للمقعد ${(requestedSeat < 0 ? 0 : requestedSeat) + 1}.')),
+        );
+        _myMicRequestSubscription?.cancel();
+        _myMicRequestSubscription = requestRef.snapshots().listen((snapshot) async {
+          final status = snapshot.data()?['status'];
+          if (status == 'accepted' && mounted) {
+            await _myMicRequestSubscription?.cancel();
+            setState(() => _micRequestPending = false);
+            await _toggleVoice();
+          } else if (status == 'rejected' && mounted) {
+            await _myMicRequestSubscription?.cancel();
+            setState(() => _micRequestPending = false);
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('لم تتم الموافقة على طلب المايك.')),
+            );
+          }
+        });
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('تعذر إرسال طلب المايك: $error')),
+          );
+        }
+      }
+      return;
+    }
+    await _toggleVoice();
+  }
+
+  void _showMicRequests() {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: const Color(0xFF073A48),
+      isScrollControlled: true,
+      builder: (sheetContext) => SafeArea(
+        child: SizedBox(
+          height: MediaQuery.of(sheetContext).size.height * .55,
+          child: Column(
+            children: [
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('طلبات الصعود إلى المايك',
+                    style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
+              ),
+              Expanded(
+                child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: _roomRef.collection('micRequests')
+                      .where('status', isEqualTo: 'pending').snapshots(),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Center(child: Text('تعذر تحميل الطلبات', style: TextStyle(color: Colors.white)));
+                    }
+                    if (!snapshot.hasData) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    final requests = snapshot.data!.docs;
+                    if (requests.isEmpty) {
+                      return const Center(child: Text('لا توجد طلبات معلّقة', style: TextStyle(color: Colors.white70)));
+                    }
+                    return ListView(
+                      children: requests.map((request) {
+                        final data = request.data();
+                        final name = data['displayName'] as String? ?? 'عضو';
+                        final seat = (data['seatIndex'] as int? ?? 0) + 1;
+                        return ListTile(
+                          title: Text(name, style: const TextStyle(color: Colors.white)),
+                          subtitle: Text('طلب المقعد $seat', style: const TextStyle(color: Colors.white70)),
+                          trailing: Wrap(
+                            spacing: 4,
+                            children: [
+                              IconButton(
+                                tooltip: 'قبول',
+                                icon: const Icon(Icons.check_circle, color: Colors.greenAccent),
+                                onPressed: () => request.reference.update({
+                                  'status': 'accepted',
+                                  'decidedAt': FieldValue.serverTimestamp(),
+                                }),
+                              ),
+                              IconButton(
+                                tooltip: 'رفض',
+                                icon: const Icon(Icons.cancel, color: Colors.redAccent),
+                                onPressed: () => request.reference.update({
+                                  'status': 'rejected',
+                                  'decidedAt': FieldValue.serverTimestamp(),
+                                }),
+                              ),
+                            ],
+                          ),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   Future<void> _toggleVoice() async {
@@ -572,7 +721,7 @@ class _RoomScreenState extends State<RoomScreen> {
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(25), borderSide: BorderSide.none)))),
           _chatIcon(Icons.emoji_emotions_outlined, _emojiSheet),
           _chatIcon(_voiceConnecting ? Icons.hourglass_top_rounded :
-            (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded), _toggleVoice),
+            (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded), _handleMicAction),
           _chatIcon(speakerEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
             () async {
               final next = !speakerEnabled;
@@ -598,8 +747,9 @@ class _RoomScreenState extends State<RoomScreen> {
         _voiceConnecting ? Icons.hourglass_top_rounded :
           (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
         _voiceConnecting ? 'جاري الاتصال' :
-          (!_voiceJoined ? 'تشغيل الصوت' : (_micMuted ? 'فتح المايك' : 'كتم المايك')),
-        _toggleVoice,
+          (_micRequestPending ? 'بانتظار الموافقة' :
+            (!_voiceJoined ? 'طلب المايك' : (_micMuted ? 'فتح المايك' : 'كتم المايك'))),
+        _handleMicAction,
         color: aqua,
       ),
       _bottomAction(Icons.exit_to_app, 'خروج', () => Navigator.pop(context)),
@@ -626,6 +776,8 @@ class _RoomScreenState extends State<RoomScreen> {
 
   void _roomMenu() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_roomData?['hostId'] == _currentUser?.uid)
+        ListTile(leading: const Icon(Icons.mic, color: aqua), title: const Text('طلبات الصعود للمايك', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showMicRequests(); }),
       ListTile(leading: const Icon(Icons.people, color: aqua), title: const Text('أعضاء الغرفة', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
       ListTile(leading: const Icon(Icons.lock, color: aqua), title: const Text('المقاعد والأقفال', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
       ListTile(leading: const Icon(Icons.card_giftcard, color: aqua), title: const Text('الهدايا', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _giftSheet(); }),
