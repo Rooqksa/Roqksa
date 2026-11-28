@@ -125,6 +125,20 @@ void main() {
   });
 
  
+  testWidgets('created room applies its configured seat count', (tester) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MaterialApp(
+      home: RoomScreen(roomName: 'غرفة بثمانية مقاعد', initialSeatCount: 8),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('8'), findsOneWidget);
+  });
+
   testWidgets('room controls show voice action and update seat request', (tester) async {
     tester.view.physicalSize = const Size(390, 1000);
     tester.view.devicePixelRatio = 1;
