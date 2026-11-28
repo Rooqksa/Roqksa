@@ -11,7 +11,60 @@ class AgoraVoiceService {
   static const String _tokenUrl = 'https://roqksa-agora.j222j2222.workers.dev/';
   RtcEngine? _engine;
   bool _joined = false;
+  bool _renewingToken = false;
+  String? _activeChannel;
+  RtcEngine? get _activeEngine => _engine;
   bool get isJoined => _joined;
+
+  Future<Map<String, dynamic>> _requestRtcToken(String channelName) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) throw StateError('يجب تسجيل الدخول إلى حسابك أولاً.');
+    final idToken = await user.getIdToken(true);
+    if (idToken == null || idToken.isEmpty) {
+      throw StateError('تعذر التحقق من تسجيل الدخول.');
+    }
+    final response = await http.post(
+      Uri.parse(_tokenUrl),
+      headers: {
+        'Authorization': 'Bearer $idToken',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({'channelName': channelName}),
+    );
+    Map<String, dynamic> data;
+    try {
+      data = jsonDecode(response.body) as Map<String, dynamic>;
+    } catch (_) {
+      throw StateError('استجابة خادم الصوت غير مفهومة. رمز الخطأ: ${response.statusCode}');
+    }
+    if (response.statusCode != 200) {
+      throw StateError(data['error']?.toString() ??
+          'فشل إصدار رمز الصوت. رمز الخطأ: ${response.statusCode}');
+    }
+    if (data['channelName'] != channelName) {
+      throw StateError('أعاد خادم الصوت قناة غير مطابقة للغرفة.');
+    }
+    return data;
+  }
+
+  Future<void> _renewRtcToken(RtcEngine engine, String channelName) async {
+    if (_renewingToken || !identical(_engine, engine) || !_joined) return;
+    _renewingToken = true;
+    try {
+      final data = await _requestRtcToken(channelName);
+      if (!identical(_engine, engine) || !_joined) return;
+      final token = data['token'];
+      if (token is! String || token.isEmpty) {
+        throw StateError('لم يصل رمز صوت جديد من الخادم.');
+      }
+      await engine.renewToken(token);
+    } catch (error) {
+      debugPrint('Agora token renewal failed: $error');
+      rethrow;
+    } finally {
+      _renewingToken = false;
+    }
+  }
 
   Future<void> join({
     required String channelName,
@@ -27,31 +80,13 @@ class AgoraVoiceService {
       final permission = await Permission.microphone.request();
       if (!permission.isGranted) throw StateError('لم يتم السماح باستخدام الميكروفون.');
     }
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) throw StateError('يجب تسجيل الدخول إلى حسابك أولاً.');
-    final idToken = await user.getIdToken(true);
-    if (idToken == null || idToken.isEmpty) throw StateError('تعذر التحقق من تسجيل الدخول.');
-
-    final response = await http.post(
-      Uri.parse(_tokenUrl),
-      headers: {'Authorization': 'Bearer $idToken', 'Content-Type': 'application/json'},
-      body: jsonEncode({'channelName': channelName}),
-    );
-    Map<String, dynamic> data;
-    try {
-      data = jsonDecode(response.body) as Map<String, dynamic>;
-    } catch (_) {
-      throw StateError('استجابة خادم الصوت غير مفهومة. رمز الخطأ: ${response.statusCode}');
-    }
-    if (response.statusCode != 200) {
-      throw StateError(data['error']?.toString() ?? 'فشل إصدار رمز الصوت. رمز الخطأ: ${response.statusCode}');
-    }
-
+    final data = await _requestRtcToken(channelName);
     final appId = data['appId'] as String;
     final token = data['token'] as String;
     final uid = (data['uid'] as num).toInt();
     final engine = createAgoraRtcEngine();
     _engine = engine;
+    _activeChannel = channelName;
     try {
       await engine.initialize(RtcEngineContext(
         appId: appId,
@@ -65,6 +100,20 @@ class AgoraVoiceService {
         },
         onUserJoined: (connection, remoteUid, elapsed) => onRemoteUserJoined(remoteUid),
         onUserOffline: (connection, remoteUid, reason) => onRemoteUserLeft(remoteUid),
+        onTokenPrivilegeWillExpire: (connection, token) async {
+          try {
+            await _renewRtcToken(engine, channelName);
+          } catch (error) {
+            debugPrint('Agora token is near expiry and renewal failed: $error');
+          }
+        },
+        onRequestToken: (connection) async {
+          try {
+            await _renewRtcToken(engine, channelName);
+          } catch (error) {
+            debugPrint('Agora requested a new token but renewal failed: $error');
+          }
+        },
       ));
       await engine.joinChannel(
         token: token,
@@ -79,6 +128,7 @@ class AgoraVoiceService {
     } catch (_) {
       await engine.release();
       _engine = null;
+      _activeChannel = null;
       rethrow;
     }
   }
@@ -96,6 +146,7 @@ class AgoraVoiceService {
   Future<void> leave() async {
     final engine = _engine;
     _engine = null;
+    _activeChannel = null;
     _joined = false;
     if (engine == null) return;
     try { await engine.leaveChannel(); } finally { await engine.release(); }
