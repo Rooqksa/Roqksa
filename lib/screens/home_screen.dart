@@ -601,7 +601,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     : description,
                 listeners: 0,
                 color: color,
-                onTap: () => _openRoom(title),
+                onTap: () => _openRoom(title, seatCount: count),
               );
             }).toList(),
           );
@@ -635,9 +635,11 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _openRoom(String roomName) {
+  void _openRoom(String roomName, {int? seatCount}) {
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => RoomScreen(roomName: roomName)),
+      MaterialPageRoute(
+        builder: (_) => RoomScreen(roomName: roomName, initialSeatCount: seatCount),
+      ),
     );
   }
 
@@ -764,7 +766,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     );
                     if (!dialogContext.mounted) return;
                     Navigator.pop(dialogContext);
-                    _openRoom(nameController.text.trim());
+                    _openRoom(nameController.text.trim(), seatCount: seatCount);
                     if (mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('تم إنشاء الغرفة وحفظ إعداداتها.')),
