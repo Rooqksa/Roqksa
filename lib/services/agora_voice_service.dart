@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -51,6 +52,8 @@ class AgoraVoiceService {
     final token = data['token'] as String;
     final uid = (data['uid'] as num).toInt();
     final engine = createAgoraRtcEngine();
+    final joinedCompleter = Completer<void>();
+    var joinAttemptActive = true;
     _engine = engine;
     try {
       await engine.initialize(RtcEngineContext(
@@ -60,8 +63,10 @@ class AgoraVoiceService {
       await engine.enableAudio();
       engine.registerEventHandler(RtcEngineEventHandler(
         onJoinChannelSuccess: (connection, elapsed) {
+          if (!joinAttemptActive) return;
           _joined = true;
           onLocalJoin();
+          if (!joinedCompleter.isCompleted) joinedCompleter.complete();
         },
         onUserJoined: (connection, remoteUid, elapsed) => onRemoteUserJoined(remoteUid),
         onUserOffline: (connection, remoteUid, reason) => onRemoteUserLeft(remoteUid),
@@ -76,7 +81,13 @@ class AgoraVoiceService {
           clientRoleType: ClientRoleType.clientRoleBroadcaster,
         ),
       );
+      await joinedCompleter.future.timeout(
+        const Duration(seconds: 20),
+        onTimeout: () => throw StateError('لم يصل تأكيد الاتصال من خادم الصوت خلال 20 ثانية.'),
+      );
     } catch (_) {
+      joinAttemptActive = false;
+      _joined = false;
       await engine.release();
       _engine = null;
       rethrow;
