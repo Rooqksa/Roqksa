@@ -23,10 +23,10 @@ tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }
 
- 
-// Agora's AndroidX dependencies require API 34 for every Android subproject.
+
+ // Agora dependencies require API 34 for Android library subprojects.
 subprojects {
-    afterEvaluate {
+    plugins.withId("com.android.library") {
         val androidExtension = extensions.findByName("android")
         if (androidExtension != null) {
             val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull {
