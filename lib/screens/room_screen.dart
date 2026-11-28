@@ -518,7 +518,7 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Widget _memberFallback(String name, double size) {
-    final initial = name.trim().isEmpty ? 'ع' : name.trim().characters.first;
+    final initial = name.trim().isEmpty ? 'ع' : name.trim().substring(0, 1);
     return Container(
       color: const Color(0xFF155B68),
       alignment: Alignment.center,
