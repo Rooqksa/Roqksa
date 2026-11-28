@@ -60,49 +60,61 @@ jobs:
       - name: Generate Android project
         run: flutter create --platforms=android --org com.roqksa .
 
-      - name: Set Android compile SDK for Agora
+      - name: Set Android app compile SDK for Agora
         run: |
           python3 - <<'PY'
           from pathlib import Path
 
           app_path = Path('android/app/build.gradle.kts')
           lines = app_path.read_text().splitlines()
-          found = False
           for index, line in enumerate(lines):
               if line.strip().startswith('compileSdk'):
                   indent = line[:len(line) - len(line.lstrip())]
                   lines[index] = indent + 'compileSdk = 34'
-                  found = True
                   break
-          if not found:
+          else:
               raise SystemExit('Could not find app compileSdk setting')
-          app_path.write_text(chr(10).join(lines) + chr(10))
-
-          root_path = Path('android/build.gradle.kts')
-          root_content = root_path.read_text()
-          marker = '// Agora: enforce compile SDK 34 for Android library subprojects.'
-          if marker not in root_content:
-              root_content += '''
-
-          // Agora: enforce compile SDK 34 as Android library plugins are applied.
-          subprojects {
-              plugins.withId("com.android.library") {
-                  val androidExtension = extensions.findByName("android")
-                  if (androidExtension != null) {
-                      val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull {
-                          it.name == "setCompileSdk" && it.parameterCount == 1
-                      }
-                      compileSdkSetter?.invoke(androidExtension, 34)
-                  }
-              }
-          }
-          '''
-          root_path.write_text(root_content)
-          print('Configured app and Android library compileSdk to 34')
+          app_path.write_text('\\n'.join(lines) + '\\n')
+          print('Configured Android app compileSdk to 34')
           PY
 
       - name: Install dependencies
         run: flutter pub get
+
+      - name: Set Android plugin compile SDK for Agora
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          cache = Path.home() / '.pub-cache' / 'hosted' / 'pub.dev'
+          if not cache.exists():
+              raise SystemExit('Pub cache was not found')
+          changed = []
+          for path in cache.rglob('build.gradle*'):
+              if 'android' not in path.parts:
+                  continue
+              original = path.read_text()
+              lines = original.splitlines()
+              updated = []
+              modified = False
+              for line in lines:
+                  stripped = line.strip()
+                  if stripped.startswith('compileSdkVersion'):
+                      indent = line[:len(line) - len(line.lstrip())]
+                      line = indent + ('compileSdk = 34' if path.suffix == '.kts' else 'compileSdkVersion 34')
+                      modified = True
+                  elif stripped.startswith('compileSdk') and '=' in stripped:
+                      indent = line[:len(line) - len(line.lstrip())]
+                      line = indent + 'compileSdk = 34'
+                      modified = True
+                  updated.append(line)
+              if modified:
+                  path.write_text('\\n'.join(updated) + '\\n')
+                  changed.append(str(path))
+          print(f'Updated compileSdk in {len(changed)} Android plugin build files')
+          for item in changed:
+              print(item)
+          PY
 
       - name: Build Android APK
         run: flutter build apk --release
