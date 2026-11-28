@@ -151,7 +151,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('غرفة الاختبار'), findsOneWidget);
-    expect(find.text('تشغيل الصوت'), findsOneWidget);
+    expect(find.text('طلب المايك'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.add).first);
     await tester.pumpAndSettle();
