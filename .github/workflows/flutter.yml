@@ -49,7 +49,7 @@ jobs:
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -74,7 +74,7 @@ jobs:
                   break
           else:
               raise SystemExit('Could not find app compileSdk setting')
-          app_path.write_text('\n'.join(lines) + '\n')
+          app_path.write_text('\\n'.join(lines) + '\\n')
           print('Configured Android app compileSdk to 34')
           PY
 
@@ -109,7 +109,7 @@ jobs:
                       modified = True
                   updated.append(line)
               if modified:
-                  path.write_text('\n'.join(updated) + '\n')
+                  path.write_text('\\n'.join(updated) + '\\n')
                   changed.append(str(path))
           print(f'Updated compileSdk in {len(changed)} Android plugin build files')
           for item in changed:
