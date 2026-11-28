@@ -345,6 +345,49 @@ test('microphone requests require approval mode, valid seats, and host decisions
   }));
 });
 
+test('only the room host can issue microphone grants and members can read their own grant', async () => {
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
+
+  await assertSucceeds(setDoc(doc(alice, 'rooms/grant-room'), {
+    hostId: 'alice',
+    title: 'غرفة الصلاحيات',
+    description: '',
+    category: 'عام',
+    visibility: 'public',
+    micMode: 'approval',
+    seatCount: 12,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+
+  const grantPath = 'rooms/grant-room/micGrants/bob';
+  const grantData = {
+    uid: 'bob',
+    seatIndex: 8,
+    active: true,
+    grantedAt: serverTimestamp(),
+  };
+  await assertFails(setDoc(doc(bob, grantPath), grantData));
+  await assertSucceeds(setDoc(doc(alice, grantPath), grantData));
+  await assertSucceeds(getDoc(doc(bob, grantPath)));
+  await assertSucceeds(getDoc(doc(alice, grantPath)));
+  await assertFails(getDoc(doc(mallory, grantPath)));
+  await assertFails(setDoc(doc(alice, 'rooms/grant-room/micGrants/mallory'), {
+    uid: 'mallory',
+    seatIndex: 12,
+    active: true,
+    grantedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(deleteDoc(doc(bob, grantPath)));
+  await assertSucceeds(setDoc(doc(alice, grantPath), grantData));
+  await assertSucceeds(deleteDoc(doc(alice, grantPath)));
+});
+
 test('room host can edit descriptive fields but cannot transfer ownership', async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'rooms/room-1'), {
