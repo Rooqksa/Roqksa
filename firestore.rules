@@ -208,7 +208,7 @@ service cloud.firestore {
       // Each participant may manage only their own presence document.
       match /participants/{participantUid} {
         allow read: if canReadRoom(roomId);
-        allow create: if signedIn()
+        allow create: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && request.resource.data.keys().hasOnly([
             'uid', 'displayName', 'photoUrl', 'joinedAt', 'lastSeenAt'
@@ -220,7 +220,7 @@ service cloud.firestore {
           && request.resource.data.photoUrl is string
           && request.resource.data.joinedAt == request.time
           && request.resource.data.lastSeenAt == request.time;
-        allow update: if signedIn()
+        allow update: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && resource.data.uid == request.auth.uid
           && request.resource.data.uid == resource.data.uid
@@ -232,7 +232,7 @@ service cloud.firestore {
           && request.resource.data.displayName.size() <= 60
           && request.resource.data.photoUrl is string
           && request.resource.data.lastSeenAt == request.time;
-        allow delete: if signedIn()
+        allow delete: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && resource.data.uid == request.auth.uid;
       }
