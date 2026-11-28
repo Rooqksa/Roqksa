@@ -48,8 +48,10 @@ class RoomService {
       throw ArgumentError('تصنيف الغرفة غير صالح.');
     }
 
-    final roomId = roomIdForName(cleanName);
-    final ref = _firestore.collection('rooms').doc(roomId);
+    // Firestore-generated IDs allow different users to create rooms with the
+    // same display name without overwriting or colliding with one another.
+    final ref = _firestore.collection('rooms').doc();
+    final roomId = ref.id;
     await ref.set({
       'hostId': user.uid,
       'title': cleanName,
