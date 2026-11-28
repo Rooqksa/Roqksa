@@ -8,9 +8,15 @@ import 'package:flutter/material.dart';
 import '../services/agora_voice_service.dart';
 
 class RoomScreen extends StatefulWidget {
-  const RoomScreen({super.key, required this.roomName, this.initialSeatCount});
+  const RoomScreen({
+    super.key,
+    required this.roomName,
+    this.initialSeatCount,
+    this.roomId,
+  });
   final String roomName;
   final int? initialSeatCount;
+  final String? roomId;
   @override
   State<RoomScreen> createState() => _RoomScreenState();
 }
@@ -42,7 +48,7 @@ class _RoomScreenState extends State<RoomScreen> {
   Stream<QuerySnapshot<Map<String, dynamic>>>? get _participantsStream {
     try {
       return FirebaseFirestore.instance.collection('rooms')
-          .doc(_channelNameForRoom(widget.roomName))
+          .doc(_roomDocumentId)
           .collection('participants').snapshots();
     } catch (_) {
       return null;
@@ -58,7 +64,7 @@ class _RoomScreenState extends State<RoomScreen> {
     // must never silently fall back to the open-microphone mode.
     if (Firebase.apps.isNotEmpty) {
       _roomSubscription = FirebaseFirestore.instance
-          .collection('rooms').doc(_channelNameForRoom(widget.roomName))
+          .collection('rooms').doc(_roomDocumentId)
           .snapshots().listen(
         (snapshot) {
           if (mounted) {
@@ -90,7 +96,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final user = _currentUser;
     if (user == null) return;
     final ref = FirebaseFirestore.instance.collection('rooms')
-        .doc(_channelNameForRoom(widget.roomName)).collection('participants').doc(user.uid);
+        .doc(_roomDocumentId).collection('participants').doc(user.uid);
     _presenceRef = ref;
     var displayName = user.displayName?.trim();
     var photoUrl = user.photoURL;
@@ -153,6 +159,8 @@ class _RoomScreenState extends State<RoomScreen> {
     super.dispose();
   }
 
+  String get _roomDocumentId => widget.roomId ?? _roomDocumentId;
+
   String _channelNameForRoom(String name) {
     var hash = 0;
     for (final unit in name.codeUnits) {
@@ -163,7 +171,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   DocumentReference<Map<String, dynamic>> get _roomRef =>
       FirebaseFirestore.instance.collection('rooms')
-          .doc(_channelNameForRoom(widget.roomName));
+          .doc(_roomDocumentId);
 
   Future<void> _handleMicAction() async {
     if (_voiceJoined) {
@@ -325,7 +333,7 @@ class _RoomScreenState extends State<RoomScreen> {
     setState(() => _voiceConnecting = true);
     try {
       await _voiceService.join(
-        channelName: _channelNameForRoom(widget.roomName),
+        channelName: _roomDocumentId,
         onLocalJoin: () {
           if (mounted) setState(() => _voiceJoined = true);
         },
