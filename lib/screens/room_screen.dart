@@ -173,6 +173,59 @@ class _RoomScreenState extends State<RoomScreen> {
       FirebaseFirestore.instance.collection('rooms')
           .doc(_roomDocumentId);
 
+  Future<int> _resolveSeatIndex() async {
+    final user = _currentUser;
+    if (user == null) throw StateError('سجّل الدخول أولاً.');
+    final capacity = (_roomData?['seatCount'] as int?) ?? _seatCounts[seatLayout];
+    final snapshot = await _roomRef.collection('participants').get();
+    final others = snapshot.docs.where((doc) => doc.id != user.uid).toList()
+      ..sort((a, b) {
+        final at = a.data()['joinedAt'];
+        final bt = b.data()['joinedAt'];
+        if (at is! Timestamp || bt is! Timestamp) return 0;
+        return at.compareTo(bt);
+      });
+    final occupied = <int>{};
+    final unassigned = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
+    for (final doc in others) {
+      final rawSeat = doc.data()['seatIndex'];
+      if (rawSeat is int && rawSeat >= 0 && rawSeat < capacity &&
+          !occupied.contains(rawSeat)) {
+        occupied.add(rawSeat);
+      } else {
+        unassigned.add(doc);
+      }
+    }
+    for (final _ in unassigned) {
+      var next = 0;
+      while (next < capacity && occupied.contains(next)) {
+        next++;
+      }
+      if (next < capacity) occupied.add(next);
+    }
+
+    if (requestedSeat >= 0) {
+      if (requestedSeat >= capacity || occupied.contains(requestedSeat)) {
+        throw StateError('المقعد ${requestedSeat + 1} لم يعد متاحاً. اختر مقعداً آخر.');
+      }
+      return requestedSeat;
+    }
+    for (var seat = 0; seat < capacity; seat++) {
+      if (!occupied.contains(seat)) return seat;
+    }
+    throw StateError('اكتملت مقاعد الغرفة.');
+  }
+
+  Future<void> _assignMySeat(int seatIndex) async {
+    final user = _currentUser;
+    if (user == null) throw StateError('انتهت جلسة تسجيل الدخول.');
+    await _joinRoomPresence();
+    await _roomRef.collection('participants').doc(user.uid).update({
+      'seatIndex': seatIndex,
+      'lastSeenAt': FieldValue.serverTimestamp(),
+    });
+  }
+
   Future<void> _handleMicAction() async {
     if (_voiceJoined) {
       await _toggleVoice();
@@ -195,8 +248,9 @@ class _RoomScreenState extends State<RoomScreen> {
     }
     final micMode = _roomData?['micMode'] as String? ?? 'open';
     final hostId = _roomData?['hostId'] as String?;
-    if (micMode == 'approval' && user.uid != hostId) {
-      try {
+    try {
+      final seatIndex = await _resolveSeatIndex();
+      if (micMode == 'approval' && user.uid != hostId) {
         final requestRef = _roomRef.collection('micRequests').doc();
         final profile = await FirebaseFirestore.instance
             .collection('publicProfiles').doc(user.uid).get();
@@ -208,22 +262,31 @@ class _RoomScreenState extends State<RoomScreen> {
         await requestRef.set({
           'uid': user.uid,
           'displayName': displayName,
-          'seatIndex': requestedSeat < 0 ? 0 : requestedSeat,
+          'seatIndex': seatIndex,
           'status': 'pending',
           'requestedAt': FieldValue.serverTimestamp(),
         });
         if (!mounted) return;
         setState(() => _micRequestPending = true);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تم إرسال طلب المايك للمقعد ${(requestedSeat < 0 ? 0 : requestedSeat) + 1}.')),
+          SnackBar(content: Text('تم إرسال طلب الصعود إلى المقعد ${seatIndex + 1}.')),
         );
-        _myMicRequestSubscription?.cancel();
+        await _myMicRequestSubscription?.cancel();
         _myMicRequestSubscription = requestRef.snapshots().listen((snapshot) async {
           final status = snapshot.data()?['status'];
           if (status == 'accepted' && mounted) {
             await _myMicRequestSubscription?.cancel();
             setState(() => _micRequestPending = false);
-            await _toggleVoice();
+            try {
+              await _assignMySeat(seatIndex);
+              await _toggleVoice();
+            } catch (error) {
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('تمت الموافقة لكن تعذر حجز المقعد: $error')),
+                );
+              }
+            }
           } else if (status == 'rejected' && mounted) {
             await _myMicRequestSubscription?.cancel();
             setState(() => _micRequestPending = false);
@@ -239,16 +302,17 @@ class _RoomScreenState extends State<RoomScreen> {
             );
           }
         });
-      } catch (error) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('تعذر إرسال طلب المايك: $error')),
-          );
-        }
+        return;
       }
-      return;
+      await _assignMySeat(seatIndex);
+      await _toggleVoice();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر الانضمام إلى المقعد: $error')),
+        );
+      }
     }
-    await _toggleVoice();
   }
 
   void _showMicRequests() {
@@ -629,6 +693,28 @@ class _RoomScreenState extends State<RoomScreen> {
                 if (at is! Timestamp || bt is! Timestamp) return 0;
                 return at.compareTo(bt);
               });
+            final seatMembers = List<Map<String, dynamic>?>.filled(points.length, null);
+            final unassignedMembers = <Map<String, dynamic>>[];
+            for (final member in members) {
+              final rawSeat = member['seatIndex'];
+              if (rawSeat is int && rawSeat >= 0 && rawSeat < seatMembers.length &&
+                  seatMembers[rawSeat] == null) {
+                seatMembers[rawSeat] = member;
+              } else {
+                unassignedMembers.add(member);
+              }
+            }
+            var nextFreeSeat = 0;
+            for (final member in unassignedMembers) {
+              while (nextFreeSeat < seatMembers.length &&
+                  seatMembers[nextFreeSeat] != null) {
+                nextFreeSeat++;
+              }
+              if (nextFreeSeat < seatMembers.length) {
+                seatMembers[nextFreeSeat] = member;
+                nextFreeSeat++;
+              }
+            }
             return LayoutBuilder(builder: (context, area) {
               final areaW = area.maxWidth;
               final areaH = area.maxHeight;
@@ -640,7 +726,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     child: SizedBox(
                       width: 70,
                       height: 78,
-                      child: _seat(i, members.length > i ? members[i] : null),
+                      child: _seat(i, seatMembers[i]),
                     ),
                   ),
                 if (snapshot.hasError)
@@ -684,8 +770,14 @@ class _RoomScreenState extends State<RoomScreen> {
         onTap: () {
           if (!occupied) {
             setState(() => requestedSeat = index);
+            final micMode = _roomData?['micMode'] as String? ?? 'open';
+            final message = !_roomMetadataLoaded || _roomMetadataLoadFailed
+                ? 'تعذر التحقق من إعدادات الغرفة.'
+                : micMode == 'approval'
+                    ? 'المقعد ${index + 1} فارغ. اضغط «طلب المايك» لإرسال طلب للمضيف.'
+                    : 'المقعد ${index + 1} فارغ. اضغط «تشغيل الصوت» للصعود مباشرة.';
             ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text('المقعد ${index + 1} فارغ. طلب المايك يحتاج موافقة المضيف.')),
+              SnackBar(content: Text(message)),
             );
           } else {
             ScaffoldMessenger.of(context).showSnackBar(
