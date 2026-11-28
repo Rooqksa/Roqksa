@@ -154,6 +154,11 @@ class _RoomScreenState extends State<RoomScreen> {
     if (presence != null) {
       unawaited(presence.delete().catchError((_) {}));
     }
+    final user = _currentUser;
+    if (Firebase.apps.isNotEmpty && user != null) {
+      unawaited(_roomRef.collection('micGrants').doc(user.uid)
+          .delete().catchError((_) {}));
+    }
     _voiceService.leave();
     messageController.dispose();
     super.dispose();
@@ -315,6 +320,41 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
+  Future<void> _decideMicRequest(
+    QueryDocumentSnapshot<Map<String, dynamic>> request, {
+    required bool accept,
+  }) async {
+    final data = request.data();
+    final uid = data['uid'] as String?;
+    final seatIndex = data['seatIndex'] as int?;
+    if (uid == null || uid.isEmpty || seatIndex == null) return;
+    try {
+      final batch = FirebaseFirestore.instance.batch();
+      batch.update(request.reference, {
+        'status': accept ? 'accepted' : 'rejected',
+        'decidedAt': FieldValue.serverTimestamp(),
+      });
+      final grantRef = _roomRef.collection('micGrants').doc(uid);
+      if (accept) {
+        batch.set(grantRef, {
+          'uid': uid,
+          'seatIndex': seatIndex,
+          'active': true,
+          'grantedAt': FieldValue.serverTimestamp(),
+        });
+      } else {
+        batch.delete(grantRef);
+      }
+      await batch.commit();
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر تحديث صلاحية المايك: $error')),
+        );
+      }
+    }
+  }
+
   void _showMicRequests() {
     showModalBottomSheet<void>(
       context: context,
@@ -359,18 +399,12 @@ class _RoomScreenState extends State<RoomScreen> {
                               IconButton(
                                 tooltip: 'قبول',
                                 icon: const Icon(Icons.check_circle, color: Colors.greenAccent),
-                                onPressed: () => request.reference.update({
-                                  'status': 'accepted',
-                                  'decidedAt': FieldValue.serverTimestamp(),
-                                }),
+                                onPressed: () => _decideMicRequest(request, accept: true),
                               ),
                               IconButton(
                                 tooltip: 'رفض',
                                 icon: const Icon(Icons.cancel, color: Colors.redAccent),
-                                onPressed: () => request.reference.update({
-                                  'status': 'rejected',
-                                  'decidedAt': FieldValue.serverTimestamp(),
-                                }),
+                                onPressed: () => _decideMicRequest(request, accept: false),
                               ),
                             ],
                           ),
