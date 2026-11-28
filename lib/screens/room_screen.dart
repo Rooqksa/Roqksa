@@ -70,6 +70,9 @@ class _RoomScreenState extends State<RoomScreen> {
           if (mounted) {
             setState(() {
               _roomData = snapshot.data();
+              final configuredSeats = _roomData?['seatCount'] as int? ?? 12;
+              final configuredLayout = _seatCounts.indexOf(configuredSeats);
+              if (configuredLayout >= 0) seatLayout = configuredLayout;
               _roomMetadataLoaded = true;
               _roomMetadataLoadFailed = false;
             });
@@ -527,7 +530,7 @@ class _RoomScreenState extends State<RoomScreen> {
     child: Row(children: [
       const Text('🎁', style: TextStyle(fontSize: 28)), const SizedBox(width: 9),
       Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis,
+        Text((_roomData?['title'] as String?) ?? widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
         const Text('💎 53   🟢 VIP   •   أهلاً بكم في الغرفة',
           maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -1081,6 +1084,21 @@ class _RoomScreenState extends State<RoomScreen> {
                   }
                   setDialogState(() => saving = true);
                   try {
+                    if (seatCount < ((_roomData?['seatCount'] as int?) ?? 12)) {
+                      final activeParticipants = await _roomRef.collection('participants').get();
+                      final now = DateTime.now();
+                      final seatsBeyondNewCapacity = activeParticipants.docs.where((doc) {
+                        final data = doc.data();
+                        final lastSeen = data['lastSeenAt'];
+                        final claimedSeat = data['seatIndex'];
+                        return lastSeen is Timestamp &&
+                            now.difference(lastSeen.toDate()).inSeconds <= 100 &&
+                            claimedSeat is int && claimedSeat >= seatCount;
+                      });
+                      if (seatsBeyondNewCapacity.isNotEmpty) {
+                        throw StateError('لا يمكن تقليل المقاعد قبل إخلاء المقاعد الأعلى.');
+                      }
+                    }
                     await _roomRef.update({
                       'title': title,
                       'description': description,
