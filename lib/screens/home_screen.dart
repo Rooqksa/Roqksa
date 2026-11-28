@@ -1,5 +1,8 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../services/room_service.dart';
 import '../widgets/room_card.dart';
 import 'room_screen.dart';
 import 'profile_screen.dart';
@@ -299,11 +302,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const SizedBox(height: 18),
         ...visibleRooms.map(_buildRoomCard),
-        if (visibleRooms.isEmpty)
-          const Padding(
-            padding: EdgeInsets.all(30),
-            child: Center(child: Text('لا توجد غرف في هذا التصنيف حالياً')),
-          ),
+        _buildLiveRooms(),
         _buildCreateRoomButton(),
       ],
     );
@@ -553,6 +552,88 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildLiveRooms() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      return const Padding(
+        padding: EdgeInsets.all(18),
+        child: Center(child: Text('سجّل الدخول لعرض الغرف المباشرة.')),
+      );
+    }
+
+    Widget roomList(Query<Map<String, dynamic>> query, {required String emptyText}) {
+      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: query.snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Padding(
+              padding: EdgeInsets.all(12),
+              child: Text('تعذر تحميل الغرف حالياً.', textAlign: TextAlign.center),
+            );
+          }
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Padding(
+              padding: EdgeInsets.all(12),
+              child: Center(child: CircularProgressIndicator()),
+            );
+          }
+          final docs = snapshot.data?.docs ?? [];
+          if (docs.isEmpty) {
+            return Padding(
+              padding: const EdgeInsets.all(12),
+              child: Center(child: Text(emptyText)),
+            );
+          }
+          return Column(
+            children: docs.map((doc) {
+              final data = doc.data();
+              final title = (data['title'] as String?) ?? 'غرفة';
+              final description = (data['description'] as String?) ?? '';
+              final count = (data['seatCount'] as int?) ?? 12;
+              final isPrivateRoom = data['visibility'] == 'private';
+              final color = isPrivateRoom
+                  ? const Color(0xFF7656A8)
+                  : const Color(0xFF267C78);
+              return RoomCard(
+                title: title,
+                subtitle: description.isEmpty
+                    ? 'غرفة ${isPrivateRoom ? 'خاصة' : 'عامة'} • $count مقعداً'
+                    : description,
+                listeners: 0,
+                color: color,
+                onTap: () => _openRoom(title),
+              );
+            }).toList(),
+          );
+        },
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const Padding(
+          padding: EdgeInsets.only(top: 18, bottom: 8),
+          child: Text('غرف المجتمع', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+        ),
+        roomList(
+          FirebaseFirestore.instance.collection('rooms')
+              .where('visibility', isEqualTo: 'public'),
+          emptyText: 'لا توجد غرف عامة منشأة بعد.',
+        ),
+        const Padding(
+          padding: EdgeInsets.only(top: 18, bottom: 8),
+          child: Text('غرفي الخاصة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+        ),
+        roomList(
+          FirebaseFirestore.instance.collection('rooms')
+              .where('visibility', isEqualTo: 'private')
+              .where('hostId', isEqualTo: user.uid),
+          emptyText: 'لم تنشئ غرفة خاصة بعد.',
+        ),
+      ],
+    );
+  }
 
   void _openRoom(String roomName) {
     Navigator.of(context).push(
@@ -577,21 +658,137 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _showCreateRoomInfo() {
+    final nameController = TextEditingController();
+    final descriptionController = TextEditingController();
+    var category = 'عام';
+    var isPrivate = false;
+    var micMode = 'approval';
+    var seatCount = 12;
+    var saving = false;
+
     showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('إنشاء غرفة'),
-        content: const Text(
-          'واجهة إنشاء الغرفة ستُفعّل بعد إضافة الحسابات والخادم وقواعد صلاحيات المضيفين.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('حسناً'),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('إنشاء غرفة جديدة'),
+            content: SizedBox(
+              width: 420,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: nameController,
+                      maxLength: 40,
+                      decoration: const InputDecoration(
+                        labelText: 'اسم الغرفة',
+                        hintText: 'مثال: مجلس الأصدقاء',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: descriptionController,
+                      maxLength: 160,
+                      maxLines: 2,
+                      decoration: const InputDecoration(labelText: 'وصف الغرفة'),
+                    ),
+                    const SizedBox(height: 8),
+                    DropdownButtonFormField<String>(
+                      value: category,
+                      decoration: const InputDecoration(labelText: 'التصنيف'),
+                      items: const ['عام', 'تعـارف', 'مجالس', 'هدوء', 'ألعاب']
+                          .map((value) => DropdownMenuItem(value: value, child: Text(value)))
+                          .toList(),
+                      onChanged: saving ? null : (value) {
+                        if (value != null) setDialogState(() => category = value);
+                      },
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('غرفة خاصة'),
+                      subtitle: const Text('تظهر في قائمة غرفك الخاصة فقط حالياً.'),
+                      value: isPrivate,
+                      onChanged: saving ? null : (value) => setDialogState(() => isPrivate = value),
+                    ),
+                    DropdownButtonFormField<String>(
+                      value: micMode,
+                      decoration: const InputDecoration(labelText: 'نظام المايك'),
+                      items: const [
+                        DropdownMenuItem(value: 'approval', child: Text('طلب مقعد — بموافقة المضيف')),
+                        DropdownMenuItem(value: 'open', child: Text('مفتوح للجميع')),
+                      ],
+                      onChanged: saving ? null : (value) {
+                        if (value != null) setDialogState(() => micMode = value);
+                      },
+                    ),
+                    DropdownButtonFormField<int>(
+                      value: seatCount,
+                      decoration: const InputDecoration(labelText: 'عدد المقاعد'),
+                      items: const [8, 10, 12, 14, 16, 20, 24]
+                          .map((value) => DropdownMenuItem(value: value, child: Text('$value مقعد')))
+                          .toList(),
+                      onChanged: saving ? null : (value) {
+                        if (value != null) setDialogState(() => seatCount = value);
+                      },
+                    ),
+                    if (isPrivate)
+                      const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: Text(
+                          'ملاحظة: الغرفة الخاصة محصورة بمالكها في هذه المرحلة؛ دعوات الأعضاء وكلمة المرور ستضاف بعد تجهيز تحقق آمن.',
+                          style: TextStyle(fontSize: 12, color: Colors.orangeAccent),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving ? null : () async {
+                  setDialogState(() => saving = true);
+                  try {
+                    await RoomService().createRoom(
+                      name: nameController.text,
+                      description: descriptionController.text,
+                      category: category,
+                      isPrivate: isPrivate,
+                      micMode: micMode,
+                      seatCount: seatCount,
+                    );
+                    if (!dialogContext.mounted) return;
+                    Navigator.pop(dialogContext);
+                    _openRoom(nameController.text.trim());
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تم إنشاء الغرفة وحفظ إعداداتها.')),
+                      );
+                    }
+                  } catch (error) {
+                    setDialogState(() => saving = false);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('تعذر إنشاء الغرفة: $error')),
+                    );
+                  }
+                },
+                child: saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('إنشاء الغرفة'),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
-    );
+    ).whenComplete(() {
+      nameController.dispose();
+      descriptionController.dispose();
+    });
   }
 }
 
