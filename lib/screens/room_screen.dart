@@ -181,7 +181,8 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<int> _resolveSeatIndex() async {
     final user = _currentUser;
     if (user == null) throw StateError('سجّل الدخول أولاً.');
-    final capacity = (_roomData?['seatCount'] as int?) ?? _seatCounts[seatLayout];
+    final configuredCapacity = (_roomData?['seatCount'] as int?) ?? _seatCounts[seatLayout];
+    final capacity = math.min(configuredCapacity, _seatCounts[seatLayout]);
     final snapshot = await _roomRef.collection('participants').get();
     final others = snapshot.docs.where((doc) => doc.id != user.uid).toList()
       ..sort((a, b) {
@@ -727,7 +728,9 @@ class _RoomScreenState extends State<RoomScreen> {
                 if (at is! Timestamp || bt is! Timestamp) return 0;
                 return at.compareTo(bt);
               });
-            final seatMembers = List<Map<String, dynamic>?>.filled(points.length, null);
+            final configuredCapacity = (_roomData?['seatCount'] as int?) ?? points.length;
+            final visiblePoints = points.take(math.min(points.length, configuredCapacity)).toList();
+            final seatMembers = List<Map<String, dynamic>?>.filled(visiblePoints.length, null);
             final unassignedMembers = <Map<String, dynamic>>[];
             for (final member in members) {
               final rawSeat = member['seatIndex'];
@@ -753,10 +756,10 @@ class _RoomScreenState extends State<RoomScreen> {
               final areaW = area.maxWidth;
               final areaH = area.maxHeight;
               return Stack(clipBehavior: Clip.hardEdge, children: [
-                for (var i = 0; i < points.length; i++)
+                for (var i = 0; i < visiblePoints.length; i++)
                   Positioned(
-                    left: (points[i].dx * areaW - 35).clamp(0.0, areaW - 70).toDouble(),
-                    top: (points[i].dy * areaH - 39).clamp(0.0, areaH - 78).toDouble(),
+                    left: (visiblePoints[i].dx * areaW - 35).clamp(0.0, areaW - 70).toDouble(),
+                    top: (visiblePoints[i].dy * areaH - 39).clamp(0.0, areaH - 78).toDouble(),
                     child: SizedBox(
                       width: 70,
                       height: 78,
