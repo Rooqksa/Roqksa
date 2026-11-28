@@ -58,12 +58,65 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          path = Path('android/app/build.gradle.kts')
-          content = path.read_text()
-          content = content.replace('compileSdk = flutter.compileSdkVersion', 'compileSdk = 34')
-          path.write_text(content)
-          if 'compileSdk = 34' not in content:
-              raise SystemExit('Failed to set Android compileSdk to 34')
+          import re
+
+          app_path = Path('android/app/build.gradle.kts')
+          app_content = app_path.read_text()
+          app_content, replacements = re.subn(
+              r'(?m)^\\s*compileSdk\\s*=.*
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build Android APK
+        run: flutter build apk --release
+
+      - name: Package mobile platform source
+        run: zip -r roqksa-mobile-platforms.zip android ios
+
+      - name: Upload Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: roqksa-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+      - name: Upload Android and iOS project folders
+        uses: actions/upload-artifact@v4
+        with:
+          name: roqksa-mobile-platforms
+          path: roqksa-mobile-platforms.zip
+          if-no-files-found: error
+,
+              '    compileSdk = 34',
+              app_content,
+              count=1,
+          )
+          if replacements == 0:
+              raise SystemExit('Could not find app compileSdk setting')
+          app_path.write_text(app_content)
+
+          root_path = Path('android/build.gradle.kts')
+          root_content = root_path.read_text()
+          marker = '// Agora: enforce compile SDK 34 for Android library subprojects.'
+          if marker not in root_content:
+              root_content += '''
+
+          // Agora: enforce compile SDK 34 for Android library subprojects.
+          subprojects {
+              afterEvaluate {
+                  val androidExtension = extensions.findByName("android")
+                  if (androidExtension != null) {
+                      val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull {
+                          it.name == "setCompileSdk" && it.parameterCount == 1
+                      }
+                      compileSdkSetter?.invoke(androidExtension, 34)
+                  }
+              }
+          }
+          '''
+          root_path.write_text(root_content)
+          print('Configured app and Android library compileSdk to 34')
           PY
 
       - name: Install dependencies
