@@ -58,12 +58,42 @@ jobs:
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           app_path = Path('android/app/build.gradle.kts')
-          app_content = app_path.read_text()
-          app_content, replacements = re.subn(
-              r'(?m)^\\s*compileSdk\\s*=.*
+          lines = app_path.read_text().splitlines()
+          found = False
+          for index, line in enumerate(lines):
+              if line.strip().startswith('compileSdk'):
+                  indent = line[:len(line) - len(line.lstrip())]
+                  lines[index] = indent + 'compileSdk = 34'
+                  found = True
+                  break
+          if not found:
+              raise SystemExit('Could not find app compileSdk setting')
+          app_path.write_text('\\n'.join(lines) + '\\n')
+
+          root_path = Path('android/build.gradle.kts')
+          root_content = root_path.read_text()
+          marker = '// Agora: enforce compile SDK 34 for Android library subprojects.'
+          if marker not in root_content:
+              root_content += '''
+
+          // Agora: enforce compile SDK 34 for Android library subprojects.
+          subprojects {
+              afterEvaluate {
+                  val androidExtension = extensions.findByName("android")
+                  if (androidExtension != null) {
+                      val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull {
+                          it.name == "setCompileSdk" && it.parameterCount == 1
+                      }
+                      compileSdkSetter?.invoke(androidExtension, 34)
+                  }
+              }
+          }
+          '''
+          root_path.write_text(root_content)
+          print('Configured app and Android library compileSdk to 34')
+          PY
 
       - name: Install dependencies
         run: flutter pub get
