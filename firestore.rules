@@ -174,6 +174,39 @@ service cloud.firestore {
         ]);
       allow delete: if signedIn()
         && resource.data.hostId == request.auth.uid;
+
+      // Live room presence: each participant may manage only their own
+      // presence document. Room members can read the live participant list.
+      match /participants/{participantUid} {
+        allow read: if signedIn();
+        allow create: if signedIn()
+          && request.auth.uid == participantUid
+          && request.resource.data.keys().hasOnly([
+            'uid', 'displayName', 'photoUrl', 'joinedAt', 'lastSeenAt'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() > 0
+          && request.resource.data.displayName.size() <= 60
+          && request.resource.data.photoUrl is string
+          && request.resource.data.joinedAt == request.time
+          && request.resource.data.lastSeenAt == request.time;
+        allow update: if signedIn()
+          && request.auth.uid == participantUid
+          && resource.data.uid == request.auth.uid
+          && request.resource.data.uid == resource.data.uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'displayName', 'photoUrl', 'lastSeenAt'
+          ])
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() > 0
+          && request.resource.data.displayName.size() <= 60
+          && request.resource.data.photoUrl is string
+          && request.resource.data.lastSeenAt == request.time;
+        allow delete: if signedIn()
+          && request.auth.uid == participantUid
+          && resource.data.uid == request.auth.uid;
+      }
     }
 
     match /reports/{reportId} {
