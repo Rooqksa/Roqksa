@@ -84,9 +84,9 @@ jobs:
           if marker not in root_content:
               root_content += '''
 
-          // Agora: enforce compile SDK 34 for Android library subprojects.
+          // Agora: enforce compile SDK 34 as Android library plugins are applied.
           subprojects {
-              afterEvaluate {
+              plugins.withId("com.android.library") {
                   val androidExtension = extensions.findByName("android")
                   if (androidExtension != null) {
                       val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull {
