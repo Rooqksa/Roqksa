@@ -159,7 +159,7 @@ class _RoomScreenState extends State<RoomScreen> {
     super.dispose();
   }
 
-  String get _roomDocumentId => widget.roomId ?? _roomDocumentId;
+  String get _roomDocumentId => widget.roomId ?? _channelNameForRoom(widget.roomName);
 
   String _channelNameForRoom(String name) {
     var hash = 0;
