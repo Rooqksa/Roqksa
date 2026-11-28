@@ -31,6 +31,55 @@ async function verify(token) {
   if(!ok) throw new Error("تعذر التحقق من هوية المستخدم.");
   return c;
 }
+function httpError(message, status = 403) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+async function firestoreDocument(path, idToken, fetchImpl = fetch) {
+  const url = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/${path}`;
+  const response = await fetchImpl(url, {
+    headers: { authorization: `Bearer ${idToken}` }
+  });
+  if (response.status === 404) return null;
+  if (response.status === 401 || response.status === 403) {
+    throw httpError("لا تملك صلاحية دخول هذه الغرفة.", 403);
+  }
+  if (!response.ok) {
+    throw httpError("تعذر التحقق من صلاحيات الغرفة حالياً.", 503);
+  }
+  return response.json();
+}
+export async function authorizeRoom(channel, uid, idToken, fetchImpl = fetch) {
+  const roomPath = `rooms/${encodeURIComponent(channel)}`;
+  const room = await firestoreDocument(roomPath, idToken, fetchImpl);
+  // Old built-in rooms predate Firestore room documents and keep their legacy channel IDs.
+  if (!room && channel.startsWith("roqksa_room_")) return true;
+  if (!room) throw httpError("الغرفة غير موجودة أو لم تعد متاحة.", 404);
+
+  const fields = room.fields || {};
+  if (fields.active?.booleanValue === false) {
+    throw httpError("هذه الغرفة غير نشطة حالياً.", 403);
+  }
+  const hostId = fields.hostId?.stringValue;
+  const micMode = fields.micMode?.stringValue || "open";
+  if (micMode === "open" || hostId === uid) return true;
+  if (micMode !== "approval") {
+    throw httpError("إعدادات المايك في الغرفة غير صالحة.", 403);
+  }
+
+  const grantPath = `rooms/${encodeURIComponent(channel)}/micGrants/${encodeURIComponent(uid)}`;
+  const grant = await firestoreDocument(grantPath, idToken, fetchImpl);
+  const grantFields = grant?.fields || {};
+  const seatIndex = Number(grantFields.seatIndex?.integerValue);
+  const seatCount = Number(fields.seatCount?.integerValue);
+  if (grantFields.active?.booleanValue !== true ||
+      !Number.isInteger(seatIndex) || seatIndex < 0 ||
+      !Number.isInteger(seatCount) || seatIndex >= seatCount) {
+    throw httpError("لم يمنحك مضيف الغرفة صلاحية الصعود إلى المايك.", 403);
+  }
+  return true;
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
@@ -45,6 +94,7 @@ export default { async fetch(request,env) {
     if(typeof channel!=="string"||!channel.length||new TextEncoder().encode(channel).length>64||
       !/^[A-Za-z0-9 _!#$%&()+,:;=?@^{}|~.-]+$/.test(channel))
       return reply({error:"اسم الغرفة غير صالح."},400,origin);
+    await authorizeRoom(channel,user.sub,m[1]);
     if(!env.AGORA_APP_ID||!env.AGORA_APP_CERTIFICATE)
       return reply({error:"إعدادات Agora غير مكتملة في Cloudflare."},500,origin);
     const uid=await uidFor(user.sub);
@@ -53,7 +103,7 @@ export default { async fetch(request,env) {
   } catch(e) {
     console.error("Agora token error:",e?.message||e);
     const message=e?.message||"تعذر إنشاء رمز الغرفة الصوتية.";
-    const status=/تسجيل الدخول|رمز|توقيع|هوية المستخدم|الحساب غير صالح|انتهت صلاحية/.test(message)?401:500;
+    const status=e?.status || (/تسجيل الدخول|رمز|توقيع|هوية المستخدم|الحساب غير صالح|انتهت صلاحية/.test(message)?401:500);
     return reply({error:message},status,origin);
   }
 }};
