@@ -283,6 +283,60 @@ test('room creation validates owner settings and keeps private rooms private', a
   }));
 });
 
+test('microphone requests require approval mode, valid seats, and host decisions', async () => {
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
+
+  await assertSucceeds(setDoc(doc(alice, 'rooms/mic-room'), {
+    hostId: 'alice',
+    title: 'غرفة المايك',
+    description: '',
+    category: 'عام',
+    visibility: 'public',
+    micMode: 'approval',
+    seatCount: 12,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+
+  const requestPath = 'rooms/mic-room/micRequests/request-bob';
+  const bobRequest = doc(bob, requestPath);
+  await assertSucceeds(setDoc(bobRequest, {
+    uid: 'bob',
+    displayName: 'Bob',
+    seatIndex: 2,
+    status: 'pending',
+    requestedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(bobRequest));
+  await assertSucceeds(getDoc(doc(alice, requestPath)));
+  await assertFails(getDoc(doc(mallory, requestPath)));
+  await assertFails(updateDoc(bobRequest, {
+    status: 'accepted',
+    decidedAt: serverTimestamp(),
+  }));
+
+  await assertSucceeds(updateDoc(doc(alice, requestPath), {
+    status: 'accepted',
+    decidedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(alice, requestPath), {
+    status: 'rejected',
+    decidedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(bob, 'rooms/mic-room/micRequests/out-of-range'), {
+    uid: 'bob',
+    displayName: 'Bob',
+    seatIndex: 12,
+    status: 'pending',
+    requestedAt: serverTimestamp(),
+  }));
+});
+
 test('room host can edit descriptive fields but cannot transfer ownership', async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'rooms/room-1'), {
