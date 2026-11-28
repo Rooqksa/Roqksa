@@ -2,7 +2,7 @@ name: Flutter checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, feature/cloudflare-agora-voice]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -45,34 +45,83 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Generate Android and iOS project folders
-        run: flutter create --platforms=android,ios --org com.roqksa .
+      - name: Generate Android project
+        run: flutter create --platforms=android --org com.roqksa .
+
+      - name: Set Android app compile SDK for Agora
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          app_path = Path('android/app/build.gradle.kts')
+          lines = app_path.read_text().splitlines()
+          for index, line in enumerate(lines):
+              if line.strip().startswith('compileSdk'):
+                  indent = line[:len(line) - len(line.lstrip())]
+                  lines[index] = indent + 'compileSdk = 34'
+                  break
+          else:
+              raise SystemExit('Could not find app compileSdk setting')
+          app_path.write_text('\n'.join(lines) + '\n')
+          print('Configured Android app compileSdk to 34')
+          PY
 
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Set Android plugin compile SDK for Agora
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          cache = Path.home() / '.pub-cache' / 'hosted' / 'pub.dev'
+          if not cache.exists():
+              raise SystemExit('Pub cache was not found')
+          changed = []
+          for path in cache.rglob('build.gradle*'):
+              if path.parent.name != 'android':
+                  continue
+              original = path.read_text()
+              lines = original.splitlines()
+              updated = []
+              modified = False
+              for line in lines:
+                  stripped = line.strip()
+                  if stripped.startswith('compileSdkVersion'):
+                      indent = line[:len(line) - len(line.lstrip())]
+                      line = indent + ('compileSdk = 34' if path.suffix == '.kts' else 'compileSdkVersion 34')
+                      modified = True
+                  elif stripped.startswith('compileSdk') and '=' in stripped:
+                      indent = line[:len(line) - len(line.lstrip())]
+                      line = indent + 'compileSdk = 34'
+                      modified = True
+                  updated.append(line)
+              if modified:
+                  path.write_text('\n'.join(updated) + '\n')
+                  changed.append(str(path))
+          print(f'Updated compileSdk in {len(changed)} Android plugin build files')
+          for item in changed:
+              print(item)
+          PY
+
       - name: Build Android APK
         run: flutter build apk --release
-
-      - name: Package mobile platform source
-        run: zip -r roqksa-mobile-platforms.zip android ios
 
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: roqksa-android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-
-      - name: Upload Android and iOS project folders
-        uses: actions/upload-artifact@v4
-        with:
-          name: roqksa-mobile-platforms
-          path: roqksa-mobile-platforms.zip
           if-no-files-found: error
