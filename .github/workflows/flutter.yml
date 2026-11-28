@@ -70,7 +70,7 @@ jobs:
                   break
           if not found:
               raise SystemExit('Could not find app compileSdk setting')
-          app_path.write_text('\\n'.join(lines) + '\\n')
+          app_path.write_text(chr(10).join(lines) + chr(10))
 
           root_path = Path('android/build.gradle.kts')
           root_content = root_path.read_text()
@@ -124,7 +124,7 @@ jobs:
           )
           if replacements == 0:
               raise SystemExit('Could not find app compileSdk setting')
-          app_path.write_text(app_content)
+          app_path.write_text(chr(10).join(lines) + chr(10))
 
           root_path = Path('android/build.gradle.kts')
           root_content = root_path.read_text()
