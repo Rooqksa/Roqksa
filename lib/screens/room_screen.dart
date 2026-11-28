@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import '../services/agora_voice_service.dart';
 
@@ -51,11 +52,14 @@ class _RoomScreenState extends State<RoomScreen> {
     super.initState();
     final configuredLayout = _seatCounts.indexOf(widget.initialSeatCount ?? 12);
     if (configuredLayout >= 0) seatLayout = configuredLayout;
-    _roomSubscription = FirebaseFirestore.instance
-        .collection('rooms').doc(_channelNameForRoom(widget.roomName))
-        .snapshots().listen((snapshot) {
-      if (mounted) setState(() => _roomData = snapshot.data());
-    });
+    // Widget previews and offline legacy rooms may run before Firebase is initialized.
+    if (Firebase.apps.isNotEmpty) {
+      _roomSubscription = FirebaseFirestore.instance
+          .collection('rooms').doc(_channelNameForRoom(widget.roomName))
+          .snapshots().listen((snapshot) {
+        if (mounted) setState(() => _roomData = snapshot.data());
+      });
+    }
     _joinRoomPresence();
   }
 
