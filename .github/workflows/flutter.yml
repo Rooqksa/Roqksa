@@ -45,14 +45,20 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      - name: Generate Android and iOS project folders
-        run: flutter create --platforms=android,ios --org com.roqksa .
+      - name: Generate Android project
+        run: flutter create --platforms=android --org com.roqksa .
 
       - name: Set Android compile SDK for Agora
         run: |
@@ -101,73 +107,9 @@ jobs:
       - name: Build Android APK
         run: flutter build apk --release
 
-      - name: Package mobile platform source
-        run: zip -r roqksa-mobile-platforms.zip android ios
-
       - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: roqksa-android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-
-      - name: Upload Android and iOS project folders
-        uses: actions/upload-artifact@v4
-        with:
-          name: roqksa-mobile-platforms
-          path: roqksa-mobile-platforms.zip
-          if-no-files-found: error
-,
-              '    compileSdk = 34',
-              app_content,
-              count=1,
-          )
-          if replacements == 0:
-              raise SystemExit('Could not find app compileSdk setting')
-          app_path.write_text(chr(10).join(lines) + chr(10))
-
-          root_path = Path('android/build.gradle.kts')
-          root_content = root_path.read_text()
-          marker = '// Agora: enforce compile SDK 34 for Android library subprojects.'
-          if marker not in root_content:
-              root_content += '''
-
-          // Agora: enforce compile SDK 34 for Android library subprojects.
-          subprojects {
-              afterEvaluate {
-                  val androidExtension = extensions.findByName("android")
-                  if (androidExtension != null) {
-                      val compileSdkSetter = androidExtension.javaClass.methods.firstOrNull {
-                          it.name == "setCompileSdk" && it.parameterCount == 1
-                      }
-                      compileSdkSetter?.invoke(androidExtension, 34)
-                  }
-              }
-          }
-          '''
-          root_path.write_text(root_content)
-          print('Configured app and Android library compileSdk to 34')
-          PY
-
-      - name: Install dependencies
-        run: flutter pub get
-
-      - name: Build Android APK
-        run: flutter build apk --release
-
-      - name: Package mobile platform source
-        run: zip -r roqksa-mobile-platforms.zip android ios
-
-      - name: Upload Android APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: roqksa-android-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-
-      - name: Upload Android and iOS project folders
-        uses: actions/upload-artifact@v4
-        with:
-          name: roqksa-mobile-platforms
-          path: roqksa-mobile-platforms.zip
           if-no-files-found: error
