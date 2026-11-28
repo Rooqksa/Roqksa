@@ -50,25 +50,19 @@ class RoomService {
 
     final roomId = roomIdForName(cleanName);
     final ref = _firestore.collection('rooms').doc(roomId);
-    await _firestore.runTransaction((transaction) async {
-      final existing = await transaction.get(ref);
-      if (existing.exists) {
-        throw StateError('اسم الغرفة مستخدم، اختر اسماً آخر.');
-      }
-      transaction.set(ref, {
-        'hostId': user.uid,
-        'title': cleanName,
-        'description': description.trim(),
-        'category': category,
-        'visibility': isPrivate ? 'private' : 'public',
-        'micMode': micMode,
-        'seatCount': seatCount,
-        'memberIds': [user.uid],
-        'moderatorIds': <String>[],
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-        'active': true,
-      });
+    await ref.set({
+      'hostId': user.uid,
+      'title': cleanName,
+      'description': description.trim(),
+      'category': category,
+      'visibility': isPrivate ? 'private' : 'public',
+      'micMode': micMode,
+      'seatCount': seatCount,
+      'memberIds': [user.uid],
+      'moderatorIds': <String>[],
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+      'active': true,
     });
     return roomId;
   }
