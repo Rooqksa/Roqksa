@@ -201,8 +201,26 @@ service cloud.firestore {
         && resource.data.hostId == request.auth.uid
         && request.resource.data.hostId == resource.data.hostId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'title', 'description', 'updatedAt'
-        ]);
+          'title', 'description', 'category', 'visibility',
+          'micMode', 'seatCount', 'updatedAt'
+        ])
+        && (!('title' in request.resource.data)
+          || (request.resource.data.title is string
+            && request.resource.data.title.size() >= 3
+            && request.resource.data.title.size() <= 40))
+        && (!('description' in request.resource.data)
+          || (request.resource.data.description is string
+            && request.resource.data.description.size() <= 160))
+        && (!('category' in request.resource.data)
+          || request.resource.data.category in ['تعـارف', 'مجالس', 'هدوء', 'ألعاب', 'عام'])
+        && (!('visibility' in request.resource.data)
+          || request.resource.data.visibility in ['public', 'private'])
+        && (!('micMode' in request.resource.data)
+          || request.resource.data.micMode in ['approval', 'open'])
+        && (!('seatCount' in request.resource.data)
+          || request.resource.data.seatCount in [8, 10, 12, 14, 16, 20, 24])
+        && (!('updatedAt' in request.resource.data)
+          || request.resource.data.updatedAt == request.time);
       allow delete: if signedIn()
         && resource.data.hostId == request.auth.uid;
 
