@@ -79,6 +79,7 @@ class _AuthScreenState extends State<AuthScreen> {
           'bio': '',
           'giftsCount': 0,
           'postsCount': 0,
+          'roomTrackingAllowed': false,
           'createdAt': now,
           'updatedAt': now,
         });
