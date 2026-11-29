@@ -152,9 +152,16 @@ exports.publishRoomTrackingLocation = onCall(async (request) => {
   const uid = requireAuth(request);
   const roomId = request.data?.roomId;
   if (!validUid(roomId)) throw new HttpsError("invalid-argument", "معرّف الغرفة غير صالح.");
-  const participant = await db.doc(`rooms/${roomId}/participants/${uid}`).get();
+  const [participant, profile] = await Promise.all([
+    db.doc(`rooms/${roomId}/participants/${uid}`).get(),
+    db.doc(`publicProfiles/${uid}`).get(),
+  ]);
   if (!participant.exists || participant.get("uid") !== uid) {
     throw new HttpsError("permission-denied", "يجب أن تكون عضواً داخل الغرفة أولاً.");
+  }
+  if (!profile.exists || profile.get("roomTrackingAllowed") !== true) {
+    await db.doc(`roomTrackingLocations/${uid}`).delete();
+    return { published: false };
   }
   await db.doc(`roomTrackingLocations/${uid}`).set({
     ownerId: uid, roomId, roomTitle: request.data?.roomTitle || "",
@@ -181,6 +188,7 @@ exports.setRoomTrackingPreference = onCall(async (request) => {
   }, { merge: true });
 
   if (!allowed) {
+    await db.doc(`roomTrackingLocations/${uid}`).delete();
     const grants = await db.collection(`roomTrackingGrants/${uid}/followers`).get();
     for (let start = 0; start < grants.docs.length; start += 450) {
       const batch = db.batch();
