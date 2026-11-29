@@ -138,6 +138,8 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['ownerId', 'roomId', 'roomTitle', 'updatedAt'])
         && request.resource.data.ownerId == ownerUid
         && request.resource.data.roomId is string
+        && request.resource.data.roomTitle is string
+        && request.resource.data.roomTitle.size() <= 60
         && request.resource.data.updatedAt == request.time
         && exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)/participants/$(ownerUid));
       allow delete: if isSelf(ownerUid);
