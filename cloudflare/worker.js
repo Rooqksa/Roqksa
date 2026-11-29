@@ -84,8 +84,9 @@ export async function authorizeRoom(channel, uid, idToken, fetchImpl = fetch) {
     const grantPath = `rooms/${encodeURIComponent(channel)}/micGrants/${encodeURIComponent(uid)}`;
     const grant = await firestoreDocument(grantPath, idToken, fetchImpl);
     const grantFields = grant?.fields || {};
-    const grantedSeat = Number(grantFields.seatIndex?.integerValue);
-    if (grantFields.active?.booleanValue !== true || grantedSeat !== participantSeat) {
+    // Mic approval grants speaking permission to the member, not to one fixed
+    // seat. Members may move between available seats without losing the grant.
+    if (grantFields.active?.booleanValue !== true) {
       throw httpError("لم يمنحك مضيف الغرفة صلاحية الصعود إلى المايك.", 403);
     }
     return true;
