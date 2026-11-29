@@ -118,7 +118,11 @@ class AgoraVoiceService {
         onAudioVolumeIndication: (connection, speakers, speakerNumber, totalVolume) {
           final active = <int>{};
           for (final speaker in speakers) {
-            if (speaker.volume > 5) active.add(speaker.uid == 0 ? uid : speaker.uid);
+            final volume = speaker.volume ?? 0;
+            final speakerUid = speaker.uid;
+            if (volume > 5 && speakerUid != null) {
+              active.add(speakerUid == 0 ? uid : speakerUid);
+            }
           }
           onSpeakingUsers(active);
         },
