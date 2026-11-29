@@ -146,6 +146,10 @@ class _RoomScreenState extends State<RoomScreen> {
       _presenceHeartbeat = Timer.periodic(const Duration(seconds: 40), (_) async {
         try {
           await ref.update({'lastSeenAt': FieldValue.serverTimestamp()});
+          await SocialService().publishRoom(
+            _roomDocumentId,
+            roomTitle: widget.roomName,
+          );
         } catch (_) {}
       });
     } catch (error) {
