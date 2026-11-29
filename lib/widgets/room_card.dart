@@ -88,10 +88,24 @@ class RoomCard extends StatelessWidget {
                           Container(
                             width: 6,
                             height: 6,
-                            decoration: const BoxDecoration(color: Color(0xFF70E6A8), shape: BoxShape.circle),
+                            decoration: BoxDecoration(
+                              color: listeners > 0
+                                  ? const Color(0xFF70E6A8)
+                                  : Colors.white38,
+                              shape: BoxShape.circle,
+                            ),
                           ),
                           const SizedBox(width: 5),
-                          const Text('مباشر الآن', style: TextStyle(color: Color(0xFF70E6A8), fontSize: 10, fontWeight: FontWeight.w700)),
+                          Text(
+                            listeners > 0 ? 'مباشر الآن' : 'بانتظار الأعضاء',
+                            style: TextStyle(
+                              color: listeners > 0
+                                  ? const Color(0xFF70E6A8)
+                                  : Colors.white54,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
                         ],
                       ),
                     ],
