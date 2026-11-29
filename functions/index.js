@@ -61,3 +61,6 @@ exports.createAgoraRtcToken = onCall(
     }
   }
 );
+
+// Trusted social and room-tracking endpoints.
+Object.assign(exports, require('./social'));
