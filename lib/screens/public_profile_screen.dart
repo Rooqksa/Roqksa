@@ -63,7 +63,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     ),
                     const SizedBox(height: 14),
                     Text(
-                      data['displayName'] as String? ?? 'عضو Roqksa',
+                      data['displayName'] as String? ?? 'عضو 3ynksa',
                       style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
                     ),
                     const SizedBox(height: 8),
