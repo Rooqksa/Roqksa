@@ -93,6 +93,8 @@ exports.requestRoomTracking = onCall(async (request) => {
     if (!profile.exists || profile.get("roomTrackingAllowed") !== true) {
       throw new HttpsError("permission-denied", "هذا الصديق لا يستقبل طلبات تتبّع حالياً.");
     }
+    const consentVersion = Number.isSafeInteger(profile.get("roomTrackingConsentVersion"))
+      ? profile.get("roomTrackingConsentVersion") : 0;
     const grant = await tx.get(db.doc(`roomTrackingGrants/${targetId}/followers/${uid}`));
     if (grant.exists && grant.get("active") === true) {
       throw new HttpsError("already-exists", "لديك موافقة تتبّع سارية بالفعل.");
@@ -100,7 +102,10 @@ exports.requestRoomTracking = onCall(async (request) => {
     if (existing.exists && existing.get("status") === "pending") {
       throw new HttpsError("already-exists", "طلب التتبّع قيد الانتظار بالفعل.");
     }
-    tx.set(requestRef, { requesterId: uid, targetId, status: "pending", createdAt: FieldValue.serverTimestamp() });
+    tx.set(requestRef, {
+      requesterId: uid, targetId, status: "pending", consentVersion,
+      createdAt: FieldValue.serverTimestamp(),
+    });
   });
   return { status: "pending" };
 });
@@ -124,8 +129,14 @@ exports.respondRoomTrackingRequest = onCall(async (request) => {
       if (!profile.exists || profile.get("roomTrackingAllowed") !== true) {
         throw new HttpsError("permission-denied", "أوقف صاحب الحساب استقبال طلبات التتبّع.");
       }
+      const consentVersion = Number.isSafeInteger(profile.get("roomTrackingConsentVersion"))
+        ? profile.get("roomTrackingConsentVersion") : 0;
+      if (pending.get("consentVersion") !== consentVersion) {
+        throw new HttpsError("failed-precondition", "انتهت صلاحية طلب التتبّع بعد تغيير إعداد الخصوصية.");
+      }
       tx.set(db.doc(`roomTrackingGrants/${uid}/followers/${requesterId}`), {
-        ownerId: uid, followerId: requesterId, active: true, approvedAt: FieldValue.serverTimestamp(),
+        ownerId: uid, followerId: requesterId, active: true, consentVersion,
+        approvedAt: FieldValue.serverTimestamp(),
       });
     }
     tx.delete(requestRef);
@@ -185,10 +196,18 @@ exports.setRoomTrackingPreference = onCall(async (request) => {
   if (typeof allowed !== "boolean") {
     throw new HttpsError("invalid-argument", "قيمة خصوصية التتبّع غير صالحة.");
   }
-  await db.doc(`publicProfiles/${uid}`).set({
-    roomTrackingAllowed: allowed,
-    updatedAt: FieldValue.serverTimestamp(),
-  }, { merge: true });
+  const profileRef = db.doc(`publicProfiles/${uid}`);
+  await db.runTransaction(async (tx) => {
+    const profile = await tx.get(profileRef);
+    const currentVersion = profile.exists
+      && Number.isSafeInteger(profile.get("roomTrackingConsentVersion"))
+      ? profile.get("roomTrackingConsentVersion") : 0;
+    tx.set(profileRef, {
+      roomTrackingAllowed: allowed,
+      roomTrackingConsentVersion: currentVersion + 1,
+      updatedAt: FieldValue.serverTimestamp(),
+    }, { merge: true });
+  });
 
   if (!allowed) {
     await db.doc(`roomTrackingLocations/${uid}`).delete();
