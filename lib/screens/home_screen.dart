@@ -26,37 +26,6 @@ class _HomeScreenState extends State<HomeScreen> {
   static const Color gold = Color(0xFFFFC86B);
   static const Color purple = Color(0xFF27D7D0);
 
-  final List<Map<String, dynamic>> rooms = [
-    {
-      'title': 'سوالف آخر الليل',
-      'subtitle': 'ضحك • تعارف • أصدقاء',
-      'listeners': 128,
-      'color': Color(0xFF287E91),
-      'category': 0,
-    },
-    {
-      'title': 'مجلس Roqksa',
-      'subtitle': 'أهلاً بالجميع في مجلسنا',
-      'listeners': 76,
-      'color': Color(0xFF267C78),
-      'category': 1,
-    },
-    {
-      'title': 'موسيقى وهدوء',
-      'subtitle': 'مساحة للاسترخاء والدردشة',
-      'listeners': 42,
-      'color': Color(0xFF66558D),
-      'category': 2,
-    },
-    {
-      'title': 'تحدي الأسئلة',
-      'subtitle': 'شاركنا التحدي واربح قلوباً',
-      'listeners': 91,
-      'color': Color(0xFF987044),
-      'category': 1,
-    },
-  ];
-
   @override
   Widget build(BuildContext context) {
     return Directionality(
@@ -169,7 +138,7 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() => selectedTab = 1);
         }),
         const SizedBox(height: 11),
-        ...rooms.take(3).map(_buildRoomCard),
+        _buildLiveRooms(),
         const SizedBox(height: 8),
         _buildCreateRoomButton(),
       ],
@@ -261,10 +230,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildRoomsPage() {
     const categories = ['الكل', 'تعارف', 'مجالس', 'هدوء'];
-    final visibleRooms = rooms.where((room) {
-      return selectedCategory == 0 || room['category'] == selectedCategory - 1;
-    }).toList();
-
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
@@ -302,7 +267,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
         const SizedBox(height: 18),
-        ...visibleRooms.map(_buildRoomCard),
         _buildLiveRooms(),
         _buildCreateRoomButton(),
       ],
@@ -529,16 +493,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildRoomCard(Map<String, dynamic> room) {
-    return RoomCard(
-      title: room['title'] as String,
-      subtitle: room['subtitle'] as String,
-      listeners: room['listeners'] as int,
-      color: room['color'] as Color,
-      onTap: () => _openRoom(room['title'] as String),
-    );
-  }
-
   Widget _buildCreateRoomButton() {
     return OutlinedButton.icon(
       onPressed: _showCreateRoomInfo,
@@ -568,6 +522,9 @@ class _HomeScreenState extends State<HomeScreen> {
       );
     }
 
+    const categoryValues = ['', 'تعـارف', 'مجالس', 'هدوء'];
+    final selectedCategoryValue = categoryValues[selectedCategory];
+
     Widget roomList(Query<Map<String, dynamic>> query, {required String emptyText}) {
       return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: query.snapshots(),
@@ -584,7 +541,10 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Center(child: CircularProgressIndicator()),
             );
           }
-          final docs = snapshot.data?.docs ?? [];
+          final docs = (snapshot.data?.docs ?? []).where((doc) {
+            return selectedCategory == 0 ||
+                doc.data()['category'] == selectedCategoryValue;
+          }).toList();
           if (docs.isEmpty) {
             return Padding(
               padding: const EdgeInsets.all(12),
@@ -601,14 +561,26 @@ class _HomeScreenState extends State<HomeScreen> {
               final color = isPrivateRoom
                   ? const Color(0xFF7656A8)
                   : const Color(0xFF267C78);
-              return RoomCard(
-                title: title,
-                subtitle: description.isEmpty
-                    ? 'غرفة ${isPrivateRoom ? 'خاصة' : 'عامة'} • $count مقعداً'
-                    : description,
-                listeners: 0,
-                color: color,
-                onTap: () => _openRoom(title, seatCount: count, roomId: doc.id),
+              return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: doc.reference.collection('participants').snapshots(),
+                builder: (context, presenceSnapshot) {
+                  final now = DateTime.now();
+                  final listenerCount = (presenceSnapshot.data?.docs ?? [])
+                      .where((participant) {
+                    final lastSeen = participant.data()['lastSeenAt'];
+                    return lastSeen is Timestamp &&
+                        now.difference(lastSeen.toDate()).inSeconds <= 100;
+                  }).length;
+                  return RoomCard(
+                    title: title,
+                    subtitle: description.isEmpty
+                        ? 'غرفة ${isPrivateRoom ? 'خاصة' : 'عامة'} • $count مقعداً'
+                        : description,
+                    listeners: listenerCount,
+                    color: color,
+                    onTap: () => _openRoom(title, seatCount: count, roomId: doc.id),
+                  );
+                },
               );
             }).toList(),
           );
@@ -625,7 +597,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         roomList(
           FirebaseFirestore.instance.collection('rooms')
-              .where('visibility', isEqualTo: 'public'),
+              .where('visibility', isEqualTo: 'public')
+              .where('active', isEqualTo: true),
           emptyText: 'لا توجد غرف عامة منشأة بعد.',
         ),
         const Padding(
@@ -635,6 +608,7 @@ class _HomeScreenState extends State<HomeScreen> {
         roomList(
           FirebaseFirestore.instance.collection('rooms')
               .where('visibility', isEqualTo: 'private')
+              .where('active', isEqualTo: true)
               .where('memberIds', arrayContains: user.uid),
           emptyText: 'لا توجد غرف خاصة أو دعوات متاحة لك.',
         ),
@@ -658,7 +632,7 @@ class _HomeScreenState extends State<HomeScreen> {
     showSearch(
       context: context,
       delegate: _RoomSearchDelegate(
-        rooms: rooms,
+        firestore: FirebaseFirestore.instance,
         onOpen: _openRoom,
       ),
     );
@@ -810,10 +784,10 @@ class _HomeScreenState extends State<HomeScreen> {
 }
 
 class _RoomSearchDelegate extends SearchDelegate<void> {
-  _RoomSearchDelegate({required this.rooms, required this.onOpen});
+  _RoomSearchDelegate({required this.firestore, required this.onOpen});
 
-  final List<Map<String, dynamic>> rooms;
-  final ValueChanged<String> onOpen;
+  final FirebaseFirestore firestore;
+  final void Function(String roomName, {int? seatCount, String? roomId}) onOpen;
 
   @override
   String get searchFieldLabel => 'ابحث عن غرفة';
@@ -836,32 +810,50 @@ class _RoomSearchDelegate extends SearchDelegate<void> {
   Widget buildSuggestions(BuildContext context) => _buildMatches(context);
 
   Widget _buildMatches(BuildContext buildContext) {
-    final matches = rooms.where((room) {
-      return (room['title'] as String).contains(query.trim());
-    }).toList();
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: firestore.collection('rooms')
+          .where('visibility', isEqualTo: 'public')
+          .where('active', isEqualTo: true)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(child: Text('تعذر البحث عن الغرف حالياً.'));
+        }
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final term = query.trim().toLowerCase();
+        final matches = (snapshot.data?.docs ?? []).where((doc) {
+          final title = (doc.data()['title'] as String? ?? '').toLowerCase();
+          return term.isEmpty || title.contains(term);
+        }).toList();
 
-    if (matches.isEmpty) {
-      return const Center(child: Text('لا توجد غرف مطابقة'));
-    }
+        if (matches.isEmpty) {
+          return const Center(child: Text('لا توجد غرف عامة مطابقة حالياً.'));
+        }
 
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: matches.map((room) {
-        return ListTile(
-          leading: CircleAvatar(
-            backgroundColor: room['color'] as Color,
-            child: const Icon(Icons.mic, color: Colors.white),
-          ),
-          title: Text(room['title'] as String),
-          subtitle: Text(room['subtitle'] as String),
-          trailing: const Icon(Icons.chevron_left),
-          onTap: () {
-            final name = room['title'] as String;
-            close(buildContext, null);
-            onOpen(name);
-          },
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: matches.map((doc) {
+            final data = doc.data();
+            final name = data['title'] as String? ?? 'غرفة';
+            final description = data['description'] as String? ?? '';
+            final seats = data['seatCount'] as int? ?? 12;
+            return ListTile(
+              leading: const CircleAvatar(
+                child: Icon(Icons.mic, color: Colors.white),
+              ),
+              title: Text(name),
+              subtitle: Text(description.isEmpty ? 'غرفة عامة • $seats مقعداً' : description),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () {
+                close(buildContext, null);
+                onOpen(name, seatCount: seats, roomId: doc.id);
+              },
+            );
+          }).toList(),
         );
-      }).toList(),
+      },
     );
   }
 }
