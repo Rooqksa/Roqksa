@@ -63,14 +63,12 @@ service cloud.firestore {
         && request.resource.data.giftsCount == 0
         && request.resource.data.postsCount == 0
         && (!('roomTrackingAllowed' in request.resource.data)
-          || request.resource.data.roomTrackingAllowed is bool);
+          || request.resource.data.roomTrackingAllowed == false);
       allow update: if isSelf(uid)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'roomTrackingAllowed', 'updatedAt'
-        ])
-        && (!('roomTrackingAllowed' in request.resource.data)
-          || request.resource.data.roomTrackingAllowed is bool);
+          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'updatedAt'
+        ]);
       allow delete: if false;
     }
 
