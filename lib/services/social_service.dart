@@ -50,6 +50,11 @@ class SocialService {
     return _firestore.collection('roomTrackingLocations').doc(friendId).snapshots();
   }
 
+  Stream<DocumentSnapshot<Map<String, dynamic>>> watchMyTrackingGrant(String targetId) {
+    return _firestore.collection('roomTrackingGrants').doc(targetId)
+        .collection('followers').doc(_uid).snapshots();
+  }
+
   Future<void> sendFriendRequest(String targetId) =>
       _call('sendFriendRequest', {'targetId': targetId});
 
