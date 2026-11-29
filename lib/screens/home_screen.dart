@@ -35,7 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'category': 0,
     },
     {
-      'title': 'مجلس Roqksa',
+      'title': 'مجلس 3ynksa',
       'subtitle': 'أهلاً بالجميع في مجلسنا',
       'listeners': 76,
       'color': Color(0xFF267C78),
@@ -79,7 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(width: 10),
               const Text(
-                'Roqksa',
+                '3ynksa',
                 style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5),
               ),
             ],
@@ -425,7 +425,7 @@ class _HomeScreenState extends State<HomeScreen> {
         message: myMoments.isEmpty ? null : myMoments.last,
       ),
       (title: 'صديق 1', icon: Icons.person_rounded, color: const Color(0xFFB76E83), message: 'مساء الورد 🌹'),
-      (title: 'صديق 2', icon: Icons.person_rounded, color: const Color(0xFF4C8190), message: 'أهلاً بأصدقاء Roqksa'),
+      (title: 'صديق 2', icon: Icons.person_rounded, color: const Color(0xFF4C8190), message: 'أهلاً بأصدقاء 3ynksa'),
       (title: 'صديق 3', icon: Icons.person_rounded, color: const Color(0xFF98713F), message: 'يوم جميل للجميع'),
       (title: 'صديق 4', icon: Icons.person_rounded, color: const Color(0xFF6E8A5C), message: 'نلتقي في الغرف'),
     ];
