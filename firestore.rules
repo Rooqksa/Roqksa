@@ -160,29 +160,83 @@ service cloud.firestore {
         && resource.data.ownerId == request.auth.uid;
     }
 
+    function canReadRoom(roomId) {
+      return signedIn()
+        && (
+          // Preserve legacy rooms whose parent document was never created.
+          !exists(/databases/$(database)/documents/rooms/$(roomId))
+          || !('visibility' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
+          || get(/databases/$(database)/documents/rooms/$(roomId)).data.visibility == 'public'
+          || get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          || request.auth.uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds
+        );
+    }
+
     match /rooms/{roomId} {
-      allow read: if signedIn();
+      allow read: if canReadRoom(roomId);
       allow create: if signedIn()
-        && request.resource.data.hostId == request.auth.uid;
+        && request.resource.data.keys().hasOnly([
+          'hostId', 'title', 'description', 'category', 'visibility',
+          'micMode', 'seatCount', 'memberIds', 'moderatorIds',
+          'createdAt', 'updatedAt', 'active'
+        ])
+        && request.resource.data.hostId == request.auth.uid
+        && request.resource.data.title is string
+        && request.resource.data.title.size() >= 3
+        && request.resource.data.title.size() <= 40
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 160
+        && request.resource.data.category in ['تعـارف', 'مجالس', 'هدوء', 'ألعاب', 'عام']
+        && request.resource.data.visibility in ['public', 'private']
+        && request.resource.data.micMode in ['approval', 'open']
+        && request.resource.data.seatCount in [8, 10, 12, 14, 16, 20, 24]
+        && request.resource.data.memberIds == [request.auth.uid]
+        && request.resource.data.moderatorIds == []
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.active == true;
       // Clients cannot transfer room ownership or alter live-session state.
       // Trusted backend functions will manage seats, participants and RTC state.
       allow update: if signedIn()
         && resource.data.hostId == request.auth.uid
         && request.resource.data.hostId == resource.data.hostId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'title', 'description', 'updatedAt'
-        ]);
+          'title', 'description', 'category', 'visibility',
+          'micMode', 'seatCount', 'memberIds', 'updatedAt'
+        ])
+        && (!('title' in request.resource.data)
+          || (request.resource.data.title is string
+            && request.resource.data.title.size() >= 3
+            && request.resource.data.title.size() <= 40))
+        && (!('description' in request.resource.data)
+          || (request.resource.data.description is string
+            && request.resource.data.description.size() <= 160))
+        && (!('category' in request.resource.data)
+          || request.resource.data.category in ['تعـارف', 'مجالس', 'هدوء', 'ألعاب', 'عام'])
+        && (!('visibility' in request.resource.data)
+          || request.resource.data.visibility in ['public', 'private'])
+        && (!('micMode' in request.resource.data)
+          || request.resource.data.micMode in ['approval', 'open'])
+        && (!('seatCount' in request.resource.data)
+          || request.resource.data.seatCount in [8, 10, 12, 14, 16, 20, 24])
+        && (!('memberIds' in request.resource.data)
+          || (request.resource.data.memberIds is list
+            && request.resource.data.memberIds.size() >= 1
+            && request.resource.data.memberIds.size() <= 100
+            && request.auth.uid in request.resource.data.memberIds))
+        && (!('updatedAt' in request.resource.data)
+          || request.resource.data.updatedAt == request.time);
       allow delete: if signedIn()
         && resource.data.hostId == request.auth.uid;
 
-      // Live room presence: each participant may manage only their own
-      // presence document. Room members can read the live participant list.
+      // Live room presence: only people allowed into the room can read it.
+      // Each participant may manage only their own presence document.
       match /participants/{participantUid} {
-        allow read: if signedIn();
-        allow create: if signedIn()
+        allow read: if canReadRoom(roomId);
+        allow create: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && request.resource.data.keys().hasOnly([
-            'uid', 'displayName', 'photoUrl', 'joinedAt', 'lastSeenAt'
+            'uid', 'displayName', 'photoUrl', 'joinedAt', 'lastSeenAt', 'seatIndex'
           ])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.displayName is string
@@ -190,22 +244,96 @@ service cloud.firestore {
           && request.resource.data.displayName.size() <= 60
           && request.resource.data.photoUrl is string
           && request.resource.data.joinedAt == request.time
-          && request.resource.data.lastSeenAt == request.time;
-        allow update: if signedIn()
+          && request.resource.data.lastSeenAt == request.time
+          && (
+            !('seatIndex' in request.resource.data)
+            || request.resource.data.seatIndex == null
+            || (request.resource.data.seatIndex is int
+              && request.resource.data.seatIndex >= 0
+              && request.resource.data.seatIndex < 24)
+          );
+        allow update: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && resource.data.uid == request.auth.uid
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'displayName', 'photoUrl', 'lastSeenAt'
+            'displayName', 'photoUrl', 'lastSeenAt', 'seatIndex'
           ])
           && request.resource.data.displayName is string
           && request.resource.data.displayName.size() > 0
           && request.resource.data.displayName.size() <= 60
           && request.resource.data.photoUrl is string
-          && request.resource.data.lastSeenAt == request.time;
-        allow delete: if signedIn()
+          && request.resource.data.lastSeenAt == request.time
+          && (
+            !('seatIndex' in request.resource.data)
+            || request.resource.data.seatIndex == null
+            || (request.resource.data.seatIndex is int
+              && request.resource.data.seatIndex >= 0
+              && request.resource.data.seatIndex < 24)
+          );
+        allow delete: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && resource.data.uid == request.auth.uid;
+      }
+
+      match /micGrants/{memberUid} {
+        allow read: if signedIn()
+          && (
+            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+            || memberUid == request.auth.uid
+          );
+        allow create, update: if signedIn()
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          && request.resource.data.keys().hasOnly([
+            'uid', 'seatIndex', 'active', 'grantedAt'
+          ])
+          && request.resource.data.uid == memberUid
+          && request.resource.data.seatIndex is int
+          && request.resource.data.seatIndex >= 0
+          && request.resource.data.seatIndex < get(/databases/$(database)/documents/rooms/$(roomId)).data.seatCount
+          && request.resource.data.active == true
+          && request.resource.data.grantedAt == request.time;
+        allow delete: if signedIn()
+          && (
+            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+            || memberUid == request.auth.uid
+          );
+      }
+
+      match /micRequests/{requestId} {
+        allow create: if signedIn()
+          && canReadRoom(roomId)
+          && exists(/databases/$(database)/documents/rooms/$(roomId))
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.micMode == 'approval'
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true
+          && request.resource.data.keys().hasOnly([
+            'uid', 'displayName', 'seatIndex', 'status', 'requestedAt'
+          ])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.displayName is string
+          && request.resource.data.displayName.size() > 0
+          && request.resource.data.displayName.size() <= 60
+          && request.resource.data.seatIndex is int
+          && request.resource.data.seatIndex >= 0
+          && request.resource.data.seatIndex < get(/databases/$(database)/documents/rooms/$(roomId)).data.seatCount
+          && request.resource.data.status == 'pending'
+          && request.resource.data.requestedAt == request.time;
+        allow read: if signedIn()
+          && (
+            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+            || resource.data.uid == request.auth.uid
+          );
+        allow update: if signedIn()
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          && resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
+          && request.resource.data.status in ['accepted', 'rejected']
+          && request.resource.data.decidedAt == request.time;
+        allow delete: if signedIn()
+          && (
+            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+            || resource.data.uid == request.auth.uid
+          );
       }
     }
 

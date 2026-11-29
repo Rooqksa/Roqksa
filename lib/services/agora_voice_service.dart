@@ -11,30 +11,22 @@ class AgoraVoiceService {
   static const String _tokenUrl = 'https://roqksa-agora.j222j2222.workers.dev/';
   RtcEngine? _engine;
   bool _joined = false;
+  bool _renewingToken = false;
   bool get isJoined => _joined;
 
-  Future<void> join({
-    required String channelName,
-    required ValueChanged<int> onRemoteUserJoined,
-    required ValueChanged<int> onRemoteUserLeft,
-    required VoidCallback onLocalJoin,
-  }) async {
-    if (_joined) return;
-    if (channelName.isEmpty || channelName.length > 64) {
-      throw ArgumentError.value(channelName, 'channelName', 'Invalid Agora channel name');
-    }
-    if (!kIsWeb) {
-      final permission = await Permission.microphone.request();
-      if (!permission.isGranted) throw StateError('لم يتم السماح باستخدام الميكروفون.');
-    }
+  Future<Map<String, dynamic>> _requestRtcToken(String channelName) async {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) throw StateError('يجب تسجيل الدخول إلى حسابك أولاً.');
     final idToken = await user.getIdToken(true);
-    if (idToken == null || idToken.isEmpty) throw StateError('تعذر التحقق من تسجيل الدخول.');
-
+    if (idToken == null || idToken.isEmpty) {
+      throw StateError('تعذر التحقق من تسجيل الدخول.');
+    }
     final response = await http.post(
       Uri.parse(_tokenUrl),
-      headers: {'Authorization': 'Bearer $idToken', 'Content-Type': 'application/json'},
+      headers: {
+        'Authorization': 'Bearer $idToken',
+        'Content-Type': 'application/json',
+      },
       body: jsonEncode({'channelName': channelName}),
     );
     Map<String, dynamic> data;
@@ -44,9 +36,51 @@ class AgoraVoiceService {
       throw StateError('استجابة خادم الصوت غير مفهومة. رمز الخطأ: ${response.statusCode}');
     }
     if (response.statusCode != 200) {
-      throw StateError(data['error']?.toString() ?? 'فشل إصدار رمز الصوت. رمز الخطأ: ${response.statusCode}');
+      throw StateError(data['error']?.toString() ??
+          'فشل إصدار رمز الصوت. رمز الخطأ: ${response.statusCode}');
     }
+    if (data['channelName'] != channelName) {
+      throw StateError('أعاد خادم الصوت قناة غير مطابقة للغرفة.');
+    }
+    return data;
+  }
 
+  Future<void> _renewRtcToken(RtcEngine engine, String channelName) async {
+    if (_renewingToken || !identical(_engine, engine) || !_joined) return;
+    _renewingToken = true;
+    try {
+      final data = await _requestRtcToken(channelName);
+      if (!identical(_engine, engine) || !_joined) return;
+      final token = data['token'];
+      if (token is! String || token.isEmpty) {
+        throw StateError('لم يصل رمز صوت جديد من الخادم.');
+      }
+      await engine.renewToken(token);
+    } catch (error) {
+      debugPrint('Agora token renewal failed: $error');
+      rethrow;
+    } finally {
+      _renewingToken = false;
+    }
+  }
+
+  Future<void> join({
+    required String channelName,
+    required ValueChanged<int> onRemoteUserJoined,
+    required ValueChanged<int> onRemoteUserLeft,
+    required VoidCallback onLocalJoin,
+    required ValueChanged<ConnectionStateType> onConnectionStateChanged,
+  }) async {
+    if (_joined) return;
+    if (_engine != null) await leave();
+    if (channelName.isEmpty || channelName.length > 64) {
+      throw ArgumentError.value(channelName, 'channelName', 'Invalid Agora channel name');
+    }
+    if (!kIsWeb) {
+      final permission = await Permission.microphone.request();
+      if (!permission.isGranted) throw StateError('لم يتم السماح باستخدام الميكروفون.');
+    }
+    final data = await _requestRtcToken(channelName);
     final appId = data['appId'] as String;
     final token = data['token'] as String;
     final uid = (data['uid'] as num).toInt();
@@ -62,9 +96,37 @@ class AgoraVoiceService {
         onJoinChannelSuccess: (connection, elapsed) {
           _joined = true;
           onLocalJoin();
+          onConnectionStateChanged(ConnectionStateType.connectionStateConnected);
+        },
+        onConnectionStateChanged: (connection, state, reason) {
+          if (state == ConnectionStateType.connectionStateConnected) {
+            _joined = true;
+          } else if (state == ConnectionStateType.connectionStateFailed ||
+              state == ConnectionStateType.connectionStateDisconnected) {
+            _joined = false;
+          }
+          onConnectionStateChanged(state);
+        },
+        onRejoinChannelSuccess: (connection, elapsed) {
+          _joined = true;
+          onConnectionStateChanged(ConnectionStateType.connectionStateConnected);
         },
         onUserJoined: (connection, remoteUid, elapsed) => onRemoteUserJoined(remoteUid),
         onUserOffline: (connection, remoteUid, reason) => onRemoteUserLeft(remoteUid),
+        onTokenPrivilegeWillExpire: (connection, token) async {
+          try {
+            await _renewRtcToken(engine, channelName);
+          } catch (error) {
+            debugPrint('Agora token is near expiry and renewal failed: $error');
+          }
+        },
+        onRequestToken: (connection) async {
+          try {
+            await _renewRtcToken(engine, channelName);
+          } catch (error) {
+            debugPrint('Agora requested a new token but renewal failed: $error');
+          }
+        },
       ));
       await engine.joinChannel(
         token: token,

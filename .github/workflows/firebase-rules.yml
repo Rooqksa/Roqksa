@@ -36,5 +36,8 @@ jobs:
       - name: Install rules test dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Run Firestore and Storage emulator tests
-        run: npm run test:rules
+      - name: Run Firestore, Storage, and Worker authorization tests
+        run: npm run test:all
+
+      - name: Validate Cloudflare Worker bundle without deploying
+        run: npx wrangler deploy --dry-run --outdir=/tmp/roqksa-worker-build

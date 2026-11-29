@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'profile_visitors_screen.dart';
@@ -189,6 +190,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ]),
                           ],
                         ),
+                      ),
+                      IconButton(
+                        tooltip: 'نسخ معرّف حسابك لدعوات الغرف',
+                        onPressed: _currentUser == null ? null : () async {
+                          await Clipboard.setData(ClipboardData(text: _currentUser!.uid));
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(content: Text('تم نسخ معرّف حسابك. أرسله لمالك الغرفة ليدعوك.')),
+                            );
+                          }
+                        },
+                        icon: const Icon(Icons.copy_rounded, color: ink),
                       ),
                       IconButton(
                         tooltip: 'تعديل الملف الشخصي',
