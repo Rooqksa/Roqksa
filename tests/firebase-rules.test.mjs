@@ -552,11 +552,12 @@ test('room tracking locations require friendship, active consent, and owner visi
     const db = context.firestore();
     await setDoc(doc(db, 'publicProfiles/alice'), {
       uid: 'alice', displayName: 'Alice', roomTrackingAllowed: true,
+      roomTrackingConsentVersion: 1,
     });
     await setDoc(doc(db, 'friendships/alice/friends/bob'), { status: 'accepted' });
     await setDoc(doc(db, 'friendships/bob/friends/alice'), { status: 'accepted' });
     await setDoc(doc(db, 'roomTrackingGrants/alice/followers/bob'), {
-      ownerId: 'alice', followerId: 'bob', active: true,
+      ownerId: 'alice', followerId: 'bob', active: true, consentVersion: 1,
     });
     await setDoc(doc(db, 'roomTrackingLocations/alice'), {
       ownerId: 'alice', roomId: 'room-1', roomTitle: 'مجلس الأصدقاء',
@@ -573,9 +574,28 @@ test('room tracking locations require friendship, active consent, and owner visi
 
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
-    await updateDoc(doc(db, 'publicProfiles/alice'), { roomTrackingAllowed: false });
+    await updateDoc(doc(db, 'publicProfiles/alice'), {
+      roomTrackingAllowed: false, roomTrackingConsentVersion: 2,
+    });
   });
   await assertFails(getDoc(doc(bob, 'roomTrackingLocations/alice')));
+
+  // Re-enabling tracking must not revive a grant from an earlier consent cycle.
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await updateDoc(doc(db, 'publicProfiles/alice'), {
+      roomTrackingAllowed: true, roomTrackingConsentVersion: 3,
+    });
+  });
+  await assertFails(getDoc(doc(bob, 'roomTrackingLocations/alice')));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await updateDoc(doc(db, 'roomTrackingGrants/alice/followers/bob'), {
+      consentVersion: 3,
+    });
+  });
+  await assertSucceeds(getDoc(doc(bob, 'roomTrackingLocations/alice')));
   await assertFails(setDoc(doc(bob, 'roomTrackingLocations/alice'), {
     ownerId: 'alice', roomId: 'room-1', roomTitle: 'تزوير',
     updatedAt: serverTimestamp(),
