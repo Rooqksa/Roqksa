@@ -150,6 +150,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ));
     } on FirebaseException catch (error) {
       if (mounted) _showInfo('تعذر حفظ الخصوصية', 'راجع اتصالك وصلاحيات الحساب: ${error.code}');
+    } catch (error) {
+      if (mounted) _showInfo('تعذر حفظ الخصوصية', error.toString());
     }
   }
 
