@@ -1292,7 +1292,6 @@ class _RoomScreenState extends State<RoomScreen> {
         ListTile(leading: const Icon(Icons.mic, color: aqua), title: const Text('طلبات الصعود للمايك', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showMicRequests(); }),
       ListTile(leading: const Icon(Icons.people, color: aqua), title: const Text('أعضاء الغرفة', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
       ListTile(leading: const Icon(Icons.lock, color: aqua), title: const Text('المقاعد والأقفال', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
-      ListTile(leading: const Icon(Icons.card_giftcard, color: aqua), title: const Text('الهدايا', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _giftSheet(); }),
     ])));
 }
 
