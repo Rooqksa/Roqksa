@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'profile_visitors_screen.dart';
+import 'friends_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -354,6 +355,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 menuRow(Icons.article_outlined, 'منشوراتي', () => _showInfo('منشوراتي', 'ستظهر منشوراتك هنا بعد تفعيل خدمة المنشورات.')),
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
                 menuRow(Icons.location_searching_rounded, 'خصوصية تتبّع الغرف', _editRoomTrackingPrivacy),
+                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
+                menuRow(Icons.people_alt_outlined, 'الأصدقاء والتتبّع', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FriendsScreen()))),
               ]),
             ),
             const SizedBox(height: 18),
