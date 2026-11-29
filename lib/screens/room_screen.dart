@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
 
 class RoomScreen extends StatefulWidget {
@@ -23,6 +24,7 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   bool _voiceConnecting = false, _voiceJoined = false, _micMuted = false;
+  bool _voiceReconnecting = false;
   bool speakerEnabled = true;
   int _remoteUsers = 0;
   final AgoraVoiceService _voiceService = AgoraVoiceService();
@@ -242,6 +244,7 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _handleMicAction() async {
+    if (_voiceReconnecting) return;
     if (_voiceJoined) {
       await _toggleVoice();
       return;
@@ -460,6 +463,34 @@ class _RoomScreenState extends State<RoomScreen> {
         },
         onRemoteUserLeft: (uid) {
           if (mounted) setState(() => _remoteUsers = math.max(0, _remoteUsers - 1));
+        },
+        onConnectionStateChanged: (state) {
+          if (!mounted) return;
+          final wasReconnecting = _voiceReconnecting;
+          setState(() {
+            _voiceReconnecting = state == ConnectionStateType.connectionStateReconnecting;
+            if (state == ConnectionStateType.connectionStateFailed ||
+                state == ConnectionStateType.connectionStateDisconnected) {
+              _voiceJoined = false;
+              _voiceConnecting = false;
+            } else if (state == ConnectionStateType.connectionStateConnected) {
+              _voiceJoined = true;
+              _voiceConnecting = false;
+            }
+          });
+          if (state == ConnectionStateType.connectionStateReconnecting) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('انقطع الاتصال مؤقتاً، جارٍ إعادة الاتصال بالصوت...')),
+            );
+          } else if (state == ConnectionStateType.connectionStateFailed) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('تعذرت إعادة الاتصال. اضغط تشغيل الصوت للمحاولة مجدداً.')),
+            );
+          } else if (state == ConnectionStateType.connectionStateConnected && wasReconnecting) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('عاد الاتصال بالغرفة الصوتية.')),
+            );
+          }
         },
       );
       if (mounted) {
@@ -927,6 +958,7 @@ class _RoomScreenState extends State<RoomScreen> {
     padding: const EdgeInsets.symmetric(horizontal: 5), constraints: const BoxConstraints(minWidth: 38));
 
   String get _voiceButtonLabel {
+    if (_voiceReconnecting) return 'جارٍ استعادة الاتصال';
     if (_voiceConnecting) return 'جاري الاتصال';
     if (_micRequestPending) return 'بانتظار الموافقة';
     if (_voiceJoined) return _micMuted ? 'فتح المايك' : 'كتم المايك';

@@ -69,8 +69,10 @@ class AgoraVoiceService {
     required ValueChanged<int> onRemoteUserJoined,
     required ValueChanged<int> onRemoteUserLeft,
     required VoidCallback onLocalJoin,
+    required ValueChanged<ConnectionStateType> onConnectionStateChanged,
   }) async {
     if (_joined) return;
+    if (_engine != null) await leave();
     if (channelName.isEmpty || channelName.length > 64) {
       throw ArgumentError.value(channelName, 'channelName', 'Invalid Agora channel name');
     }
@@ -94,6 +96,20 @@ class AgoraVoiceService {
         onJoinChannelSuccess: (connection, elapsed) {
           _joined = true;
           onLocalJoin();
+          onConnectionStateChanged(ConnectionStateType.connectionStateConnected);
+        },
+        onConnectionStateChanged: (connection, state, reason) {
+          if (state == ConnectionStateType.connectionStateConnected) {
+            _joined = true;
+          } else if (state == ConnectionStateType.connectionStateFailed ||
+              state == ConnectionStateType.connectionStateDisconnected) {
+            _joined = false;
+          }
+          onConnectionStateChanged(state);
+        },
+        onRejoinChannelSuccess: (connection, elapsed) {
+          _joined = true;
+          onConnectionStateChanged(ConnectionStateType.connectionStateConnected);
         },
         onUserJoined: (connection, remoteUid, elapsed) => onRemoteUserJoined(remoteUid),
         onUserOffline: (connection, remoteUid, reason) => onRemoteUserLeft(remoteUid),
