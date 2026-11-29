@@ -542,3 +542,38 @@ test('private conversation media stays blocked until membership authorization ex
   }));
   await assertFails(getBytes(objectRef));
 });
+
+test('room tracking locations require friendship, active consent, and owner visibility preference', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'publicProfiles/alice'), {
+      uid: 'alice', displayName: 'Alice', roomTrackingAllowed: true,
+    });
+    await setDoc(doc(db, 'friendships/alice/friends/bob'), { status: 'accepted' });
+    await setDoc(doc(db, 'friendships/bob/friends/alice'), { status: 'accepted' });
+    await setDoc(doc(db, 'roomTrackingGrants/alice/followers/bob'), {
+      ownerId: 'alice', followerId: 'bob', active: true,
+    });
+    await setDoc(doc(db, 'roomTrackingLocations/alice'), {
+      ownerId: 'alice', roomId: 'room-1', roomTitle: 'مجلس الأصدقاء',
+      updatedAt: Timestamp.now(),
+    });
+  });
+
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
+  await assertSucceeds(getDoc(doc(alice, 'roomTrackingLocations/alice')));
+  await assertSucceeds(getDoc(doc(bob, 'roomTrackingLocations/alice')));
+  await assertFails(getDoc(doc(mallory, 'roomTrackingLocations/alice')));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await updateDoc(doc(db, 'publicProfiles/alice'), { roomTrackingAllowed: false });
+  });
+  await assertFails(getDoc(doc(bob, 'roomTrackingLocations/alice')));
+  await assertFails(setDoc(doc(bob, 'roomTrackingLocations/alice'), {
+    ownerId: 'alice', roomId: 'room-1', roomTitle: 'تزوير',
+    updatedAt: serverTimestamp(),
+  }));
+});
