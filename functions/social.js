@@ -1,0 +1,169 @@
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
+const { getFirestore, FieldValue } = require("firebase-admin/firestore");
+
+const db = getFirestore();
+
+function requireAuth(request) {
+  if (!request.auth) throw new HttpsError("unauthenticated", "يجب تسجيل الدخول أولاً.");
+  return request.auth.uid;
+}
+
+function validUid(uid) {
+  return typeof uid === "string" && uid.length > 0 && uid.length <= 128;
+}
+
+async function assertFriends(a, b, tx) {
+  const aRef = db.doc(`friendships/${a}/friends/${b}`);
+  const bRef = db.doc(`friendships/${b}/friends/${a}`);
+  const [aDoc, bDoc] = await Promise.all([tx.get(aRef), tx.get(bRef)]);
+  if (!aDoc.exists || !bDoc.exists ||
+      aDoc.get("status") !== "accepted" || bDoc.get("status") !== "accepted") {
+    throw new HttpsError("failed-precondition", "هذه الميزة متاحة للأصدقاء المقبولين فقط.");
+  }
+}
+
+exports.sendFriendRequest = onCall(async (request) => {
+  const uid = requireAuth(request);
+  const targetId = request.data?.targetId;
+  if (!validUid(targetId) || targetId === uid) {
+    throw new HttpsError("invalid-argument", "معرّف الصديق غير صالح.");
+  }
+  const profile = await db.doc(`publicProfiles/${targetId}`).get();
+  if (!profile.exists) throw new HttpsError("not-found", "الحساب غير موجود.");
+  const ref = db.doc(`friendRequests/${targetId}/incoming/${uid}`);
+  await db.runTransaction(async (tx) => {
+    const existing = await tx.get(ref);
+    if (existing.exists && existing.get("status") === "pending") {
+      throw new HttpsError("already-exists", "طلب الصداقة مرسل مسبقاً.");
+    }
+    tx.set(ref, { senderId: uid, recipientId: targetId, status: "pending", createdAt: FieldValue.serverTimestamp() });
+  });
+  return { status: "pending" };
+});
+
+exports.respondFriendRequest = onCall(async (request) => {
+  const uid = requireAuth(request);
+  const senderId = request.data?.senderId;
+  const accept = request.data?.accept;
+  if (!validUid(senderId) || senderId === uid || typeof accept !== "boolean") {
+    throw new HttpsError("invalid-argument", "بيانات طلب الصداقة غير صالحة.");
+  }
+  const requestRef = db.doc(`friendRequests/${uid}/incoming/${senderId}`);
+  await db.runTransaction(async (tx) => {
+    const pending = await tx.get(requestRef);
+    if (!pending.exists || pending.get("status") !== "pending" || pending.get("senderId") !== senderId) {
+      throw new HttpsError("not-found", "طلب الصداقة غير موجود أو تمت معالجته.");
+    }
+    if (accept) {
+      const now = FieldValue.serverTimestamp();
+      tx.set(db.doc(`friendships/${uid}/friends/${senderId}`), { status: "accepted", friendId: senderId, acceptedAt: now });
+      tx.set(db.doc(`friendships/${senderId}/friends/${uid}`), { status: "accepted", friendId: uid, acceptedAt: now });
+    }
+    tx.delete(requestRef);
+  });
+  return { status: accept ? "accepted" : "rejected" };
+});
+
+exports.removeFriend = onCall(async (request) => {
+  const uid = requireAuth(request);
+  const friendId = request.data?.friendId;
+  if (!validUid(friendId) || friendId === uid) throw new HttpsError("invalid-argument", "معرّف الصديق غير صالح.");
+  const batch = db.batch();
+  batch.delete(db.doc(`friendships/${uid}/friends/${friendId}`));
+  batch.delete(db.doc(`friendships/${friendId}/friends/${uid}`));
+  batch.delete(db.doc(`roomTrackingGrants/${uid}/followers/${friendId}`));
+  batch.delete(db.doc(`roomTrackingGrants/${friendId}/followers/${uid}`));
+  batch.delete(db.doc(`roomTrackingRequests/${uid}/incoming/${friendId}`));
+  batch.delete(db.doc(`roomTrackingRequests/${friendId}/incoming/${uid}`));
+  await batch.commit();
+  return { removed: true };
+});
+
+exports.requestRoomTracking = onCall(async (request) => {
+  const uid = requireAuth(request);
+  const targetId = request.data?.targetId;
+  if (!validUid(targetId) || targetId === uid) throw new HttpsError("invalid-argument", "معرّف الصديق غير صالح.");
+  const requestRef = db.doc(`roomTrackingRequests/${targetId}/incoming/${uid}`);
+  await db.runTransaction(async (tx) => {
+    await assertFriends(uid, targetId, tx);
+    const [profile, existing] = await Promise.all([
+      tx.get(db.doc(`publicProfiles/${targetId}`)), tx.get(requestRef),
+    ]);
+    if (!profile.exists || profile.get("roomTrackingAllowed") !== true) {
+      throw new HttpsError("permission-denied", "هذا الصديق لا يستقبل طلبات تتبّع حالياً.");
+    }
+    const grant = await tx.get(db.doc(`roomTrackingGrants/${targetId}/followers/${uid}`));
+    if (grant.exists && grant.get("active") === true) {
+      throw new HttpsError("already-exists", "لديك موافقة تتبّع سارية بالفعل.");
+    }
+    if (existing.exists && existing.get("status") === "pending") {
+      throw new HttpsError("already-exists", "طلب التتبّع قيد الانتظار بالفعل.");
+    }
+    tx.set(requestRef, { requesterId: uid, targetId, status: "pending", createdAt: FieldValue.serverTimestamp() });
+  });
+  return { status: "pending" };
+});
+
+exports.respondRoomTrackingRequest = onCall(async (request) => {
+  const uid = requireAuth(request);
+  const requesterId = request.data?.requesterId;
+  const approve = request.data?.approve;
+  if (!validUid(requesterId) || requesterId === uid || typeof approve !== "boolean") {
+    throw new HttpsError("invalid-argument", "بيانات طلب التتبّع غير صالحة.");
+  }
+  const requestRef = db.doc(`roomTrackingRequests/${uid}/incoming/${requesterId}`);
+  await db.runTransaction(async (tx) => {
+    const pending = await tx.get(requestRef);
+    if (!pending.exists || pending.get("status") !== "pending") {
+      throw new HttpsError("not-found", "طلب التتبّع غير موجود أو تمت معالجته.");
+    }
+    await assertFriends(uid, requesterId, tx);
+    if (approve) {
+      const profile = await tx.get(db.doc(`publicProfiles/${uid}`));
+      if (!profile.exists || profile.get("roomTrackingAllowed") !== true) {
+        throw new HttpsError("permission-denied", "أوقف صاحب الحساب استقبال طلبات التتبّع.");
+      }
+      tx.set(db.doc(`roomTrackingGrants/${uid}/followers/${requesterId}`), {
+        ownerId: uid, followerId: requesterId, active: true, approvedAt: FieldValue.serverTimestamp(),
+      });
+    }
+    tx.delete(requestRef);
+  });
+  return { status: approve ? "approved" : "rejected" };
+});
+
+exports.stopRoomTracking = onCall(async (request) => {
+  const uid = requireAuth(request);
+  const targetId = request.data?.targetId;
+  const revokeFollowerId = request.data?.revokeFollowerId;
+  if (validUid(targetId) && !revokeFollowerId && targetId !== uid) {
+    await db.doc(`roomTrackingGrants/${targetId}/followers/${uid}`).delete();
+    return { stopped: true };
+  }
+  if (validUid(revokeFollowerId) && !targetId && revokeFollowerId !== uid) {
+    await db.doc(`roomTrackingGrants/${uid}/followers/${revokeFollowerId}`).delete();
+    return { revoked: true };
+  }
+  throw new HttpsError("invalid-argument", "حدد الصديق الذي تريد إيقاف تتبّعه أو منعه من تتبّعك.");
+});
+
+exports.publishRoomTrackingLocation = onCall(async (request) => {
+  const uid = requireAuth(request);
+  const roomId = request.data?.roomId;
+  if (!validUid(roomId)) throw new HttpsError("invalid-argument", "معرّف الغرفة غير صالح.");
+  const participant = await db.doc(`rooms/${roomId}/participants/${uid}`).get();
+  if (!participant.exists || participant.get("uid") !== uid) {
+    throw new HttpsError("permission-denied", "يجب أن تكون عضواً داخل الغرفة أولاً.");
+  }
+  await db.doc(`roomTrackingLocations/${uid}`).set({
+    ownerId: uid, roomId, roomTitle: request.data?.roomTitle || "",
+    updatedAt: FieldValue.serverTimestamp(),
+  });
+  return { published: true };
+});
+
+exports.clearRoomTrackingLocation = onCall(async (request) => {
+  const uid = requireAuth(request);
+  await db.doc(`roomTrackingLocations/${uid}`).delete();
+  return { cleared: true };
+});
