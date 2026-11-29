@@ -20,8 +20,9 @@ Future<void> main() async {
         measurementId: 'G-70KQKQXV4N',
       ),
     );
-  } else if (defaultTargetPlatform == TargetPlatform.android) {
-    // Android reads its configuration from android/app/google-services.json.
+  } else if (defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS) {
+    // Android and iOS load their native Firebase configuration files.
     await Firebase.initializeApp();
   }
 
