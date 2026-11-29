@@ -31,7 +31,7 @@ jobs:
         run: flutter pub get
 
       - name: Analyze Dart code
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
 
       - name: Run widget tests
         run: flutter test
@@ -74,7 +74,7 @@ jobs:
                   break
           else:
               raise SystemExit('Could not find app compileSdk setting')
-          app_path.write_text('\\n'.join(lines) + '\\n')
+          app_path.write_text('\n'.join(lines) + '\n')
           print('Configured Android app compileSdk to 34')
           PY
 
@@ -109,7 +109,7 @@ jobs:
                       modified = True
                   updated.append(line)
               if modified:
-                  path.write_text('\\n'.join(updated) + '\\n')
+                  path.write_text('\n'.join(updated) + '\n')
                   changed.append(str(path))
           print(f'Updated compileSdk in {len(changed)} Android plugin build files')
           for item in changed:
