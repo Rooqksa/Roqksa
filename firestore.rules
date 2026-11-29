@@ -57,16 +57,20 @@ service cloud.firestore {
       allow create: if isSelf(uid)
         && request.resource.data.keys().hasOnly([
           'uid', 'displayName', 'photoUrl', 'bio', 'country', 'hideCountry',
-          'giftsCount', 'postsCount', 'createdAt', 'updatedAt'
+          'giftsCount', 'postsCount', 'roomTrackingAllowed', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.uid == uid
         && request.resource.data.giftsCount == 0
-        && request.resource.data.postsCount == 0;
+        && request.resource.data.postsCount == 0
+        && (!('roomTrackingAllowed' in request.resource.data)
+          || request.resource.data.roomTrackingAllowed is bool);
       allow update: if isSelf(uid)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'updatedAt'
-        ]);
+          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'roomTrackingAllowed', 'updatedAt'
+        ])
+        && (!('roomTrackingAllowed' in request.resource.data)
+          || request.resource.data.roomTrackingAllowed is bool);
       allow delete: if false;
     }
 
