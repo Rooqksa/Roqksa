@@ -630,13 +630,13 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         const Padding(
           padding: EdgeInsets.only(top: 18, bottom: 8),
-          child: Text('غرفي الخاصة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
+          child: Text('غرفي الخاصة والدعوات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
         ),
         roomList(
           FirebaseFirestore.instance.collection('rooms')
               .where('visibility', isEqualTo: 'private')
-              .where('hostId', isEqualTo: user.uid),
-          emptyText: 'لم تنشئ غرفة خاصة بعد.',
+              .where('memberIds', arrayContains: user.uid),
+          emptyText: 'لا توجد غرف خاصة أو دعوات متاحة لك.',
         ),
       ],
     );
