@@ -27,6 +27,7 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _voiceReconnecting = false;
   bool speakerEnabled = true;
   int _remoteUsers = 0;
+  Set<int> _speakingRtcUids = <int>{};
   final AgoraVoiceService _voiceService = AgoraVoiceService();
   int requestedSeat = -1;
   final messageController = TextEditingController();
@@ -244,6 +245,31 @@ class _RoomScreenState extends State<RoomScreen> {
     });
   }
 
+  Future<void> _moveMySeat(int seatIndex) async {
+    final user = _currentUser;
+    if (user == null || !_voiceJoined) return;
+    if (!_roomMetadataLoaded || _roomMetadataLoadFailed) return;
+    final lockedSeats = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
+    if (lockedSeats.contains(seatIndex)) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('هذا المايك مقفل.')));
+      return;
+    }
+    try {
+      final participants = await _roomRef.collection('participants').get();
+      final occupied = participants.docs.any((doc) => doc.id != user.uid && doc.data()['seatIndex'] == seatIndex && doc.data()['lastSeenAt'] is Timestamp && DateTime.now().difference((doc.data()['lastSeenAt'] as Timestamp).toDate()).inSeconds <= 100);
+      if (occupied) {
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('هذا المايك مستخدم حالياً.')));
+        return;
+      }
+      await _roomRef.collection('participants').doc(user.uid).update({'seatIndex': seatIndex, 'lastSeenAt': FieldValue.serverTimestamp()});
+      if (mounted) {
+        setState(() => requestedSeat = seatIndex);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('انتقلت إلى المايك ${seatIndex + 1}.')));
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر الانتقال إلى المايك: $error')));
+    }
+  }
   Future<void> _handleMicAction() async {
     if (_voiceReconnecting) return;
     if (_voiceJoined) {
@@ -456,8 +482,20 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       await _voiceService.join(
         channelName: _roomDocumentId,
-        onLocalJoin: () {
+        onLocalJoin: (rtcUid) async {
           if (mounted) setState(() => _voiceJoined = true);
+          final user = _currentUser;
+          if (user != null) {
+            try {
+              await _roomRef.collection('participants').doc(user.uid).update({
+                'rtcUid': rtcUid,
+                'lastSeenAt': FieldValue.serverTimestamp(),
+              });
+            } catch (_) {}
+          }
+        },
+        onSpeakingUsers: (uids) {
+          if (mounted) setState(() => _speakingRtcUids = uids);
         },
         onRemoteUserJoined: (uid) {
           if (mounted) setState(() => _remoteUsers++);
@@ -843,11 +881,17 @@ class _RoomScreenState extends State<RoomScreen> {
     final isMe = member?['uid'] == _currentUser?.uid;
     final lockedSeats = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
     final seatLocked = lockedSeats.contains(index);
+    final rtcUid = member?['rtcUid'];
+    final isSpeaking = rtcUid is num && _speakingRtcUids.contains(rtcUid.toInt());
     return Tooltip(
       message: seatLocked ? 'مقعد مقفل' : occupied ? name : 'مقعد فارغ',
       child: InkWell(
         borderRadius: BorderRadius.circular(50),
         onTap: () {
+          if (!occupied && _voiceJoined) {
+            _moveMySeat(index);
+            return;
+          }
           if (seatLocked && !occupied) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('هذا المقعد مقفل من مضيف الغرفة.')),
@@ -882,8 +926,8 @@ class _RoomScreenState extends State<RoomScreen> {
                 shape: BoxShape.circle,
                 color: seatLocked ? Colors.white.withOpacity(.07) : Colors.white.withOpacity(.17),
                 border: Border.all(
-                  color: occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
-                  width: occupied ? 2 : 1,
+                  color: isSpeaking ? green : occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
+                  width: isSpeaking ? 3 : occupied ? 2 : 1,
                 ),
                 boxShadow: occupied
                     ? [BoxShadow(color: aqua.withOpacity(.18), blurRadius: 12)]
@@ -901,7 +945,7 @@ class _RoomScreenState extends State<RoomScreen> {
             ),
             const SizedBox(height: 4),
             Text(
-              occupied ? (isMe ? '$name (أنت)' : name) : 'مقعد ${index + 1}',
+              isSpeaking ? 'يتحدث الآن' : occupied ? (isMe ? '$name (أنت)' : name) : 'مقعد ${index + 1}',
               maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: isMe ? green : Colors.white.withOpacity(.82),
