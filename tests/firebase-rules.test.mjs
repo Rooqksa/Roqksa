@@ -65,6 +65,7 @@ test('users can create only their own profile with the allowed fields', async ()
     bio: 'Hello',
     giftsCount: 0,
     postsCount: 0,
+    roomTrackingAllowed: false,
   };
   await assertSucceeds(setDoc(doc(db, 'publicProfiles/alice'), publicProfile));
   const bob = testEnv.authenticatedContext('bob').firestore();
@@ -76,6 +77,18 @@ test('users can create only their own profile with the allowed fields', async ()
   }));
   await assertFails(updateDoc(doc(db, 'publicProfiles/alice'), {
     giftsCount: 500,
+  }));
+  await assertSucceeds(updateDoc(doc(db, 'publicProfiles/alice'), {
+    roomTrackingAllowed: true,
+    updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(db, 'publicProfiles/alice'), {
+    roomTrackingAllowed: false,
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(db, 'publicProfiles/alice'), {
+    roomTrackingAllowed: 'yes',
+    updatedAt: serverTimestamp(),
   }));
 });
 
