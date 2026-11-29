@@ -248,10 +248,6 @@ service cloud.firestore {
           && request.resource.data.photoUrl is string
           && request.resource.data.joinedAt == request.time
           && request.resource.data.lastSeenAt == request.time
-          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['seatIndex'])
-            || request.resource.data.seatIndex == null
-            || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
-            || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats))
           && (
             !('seatIndex' in request.resource.data)
             || request.resource.data.seatIndex == null
@@ -259,10 +255,12 @@ service cloud.firestore {
               && request.resource.data.seatIndex >= 0
               && request.resource.data.seatIndex < 24)
           )
-          && (!('seatIndex' in request.resource.data)
+          && (
+            !('seatIndex' in request.resource.data)
             || request.resource.data.seatIndex == null
             || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
-            || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats));
+            || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats)
+          );
         allow update: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && resource.data.uid == request.auth.uid
@@ -281,6 +279,12 @@ service cloud.firestore {
             || (request.resource.data.seatIndex is int
               && request.resource.data.seatIndex >= 0
               && request.resource.data.seatIndex < 24)
+          )
+          && (
+            !request.resource.data.diff(resource.data).affectedKeys().hasAny(['seatIndex'])
+            || request.resource.data.seatIndex == null
+            || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
+            || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats)
           );
         allow delete: if canReadRoom(roomId)
           && request.auth.uid == participantUid
