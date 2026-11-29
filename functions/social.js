@@ -68,14 +68,15 @@ exports.removeFriend = onCall(async (request) => {
   const uid = requireAuth(request);
   const friendId = request.data?.friendId;
   if (!validUid(friendId) || friendId === uid) throw new HttpsError("invalid-argument", "معرّف الصديق غير صالح.");
-  const batch = db.batch();
-  batch.delete(db.doc(`friendships/${uid}/friends/${friendId}`));
-  batch.delete(db.doc(`friendships/${friendId}/friends/${uid}`));
-  batch.delete(db.doc(`roomTrackingGrants/${uid}/followers/${friendId}`));
-  batch.delete(db.doc(`roomTrackingGrants/${friendId}/followers/${uid}`));
-  batch.delete(db.doc(`roomTrackingRequests/${uid}/incoming/${friendId}`));
-  batch.delete(db.doc(`roomTrackingRequests/${friendId}/incoming/${uid}`));
-  await batch.commit();
+  await db.runTransaction(async (tx) => {
+    await assertFriends(uid, friendId, tx);
+    tx.delete(db.doc(`friendships/${uid}/friends/${friendId}`));
+    tx.delete(db.doc(`friendships/${friendId}/friends/${uid}`));
+    tx.delete(db.doc(`roomTrackingGrants/${uid}/followers/${friendId}`));
+    tx.delete(db.doc(`roomTrackingGrants/${friendId}/followers/${uid}`));
+    tx.delete(db.doc(`roomTrackingRequests/${uid}/incoming/${friendId}`));
+    tx.delete(db.doc(`roomTrackingRequests/${friendId}/incoming/${uid}`));
+  });
   return { removed: true };
 });
 
