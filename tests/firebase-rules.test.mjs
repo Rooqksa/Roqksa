@@ -78,11 +78,13 @@ test('users can create only their own profile with the allowed fields', async ()
   await assertFails(updateDoc(doc(db, 'publicProfiles/alice'), {
     giftsCount: 500,
   }));
-  await assertSucceeds(updateDoc(doc(db, 'publicProfiles/alice'), {
+  // The global tracking preference is server-managed so disabling it
+  // always revokes old grants; clients cannot toggle it directly.
+  await assertFails(updateDoc(doc(db, 'publicProfiles/alice'), {
     roomTrackingAllowed: true,
     updatedAt: serverTimestamp(),
   }));
-  await assertSucceeds(updateDoc(doc(db, 'publicProfiles/alice'), {
+  await assertFails(updateDoc(doc(db, 'publicProfiles/alice'), {
     roomTrackingAllowed: false,
     updatedAt: serverTimestamp(),
   }));
