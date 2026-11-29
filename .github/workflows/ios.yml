@@ -39,6 +39,11 @@ jobs:
       - name: Generate iOS project
         run: flutter create --platforms=ios --org com.roqksa .
 
+      - name: Install iOS Firebase configuration
+        run: |
+          mkdir -p ios/Runner
+          cp firebase/ios/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
+
       - name: Install dependencies
         run: flutter pub get
 
