@@ -1147,9 +1147,13 @@ class _RoomScreenState extends State<RoomScreen> {
           textDirection: TextDirection.rtl,
           child: AlertDialog(
             title: const Text('دعوة عضو'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+            content: SizedBox(
+              width: 420,
+              height: 360,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                 const Text('أدخل معرّف حساب Firebase UID للعضو. لن يتمكن من رؤية الغرفة أو بياناتها قبل إضافته هنا.'),
                 const SizedBox(height: 12),
                 TextField(
@@ -1189,7 +1193,9 @@ class _RoomScreenState extends State<RoomScreen> {
                         },
                       ),
                     ))),
-              ],
+                  ],
+                ),
+              ),
             ),
             actions: [
               TextButton(
