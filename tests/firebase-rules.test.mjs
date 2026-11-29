@@ -84,7 +84,9 @@ test('users can create only their own profile with the allowed fields', async ()
     roomTrackingAllowed: true,
     updatedAt: serverTimestamp(),
   }));
-  await assertFails(updateDoc(doc(db, 'publicProfiles/alice'), {
+  // Keeping the already-false preference unchanged is safe; the rule
+  // rejects changing this server-managed field to true.
+  await assertSucceeds(updateDoc(doc(db, 'publicProfiles/alice'), {
     roomTrackingAllowed: false,
     updatedAt: serverTimestamp(),
   }));
