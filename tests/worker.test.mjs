@@ -100,7 +100,7 @@ test('approval rooms reject participants outside the configured seat count', asy
   });
   await assert.rejects(
     authorizeRoom('room-approval', 'bob', 'test-token', fetchImpl),
-    /لم يمنحك مضيف الغرفة/,
+    /اختر مقعداً متاحاً/,
   );
 });
 
