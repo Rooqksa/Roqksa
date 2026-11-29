@@ -41,6 +41,11 @@ class SocialService {
         .collection('incoming').snapshots();
   }
 
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchOutgoingTrackingRequests() {
+    return _firestore.collection('roomTrackingRequestsByRequester').doc(_uid)
+        .collection('outgoing').snapshots();
+  }
+
   Stream<QuerySnapshot<Map<String, dynamic>>> watchTrackingFollowers() {
     return _firestore.collection('roomTrackingGrants').doc(_uid)
         .collection('followers').where('active', isEqualTo: true).snapshots();
@@ -72,6 +77,9 @@ class SocialService {
 
   Future<void> stopTrackingFriend(String targetId) =>
       _call('stopRoomTracking', {'targetId': targetId});
+
+  Future<void> cancelTrackingRequest(String targetId) =>
+      _call('stopRoomTracking', {'cancelTargetId': targetId});
 
   Future<void> revokeFollower(String followerId) =>
       _call('stopRoomTracking', {'revokeFollowerId': followerId});
