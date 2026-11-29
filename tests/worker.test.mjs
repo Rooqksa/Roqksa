@@ -92,11 +92,11 @@ test('approval rooms reject missing or inactive grants', async () => {
   );
 });
 
-test('approval rooms reject grants outside the configured seat count', async () => {
+test('approval rooms reject participants outside the configured seat count', async () => {
   const fetchImpl = fakeFetch({
     'rooms/room-approval': room('approval', 'alice', 8),
-    'rooms/room-approval/participants/bob': participant(7),
-    'rooms/room-approval/micGrants/bob': grant(8),
+    'rooms/room-approval/participants/bob': participant(8),
+    'rooms/room-approval/micGrants/bob': grant(7),
   });
   await assert.rejects(
     authorizeRoom('room-approval', 'bob', 'test-token', fetchImpl),
