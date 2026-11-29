@@ -39,5 +39,18 @@ jobs:
       - name: Run Firestore, Storage, and Worker authorization tests
         run: npm run test:all
 
+      - name: Set up Node.js 22 for Firebase Functions
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install Firebase Functions dependencies
+        working-directory: functions
+        run: npm install --no-audit --no-fund
+
+      - name: Check Firebase Functions JavaScript syntax
+        working-directory: functions
+        run: npm run lint
+
       - name: Validate Cloudflare Worker bundle without deploying
         run: npx wrangler deploy --dry-run --outdir=/tmp/roqksa-worker-build
