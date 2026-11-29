@@ -183,16 +183,23 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       subtitle: tracking
                           ? Text(roomTitle == null || roomTitle.isEmpty ? 'التتبّع مفعّل' : 'في الغرفة: ' + roomTitle)
                           : Text('UID: ' + shortId),
-                      trailing: IconButton(
-                        tooltip: tracking ? 'إيقاف التتبّع' : 'طلب تتبّع',
-                        onPressed: () => tracking
-                            ? _run(() => _social.stopTrackingFriend(friendId), 'أوقفت تتبّع هذا الصديق.')
-                            : _run(() => _social.requestRoomTracking(friendId), 'أرسلت طلب التتبّع، بانتظار موافقة صديقك.'),
-                        icon: Icon(
-                          tracking ? Icons.location_disabled_rounded : Icons.location_searching_rounded,
-                          color: tracking ? Colors.orange : const Color(0xFF31BFAE),
+                      trailing: Wrap(spacing: 0, children: [
+                        IconButton(
+                          tooltip: tracking ? 'إيقاف التتبّع' : 'طلب تتبّع',
+                          onPressed: () => tracking
+                              ? _run(() => _social.stopTrackingFriend(friendId), 'أوقفت تتبّع هذا الصديق.')
+                              : _run(() => _social.requestRoomTracking(friendId), 'أرسلت طلب التتبّع، بانتظار موافقة صديقك.'),
+                          icon: Icon(
+                            tracking ? Icons.location_disabled_rounded : Icons.location_searching_rounded,
+                            color: tracking ? Colors.orange : const Color(0xFF31BFAE),
+                          ),
                         ),
-                      ),
+                        IconButton(
+                          tooltip: 'إزالة الصديق',
+                          onPressed: () => _run(() => _social.removeFriend(friendId), 'تمت إزالة الصداقة وإلغاء صلاحيات التتبّع.'),
+                          icon: const Icon(Icons.person_remove_alt_1, color: Colors.redAccent),
+                        ),
+                      ]),
                     );
                   },
                 );
