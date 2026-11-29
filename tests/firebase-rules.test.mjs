@@ -262,6 +262,15 @@ test('room creation validates owner settings and keeps private rooms private', a
     memberIds: ['bob'],
     updatedAt: serverTimestamp(),
   }));
+  await assertFails(updateDoc(doc(bob, 'rooms/private-room'), {
+    title: 'محاولة تعديل من عضو مدعو',
+    updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(alice, 'rooms/private-room'), {
+    memberIds: ['alice'],
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(bob, 'rooms/private-room')));
 
   await assertSucceeds(setDoc(doc(alice, 'rooms/public-room'), {
     hostId: 'alice',
