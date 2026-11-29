@@ -68,7 +68,8 @@ class AgoraVoiceService {
     required String channelName,
     required ValueChanged<int> onRemoteUserJoined,
     required ValueChanged<int> onRemoteUserLeft,
-    required VoidCallback onLocalJoin,
+    required ValueChanged<int> onLocalJoin,
+    required ValueChanged<Set<int>> onSpeakingUsers,
     required ValueChanged<ConnectionStateType> onConnectionStateChanged,
   }) async {
     if (_joined) return;
@@ -92,10 +93,11 @@ class AgoraVoiceService {
         channelProfile: ChannelProfileType.channelProfileCommunication,
       ));
       await engine.enableAudio();
+      await engine.enableAudioVolumeIndication(interval: 300, smooth: 3, reportVad: true);
       engine.registerEventHandler(RtcEngineEventHandler(
         onJoinChannelSuccess: (connection, elapsed) {
           _joined = true;
-          onLocalJoin();
+          onLocalJoin(uid);
           onConnectionStateChanged(ConnectionStateType.connectionStateConnected);
         },
         onConnectionStateChanged: (connection, state, reason) {
@@ -113,6 +115,13 @@ class AgoraVoiceService {
         },
         onUserJoined: (connection, remoteUid, elapsed) => onRemoteUserJoined(remoteUid),
         onUserOffline: (connection, remoteUid, reason) => onRemoteUserLeft(remoteUid),
+        onAudioVolumeIndication: (connection, speakers, speakerNumber, totalVolume) {
+          final active = <int>{};
+          for (final speaker in speakers) {
+            if (speaker.volume > 5) active.add(speaker.uid == 0 ? uid : speaker.uid);
+          }
+          onSpeakingUsers(active);
+        },
         onTokenPrivilegeWillExpire: (connection, token) async {
           try {
             await _renewRtcToken(engine, channelName);
