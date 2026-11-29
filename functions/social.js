@@ -102,9 +102,12 @@ exports.requestRoomTracking = onCall(async (request) => {
     if (existing.exists && existing.get("status") === "pending") {
       throw new HttpsError("already-exists", "طلب التتبّع قيد الانتظار بالفعل.");
     }
+    const createdAt = FieldValue.serverTimestamp();
     tx.set(requestRef, {
-      requesterId: uid, targetId, status: "pending", consentVersion,
-      createdAt: FieldValue.serverTimestamp(),
+      requesterId: uid, targetId, status: "pending", consentVersion, createdAt,
+    });
+    tx.set(db.doc(`roomTrackingRequestsByRequester/${uid}/outgoing/${targetId}`), {
+      requesterId: uid, targetId, status: "pending", consentVersion, createdAt,
     });
   });
   return { status: "pending" };
@@ -140,6 +143,7 @@ exports.respondRoomTrackingRequest = onCall(async (request) => {
       });
     }
     tx.delete(requestRef);
+    tx.delete(db.doc(`roomTrackingRequestsByRequester/${requesterId}/outgoing/${uid}`));
   });
   return { status: approve ? "approved" : "rejected" };
 });
@@ -148,11 +152,23 @@ exports.stopRoomTracking = onCall(async (request) => {
   const uid = requireAuth(request);
   const targetId = request.data?.targetId;
   const revokeFollowerId = request.data?.revokeFollowerId;
-  if (validUid(targetId) && !revokeFollowerId && targetId !== uid) {
+  const cancelTargetId = request.data?.cancelTargetId;
+  if (validUid(cancelTargetId) && !targetId && !revokeFollowerId && cancelTargetId !== uid) {
+    const incomingRef = db.doc(`roomTrackingRequests/${cancelTargetId}/incoming/${uid}`);
+    const outgoingRef = db.doc(`roomTrackingRequestsByRequester/${uid}/outgoing/${cancelTargetId}`);
+    await db.runTransaction(async (tx) => {
+      const pending = await tx.get(incomingRef);
+      if (pending.exists && pending.get("status") === "pending"
+          && pending.get("requesterId") === uid) tx.delete(incomingRef);
+      tx.delete(outgoingRef);
+    });
+    return { cancelled: true };
+  }
+  if (validUid(targetId) && !revokeFollowerId && !cancelTargetId && targetId !== uid) {
     await db.doc(`roomTrackingGrants/${targetId}/followers/${uid}`).delete();
     return { stopped: true };
   }
-  if (validUid(revokeFollowerId) && !targetId && revokeFollowerId !== uid) {
+  if (validUid(revokeFollowerId) && !targetId && !cancelTargetId && revokeFollowerId !== uid) {
     await db.doc(`roomTrackingGrants/${uid}/followers/${revokeFollowerId}`).delete();
     return { revoked: true };
   }
@@ -225,6 +241,10 @@ exports.setRoomTrackingPreference = onCall(async (request) => {
       const batch = db.batch();
       for (const pendingRequest of pendingRequests.docs.slice(start, start + 450)) {
         batch.delete(pendingRequest.ref);
+        const requesterId = pendingRequest.get("requesterId");
+        if (validUid(requesterId)) {
+          batch.delete(db.doc(`roomTrackingRequestsByRequester/${requesterId}/outgoing/${uid}`));
+        }
       }
       await batch.commit();
     }
