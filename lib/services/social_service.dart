@@ -80,4 +80,7 @@ class SocialService {
       _call('publishRoomTrackingLocation', {'roomId': roomId, 'roomTitle': roomTitle});
 
   Future<void> clearRoom() => _call('clearRoomTrackingLocation', const {});
+
+  Future<void> setTrackingPreference(bool allowed) =>
+      _call('setRoomTrackingPreference', {'allowed': allowed});
 }
