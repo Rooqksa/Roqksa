@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'profile_visitors_screen.dart';
 import 'friends_screen.dart';
+import '../services/social_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -141,8 +142,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final user = _currentUser;
     if (user == null) return;
     try {
-      await FirebaseFirestore.instance.collection('publicProfiles').doc(user.uid)
-          .set({'roomTrackingAllowed': selected, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+      await SocialService().setTrackingPreference(selected);
       if (!mounted) return;
       setState(() => roomTrackingAllowed = selected);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
