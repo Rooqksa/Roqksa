@@ -112,6 +112,12 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Requesters can see and cancel only their own outgoing tracking requests.
+    match /roomTrackingRequestsByRequester/{requesterUid}/outgoing/{targetUid} {
+      allow read: if isSelf(requesterUid);
+      allow write: if false;
+    }
+
     match /roomTrackingGrants/{ownerUid}/followers/{followerUid} {
       allow read: if signedIn()
         && (request.auth.uid == ownerUid || request.auth.uid == followerUid);
