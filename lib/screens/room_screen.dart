@@ -134,11 +134,14 @@ class _RoomScreenState extends State<RoomScreen> {
           'lastSeenAt': FieldValue.serverTimestamp(),
         });
       }
-      unawaited(SocialService().publishRoom(
+      await SocialService().publishRoom(
         _roomDocumentId,
         roomTitle: widget.roomName,
-      ).catchError((_) {}));
-      if (!mounted) return;
+      ).catchError((_) {});
+      if (!mounted) {
+        unawaited(SocialService().clearRoom().catchError((_) {}));
+        return;
+      }
       _presenceHeartbeat?.cancel();
       _presenceHeartbeat = Timer.periodic(const Duration(seconds: 40), (_) async {
         try {
