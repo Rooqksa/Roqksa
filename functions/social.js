@@ -198,6 +198,17 @@ exports.setRoomTrackingPreference = onCall(async (request) => {
       for (const grant of grants.docs.slice(start, start + 450)) batch.delete(grant.ref);
       await batch.commit();
     }
+
+    // Do not leave old requests that could be approved if tracking is enabled again.
+    const pendingRequests = await db.collection(`roomTrackingRequests/${uid}/incoming`)
+      .where("status", "==", "pending").get();
+    for (let start = 0; start < pendingRequests.docs.length; start += 450) {
+      const batch = db.batch();
+      for (const pendingRequest of pendingRequests.docs.slice(start, start + 450)) {
+        batch.delete(pendingRequest.ref);
+      }
+      await batch.commit();
+    }
   }
   return { allowed };
 });
