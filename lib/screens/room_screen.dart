@@ -1161,7 +1161,34 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                const Text('يمكن للمالك فقط إضافة الأعضاء أو سحب صلاحية دخولهم.', style: TextStyle(fontSize: 12)),
+                const Text('قائمة الأعضاء المصرح لهم بالدخول:', style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                ...(((_roomData?['memberIds'] as List<dynamic>?) ?? const <dynamic>[])
+                    .whereType<String>()
+                    .where((memberId) => memberId != _currentUser?.uid)
+                    .map((memberId) => ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(memberId, maxLines: 1, overflow: TextOverflow.ellipsis),
+                      trailing: IconButton(
+                        tooltip: 'إلغاء الدعوة',
+                        icon: const Icon(Icons.person_remove_alt_1, color: Colors.redAccent),
+                        onPressed: saving ? null : () async {
+                          setDialogState(() => saving = true);
+                          try {
+                            await _roomRef.update({
+                              'memberIds': FieldValue.arrayRemove([memberId]),
+                              'updatedAt': FieldValue.serverTimestamp(),
+                            });
+                            if (dialogContext.mounted) setDialogState(() => saving = false);
+                          } catch (error) {
+                            if (dialogContext.mounted) setDialogState(() => saving = false);
+                            if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(content: Text('تعذر إلغاء الدعوة: $error')),
+                            );
+                          }
+                        },
+                      ),
+                    ))),
               ],
             ),
             actions: [
@@ -1219,7 +1246,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   void _roomMenu() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
-      if (_roomData?['hostId'] == _currentUser?.uid)
+      if (_roomData?['hostId'] == _currentUser?.uid && _roomData?['visibility'] == 'private')
         ListTile(leading: const Icon(Icons.person_add_alt_1, color: aqua), title: const Text('دعوة عضو إلى الغرفة الخاصة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showInviteMemberDialog(); }),
       if (_roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.settings, color: aqua), title: const Text('إعدادات الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomSettings(); }),
