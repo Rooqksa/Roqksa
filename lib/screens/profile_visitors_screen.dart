@@ -40,7 +40,7 @@ class ProfileVisitorsScreen extends StatelessWidget {
                         future: FirebaseFirestore.instance.collection('publicProfiles').doc(visitorId).get(),
                         builder: (context, profileSnapshot) {
                           final profile = profileSnapshot.data?.data();
-                          final name = profile?['displayName'] as String? ?? 'عضو Roqksa';
+                          final name = profile?['displayName'] as String? ?? 'عضو 3ynksa';
                           final photoUrl = profile?['photoUrl'] as String?;
                           final timestamp = visit['lastVisitedAt'];
                           final date = timestamp is Timestamp ? timestamp.toDate() : null;
