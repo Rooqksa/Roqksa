@@ -197,6 +197,14 @@ test('room participants can publish only their own live presence', async () => {
   await assertSucceeds(updateDoc(presence, {
     lastSeenAt: serverTimestamp(),
   }));
+  await assertSucceeds(updateDoc(presence, {
+    seatIndex: 8,
+    lastSeenAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(presence, {
+    seatIndex: 24,
+    lastSeenAt: serverTimestamp(),
+  }));
   await assertFails(setDoc(doc(bob, 'rooms/room-1/participants/alice'), {
     uid: 'alice',
     displayName: 'Impersonator',
@@ -215,12 +223,208 @@ test('room participants can publish only their own live presence', async () => {
   await assertSucceeds(deleteDoc(presence));
 });
 
-test('room host can edit descriptive fields but cannot transfer ownership', async () => {
+test('room creation validates owner settings and keeps private rooms private', async () => {
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
+
+  await assertSucceeds(setDoc(doc(alice, 'rooms/private-room'), {
+    hostId: 'alice',
+    title: 'غرفة خاصة',
+    description: 'للأصدقاء',
+    category: 'عام',
+    visibility: 'private',
+    micMode: 'approval',
+    seatCount: 12,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+  await assertSucceeds(getDoc(doc(alice, 'rooms/private-room')));
+  await assertFails(getDoc(doc(bob, 'rooms/private-room')));
+  await assertFails(getDoc(doc(bob, 'rooms/private-room/participants/alice')));
+
+  // Only the room owner can invite a member by adding their Firebase UID.
+  await assertSucceeds(updateDoc(doc(alice, 'rooms/private-room'), {
+    memberIds: ['alice', 'bob'],
+    updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(bob, 'rooms/private-room')));
+  await assertSucceeds(getDoc(doc(bob, 'rooms/private-room/participants/alice')));
+  await assertFails(getDoc(doc(mallory, 'rooms/private-room')));
+  await assertFails(updateDoc(doc(bob, 'rooms/private-room'), {
+    memberIds: ['alice', 'bob', 'mallory'],
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(alice, 'rooms/private-room'), {
+    memberIds: ['bob'],
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(bob, 'rooms/private-room'), {
+    title: 'محاولة تعديل من عضو مدعو',
+    updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(alice, 'rooms/private-room'), {
+    memberIds: ['alice'],
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(bob, 'rooms/private-room')));
+
+  await assertSucceeds(setDoc(doc(alice, 'rooms/public-room'), {
+    hostId: 'alice',
+    title: 'غرفة عامة',
+    description: '',
+    category: 'مجالس',
+    visibility: 'public',
+    micMode: 'open',
+    seatCount: 20,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+  await assertSucceeds(getDoc(doc(bob, 'rooms/public-room')));
+
+  await assertFails(setDoc(doc(bob, 'rooms/forged-room'), {
+    hostId: 'alice',
+    title: 'انتحال',
+    description: '',
+    category: 'عام',
+    visibility: 'public',
+    micMode: 'open',
+    seatCount: 12,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+  await assertFails(setDoc(doc(alice, 'rooms/invalid-room'), {
+    hostId: 'alice',
+    title: 'غرفة غير صالحة',
+    description: '',
+    category: 'عام',
+    visibility: 'public',
+    micMode: 'unrestricted',
+    seatCount: 12,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+});
+
+test('microphone requests require approval mode, valid seats, and host decisions', async () => {
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
+
+  await assertSucceeds(setDoc(doc(alice, 'rooms/mic-room'), {
+    hostId: 'alice',
+    title: 'غرفة المايك',
+    description: '',
+    category: 'عام',
+    visibility: 'public',
+    micMode: 'approval',
+    seatCount: 12,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+
+  const requestPath = 'rooms/mic-room/micRequests/request-bob';
+  const bobRequest = doc(bob, requestPath);
+  await assertSucceeds(setDoc(bobRequest, {
+    uid: 'bob',
+    displayName: 'Bob',
+    seatIndex: 2,
+    status: 'pending',
+    requestedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(bobRequest));
+  await assertSucceeds(getDoc(doc(alice, requestPath)));
+  await assertFails(getDoc(doc(mallory, requestPath)));
+  await assertFails(updateDoc(bobRequest, {
+    status: 'accepted',
+    decidedAt: serverTimestamp(),
+  }));
+
+  await assertSucceeds(updateDoc(doc(alice, requestPath), {
+    status: 'accepted',
+    decidedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(alice, requestPath), {
+    status: 'rejected',
+    decidedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(bob, 'rooms/mic-room/micRequests/out-of-range'), {
+    uid: 'bob',
+    displayName: 'Bob',
+    seatIndex: 12,
+    status: 'pending',
+    requestedAt: serverTimestamp(),
+  }));
+});
+
+test('only the room host can issue microphone grants and members can read their own grant', async () => {
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
+
+  await assertSucceeds(setDoc(doc(alice, 'rooms/grant-room'), {
+    hostId: 'alice',
+    title: 'غرفة الصلاحيات',
+    description: '',
+    category: 'عام',
+    visibility: 'public',
+    micMode: 'approval',
+    seatCount: 12,
+    memberIds: ['alice'],
+    moderatorIds: [],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+    active: true,
+  }));
+
+  const grantPath = 'rooms/grant-room/micGrants/bob';
+  const grantData = {
+    uid: 'bob',
+    seatIndex: 8,
+    active: true,
+    grantedAt: serverTimestamp(),
+  };
+  await assertFails(setDoc(doc(bob, grantPath), grantData));
+  await assertSucceeds(setDoc(doc(alice, grantPath), grantData));
+  await assertSucceeds(getDoc(doc(bob, grantPath)));
+  await assertSucceeds(getDoc(doc(alice, grantPath)));
+  await assertFails(getDoc(doc(mallory, grantPath)));
+  await assertFails(setDoc(doc(alice, 'rooms/grant-room/micGrants/mallory'), {
+    uid: 'mallory',
+    seatIndex: 12,
+    active: true,
+    grantedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(deleteDoc(doc(bob, grantPath)));
+  await assertSucceeds(setDoc(doc(alice, grantPath), grantData));
+  await assertSucceeds(deleteDoc(doc(alice, grantPath)));
+});
+
+test('room host can edit validated room settings but cannot transfer ownership', async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'rooms/room-1'), {
       hostId: 'alice',
       title: 'غرفة',
       description: 'وصف',
+      category: 'عام',
+      visibility: 'public',
+      micMode: 'open',
+      seatCount: 12,
       updatedAt: Timestamp.now(),
       participantCount: 1,
     });
@@ -228,10 +432,22 @@ test('room host can edit descriptive fields but cannot transfer ownership', asyn
 
   const alice = testEnv.authenticatedContext('alice').firestore();
   const bob = testEnv.authenticatedContext('bob').firestore();
-  await assertSucceeds(updateDoc(doc(alice, 'rooms/room-1'), { title: 'عنوان جديد' }));
+  await assertSucceeds(updateDoc(doc(alice, 'rooms/room-1'), {
+    title: 'عنوان جديد',
+    micMode: 'approval',
+    seatCount: 16,
+    updatedAt: serverTimestamp(),
+  }));
   await assertFails(updateDoc(doc(alice, 'rooms/room-1'), { hostId: 'bob' }));
   await assertFails(updateDoc(doc(alice, 'rooms/room-1'), { participantCount: 99 }));
-  await assertFails(updateDoc(doc(bob, 'rooms/room-1'), { title: 'اختراق' }));
+  await assertFails(updateDoc(doc(alice, 'rooms/room-1'), {
+    micMode: 'anyone',
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(bob, 'rooms/room-1'), {
+    title: 'اختراق',
+    updatedAt: serverTimestamp(),
+  }));
 });
 
 test('reports can be submitted by their reporter but are not client-readable', async () => {
