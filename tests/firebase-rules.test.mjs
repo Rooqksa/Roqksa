@@ -245,6 +245,23 @@ test('room creation validates owner settings and keeps private rooms private', a
   await assertFails(getDoc(doc(bob, 'rooms/private-room')));
   await assertFails(getDoc(doc(bob, 'rooms/private-room/participants/alice')));
 
+  // Only the room owner can invite a member by adding their Firebase UID.
+  await assertSucceeds(updateDoc(doc(alice, 'rooms/private-room'), {
+    memberIds: ['alice', 'bob'],
+    updatedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(bob, 'rooms/private-room')));
+  await assertSucceeds(getDoc(doc(bob, 'rooms/private-room/participants/alice')));
+  await assertFails(getDoc(doc(mallory, 'rooms/private-room')));
+  await assertFails(updateDoc(doc(bob, 'rooms/private-room'), {
+    memberIds: ['alice', 'bob', 'mallory'],
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(alice, 'rooms/private-room'), {
+    memberIds: ['bob'],
+    updatedAt: serverTimestamp(),
+  }));
+
   await assertSucceeds(setDoc(doc(alice, 'rooms/public-room'), {
     hostId: 'alice',
     title: 'غرفة عامة',
