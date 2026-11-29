@@ -101,6 +101,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _editRoomTrackingPrivacy() async {
+    var draft = roomTrackingAllowed;
     final selected = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => Directionality(
@@ -113,8 +114,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               children: [
                 RadioListTile<bool>(
                   value: true,
-                  groupValue: roomTrackingAllowed,
-                  onChanged: (value) => setDialogState(() => roomTrackingAllowed = value!),
+                  groupValue: draft,
+                  onChanged: (value) => setDialogState(() => draft = value!),
                   title: const Text('يسمح بالتتبّع'),
                   subtitle: const Text('يمكن للأصدقاء متابعة انتقالك بين الغرف.'),
                 ),
@@ -130,7 +131,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
-            FilledButton(onPressed: () => Navigator.pop(dialogContext, roomTrackingAllowed), child: const Text('حفظ')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, draft), child: const Text('حفظ')),
           ],
         ),
       ),
