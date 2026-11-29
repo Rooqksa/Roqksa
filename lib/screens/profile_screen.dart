@@ -20,6 +20,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int? age;
   String? gender;
   bool hideCountry = false;
+  bool roomTrackingAllowed = false;
 
   User? get _currentUser {
     try {
@@ -51,6 +52,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bio = (privateData['bio'] ?? publicData['bio'] ?? bio) as String;
         country = (publicData['country'] ?? privateData['country'] ?? country) as String;
         hideCountry = (publicData['hideCountry'] ?? privateData['hideCountry'] ?? false) as bool;
+        roomTrackingAllowed = publicData['roomTrackingAllowed'] == true;
         age = privateData['age'] as int?;
         gender = privateData['gender'] as String?;
       });
@@ -95,6 +97,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ بيانات الحساب.')));
     } on FirebaseException catch (error) {
       if (mounted) _showInfo('تعذر الحفظ', 'راجع صلاحيات قاعدة البيانات: ${error.code}');
+    }
+  }
+
+  Future<void> _editRoomTrackingPrivacy() async {
+    final selected = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: AlertDialog(
+          title: const Text('خصوصية تتبّع الغرف'),
+          content: StatefulBuilder(
+            builder: (context, setDialogState) => Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                RadioListTile<bool>(
+                  value: true,
+                  groupValue: roomTrackingAllowed,
+                  onChanged: (value) => setDialogState(() => roomTrackingAllowed = value!),
+                  title: const Text('يسمح بالتتبّع'),
+                  subtitle: const Text('يمكن للأصدقاء متابعة انتقالك بين الغرف.'),
+                ),
+                RadioListTile<bool>(
+                  value: false,
+                  groupValue: roomTrackingAllowed,
+                  onChanged: (value) => setDialogState(() => roomTrackingAllowed = value!),
+                  title: const Text('لا يسمح بالتتبّع'),
+                  subtitle: const Text('لا تظهر انتقالاتك بين الغرف للأصدقاء.'),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(dialogContext, roomTrackingAllowed), child: const Text('حفظ')),
+          ],
+        ),
+      ),
+    );
+    if (selected == null || !mounted) return;
+    final user = _currentUser;
+    if (user == null) return;
+    try {
+      await FirebaseFirestore.instance.collection('publicProfiles').doc(user.uid)
+          .set({'roomTrackingAllowed': selected, 'updatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+      if (!mounted) return;
+      setState(() => roomTrackingAllowed = selected);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(selected ? 'سمحت للأصدقاء بمتابعة انتقالاتك بين الغرف.' : 'أوقفت تتبّع انتقالاتك بين الغرف.'),
+      ));
+    } on FirebaseException catch (error) {
+      if (mounted) _showInfo('تعذر حفظ الخصوصية', 'راجع اتصالك وصلاحيات الحساب: ${error.code}');
     }
   }
 
@@ -299,7 +352,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
                 menuRow(Icons.article_outlined, 'منشوراتي', () => _showInfo('منشوراتي', 'ستظهر منشوراتك هنا بعد تفعيل خدمة المنشورات.')),
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
-                menuRow(Icons.settings_outlined, 'الإعدادات', () => _showInfo('الإعدادات', 'إعدادات الحساب والخصوصية والأمان.')),
+                menuRow(Icons.location_searching_rounded, 'خصوصية تتبّع الغرف', _editRoomTrackingPrivacy),
               ]),
             ),
             const SizedBox(height: 18),
