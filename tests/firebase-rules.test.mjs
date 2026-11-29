@@ -226,6 +226,7 @@ test('room participants can publish only their own live presence', async () => {
 test('room creation validates owner settings and keeps private rooms private', async () => {
   const alice = testEnv.authenticatedContext('alice').firestore();
   const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
 
   await assertSucceeds(setDoc(doc(alice, 'rooms/private-room'), {
     hostId: 'alice',
