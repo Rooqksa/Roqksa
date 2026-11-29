@@ -9,7 +9,7 @@ function requireAuth(request) {
 }
 
 function validUid(uid) {
-  return typeof uid === "string" && uid.length > 0 && uid.length <= 128;
+  return typeof uid === "string" && uid.length > 0 && uid.length <= 128 && !uid.includes("/");
 }
 
 async function assertFriends(a, b, tx) {
@@ -151,7 +151,10 @@ exports.stopRoomTracking = onCall(async (request) => {
 exports.publishRoomTrackingLocation = onCall(async (request) => {
   const uid = requireAuth(request);
   const roomId = request.data?.roomId;
-  if (!validUid(roomId)) throw new HttpsError("invalid-argument", "معرّف الغرفة غير صالح.");
+  const roomTitle = request.data?.roomTitle ?? "";
+  if (!validUid(roomId) || typeof roomTitle !== "string" || roomTitle.length > 60) {
+    throw new HttpsError("invalid-argument", "بيانات الغرفة غير صالحة.");
+  }
   const [participant, profile] = await Promise.all([
     db.doc(`rooms/${roomId}/participants/${uid}`).get(),
     db.doc(`publicProfiles/${uid}`).get(),
@@ -164,7 +167,7 @@ exports.publishRoomTrackingLocation = onCall(async (request) => {
     return { published: false };
   }
   await db.doc(`roomTrackingLocations/${uid}`).set({
-    ownerId: uid, roomId, roomTitle: request.data?.roomTitle || "",
+    ownerId: uid, roomId, roomTitle,
     updatedAt: FieldValue.serverTimestamp(),
   });
   return { published: true };
