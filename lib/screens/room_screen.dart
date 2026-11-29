@@ -202,7 +202,8 @@ class _RoomScreenState extends State<RoomScreen> {
         if (at is! Timestamp || bt is! Timestamp) return 0;
         return at.compareTo(bt);
       });
-    final occupied = <int>{};
+    final lockedSeats = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
+    final occupied = <int>{...lockedSeats};
     final unassigned = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
     for (final doc in others) {
       final rawSeat = doc.data()['seatIndex'];
@@ -1282,6 +1283,53 @@ class _RoomScreenState extends State<RoomScreen> {
     uidController.dispose();
   }
 
+  Future<void> _showSeatLocks() async {
+    if (_roomData?['hostId'] != _currentUser?.uid) return;
+    final capacity = (_roomData?['seatCount'] as int?) ?? 12;
+    final locked = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('قفل وفتح المقاعد'),
+          content: SizedBox(
+            width: 360,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: List.generate(capacity, (index) {
+                final isLocked = locked.contains(index);
+                return FilterChip(
+                  avatar: Icon(isLocked ? Icons.lock : Icons.lock_open, size: 18),
+                  label: Text('مقعد ${index + 1}'),
+                  selected: isLocked,
+                  onSelected: (value) async {
+                    final next = {...locked};
+                    if (value) { next.add(index); } else { next.remove(index); }
+                    try {
+                      await _roomRef.update({
+                        'lockedSeats': next.toList()..sort(),
+                        'updatedAt': FieldValue.serverTimestamp(),
+                      });
+                      setDialogState(() { locked..clear()..addAll(next); });
+                    } catch (error) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('تعذر تغيير قفل المقعد: $error')),
+                        );
+                      }
+                    }
+                  },
+                );
+              }),
+            ),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق'))],
+        ),
+      ),
+    );
+  }
+
   void _roomMenu() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
       if (_roomData?['hostId'] == _currentUser?.uid && _roomData?['visibility'] == 'private')
@@ -1291,7 +1339,8 @@ class _RoomScreenState extends State<RoomScreen> {
       if (_roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.mic, color: aqua), title: const Text('طلبات الصعود للمايك', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showMicRequests(); }),
       ListTile(leading: const Icon(Icons.people, color: aqua), title: const Text('أعضاء الغرفة', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
-      ListTile(leading: const Icon(Icons.lock, color: aqua), title: const Text('المقاعد والأقفال', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
+      if (_roomData?['hostId'] == _currentUser?.uid)
+        ListTile(leading: const Icon(Icons.lock, color: aqua), title: const Text('المقاعد والأقفال', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showSeatLocks(); }),
     ])));
 }
 
