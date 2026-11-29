@@ -1137,8 +1137,90 @@ class _RoomScreenState extends State<RoomScreen> {
     descriptionController.dispose();
   }
 
+  Future<void> _showInviteMemberDialog() async {
+    final uidController = TextEditingController();
+    var saving = false;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('دعوة عضو'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text('أدخل معرّف حساب Firebase UID للعضو. لن يتمكن من رؤية الغرفة أو بياناتها قبل إضافته هنا.'),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: uidController,
+                  maxLength: 128,
+                  decoration: const InputDecoration(
+                    labelText: 'معرّف العضو UID',
+                    hintText: 'Firebase UID',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                const Text('يمكن للمالك فقط إضافة الأعضاء أو سحب صلاحية دخولهم.', style: TextStyle(fontSize: 12)),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving ? null : () => Navigator.pop(dialogContext),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: saving ? null : () async {
+                  final uid = uidController.text.trim();
+                  final ownerId = _currentUser?.uid;
+                  if (uid.isEmpty || uid.length > 128 || ownerId == null) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('أدخل معرّف UID صالحاً.')),
+                    );
+                    return;
+                  }
+                  if (uid == ownerId) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('أنت مالك الغرفة بالفعل.')),
+                    );
+                    return;
+                  }
+                  setDialogState(() => saving = true);
+                  try {
+                    await _roomRef.update({
+                      'memberIds': FieldValue.arrayUnion([uid]),
+                      'updatedAt': FieldValue.serverTimestamp(),
+                    });
+                    if (!dialogContext.mounted) return;
+                    Navigator.pop(dialogContext);
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('تمت إضافة العضو إلى قائمة المسموح لهم.')),
+                      );
+                    }
+                  } catch (error) {
+                    setDialogState(() => saving = false);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('تعذرت الدعوة: $error')),
+                    );
+                  }
+                },
+                child: saving
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('إرسال الدعوة'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    uidController.dispose();
+  }
+
   void _roomMenu() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_roomData?['hostId'] == _currentUser?.uid)
+        ListTile(leading: const Icon(Icons.person_add_alt_1, color: aqua), title: const Text('دعوة عضو إلى الغرفة الخاصة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showInviteMemberDialog(); }),
       if (_roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.settings, color: aqua), title: const Text('إعدادات الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomSettings(); }),
       if (_roomData?['hostId'] == _currentUser?.uid)
