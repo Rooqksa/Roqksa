@@ -841,11 +841,19 @@ class _RoomScreenState extends State<RoomScreen> {
     final name = member?['displayName'] as String? ?? '';
     final photoUrl = member?['photoUrl'] as String? ?? '';
     final isMe = member?['uid'] == _currentUser?.uid;
+    final lockedSeats = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
+    final seatLocked = lockedSeats.contains(index);
     return Tooltip(
-      message: occupied ? name : 'مقعد فارغ',
+      message: seatLocked ? 'مقعد مقفل' : occupied ? name : 'مقعد فارغ',
       child: InkWell(
         borderRadius: BorderRadius.circular(50),
         onTap: () {
+          if (seatLocked && !occupied) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('هذا المقعد مقفل من مضيف الغرفة.')),
+            );
+            return;
+          }
           if (!occupied) {
             setState(() => requestedSeat = index);
             final micMode = _roomData?['micMode'] as String? ?? 'open';
@@ -872,7 +880,7 @@ class _RoomScreenState extends State<RoomScreen> {
               width: d, height: d,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withOpacity(.17),
+                color: seatLocked ? Colors.white.withOpacity(.07) : Colors.white.withOpacity(.17),
                 border: Border.all(
                   color: occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
                   width: occupied ? 2 : 1,
@@ -887,7 +895,8 @@ class _RoomScreenState extends State<RoomScreen> {
                         errorBuilder: (_, __, ___) => _memberFallback(name, d))
                     : occupied
                         ? _memberFallback(name, d)
-                        : Icon(Icons.add, color: Colors.white.withOpacity(.55), size: d * .55),
+                        : Icon(seatLocked ? Icons.lock : Icons.add,
+                            color: Colors.white.withOpacity(seatLocked ? .85 : .55), size: d * .55),
               ),
             ),
             const SizedBox(height: 4),
