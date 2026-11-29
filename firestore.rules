@@ -103,6 +103,46 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Social requests and tracking grants are server-managed.
+    match /friendRequests/{ownerUid}/incoming/{senderUid} {
+      allow read: if isSelf(ownerUid);
+      allow write: if false;
+    }
+
+    match /roomTrackingRequests/{ownerUid}/incoming/{requesterUid} {
+      allow read: if isSelf(ownerUid);
+      allow write: if false;
+    }
+
+    match /roomTrackingGrants/{ownerUid}/followers/{followerUid} {
+      allow read: if signedIn()
+        && (request.auth.uid == ownerUid || request.auth.uid == followerUid);
+      allow write: if false;
+    }
+
+    // Current room is private: only the owner and an accepted friend with an
+    // active, explicit tracking grant may read it. The global switch is checked
+    // on every read, so disabling it immediately hides the room.
+    match /roomTrackingLocations/{ownerUid} {
+      allow read: if signedIn() && (
+        request.auth.uid == ownerUid
+        || (
+          areAcceptedFriends(ownerUid)
+          && exists(/databases/$(database)/documents/roomTrackingGrants/$(ownerUid)/followers/$(request.auth.uid))
+          && get(/databases/$(database)/documents/roomTrackingGrants/$(ownerUid)/followers/$(request.auth.uid)).data.active == true
+          && exists(/databases/$(database)/documents/publicProfiles/$(ownerUid))
+          && get(/databases/$(database)/documents/publicProfiles/$(ownerUid)).data.roomTrackingAllowed == true
+        )
+      );
+      allow create, update: if isSelf(ownerUid)
+        && request.resource.data.keys().hasOnly(['ownerId', 'roomId', 'roomTitle', 'updatedAt'])
+        && request.resource.data.ownerId == ownerUid
+        && request.resource.data.roomId is string
+        && request.resource.data.updatedAt == request.time
+        && exists(/databases/$(database)/documents/rooms/$(request.resource.data.roomId)/participants/$(ownerUid));
+      allow delete: if isSelf(ownerUid);
+    }
+
     match /conversations/{conversationId} {
       allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
       allow create: if signedIn()
