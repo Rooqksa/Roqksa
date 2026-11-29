@@ -121,8 +121,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 RadioListTile<bool>(
                   value: false,
-                  groupValue: roomTrackingAllowed,
-                  onChanged: (value) => setDialogState(() => roomTrackingAllowed = value!),
+                  groupValue: draft,
+                  onChanged: (value) => setDialogState(() => draft = value!),
                   title: const Text('لا يسمح بالتتبّع'),
                   subtitle: const Text('لا تظهر انتقالاتك بين الغرف للأصدقاء.'),
                 ),
