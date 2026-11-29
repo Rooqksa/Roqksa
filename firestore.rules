@@ -258,6 +258,7 @@ service cloud.firestore {
           && (
             !('seatIndex' in request.resource.data)
             || request.resource.data.seatIndex == null
+            || !exists(/databases/$(database)/documents/rooms/$(roomId))
             || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
             || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats)
           );
@@ -283,6 +284,7 @@ service cloud.firestore {
           && (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['seatIndex'])
             || request.resource.data.seatIndex == null
+            || !exists(/databases/$(database)/documents/rooms/$(roomId))
             || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
             || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats)
           );
