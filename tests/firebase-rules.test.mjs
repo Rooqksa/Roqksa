@@ -318,6 +318,51 @@ test('room creation validates owner settings and keeps private rooms private', a
   }));
 });
 
+test('only the room host can lock seats and members cannot claim locked seats', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'rooms/locked-room'), {
+      hostId: 'alice',
+      title: 'غرفة الأقفال',
+      description: '',
+      category: 'عام',
+      visibility: 'public',
+      micMode: 'open',
+      seatCount: 8,
+      memberIds: ['alice'],
+      moderatorIds: [],
+      lockedSeats: [],
+      active: true,
+    });
+  });
+
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  await assertSucceeds(updateDoc(doc(alice, 'rooms/locked-room'), {
+    lockedSeats: [2],
+  }));
+  await assertFails(updateDoc(doc(bob, 'rooms/locked-room'), {
+    lockedSeats: [],
+  }));
+
+  await assertFails(setDoc(doc(bob, 'rooms/locked-room/participants/bob'), {
+    uid: 'bob',
+    displayName: 'Bob',
+    photoUrl: '',
+    joinedAt: serverTimestamp(),
+    lastSeenAt: serverTimestamp(),
+    seatIndex: 2,
+  }));
+  await assertSucceeds(setDoc(doc(bob, 'rooms/locked-room/participants/bob'), {
+    uid: 'bob',
+    displayName: 'Bob',
+    photoUrl: '',
+    joinedAt: serverTimestamp(),
+    lastSeenAt: serverTimestamp(),
+    seatIndex: 3,
+  }));
+});
+
 test('microphone requests require approval mode, valid seats, and host decisions', async () => {
   const alice = testEnv.authenticatedContext('alice').firestore();
   const bob = testEnv.authenticatedContext('bob').firestore();
