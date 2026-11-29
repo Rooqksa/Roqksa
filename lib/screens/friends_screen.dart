@@ -173,6 +173,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
                   builder: (context, roomSnapshot) {
                     final room = roomSnapshot.data?.data();
                     final roomTitle = room?['roomTitle'] as String?;
+                    final updatedAt = room?['updatedAt'];
+                    final isLive = updatedAt is Timestamp &&
+                        DateTime.now().difference(updatedAt.toDate()).inSeconds <= 100;
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
                       leading: CircleAvatar(
@@ -181,7 +184,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       ),
                       title: Text(name),
                       subtitle: tracking
-                          ? Text(roomTitle == null || roomTitle.isEmpty ? 'التتبّع مفعّل' : 'في الغرفة: ' + roomTitle)
+                          ? Text(isLive
+                              ? (roomTitle == null || roomTitle.isEmpty ? 'متصل في غرفة' : 'في الغرفة: ' + roomTitle)
+                              : 'لا يوجد تحديث حديث للموقع')
                           : Text('UID: ' + shortId),
                       trailing: Wrap(spacing: 0, children: [
                         IconButton(
