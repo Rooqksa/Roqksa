@@ -76,6 +76,8 @@ exports.removeFriend = onCall(async (request) => {
     tx.delete(db.doc(`roomTrackingGrants/${friendId}/followers/${uid}`));
     tx.delete(db.doc(`roomTrackingRequests/${uid}/incoming/${friendId}`));
     tx.delete(db.doc(`roomTrackingRequests/${friendId}/incoming/${uid}`));
+    tx.delete(db.doc(`roomTrackingRequestsByRequester/${uid}/outgoing/${friendId}`));
+    tx.delete(db.doc(`roomTrackingRequestsByRequester/${friendId}/outgoing/${uid}`));
   });
   return { removed: true };
 });
