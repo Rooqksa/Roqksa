@@ -128,6 +128,31 @@ class _FriendsScreenState extends State<FriendsScreen> {
     },
   );
 
+  Widget _outgoingTrackingRequests() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: _social.watchOutgoingTrackingRequests(),
+    builder: (context, snapshot) {
+      final docs = snapshot.data?.docs ?? [];
+      if (snapshot.hasError) return const Text('تعذر تحميل طلباتك المرسلة.');
+      if (docs.isEmpty) return const Text('لا توجد طلبات تتبّع مرسلة حالياً.');
+      return Column(children: docs.map((doc) {
+        final targetId = doc.id;
+        final shortId = targetId.length > 9 ? targetId.substring(0, 9) : targetId;
+        return ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text('طلب معلّق إلى ' + shortId),
+          subtitle: const Text('بانتظار موافقة صديقك'),
+          trailing: TextButton(
+            onPressed: () => _run(
+              () => _social.cancelTrackingRequest(targetId),
+              'تم إلغاء طلب التتبّع.',
+            ),
+            child: const Text('إلغاء الطلب'),
+          ),
+        );
+      }).toList());
+    },
+  );
+
   Widget _followers() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
     stream: _social.watchTrackingFollowers(),
     builder: (context, snapshot) {
@@ -232,7 +257,8 @@ class _FriendsScreenState extends State<FriendsScreen> {
           padding: const EdgeInsets.all(14),
           children: [
             _section('طلبات الصداقة', Icons.person_add_alt, _requests()),
-            _section('طلبات تتبّع الغرف', Icons.notifications_active_outlined, _trackingRequests()),
+            _section('طلبات تتبّع الغرف الواردة', Icons.notifications_active_outlined, _trackingRequests()),
+            _section('طلبات التتبّع المرسلة', Icons.outbox_outlined, _outgoingTrackingRequests()),
             _section('أصدقائي', Icons.people_alt_outlined, _friends()),
             _section('من يتابع انتقالاتي؟', Icons.visibility_outlined, _followers()),
           ],
