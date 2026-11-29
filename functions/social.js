@@ -168,3 +168,25 @@ exports.clearRoomTrackingLocation = onCall(async (request) => {
   await db.doc(`roomTrackingLocations/${uid}`).delete();
   return { cleared: true };
 });
+
+exports.setRoomTrackingPreference = onCall(async (request) => {
+  const uid = requireAuth(request);
+  const allowed = request.data?.allowed;
+  if (typeof allowed !== "boolean") {
+    throw new HttpsError("invalid-argument", "قيمة خصوصية التتبّع غير صالحة.");
+  }
+  await db.doc(`publicProfiles/${uid}`).set({
+    roomTrackingAllowed: allowed,
+    updatedAt: FieldValue.serverTimestamp(),
+  }, { merge: true });
+
+  if (!allowed) {
+    const grants = await db.collection(`roomTrackingGrants/${uid}/followers`).get();
+    for (let start = 0; start < grants.docs.length; start += 450) {
+      const batch = db.batch();
+      for (const grant of grants.docs.slice(start, start + 450)) batch.delete(grant.ref);
+      await batch.commit();
+    }
+  }
+  return { allowed };
+});
