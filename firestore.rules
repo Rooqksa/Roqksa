@@ -202,7 +202,7 @@ service cloud.firestore {
         && request.resource.data.hostId == resource.data.hostId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'title', 'description', 'category', 'visibility',
-          'micMode', 'seatCount', 'memberIds', 'updatedAt'
+          'micMode', 'seatCount', 'memberIds', 'lockedSeats', 'updatedAt'
         ])
         && (!('title' in request.resource.data)
           || (request.resource.data.title is string
@@ -219,6 +219,9 @@ service cloud.firestore {
           || request.resource.data.micMode in ['approval', 'open'])
         && (!('seatCount' in request.resource.data)
           || request.resource.data.seatCount in [8, 10, 12, 14, 16, 20, 24])
+        && (!('lockedSeats' in request.resource.data)
+          || (request.resource.data.lockedSeats is list
+            && request.resource.data.lockedSeats.size() <= 24))
         && (!('memberIds' in request.resource.data)
           || (request.resource.data.memberIds is list
             && request.resource.data.memberIds.size() >= 1
@@ -245,13 +248,21 @@ service cloud.firestore {
           && request.resource.data.photoUrl is string
           && request.resource.data.joinedAt == request.time
           && request.resource.data.lastSeenAt == request.time
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['seatIndex'])
+            || request.resource.data.seatIndex == null
+            || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
+            || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats))
           && (
             !('seatIndex' in request.resource.data)
             || request.resource.data.seatIndex == null
             || (request.resource.data.seatIndex is int
               && request.resource.data.seatIndex >= 0
               && request.resource.data.seatIndex < 24)
-          );
+          )
+          && (!('seatIndex' in request.resource.data)
+            || request.resource.data.seatIndex == null
+            || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
+            || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats));
         allow update: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && resource.data.uid == request.auth.uid
