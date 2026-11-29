@@ -130,6 +130,8 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/roomTrackingGrants/$(ownerUid)/followers/$(request.auth.uid)).data.active == true
           && exists(/databases/$(database)/documents/publicProfiles/$(ownerUid))
           && get(/databases/$(database)/documents/publicProfiles/$(ownerUid)).data.roomTrackingAllowed == true
+          && get(/databases/$(database)/documents/roomTrackingGrants/$(ownerUid)/followers/$(request.auth.uid)).data.consentVersion
+            == get(/databases/$(database)/documents/publicProfiles/$(ownerUid)).data.roomTrackingConsentVersion
         )
       );
       allow create, update: if isSelf(ownerUid)
