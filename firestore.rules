@@ -145,22 +145,22 @@ service cloud.firestore {
       return /databases/$(database)/documents/friendRequests/$(senderUid + '_' + recipientUid);
     }
 
-    function acceptedRequestAfter(uid, friendUid) {
-      return (existsAfter(requestPath(uid, friendUid))
-          && getAfter(requestPath(uid, friendUid)).data.status == 'accepted'
-          && getAfter(requestPath(uid, friendUid)).data.senderUid == uid
-          && getAfter(requestPath(uid, friendUid)).data.recipientUid == friendUid)
-        || (existsAfter(requestPath(friendUid, uid))
-          && getAfter(requestPath(friendUid, uid)).data.status == 'accepted'
-          && getAfter(requestPath(friendUid, uid)).data.senderUid == friendUid
-          && getAfter(requestPath(friendUid, uid)).data.recipientUid == uid);
+    function acceptedRequestExists(uid, friendUid) {
+      return (exists(requestPath(uid, friendUid))
+          && get(requestPath(uid, friendUid)).data.status == 'accepted'
+          && get(requestPath(uid, friendUid)).data.senderUid == uid
+          && get(requestPath(uid, friendUid)).data.recipientUid == friendUid)
+        || (exists(requestPath(friendUid, uid))
+          && get(requestPath(friendUid, uid)).data.status == 'accepted'
+          && get(requestPath(friendUid, uid)).data.senderUid == friendUid
+          && get(requestPath(friendUid, uid)).data.recipientUid == uid);
     }
 
-    function removedRequestAfter(uid, friendUid) {
-      return (existsAfter(requestPath(uid, friendUid))
-          && getAfter(requestPath(uid, friendUid)).data.status == 'removed')
-        || (existsAfter(requestPath(friendUid, uid))
-          && getAfter(requestPath(friendUid, uid)).data.status == 'removed');
+    function removedRequestExists(uid, friendUid) {
+      return (exists(requestPath(uid, friendUid))
+          && get(requestPath(uid, friendUid)).data.status == 'removed')
+        || (exists(requestPath(friendUid, uid))
+          && get(requestPath(friendUid, uid)).data.status == 'removed');
     }
 
     match /friendRequests/{requestId} {
@@ -208,11 +208,11 @@ service cloud.firestore {
         && request.resource.data.status == 'accepted'
         && request.resource.data.friendUid == friendUid
         && request.resource.data.createdAt == request.time
-        && acceptedRequestAfter(uid, friendUid);
+        && acceptedRequestExists(uid, friendUid);
       allow delete: if signedIn()
         && request.auth.uid in [uid, friendUid]
         && resource.data.status == 'accepted'
-        && removedRequestAfter(uid, friendUid)
+        && removedRequestExists(uid, friendUid)
         && !existsAfter(/databases/$(database)/documents/friendships/$(uid)/friends/$(friendUid))
         && !existsAfter(/databases/$(database)/documents/friendships/$(friendUid)/friends/$(uid));
     }
