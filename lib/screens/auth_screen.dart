@@ -15,6 +15,7 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _passwordController = TextEditingController();
   final _confirmPasswordController = TextEditingController();
   final _nameController = TextEditingController();
@@ -28,6 +29,7 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void dispose() {
     _emailController.dispose();
+    _phoneController.dispose();
     _passwordController.dispose();
     _confirmPasswordController.dispose();
     _nameController.dispose();
@@ -68,6 +70,7 @@ class _AuthScreenState extends State<AuthScreen> {
         batch.set(firestore.collection('users').doc(user.uid), {
           'uid': user.uid,
           'displayName': displayName,
+          'phoneNumber': _phoneController.text.trim(),
           'photoUrl': null,
           'bio': '',
           'createdAt': now,
@@ -84,6 +87,11 @@ class _AuthScreenState extends State<AuthScreen> {
           'updatedAt': now,
         });
         await batch.commit();
+        try {
+          await user.sendEmailVerification();
+        } catch (_) {
+          // The member can request another verification email later.
+        }
         try {
           await FriendsService().ensureMemberId();
         } catch (_) {
@@ -190,6 +198,178 @@ class _AuthScreenState extends State<AuthScreen> {
                             if (_isCreatingAccount &&
                                 (value == null || value.trim().length < 2)) {
                               return 'اكتب اسماً من حرفين على الأقل';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 14),
+                      ],
+                      if (_isCreatingAccount) ...[
+                        TextFormField(
+                          controller: _phoneController,
+                          keyboardType: TextInputType.phone,
+                          autofillHints: const [AutofillHints.telephoneNumber],
+                          textInputAction: TextInputAction.next,
+                          decoration: const InputDecoration(
+                            labelText: 'رقم الجوال',
+                            hintText: 'مثال: 05xxxxxxxx',
+                            prefixIcon: Icon(Icons.phone_android_outlined),
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            final phone = (value ?? '').replaceAll(RegExp(r'[\\s-]'), '');
+                            if (_isCreatingAccount && !RegExp(r'^\\+?[0-9]{8,15}
+                        keyboardType: TextInputType.emailAddress,
+                        autofillHints: const [AutofillHints.email],
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.next,
+                        decoration: const InputDecoration(
+                          labelText: 'البريد الإلكتروني',
+                          prefixIcon: Icon(Icons.email_outlined),
+                          border: OutlineInputBorder(),
+                        ),
+                        validator: (value) {
+                          final email = value?.trim() ?? '';
+                          final validEmail = RegExp(
+                            r'^[^@ ]+@[^@ ]+[.][^@ ]+$',
+                          ).hasMatch(email);
+                          if (!validEmail) {
+                            return 'أدخل بريداً إلكترونياً صحيحاً';
+                          }
+                          return null;
+                        },
+                      ),
+                      const SizedBox(height: 14),
+                      TextFormField(
+                        controller: _passwordController,
+                        obscureText: _hidePassword,
+                        autofillHints: [
+                          _isCreatingAccount
+                              ? AutofillHints.newPassword
+                              : AutofillHints.password,
+                        ],
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        textInputAction: TextInputAction.done,
+                        decoration: InputDecoration(
+                          labelText: 'كلمة المرور',
+                          prefixIcon: const Icon(Icons.lock_outline),
+                          border: const OutlineInputBorder(),
+                          suffixIcon: IconButton(
+                            tooltip: _hidePassword ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
+                            onPressed: () => setState(() {
+                              _hidePassword = !_hidePassword;
+                            }),
+                            icon: Icon(
+                              _hidePassword
+                                  ? Icons.visibility_outlined
+                                  : Icons.visibility_off_outlined,
+                            ),
+                          ),
+                        ),
+                        validator: (value) {
+                          if ((value ?? '').length < 6) {
+                            return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل';
+                          }
+                          return null;
+                        },
+                      ),
+                      if (_isCreatingAccount) ...[
+                        const SizedBox(height: 14),
+                        TextFormField(
+                          controller: _confirmPasswordController,
+                          obscureText: true,
+                          autofillHints: const [AutofillHints.newPassword],
+                          autocorrect: false,
+                          enableSuggestions: false,
+                          textInputAction: TextInputAction.done,
+                          decoration: const InputDecoration(
+                            labelText: 'تأكيد كلمة المرور',
+                            prefixIcon: Icon(Icons.lock_reset_outlined),
+                            border: OutlineInputBorder(),
+                          ),
+                          validator: (value) {
+                            if (value != _passwordController.text) {
+                              return 'كلمتا المرور غير متطابقتين';
+                            }
+                            return null;
+                          },
+                        ),
+                      ],
+                      const SizedBox(height: 22),
+                      SizedBox(
+                        height: 52,
+                        child: FilledButton(
+                          onPressed: _isLoading ? null : _continueWithFirebase,
+                          style: FilledButton.styleFrom(
+                            backgroundColor: _purple,
+                            foregroundColor: Colors.white,
+                          ),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 22,
+                                  height: 22,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : Text(
+                                  _isCreatingAccount ? 'إنشاء حساب' : 'تسجيل الدخول',
+                                  style: const TextStyle(fontWeight: FontWeight.bold),
+                                ),
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      TextButton(
+                        onPressed: () => setState(() {
+                          _isCreatingAccount = !_isCreatingAccount;
+                          _formKey.currentState?.reset();
+                        }),
+                        child: Text(
+                          _isCreatingAccount
+                              ? 'لديك حساب؟ تسجيل الدخول'
+                              : 'ليس لديك حساب؟ إنشاء حساب جديد',
+                          style: const TextStyle(color: _gold),
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.all(13),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF192A3B),
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: Colors.white12),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(Icons.info_outline, color: _gold, size: 20),
+                            SizedBox(width: 9),
+                            Expanded(
+                              child: Text(
+                                'تسجيل الدخول بالبريد الإلكتروني وكلمة المرور. يُحفظ رقم الجوال في بيانات الحساب الخاصة ولا يظهر في الملف العام، ونرسل رسالة تأكيد إلى البريد عند إنشاء الحساب.',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+).hasMatch(phone)) {
+                              return 'أدخل رقم جوال صحيحاً';
                             }
                             return null;
                           },
