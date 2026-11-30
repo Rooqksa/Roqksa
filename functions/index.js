@@ -75,26 +75,59 @@ exports.ensureMemberId = onCall({ region: "us-central1" }, async (request) => {
   const uid = requireAuth(request);
   const userRef = db.collection("users").doc(uid);
   const publicRef = db.collection("publicProfiles").doc(uid);
-  const existing = await publicRef.get();
-  const existingId = existing.data()?.memberId;
-  if (typeof existingId === "string" && /^\d{8}$/.test(existingId)) return { memberId: existingId };
 
   for (let attempt = 0; attempt < 30; attempt++) {
-    const memberId = String(crypto.randomInt(10000000, 100000000));
-    const registryRef = db.collection("memberIds").doc(memberId);
+    const candidateId = String(crypto.randomInt(10000000, 100000000));
+    const candidateRegistryRef = db.collection("memberIds").doc(candidateId);
     const allocated = await db.runTransaction(async (tx) => {
-      const [registry, user, profile] = await Promise.all([tx.get(registryRef), tx.get(userRef), tx.get(publicRef)]);
+      const [candidateRegistry, user, profile] = await Promise.all([
+        tx.get(candidateRegistryRef),
+        tx.get(userRef),
+        tx.get(publicRef),
+      ]);
       const profileId = profile.data()?.memberId;
-      if (typeof profileId === "string" && /^\d{8}$/.test(profileId)) return profileId;
-      if (registry.exists) return null;
+      const hasExistingId = typeof profileId === "string" && /^\\d{8}$/.test(profileId);
+
+      // Keep an existing public ID and repair its registry entry when missing.
+      if (hasExistingId) {
+        const existingRegistryRef = db.collection("memberIds").doc(profileId);
+        const existingRegistry = profileId === candidateId
+          ? candidateRegistry
+          : await tx.get(existingRegistryRef);
+        if (existingRegistry.exists) {
+          if (existingRegistry.data()?.uid === uid) return profileId;
+          if (profileId === candidateId) return null;
+        } else {
+          tx.create(existingRegistryRef, {
+            uid,
+            createdAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          return profileId;
+        }
+      }
+
+      if (candidateRegistry.exists) return null;
       const displayName = profile.data()?.displayName || user.data()?.displayName || "عضو 3ynksa";
-      tx.create(registryRef, { uid, createdAt: admin.firestore.FieldValue.serverTimestamp() });
-      tx.set(userRef, { uid, memberId, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
-      tx.set(publicRef, { uid, memberId, displayName, updatedAt: admin.firestore.FieldValue.serverTimestamp() }, { merge: true });
-      return memberId;
+      tx.create(candidateRegistryRef, {
+        uid,
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      tx.set(userRef, {
+        uid,
+        memberId: candidateId,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+      tx.set(publicRef, {
+        uid,
+        memberId: candidateId,
+        displayName,
+        updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+      }, { merge: true });
+      return candidateId;
     });
     if (allocated) return { memberId: allocated };
   }
+
   throw new HttpsError("resource-exhausted", "تعذر إنشاء معرّف الآن. حاول مرة أخرى.");
 });
 
