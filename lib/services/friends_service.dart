@@ -159,14 +159,19 @@ class FriendsService {
         'status': accept ? 'accepted' : 'rejected',
         'updatedAt': FieldValue.serverTimestamp(),
       });
-      if (accept && senderUid != null) {
-        final left = _firestore.collection('friendships').doc(senderUid).collection('friends').doc(uid);
-        final right = _firestore.collection('friendships').doc(uid).collection('friends').doc(senderUid);
-        final now = FieldValue.serverTimestamp();
-        transaction.set(left, {'status': 'accepted', 'friendUid': uid, 'createdAt': now});
-        transaction.set(right, {'status': 'accepted', 'friendUid': senderUid, 'createdAt': now});
-      }
     });
+
+    // The accepted request authorizes mirrored friendship records. Separate,
+    // retry-safe writes avoid coupling multiple rule evaluations in one batch.
+    if (accept && senderUid != null) {
+      final left = _firestore.collection('friendships').doc(senderUid).collection('friends').doc(uid);
+      final right = _firestore.collection('friendships').doc(uid).collection('friends').doc(senderUid);
+      final batch = _firestore.batch();
+      final now = FieldValue.serverTimestamp();
+      batch.set(left, {'status': 'accepted', 'friendUid': uid, 'createdAt': now});
+      batch.set(right, {'status': 'accepted', 'friendUid': senderUid, 'createdAt': now});
+      await batch.commit();
+    }
   }
 
   Future<void> removeFriend(String friendUid) async {
@@ -180,29 +185,35 @@ class FriendsService {
 
     final forwardSnapshot = await forwardRequest.get();
     final reverseSnapshot = await reverseRequest.get();
-    final requestRef = forwardSnapshot.data()?['status'] == 'accepted'
+    final forwardStatus = forwardSnapshot.data()?['status'];
+    final reverseStatus = reverseSnapshot.data()?['status'];
+    final requestRef = ['accepted', 'removed'].contains(forwardStatus)
         ? forwardRequest
-        : reverseSnapshot.data()?['status'] == 'accepted'
+        : ['accepted', 'removed'].contains(reverseStatus)
             ? reverseRequest
             : throw StateError('طلب الصداقة الأصلي غير موجود أو غير مقبول.');
 
     await _firestore.runTransaction((transaction) async {
-      final a = await transaction.get(left);
-      final b = await transaction.get(right);
       final request = await transaction.get(requestRef);
-      if (!request.exists || request.data()?['status'] != 'accepted' ||
-          !a.exists || !b.exists ||
-          a.data()?['status'] != 'accepted' ||
-          b.data()?['status'] != 'accepted') {
+      if (!request.exists || !['accepted', 'removed'].contains(request.data()?['status'])) {
         throw StateError('الصداقة غير موجودة أو لا يمكن التحقق منها.');
       }
-      transaction.update(requestRef, {
-        'status': 'removed',
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-      transaction.delete(left);
-      transaction.delete(right);
+      if (request.data()?['status'] == 'accepted') {
+        transaction.update(requestRef, {
+          'status': 'removed',
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
     });
+
+    // The removed request authorizes cleanup. Retrying finishes deletion if
+    // a network interruption happened after the request status changed.
+    final leftSnapshot = await left.get();
+    final rightSnapshot = await right.get();
+    final cleanup = _firestore.batch();
+    if (leftSnapshot.exists) cleanup.delete(left);
+    if (rightSnapshot.exists) cleanup.delete(right);
+    if (leftSnapshot.exists || rightSnapshot.exists) await cleanup.commit();
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> watchFriends() {
