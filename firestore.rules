@@ -187,7 +187,9 @@ service cloud.firestore {
         && (
           (resource.data.senderUid == request.auth.uid
             && resource.data.status in ['rejected', 'removed']
-            && request.resource.data.status == 'pending')
+            && request.resource.data.status == 'pending'
+            && !existsAfter(/databases/$(database)/documents/friendships/$(resource.data.senderUid)/friends/$(resource.data.recipientUid))
+            && !existsAfter(/databases/$(database)/documents/friendships/$(resource.data.recipientUid)/friends/$(resource.data.senderUid)))
           || (resource.data.recipientUid == request.auth.uid
             && resource.data.status == 'pending'
             && request.resource.data.status in ['accepted', 'rejected'])
