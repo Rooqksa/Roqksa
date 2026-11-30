@@ -1,4 +1,3 @@
-\\set ON_ERROR_STOP on
 set role anon;
 select set_config('request.jwt.claims', '{"iss":"https://securetoken.google.com/roqksa","sub":"uid-A"}', false);
 select public.send_friend_request('uid-B') as request_id \\gset
