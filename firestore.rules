@@ -195,9 +195,7 @@ service cloud.firestore {
             && request.resource.data.status in ['accepted', 'rejected'])
           || (request.auth.uid in [resource.data.senderUid, resource.data.recipientUid]
             && resource.data.status == 'accepted'
-            && request.resource.data.status == 'removed'
-            && !existsAfter(/databases/$(database)/documents/friendships/$(resource.data.senderUid)/friends/$(resource.data.recipientUid))
-            && !existsAfter(/databases/$(database)/documents/friendships/$(resource.data.recipientUid)/friends/$(resource.data.senderUid)))
+            && request.resource.data.status == 'removed')
         );
       allow delete: if false;
     }
