@@ -20,6 +20,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int? age;
   String? gender;
   bool hideCountry = false;
+  bool roomTrackingAllowed = false;
 
   User? get _currentUser {
     try {
@@ -51,6 +52,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bio = (privateData['bio'] ?? publicData['bio'] ?? bio) as String;
         country = (publicData['country'] ?? privateData['country'] ?? country) as String;
         hideCountry = (publicData['hideCountry'] ?? privateData['hideCountry'] ?? false) as bool;
+        roomTrackingAllowed = (publicData['roomTrackingAllowed'] ?? false) as bool;
         age = privateData['age'] as int?;
         gender = privateData['gender'] as String?;
       });
@@ -96,6 +98,64 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } on FirebaseException catch (error) {
       if (mounted) _showInfo('تعذر الحفظ', 'راجع صلاحيات قاعدة البيانات: ${error.code}');
     }
+  }
+
+  Future<void> _openSettings() async {
+    final user = _currentUser;
+    if (user == null) {
+      _showInfo('الإعدادات', 'سجّل الدخول أولاً لتعديل إعدادات الخصوصية.');
+      return;
+    }
+    var enabled = roomTrackingAllowed;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('الإعدادات والخصوصية'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('السماح بالتتبّع'),
+                  subtitle: const Text('يسمح للأصدقاء المقبولين بطلب متابعة انتقالك بين الغرف. لن يتمكن أي صديق من تتبّعك إلا بعد موافقتك على طلبه.'),
+                  value: enabled,
+                  onChanged: (value) async {
+                    try {
+                      await FirebaseFirestore.instance.collection('publicProfiles').doc(user.uid).set({
+                        'uid': user.uid,
+                        'roomTrackingAllowed': value,
+                        'roomTrackingConsentVersion': FieldValue.increment(1),
+                        'updatedAt': FieldValue.serverTimestamp(),
+                      }, SetOptions(merge: true));
+                      if (!mounted) return;
+                      setState(() => roomTrackingAllowed = value);
+                      setDialogState(() => enabled = value);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(value ? 'تم السماح باستقبال طلبات التتبّع.' : 'تم إيقاف السماح بالتتبّع وسحب الموافقات السابقة.')),
+                      );
+                    } on FirebaseException catch (error) {
+                      if (dialogContext.mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(content: Text('تعذر حفظ الإعداد: ${error.code}')),
+                        );
+                      }
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                const Text('يمكنك إيقاف هذا الخيار في أي وقت. إيقافه يعطّل الوصول إلى موقع الغرفة حتى لو سبق أن وافقت على صديق.', style: TextStyle(fontSize: 12, color: Colors.black54)),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   void _showInfo(String title, String message) {
@@ -299,7 +359,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
                 menuRow(Icons.article_outlined, 'منشوراتي', () => _showInfo('منشوراتي', 'ستظهر منشوراتك هنا بعد تفعيل خدمة المنشورات.')),
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
-                menuRow(Icons.settings_outlined, 'الإعدادات', () => _showInfo('الإعدادات', 'إعدادات الحساب والخصوصية والأمان.')),
+                menuRow(Icons.settings_outlined, 'الإعدادات', _openSettings),
               ]),
             ),
             const SizedBox(height: 18),
