@@ -57,16 +57,21 @@ service cloud.firestore {
       allow create: if isSelf(uid)
         && request.resource.data.keys().hasOnly([
           'uid', 'displayName', 'photoUrl', 'bio', 'country', 'hideCountry',
-          'giftsCount', 'postsCount', 'createdAt', 'updatedAt'
+          'giftsCount', 'postsCount', 'roomTrackingAllowed', 'roomTrackingConsentVersion', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.uid == uid
         && request.resource.data.giftsCount == 0
-        && request.resource.data.postsCount == 0;
+        && request.resource.data.postsCount == 0
+        && (!('roomTrackingAllowed' in request.resource.data) || request.resource.data.roomTrackingAllowed is bool)
+        && (!('roomTrackingConsentVersion' in request.resource.data) || request.resource.data.roomTrackingConsentVersion is int);
       allow update: if isSelf(uid)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'updatedAt'
-        ]);
+          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'roomTrackingAllowed', 'roomTrackingConsentVersion', 'updatedAt'
+        ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['roomTrackingAllowed'])
+          || (request.resource.data.roomTrackingAllowed is bool
+            && request.resource.data.roomTrackingConsentVersion == resource.data.get('roomTrackingConsentVersion', 0) + 1));
       allow delete: if false;
     }
 
