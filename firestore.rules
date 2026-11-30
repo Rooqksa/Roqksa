@@ -142,21 +142,21 @@ service cloud.firestore {
     }
 
     function acceptedRequestAfter(uid, friendUid) {
-      return (existsAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
-          && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'accepted'
-          && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.senderUid == uid
-          && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.recipientUid == friendUid)
-        || (existsAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
-          && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'accepted'
-          && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.senderUid == friendUid
-          && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.recipientUid == uid);
+      return (exists(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
+          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'accepted'
+          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.senderUid == uid
+          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.recipientUid == friendUid)
+        || (exists(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
+          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'accepted'
+          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.senderUid == friendUid
+          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.recipientUid == uid);
     }
 
     function removedRequestAfter(uid, friendUid) {
-      return (existsAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
-          && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'removed')
-        || (existsAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
-          && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'removed');
+      return (exists(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
+          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'removed')
+        || (exists(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
+          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'removed');
     }
 
     match /friendRequests/{requestId} {
@@ -192,9 +192,7 @@ service cloud.firestore {
             && request.resource.data.status in ['accepted', 'rejected'])
           || (request.auth.uid in [resource.data.senderUid, resource.data.recipientUid]
             && resource.data.status == 'accepted'
-            && request.resource.data.status == 'removed'
-            && !existsAfter(/databases/$(database)/documents/friendships/$(resource.data.senderUid)/friends/$(resource.data.recipientUid))
-            && !existsAfter(/databases/$(database)/documents/friendships/$(resource.data.recipientUid)/friends/$(resource.data.senderUid)))
+            && request.resource.data.status == 'removed')
         );
       allow delete: if false;
     }
@@ -211,9 +209,7 @@ service cloud.firestore {
       allow delete: if signedIn()
         && request.auth.uid in [uid, friendUid]
         && resource.data.status == 'accepted'
-        && removedRequestAfter(uid, friendUid)
-        && !existsAfter(/databases/$(database)/documents/friendships/$(uid)/friends/$(friendUid))
-        && !existsAfter(/databases/$(database)/documents/friendships/$(friendUid)/friends/$(uid));
+        && removedRequestAfter(uid, friendUid);
     }
 
     match /conversations/{conversationId} {
