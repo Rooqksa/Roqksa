@@ -153,6 +153,7 @@ class FriendsService {
       final data = request.data()!;
       senderUid = data['senderUid'] as String?;
       if (data['recipientUid'] != uid) throw StateError('هذا الطلب ليس موجهاً إليك.');
+      if (data['status'] == 'accepted' && accept) return;
       if (data['status'] != 'pending') throw StateError('تم التعامل مع هذا الطلب مسبقاً.');
       transaction.update(requestRef, {
         'status': accept ? 'accepted' : 'rejected',
@@ -194,13 +195,13 @@ class FriendsService {
       final a = await transaction.get(left);
       final b = await transaction.get(right);
       final request = await transaction.get(requestRef);
+      if (!request.exists) throw StateError('طلب الصداقة الأصلي غير موجود.');
+      if (request.data()?['status'] == 'removed') return;
       if (!a.exists || !b.exists ||
           a.data()?['status'] != 'accepted' ||
-          b.data()?['status'] != 'accepted') {
-        throw StateError('الصداقة غير موجودة.');
-      }
-      if (!request.exists || request.data()?['status'] != 'accepted') {
-        throw StateError('تعذر التحقق من طلب الصداقة الأصلي.');
+          b.data()?['status'] != 'accepted' ||
+          request.data()?['status'] != 'accepted') {
+        throw StateError('الصداقة غير موجودة أو لا يمكن التحقق منها.');
       }
       transaction.update(requestRef, {
         'status': 'removed',
