@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'home_screen.dart';
+import '../services/friends_service.dart';
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key});
@@ -83,6 +84,11 @@ class _AuthScreenState extends State<AuthScreen> {
           'updatedAt': now,
         });
         await batch.commit();
+        try {
+          await FriendsService().ensureMemberId();
+        } catch (_) {
+          // Profile screen retries allocation if the callable is not available yet.
+        }
       }
 
       if (!mounted) return;
