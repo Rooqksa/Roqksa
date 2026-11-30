@@ -34,7 +34,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('إنشاء حساب'), findsOneWidget);
-    await tester.enterText(find.byType(TextFormField).at(0), 'مستخدم جديد');
+    // Keep the display name empty to verify its required-field validator.
     await tester.enterText(find.byType(TextFormField).at(1), '0501234567');
     await tester.enterText(find.byType(TextFormField).at(2), 'new@roqksa.app');
     await tester.enterText(find.byType(TextFormField).at(3), '123456');
