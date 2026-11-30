@@ -146,25 +146,38 @@ class FriendsService {
     final uid = currentUid;
     if (uid == null) throw StateError('يجب تسجيل الدخول أولاً.');
     final requestRef = _firestore.collection('friendRequests').doc(requestId);
+    String? senderUid;
     await _firestore.runTransaction((transaction) async {
       final request = await transaction.get(requestRef);
       if (!request.exists) throw StateError('طلب الصداقة غير موجود.');
       final data = request.data()!;
+      senderUid = data['senderUid'] as String?;
       if (data['recipientUid'] != uid) throw StateError('هذا الطلب ليس موجهاً إليك.');
       if (data['status'] != 'pending') throw StateError('تم التعامل مع هذا الطلب مسبقاً.');
       transaction.update(requestRef, {
         'status': accept ? 'accepted' : 'rejected',
         'updatedAt': FieldValue.serverTimestamp(),
       });
-      if (accept) {
-        final senderUid = data['senderUid'] as String;
-        final left = _firestore.collection('friendships').doc(senderUid).collection('friends').doc(uid);
-        final right = _firestore.collection('friendships').doc(uid).collection('friends').doc(senderUid);
-        final now = FieldValue.serverTimestamp();
-        transaction.set(left, {'status': 'accepted', 'friendUid': uid, 'createdAt': now});
-        transaction.set(right, {'status': 'accepted', 'friendUid': senderUid, 'createdAt': now});
-      }
     });
+    if (accept && senderUid != null) {
+      final left = _firestore.collection('friendships').doc(senderUid).collection('friends').doc(uid);
+      final right = _firestore.collection('friendships').doc(uid).collection('friends').doc(senderUid);
+      await _firestore.runTransaction((transaction) async {
+        final request = await transaction.get(requestRef);
+        final a = await transaction.get(left);
+        final b = await transaction.get(right);
+        if (!request.exists || request.data()?['status'] != 'accepted') {
+          throw StateError('لم يتم اعتماد طلب الصداقة.');
+        }
+        final now = FieldValue.serverTimestamp();
+        if (!a.exists) {
+          transaction.set(left, {'status': 'accepted', 'friendUid': uid, 'createdAt': now});
+        }
+        if (!b.exists) {
+          transaction.set(right, {'status': 'accepted', 'friendUid': senderUid, 'createdAt': now});
+        }
+      });
+    }
   }
 
   Future<void> removeFriend(String friendUid) async {
@@ -176,19 +189,16 @@ class FriendsService {
     final forwardRequest = _firestore.collection('friendRequests').doc('${uid}_${friendUid}');
     final reverseRequest = _firestore.collection('friendRequests').doc('${friendUid}_${uid}');
 
+    final requestRef = (await forwardRequest.get()).exists ? forwardRequest : reverseRequest;
     await _firestore.runTransaction((transaction) async {
       final a = await transaction.get(left);
       final b = await transaction.get(right);
-      final forward = await transaction.get(forwardRequest);
-      final reverse = await transaction.get(reverseRequest);
-      if (!a.exists ||
-          !b.exists ||
+      final request = await transaction.get(requestRef);
+      if (!a.exists || !b.exists ||
           a.data()?['status'] != 'accepted' ||
           b.data()?['status'] != 'accepted') {
         throw StateError('الصداقة غير موجودة.');
       }
-      final requestRef = forward.exists ? forwardRequest : reverseRequest;
-      final request = forward.exists ? forward : reverse;
       if (!request.exists || request.data()?['status'] != 'accepted') {
         throw StateError('تعذر التحقق من طلب الصداقة الأصلي.');
       }
@@ -196,8 +206,16 @@ class FriendsService {
         'status': 'removed',
         'updatedAt': FieldValue.serverTimestamp(),
       });
-      transaction.delete(left);
-      transaction.delete(right);
+    });
+    await _firestore.runTransaction((transaction) async {
+      final request = await transaction.get(requestRef);
+      final a = await transaction.get(left);
+      final b = await transaction.get(right);
+      if (!request.exists || request.data()?['status'] != 'removed') {
+        throw StateError('تعذر اعتماد إزالة الصداقة.');
+      }
+      if (a.exists) transaction.delete(left);
+      if (b.exists) transaction.delete(right);
     });
   }
 
