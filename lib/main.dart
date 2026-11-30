@@ -44,7 +44,7 @@ class RoqksaApp extends StatelessWidget {
     );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: '3ynksa',
+      title: 'Roqksa',
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: deepNavy,
