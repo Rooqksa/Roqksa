@@ -18,7 +18,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
   static const turquoise = Color(0xFF27D7D0);
 
   final posts = <Map<String, dynamic>>[
-    {'name': 'صديق Roqksa', 'vip': 8, 'text': 'مساء الخير يا أجمل مجتمع ❤️', 'likes': 12},
+    {'name': 'صديق 3ynksa', 'vip': 8, 'text': 'مساء الخير يا أجمل مجتمع ❤️', 'likes': 12},
     {'name': 'عضو مميز', 'vip': 4, 'text': 'نلتقي الليلة في الغرف الصوتية 🌙', 'likes': 7},
   ];
 
@@ -107,7 +107,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                const Text('مجتمع Roqksa', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+                const Text('مجتمع 3ynksa', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 18),
                 heading('الألعاب الجماعية', Icons.sports_esports_rounded),
                 const SizedBox(height: 6),
