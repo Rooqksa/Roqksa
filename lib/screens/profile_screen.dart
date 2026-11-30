@@ -124,12 +124,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   value: enabled,
                   onChanged: (value) async {
                     try {
-                      await FirebaseFirestore.instance.collection('publicProfiles').doc(user.uid).set({
+                      final profileRef = FirebaseFirestore.instance.collection('publicProfiles').doc(user.uid);
+                      final profileSnapshot = await profileRef.get();
+                      final trackingUpdate = <String, dynamic>{
                         'uid': user.uid,
                         'roomTrackingAllowed': value,
                         'roomTrackingConsentVersion': FieldValue.increment(1),
                         'updatedAt': FieldValue.serverTimestamp(),
-                      }, SetOptions(merge: true));
+                      };
+                      if (profileSnapshot.exists) {
+                        await profileRef.set(trackingUpdate, SetOptions(merge: true));
+                      } else {
+                        await profileRef.set({
+                          ...trackingUpdate,
+                          'giftsCount': 0,
+                          'postsCount': 0,
+                        });
+                      }
                       if (!mounted) return;
                       setState(() => roomTrackingAllowed = value);
                       setDialogState(() => enabled = value);
