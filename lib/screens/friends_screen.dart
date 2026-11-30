@@ -79,7 +79,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
         return Card(child: ListTile(
           leading: const CircleAvatar(child: Icon(Icons.person)),
           title: Text(data?['displayName'] as String? ?? 'عضو'),
-          subtitle: Text('ID: \${data?['memberId'] ?? '—'}'),
+          subtitle: Text('ID: ${data?['memberId'] ?? '—'}'),
           trailing: PopupMenuButton<String>(
             onSelected: (value) async {
               if (value != 'remove') return;
