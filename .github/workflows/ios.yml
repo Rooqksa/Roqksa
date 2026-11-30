@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main, feature/user-created-rooms]
+    branches: ['**']
   workflow_dispatch:
 
 permissions:
@@ -43,6 +43,20 @@ jobs:
         run: |
           mkdir -p ios/Runner
           cp firebase/ios/GoogleService-Info.plist ios/Runner/GoogleService-Info.plist
+
+      - name: Add iOS microphone permission description
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          from pathlib import Path
+
+          path = Path('ios/Runner/Info.plist')
+          with path.open('rb') as source:
+              info = plistlib.load(source)
+          info['NSMicrophoneUsageDescription'] = 'يحتاج Roqksa إلى إذن الميكروفون للمشاركة في الغرف الصوتية.'
+          with path.open('wb') as target:
+              plistlib.dump(info, target)
+          PY
 
       - name: Install dependencies
         run: flutter pub get
