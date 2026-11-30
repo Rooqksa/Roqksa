@@ -40,13 +40,13 @@ service cloud.firestore {
       allow read: if isSelf(uid);
       allow create: if isSelf(uid)
         && request.resource.data.keys().hasOnly([
-          'uid', 'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'age', 'gender', 'createdAt', 'updatedAt'
+          'uid', 'displayName', 'phoneNumber', 'photoUrl', 'bio', 'country', 'hideCountry', 'age', 'gender', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.uid == uid;
       allow update: if isSelf(uid)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'age', 'gender', 'updatedAt'
+          'displayName', 'phoneNumber', 'photoUrl', 'bio', 'country', 'hideCountry', 'age', 'gender', 'updatedAt'
         ]);
       allow delete: if false;
     }
