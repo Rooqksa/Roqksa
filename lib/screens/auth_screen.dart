@@ -217,7 +217,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             border: OutlineInputBorder(),
                           ),
                           validator: (value) {
-                            final phone = (value ?? '').replaceAll(RegExp(r'[\\s-]'), '');
+                            final phone = (value ?? '').replaceAll(RegExp(r'[\s-]'), '');
                             if (_isCreatingAccount && !RegExp(r'^\\+?[0-9]{8,15}
                         keyboardType: TextInputType.emailAddress,
                         autofillHints: const [AutofillHints.email],
