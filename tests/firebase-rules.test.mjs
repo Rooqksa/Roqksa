@@ -529,3 +529,32 @@ test('private conversation media stays blocked until membership authorization ex
   }));
   await assertFails(getBytes(objectRef));
 });
+
+test('member ID registry and friend requests are readable only by signed-in participants', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'memberIds/12345678'), { uid: 'alice' });
+    await setDoc(doc(db, 'friendRequests/alice_bob'), {
+      senderUid: 'alice',
+      recipientUid: 'bob',
+      status: 'pending',
+    });
+  });
+
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
+  const anonymous = testEnv.unauthenticatedContext().firestore();
+
+  await assertSucceeds(getDoc(doc(alice, 'memberIds/12345678')));
+  await assertSucceeds(getDoc(doc(alice, 'friendRequests/alice_bob')));
+  await assertSucceeds(getDoc(doc(bob, 'friendRequests/alice_bob')));
+  await assertFails(getDoc(doc(mallory, 'friendRequests/alice_bob')));
+  await assertFails(getDoc(doc(anonymous, 'memberIds/12345678')));
+  await assertFails(setDoc(doc(alice, 'memberIds/87654321'), { uid: 'alice' }));
+  await assertFails(setDoc(doc(alice, 'friendRequests/alice_mallory'), {
+    senderUid: 'alice',
+    recipientUid: 'mallory',
+    status: 'accepted',
+  }));
+});
