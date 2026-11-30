@@ -8,4 +8,4 @@ set -euo pipefail
 export PGHOST PGPORT PGUSER PGPASSWORD PGDATABASE
 psql -v ON_ERROR_STOP=1 -f supabase/tests/bootstrap.sql
 psql -v ON_ERROR_STOP=1 -f supabase/migrations/20261130000100_firebase_friends.sql
-psql -v ON_ERROR_STOP=1 -f supabase/tests/friends_rls.sql
+psql -v ON_ERROR_STOP=1 -f supabase/tests/friends_authorization.sql
