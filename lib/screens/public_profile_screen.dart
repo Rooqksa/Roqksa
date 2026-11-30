@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import '../services/friends_service.dart';
 import 'package:flutter/material.dart';
 import '../services/profile_visit_service.dart';
 
@@ -68,6 +70,31 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(data['bio'] as String? ?? ''),
+                    const SizedBox(height: 12),
+                    if (FirebaseAuth.instance.currentUser?.uid != widget.userId)
+                      FilledButton.icon(
+                        onPressed: (data['memberId'] as String?) == null
+                            ? null
+                            : () async {
+                                try {
+                                  await FriendsService().sendRequest(data['memberId'] as String);
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(content: Text('تم إرسال طلب الصداقة.')),
+                                  );
+                                } catch (error) {
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(content: Text('تعذر إرسال الطلب: $error')),
+                                  );
+                                }
+                              },
+                        icon: const Icon(Icons.person_add_alt_1),
+                        label: const Text('إضافة صديق'),
+                      ),
+                    if (data['memberId'] is String)
+                      Text('ID: ${data['memberId']}', style: const TextStyle(color: Colors.white70)),
+
                   ],
                 ),
               ),
