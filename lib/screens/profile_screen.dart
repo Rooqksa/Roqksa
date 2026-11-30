@@ -136,6 +136,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       } else {
                         await profileRef.set({
                           ...trackingUpdate,
+                          'uid': user.uid,
                           'giftsCount': 0,
                           'postsCount': 0,
                         });
