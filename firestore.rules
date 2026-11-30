@@ -763,7 +763,7 @@ service cloud.firestore {
         && request.resource.data.updatedAt == request.time
         && (
           (resource.data.senderUid == request.auth.uid
-            && resource.data.status == 'rejected'
+            && resource.data.status in ['rejected', 'removed']
             && request.resource.data.status == 'pending')
           || (resource.data.recipientUid == request.auth.uid
             && resource.data.status == 'pending'
@@ -790,7 +790,8 @@ service cloud.firestore {
         && request.auth.uid in [uid, friendUid]
         && resource.data.status == 'accepted'
         && removedRequestAfter(uid, friendUid)
-        && !existsAfter(/databases/$(database)/documents/friendships/$(uid)/friends/$(friendUid));
+        && !existsAfter(/databases/$(database)/documents/friendships/$(uid)/friends/$(friendUid))
+        && !existsAfter(/databases/$(database)/documents/friendships/$(friendUid)/friends/$(uid));
     }
 
     match /conversations/{conversationId} {
