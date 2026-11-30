@@ -85,29 +85,31 @@ exports.ensureMemberId = onCall({ region: "us-central1" }, async (request) => {
         tx.get(userRef),
         tx.get(publicRef),
       ]);
-      const profileId = profile.data()?.memberId;
-      const hasExistingId = typeof profileId === "string" && /^\\d{8}$/.test(profileId);
-
-      // Keep an existing public ID and repair its registry entry when missing.
-      if (hasExistingId) {
-        const existingRegistryRef = db.collection("memberIds").doc(profileId);
-        const existingRegistry = profileId === candidateId
-          ? candidateRegistry
-          : await tx.get(existingRegistryRef);
-        if (existingRegistry.exists) {
-          if (existingRegistry.data()?.uid === uid) return profileId;
-          if (profileId === candidateId) return null;
-        } else {
-          tx.create(existingRegistryRef, {
-            uid,
-            createdAt: admin.firestore.FieldValue.serverTimestamp(),
-          });
-          return profileId;
+      const validId = (id) => typeof id === "string" && /^[0-9]{8}$/.test(id);
+      const existingIds = [...new Set([profile.data()?.memberId, user.data()?.memberId].filter(validId))];
+      const entries = await Promise.all(existingIds.map(async (id) => {
+        const ref = db.collection("memberIds").doc(id);
+        return { id, ref, snap: id === candidateId ? candidateRegistry : await tx.get(ref) };
+      }));
+      const existing = entries.find(({ snap }) => snap.exists && snap.data()?.uid === uid)
+        || entries.find(({ snap }) => !snap.exists);
+      if (existing) {
+        if (!existing.snap.exists) {
+          tx.create(existing.ref, { uid, createdAt: admin.firestore.FieldValue.serverTimestamp() });
         }
+        const updatedAt = admin.firestore.FieldValue.serverTimestamp();
+        if (user.data()?.memberId !== existing.id) {
+          tx.set(userRef, { uid, memberId: existing.id, updatedAt }, { merge: true });
+        }
+        if (profile.data()?.memberId !== existing.id) {
+          const displayName = profile.data()?.displayName || user.data()?.displayName || "عضو Roqksa";
+          tx.set(publicRef, { uid, memberId: existing.id, displayName, updatedAt }, { merge: true });
+        }
+        return existing.id;
       }
 
       if (candidateRegistry.exists) return null;
-      const displayName = profile.data()?.displayName || user.data()?.displayName || "عضو 3ynksa";
+      const displayName = profile.data()?.displayName || user.data()?.displayName || "عضو Roqksa";
       tx.create(candidateRegistryRef, {
         uid,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
