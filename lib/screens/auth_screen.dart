@@ -155,7 +155,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       ),
                       const SizedBox(height: 22),
                       const Text(
-                        '3ynksa',
+                        'Roqksa',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           fontSize: 32,
@@ -167,7 +167,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       Text(
                         _isCreatingAccount
                             ? 'أنشئ حسابك وابدأ رحلتك معنا'
-                            : 'مرحباً بعودتك إلى مجتمع 3ynksa',
+                            : 'مرحباً بعودتك إلى مجتمع Roqksa',
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: Colors.white60),
                       ),
