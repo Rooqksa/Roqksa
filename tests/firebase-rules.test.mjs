@@ -65,6 +65,7 @@ test('users can create only their own profile with the allowed fields', async ()
     bio: 'Hello',
     giftsCount: 0,
     postsCount: 0,
+    roomTrackingAllowed: false,
   };
   await assertSucceeds(setDoc(doc(db, 'publicProfiles/alice'), publicProfile));
   const bob = testEnv.authenticatedContext('bob').firestore();
@@ -76,6 +77,22 @@ test('users can create only their own profile with the allowed fields', async ()
   }));
   await assertFails(updateDoc(doc(db, 'publicProfiles/alice'), {
     giftsCount: 500,
+  }));
+  // The global tracking preference is server-managed so disabling it
+  // always revokes old grants; clients cannot toggle it directly.
+  await assertFails(updateDoc(doc(db, 'publicProfiles/alice'), {
+    roomTrackingAllowed: true,
+    updatedAt: serverTimestamp(),
+  }));
+  // Keeping the already-false preference unchanged is safe; the rule
+  // rejects changing this server-managed field to true.
+  await assertSucceeds(updateDoc(doc(db, 'publicProfiles/alice'), {
+    roomTrackingAllowed: false,
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(updateDoc(doc(db, 'publicProfiles/alice'), {
+    roomTrackingAllowed: 'yes',
+    updatedAt: serverTimestamp(),
   }));
 });
 
@@ -528,4 +545,90 @@ test('private conversation media stays blocked until membership authorization ex
     contentType: 'video/mp4',
   }));
   await assertFails(getBytes(objectRef));
+});
+
+test('room tracking locations require friendship, active consent, and owner visibility preference', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'publicProfiles/alice'), {
+      uid: 'alice', displayName: 'Alice', roomTrackingAllowed: true,
+      roomTrackingConsentVersion: 1,
+    });
+    await setDoc(doc(db, 'friendships/alice/friends/bob'), { status: 'accepted' });
+    await setDoc(doc(db, 'friendships/bob/friends/alice'), { status: 'accepted' });
+    await setDoc(doc(db, 'roomTrackingGrants/alice/followers/bob'), {
+      ownerId: 'alice', followerId: 'bob', active: true, consentVersion: 1,
+    });
+    await setDoc(doc(db, 'roomTrackingLocations/alice'), {
+      ownerId: 'alice', roomId: 'room-1', roomTitle: 'مجلس الأصدقاء',
+      updatedAt: Timestamp.now(),
+    });
+  });
+
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
+  await assertSucceeds(getDoc(doc(alice, 'roomTrackingLocations/alice')));
+  await assertSucceeds(getDoc(doc(bob, 'roomTrackingLocations/alice')));
+  await assertFails(getDoc(doc(mallory, 'roomTrackingLocations/alice')));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await updateDoc(doc(db, 'publicProfiles/alice'), {
+      roomTrackingAllowed: false, roomTrackingConsentVersion: 2,
+    });
+  });
+  await assertFails(getDoc(doc(bob, 'roomTrackingLocations/alice')));
+
+  // Re-enabling tracking must not revive a grant from an earlier consent cycle.
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await updateDoc(doc(db, 'publicProfiles/alice'), {
+      roomTrackingAllowed: true, roomTrackingConsentVersion: 3,
+    });
+  });
+  await assertFails(getDoc(doc(bob, 'roomTrackingLocations/alice')));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await updateDoc(doc(db, 'roomTrackingGrants/alice/followers/bob'), {
+      consentVersion: 3,
+    });
+  });
+  await assertSucceeds(getDoc(doc(bob, 'roomTrackingLocations/alice')));
+  await assertFails(setDoc(doc(bob, 'roomTrackingLocations/alice'), {
+    ownerId: 'alice', roomId: 'room-1', roomTitle: 'تزوير',
+    updatedAt: serverTimestamp(),
+  }));
+});
+
+test('outgoing tracking requests are readable only by the requester and server-managed', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(
+      context.firestore(),
+      'roomTrackingRequestsByRequester/alice/outgoing/bob',
+    ), {
+      requesterId: 'alice',
+      targetId: 'bob',
+      status: 'pending',
+      consentVersion: 1,
+    });
+  });
+
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
+  const requestPath = 'roomTrackingRequestsByRequester/alice/outgoing/bob';
+
+  await assertSucceeds(getDoc(doc(alice, requestPath)));
+  await assertFails(getDoc(doc(bob, requestPath)));
+  await assertFails(getDoc(doc(mallory, requestPath)));
+  await assertFails(setDoc(doc(alice, requestPath), {
+    requesterId: 'alice',
+    targetId: 'bob',
+    status: 'pending',
+    consentVersion: 1,
+  }));
+  await assertFails(updateDoc(doc(alice, requestPath), { status: 'approved' }));
+  await assertFails(deleteDoc(doc(alice, requestPath)));
 });

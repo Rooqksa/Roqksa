@@ -1,3 +1,6 @@
+const { initializeApp, getApps } = require("firebase-admin/app");
+if (getApps().length === 0) initializeApp();
+
 const crypto = require("node:crypto");
 const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { defineSecret } = require("firebase-functions/params");
@@ -61,3 +64,6 @@ exports.createAgoraRtcToken = onCall(
     }
   }
 );
+
+// Trusted social and room-tracking endpoints.
+Object.assign(exports, require('./social'));

@@ -79,7 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(width: 10),
               const Text(
-                'Roqksa',
+                '3ynksa',
                 style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5),
               ),
             ],

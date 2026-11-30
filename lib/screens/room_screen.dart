@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
+import '../services/social_service.dart';
 
 class RoomScreen extends StatefulWidget {
   const RoomScreen({
@@ -133,11 +134,22 @@ class _RoomScreenState extends State<RoomScreen> {
           'lastSeenAt': FieldValue.serverTimestamp(),
         });
       }
-      if (!mounted) return;
+      await SocialService().publishRoom(
+        _roomDocumentId,
+        roomTitle: widget.roomName,
+      ).catchError((_) {});
+      if (!mounted) {
+        unawaited(SocialService().clearRoom().catchError((_) {}));
+        return;
+      }
       _presenceHeartbeat?.cancel();
       _presenceHeartbeat = Timer.periodic(const Duration(seconds: 40), (_) async {
         try {
           await ref.update({'lastSeenAt': FieldValue.serverTimestamp()});
+          await SocialService().publishRoom(
+            _roomDocumentId,
+            roomTitle: widget.roomName,
+          );
         } catch (_) {}
       });
     } catch (error) {
@@ -156,6 +168,9 @@ class _RoomScreenState extends State<RoomScreen> {
     _presenceHeartbeat?.cancel();
     _roomSubscription?.cancel();
     _myMicRequestSubscription?.cancel();
+    if (Firebase.apps.isNotEmpty && _currentUser != null) {
+      unawaited(SocialService().clearRoom().catchError((_) {}));
+    }
     final presence = _presenceRef;
     if (presence != null) {
       unawaited(presence.delete().catchError((_) {}));

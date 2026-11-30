@@ -8,7 +8,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   if (kIsWeb) {
-    // Firebase web app configuration from the Roqksa Firebase project.
+    // Firebase web app configuration from the existing Firebase project.
     await Firebase.initializeApp(
       options: const FirebaseOptions(
         apiKey: 'AIzaSyCC_8sBR-sG0Bw3kACknLgyQY3gL-OY7mM',
@@ -44,7 +44,7 @@ class RoqksaApp extends StatelessWidget {
     );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'Roqksa',
+      title: '3ynksa',
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: deepNavy,
