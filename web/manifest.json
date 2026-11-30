@@ -1,6 +1,6 @@
 {
-  "name": "3ynksa",
-  "short_name": "3ynksa",
+  "name": "Roqksa",
+  "short_name": "Roqksa",
   "start_url": "/Roqksa/",
   "scope": "/Roqksa/",
   "display": "standalone",
@@ -10,7 +10,7 @@
   ],
   "background_color": "#0B1925",
   "theme_color": "#0B1925",
-  "description": "3ynksa - غرف صوتية وتواصل اجتماعي",
+  "description": "Roqksa - غرف صوتية وتواصل اجتماعي",
   "orientation": "portrait",
   "lang": "ar",
   "dir": "rtl",
