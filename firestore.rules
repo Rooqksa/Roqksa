@@ -147,12 +147,14 @@ service cloud.firestore {
       let requestId = request.auth.uid == friendUid
         ? uid + '_' + friendUid
         : friendUid + '_' + uid;
-      let requestData = get(/databases/$(database)/documents/friendRequests/$(requestId)).data;
+      let requestPath = /databases/$(database)/documents/friendRequests/$(requestId);
       let expectedSender = request.auth.uid == friendUid ? uid : friendUid;
       let expectedRecipient = request.auth.uid == friendUid ? friendUid : uid;
-      return requestData.status == 'accepted'
-        && requestData.senderUid == expectedSender
-        && requestData.recipientUid == expectedRecipient;
+      return request.auth.uid in [uid, friendUid]
+        && exists(requestPath)
+        && get(requestPath).data.status == 'accepted'
+        && get(requestPath).data.senderUid == expectedSender
+        && get(requestPath).data.recipientUid == expectedRecipient;
     }
 
     function removedRequestAfter(uid, friendUid) {
