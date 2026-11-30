@@ -20,7 +20,7 @@ class _MessagesScreenState extends State<MessagesScreen> {
 
   final List<Map<String, dynamic>> conversations = [
     {
-      'name': 'صديق 3ynksa',
+      'name': 'صديق Roqksa',
       'message': 'أهلاً، كيف حالك؟',
       'time': 'الآن',
       'unread': 2,
@@ -390,7 +390,7 @@ class _LocalChatScreenState extends State<_LocalChatScreen> {
 
   final List<Map<String, String>> messages = [
     {
-      'text': 'مرحباً بك في 3ynksa 👋',
+      'text': 'مرحباً بك في Roqksa 👋',
       'time': 'الآن',
       'sender': 'other',
     },
