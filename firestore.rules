@@ -142,14 +142,14 @@ service cloud.firestore {
     }
 
     function acceptedRequestAfter(uid, friendUid) {
-      return (exists(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
-          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'accepted'
-          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.senderUid == uid
-          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.recipientUid == friendUid)
-        || (exists(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
-          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'accepted'
-          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.senderUid == friendUid
-          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.recipientUid == uid);
+      // Only the recipient who accepted the request may create the mirrored
+      // friendship records. The request ID is senderUid_recipientUid.
+      let senderUid = request.auth.uid == uid ? friendUid : uid;
+      let requestId = senderUid + '_' + request.auth.uid;
+      return exists(/databases/$(database)/documents/friendRequests/$(requestId))
+        && get(/databases/$(database)/documents/friendRequests/$(requestId)).data.status == 'accepted'
+        && get(/databases/$(database)/documents/friendRequests/$(requestId)).data.senderUid == senderUid
+        && get(/databases/$(database)/documents/friendRequests/$(requestId)).data.recipientUid == request.auth.uid;
     }
 
     function removedRequestAfter(uid, friendUid) {
