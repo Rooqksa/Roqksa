@@ -99,6 +99,20 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Public lookup is limited to the random eight-digit member ID registry.
+    // Only trusted Cloud Functions may allocate IDs or mutate friend records.
+    match /memberIds/{memberId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    match /friendRequests/{requestId} {
+      allow read: if signedIn()
+        && (resource.data.senderUid == request.auth.uid
+          || resource.data.recipientUid == request.auth.uid);
+      allow write: if false;
+    }
+
     match /friendships/{uid}/friends/{friendUid} {
       allow read: if isSelf(uid);
       allow write: if false;
