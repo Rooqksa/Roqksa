@@ -35,7 +35,7 @@ class _HomeScreenState extends State<HomeScreen> {
       'category': 0,
     },
     {
-      'title': 'مجلس Roqksa',
+      'title': 'مجلس 3ynksa',
       'subtitle': 'أهلاً بالجميع في مجلسنا',
       'listeners': 76,
       'color': Color(0xFF267C78),
@@ -79,7 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(width: 10),
               const Text(
-                'Roqksa',
+                '3ynksa',
                 style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5),
               ),
             ],
