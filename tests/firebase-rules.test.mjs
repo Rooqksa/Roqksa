@@ -610,10 +610,10 @@ test('friend requests can be sent, accepted, and removed only through matching a
     status: 'accepted', friendUid: 'bob', createdAt: serverTimestamp(),
   }));
 
-  const accept = writeBatch(bob);
-  accept.update(doc(bob, 'friendRequests/alice_bob'), {
+  await assertSucceeds(updateDoc(doc(bob, 'friendRequests/alice_bob'), {
     status: 'accepted', updatedAt: serverTimestamp(),
-  });
+  }));
+  const accept = writeBatch(bob);
   accept.set(doc(bob, 'friendships/alice/friends/bob'), {
     status: 'accepted', friendUid: 'bob', createdAt: serverTimestamp(),
   });
@@ -624,10 +624,10 @@ test('friend requests can be sent, accepted, and removed only through matching a
   await assertSucceeds(getDoc(doc(alice, 'friendships/alice/friends/bob')));
   await assertSucceeds(getDoc(doc(bob, 'friendships/bob/friends/alice')));
 
-  const remove = writeBatch(alice);
-  remove.update(doc(alice, 'friendRequests/alice_bob'), {
+  await assertSucceeds(updateDoc(doc(alice, 'friendRequests/alice_bob'), {
     status: 'removed', updatedAt: serverTimestamp(),
-  });
+  }));
+  const remove = writeBatch(alice);
   remove.delete(doc(alice, 'friendships/alice/friends/bob'));
   remove.delete(doc(alice, 'friendships/bob/friends/alice'));
   await assertSucceeds(remove.commit());
