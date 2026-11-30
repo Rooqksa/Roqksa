@@ -218,80 +218,8 @@ class _AuthScreenState extends State<AuthScreen> {
                           ),
                           validator: (value) {
                             final phone = (value ?? '').replaceAll(RegExp(r'[\s-]'), '');
-                            if (_isCreatingAccount && !RegExp(r'^\\+?[0-9]{8,15}
-                        keyboardType: TextInputType.emailAddress,
-                        autofillHints: const [AutofillHints.email],
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        textInputAction: TextInputAction.next,
-                        decoration: const InputDecoration(
-                          labelText: 'البريد الإلكتروني',
-                          prefixIcon: Icon(Icons.email_outlined),
-                          border: OutlineInputBorder(),
-                        ),
-                        validator: (value) {
-                          final email = value?.trim() ?? '';
-                          final validEmail = RegExp(
-                            r'^[^@ ]+@[^@ ]+[.][^@ ]+$',
-                          ).hasMatch(email);
-                          if (!validEmail) {
-                            return 'أدخل بريداً إلكترونياً صحيحاً';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 14),
-                      TextFormField(
-                        controller: _passwordController,
-                        obscureText: _hidePassword,
-                        autofillHints: [
-                          _isCreatingAccount
-                              ? AutofillHints.newPassword
-                              : AutofillHints.password,
-                        ],
-                        autocorrect: false,
-                        enableSuggestions: false,
-                        textInputAction: TextInputAction.done,
-                        decoration: InputDecoration(
-                          labelText: 'كلمة المرور',
-                          prefixIcon: const Icon(Icons.lock_outline),
-                          border: const OutlineInputBorder(),
-                          suffixIcon: IconButton(
-                            tooltip: _hidePassword ? 'إظهار كلمة المرور' : 'إخفاء كلمة المرور',
-                            onPressed: () => setState(() {
-                              _hidePassword = !_hidePassword;
-                            }),
-                            icon: Icon(
-                              _hidePassword
-                                  ? Icons.visibility_outlined
-                                  : Icons.visibility_off_outlined,
-                            ),
-                          ),
-                        ),
-                        validator: (value) {
-                          if ((value ?? '').length < 6) {
-                            return 'كلمة المرور يجب أن تكون 6 أحرف على الأقل';
-                          }
-                          return null;
-                        },
-                      ),
-                      if (_isCreatingAccount) ...[
-                        const SizedBox(height: 14),
-                        TextFormField(
-                          controller: _confirmPasswordController,
-                          obscureText: true,
-                          autofillHints: const [AutofillHints.newPassword],
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          textInputAction: TextInputAction.done,
-                          decoration: const InputDecoration(
-                            labelText: 'تأكيد كلمة المرور',
-                            prefixIcon: Icon(Icons.lock_reset_outlined),
-                            border: OutlineInputBorder(),
-                          ),
-                          validator: (value) {
-                            if (value != _passwordController.text) {
-                              return 'كلمتا المرور غير متطابقتين';
+                            if (_isCreatingAccount && !RegExp(r'^\+?[0-9]{8,15}$').hasMatch(phone)) {
+                              return 'أدخل رقم جوال صحيحاً';
                             }
                             return null;
                           },
