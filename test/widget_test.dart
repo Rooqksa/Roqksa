@@ -34,9 +34,12 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('إنشاء حساب'), findsOneWidget);
-    await tester.enterText(find.byType(TextFormField).at(1), 'new@roqksa.app');
-    await tester.enterText(find.byType(TextFormField).at(2), '123456');
+    await tester.enterText(find.byType(TextFormField).at(0), 'مستخدم جديد');
+    await tester.enterText(find.byType(TextFormField).at(1), '0501234567');
+    await tester.enterText(find.byType(TextFormField).at(2), 'new@roqksa.app');
     await tester.enterText(find.byType(TextFormField).at(3), '123456');
+    await tester.enterText(find.byType(TextFormField).at(4), '123456');
+    await tester.ensureVisible(find.text('إنشاء حساب'));
     await tester.tap(find.text('إنشاء حساب'));
     await tester.pumpAndSettle();
 
@@ -51,9 +54,11 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.enterText(find.byType(TextFormField).at(0), 'مستخدم جديد');
-    await tester.enterText(find.byType(TextFormField).at(1), 'new@roqksa.app');
-    await tester.enterText(find.byType(TextFormField).at(2), '123456');
-    await tester.enterText(find.byType(TextFormField).at(3), '654321');
+    await tester.enterText(find.byType(TextFormField).at(1), '0501234567');
+    await tester.enterText(find.byType(TextFormField).at(2), 'new@roqksa.app');
+    await tester.enterText(find.byType(TextFormField).at(3), '123456');
+    await tester.enterText(find.byType(TextFormField).at(4), '654321');
+    await tester.ensureVisible(find.text('إنشاء حساب'));
     await tester.tap(find.text('إنشاء حساب'));
     await tester.pumpAndSettle();
 
