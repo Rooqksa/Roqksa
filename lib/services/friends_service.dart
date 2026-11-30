@@ -190,7 +190,13 @@ class FriendsService {
     final forwardRequest = _firestore.collection('friendRequests').doc('${uid}_${friendUid}');
     final reverseRequest = _firestore.collection('friendRequests').doc('${friendUid}_${uid}');
 
-    final requestRef = (await forwardRequest.get()).exists ? forwardRequest : reverseRequest;
+    final forwardSnapshot = await forwardRequest.get();
+    final reverseSnapshot = await reverseRequest.get();
+    final requestRef = forwardSnapshot.data()?['status'] == 'accepted'
+        ? forwardRequest
+        : reverseSnapshot.data()?['status'] == 'accepted'
+            ? reverseRequest
+            : throw StateError('طلب الصداقة الأصلي غير موجود أو غير مقبول.');
     await _firestore.runTransaction((transaction) async {
       final a = await transaction.get(left);
       final b = await transaction.get(right);
