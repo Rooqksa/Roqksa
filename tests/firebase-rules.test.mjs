@@ -14,6 +14,7 @@ import {
   serverTimestamp,
   Timestamp,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import { getBytes, ref, uploadBytes } from 'firebase/storage';
 
@@ -530,31 +531,105 @@ test('private conversation media stays blocked until membership authorization ex
   await assertFails(getBytes(objectRef));
 });
 
-test('member ID registry and friend requests are readable only by signed-in participants', async () => {
+test('member IDs are allocated atomically, readable by signed-in users, and cannot be stolen or changed', async () => {
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const anonymous = testEnv.unauthenticatedContext().firestore();
+
+  const batch = writeBatch(alice);
+  batch.set(doc(alice, 'users/alice'), {
+    uid: 'alice',
+    memberId: '12345678',
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(alice, 'publicProfiles/alice'), {
+    uid: 'alice',
+    displayName: 'Alice',
+    photoUrl: null,
+    bio: '',
+    country: '',
+    hideCountry: false,
+    giftsCount: 0,
+    postsCount: 0,
+    memberId: '12345678',
+    updatedAt: serverTimestamp(),
+  });
+  batch.set(doc(alice, 'memberIds/12345678'), {
+    uid: 'alice',
+    createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(batch.commit());
+
+  await assertSucceeds(getDoc(doc(bob, 'memberIds/12345678')));
+  await assertFails(getDoc(doc(anonymous, 'memberIds/12345678')));
+  await assertFails(setDoc(doc(bob, 'memberIds/12345678'), {
+    uid: 'bob',
+    createdAt: serverTimestamp(),
+  }));
+
+  const changeId = writeBatch(alice);
+  changeId.update(doc(alice, 'users/alice'), { memberId: '87654321' });
+  changeId.update(doc(alice, 'publicProfiles/alice'), { memberId: '87654321' });
+  changeId.set(doc(alice, 'memberIds/87654321'), {
+    uid: 'alice',
+    createdAt: serverTimestamp(),
+  });
+  await assertFails(changeId.commit());
+
+  const forged = writeBatch(bob);
+  forged.set(doc(bob, 'users/bob'), { uid: 'bob', memberId: '12345678' });
+  forged.set(doc(bob, 'publicProfiles/bob'), {
+    uid: 'bob', displayName: 'Bob', giftsCount: 0, postsCount: 0, memberId: '12345678',
+  });
+  await assertFails(forged.commit());
+});
+
+test('friend requests can be sent, accepted, and removed only through matching atomic friendship writes', async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
-    const db = context.firestore();
-    await setDoc(doc(db, 'memberIds/12345678'), { uid: 'alice' });
-    await setDoc(doc(db, 'friendRequests/alice_bob'), {
-      senderUid: 'alice',
-      recipientUid: 'bob',
-      status: 'pending',
+    await setDoc(doc(context.firestore(), 'publicProfiles/bob'), {
+      uid: 'bob', displayName: 'Bob', giftsCount: 0, postsCount: 0,
     });
   });
 
   const alice = testEnv.authenticatedContext('alice').firestore();
   const bob = testEnv.authenticatedContext('bob').firestore();
   const mallory = testEnv.authenticatedContext('mallory').firestore();
-  const anonymous = testEnv.unauthenticatedContext().firestore();
+  const requestRef = doc(alice, 'friendRequests/alice_bob');
 
-  await assertFails(getDoc(doc(alice, 'memberIds/12345678')));
-  await assertSucceeds(getDoc(doc(alice, 'friendRequests/alice_bob')));
+  await assertSucceeds(setDoc(requestRef, {
+    senderUid: 'alice',
+    recipientUid: 'bob',
+    memberId: '12345678',
+    status: 'pending',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  }));
   await assertSucceeds(getDoc(doc(bob, 'friendRequests/alice_bob')));
   await assertFails(getDoc(doc(mallory, 'friendRequests/alice_bob')));
-  await assertFails(getDoc(doc(anonymous, 'memberIds/12345678')));
-  await assertFails(setDoc(doc(alice, 'memberIds/87654321'), { uid: 'alice' }));
-  await assertFails(setDoc(doc(alice, 'friendRequests/alice_mallory'), {
-    senderUid: 'alice',
-    recipientUid: 'mallory',
-    status: 'accepted',
+  await assertFails(setDoc(doc(mallory, 'friendships/mallory/friends/bob'), {
+    status: 'accepted', friendUid: 'bob', createdAt: serverTimestamp(),
   }));
+
+  const accept = writeBatch(bob);
+  accept.update(doc(bob, 'friendRequests/alice_bob'), {
+    status: 'accepted', updatedAt: serverTimestamp(),
+  });
+  accept.set(doc(bob, 'friendships/alice/friends/bob'), {
+    status: 'accepted', friendUid: 'bob', createdAt: serverTimestamp(),
+  });
+  accept.set(doc(bob, 'friendships/bob/friends/alice'), {
+    status: 'accepted', friendUid: 'alice', createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(accept.commit());
+  await assertSucceeds(getDoc(doc(alice, 'friendships/alice/friends/bob')));
+  await assertSucceeds(getDoc(doc(bob, 'friendships/bob/friends/alice')));
+
+  const remove = writeBatch(alice);
+  remove.update(doc(alice, 'friendRequests/alice_bob'), {
+    status: 'removed', updatedAt: serverTimestamp(),
+  });
+  remove.delete(doc(alice, 'friendships/alice/friends/bob'));
+  remove.delete(doc(alice, 'friendships/bob/friends/alice'));
+  await assertSucceeds(remove.commit());
+  await assertFails(getDoc(doc(alice, 'friendships/alice/friends/bob')));
 });
