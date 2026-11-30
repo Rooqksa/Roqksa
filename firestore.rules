@@ -35,19 +35,39 @@ service cloud.firestore {
         && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds;
     }
 
+    function validMemberId(memberId) {
+      return memberId is string && memberId.matches('^[0-9]{8}$');
+    }
+
+    function memberIdReservedFor(uid, memberId) {
+      return validMemberId(memberId)
+        && existsAfter(/databases/$(database)/documents/memberIds/$(memberId))
+        && getAfter(/databases/$(database)/documents/memberIds/$(memberId)).data.uid == uid;
+    }
+
+    function hasMemberIdLink(uid, data) {
+      return !('memberId' in data)
+        || memberIdReservedFor(uid, data.memberId);
+    }
+
     // Private account data: only the account owner can read it.
     match /users/{uid} {
       allow read: if isSelf(uid);
       allow create: if isSelf(uid)
         && request.resource.data.keys().hasOnly([
-          'uid', 'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'age', 'gender', 'createdAt', 'updatedAt'
+          'uid', 'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'age', 'gender',
+          'memberId', 'createdAt', 'updatedAt'
         ])
-        && request.resource.data.uid == uid;
+        && request.resource.data.uid == uid
+        && hasMemberIdLink(uid, request.resource.data);
       allow update: if isSelf(uid)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'age', 'gender', 'updatedAt'
-        ]);
+          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'age', 'gender', 'memberId', 'updatedAt'
+        ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberId'])
+          || (!('memberId' in resource.data)
+            && memberIdReservedFor(uid, request.resource.data.memberId)));
       allow delete: if false;
     }
 
@@ -57,18 +77,24 @@ service cloud.firestore {
       allow create: if isSelf(uid)
         && request.resource.data.keys().hasOnly([
           'uid', 'displayName', 'photoUrl', 'bio', 'country', 'hideCountry',
-          'giftsCount', 'postsCount', 'roomTrackingAllowed', 'roomTrackingConsentVersion', 'createdAt', 'updatedAt'
+          'giftsCount', 'postsCount', 'roomTrackingAllowed', 'roomTrackingConsentVersion',
+          'memberId', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.uid == uid
         && request.resource.data.giftsCount == 0
         && request.resource.data.postsCount == 0
         && (!('roomTrackingAllowed' in request.resource.data) || request.resource.data.roomTrackingAllowed is bool)
-        && (!('roomTrackingConsentVersion' in request.resource.data) || request.resource.data.roomTrackingConsentVersion is int);
+        && (!('roomTrackingConsentVersion' in request.resource.data) || request.resource.data.roomTrackingConsentVersion is int)
+        && hasMemberIdLink(uid, request.resource.data);
       allow update: if isSelf(uid)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'roomTrackingAllowed', 'roomTrackingConsentVersion', 'updatedAt'
+          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'roomTrackingAllowed',
+          'roomTrackingConsentVersion', 'memberId', 'updatedAt'
         ])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['memberId'])
+          || (!('memberId' in resource.data)
+            && memberIdReservedFor(uid, request.resource.data.memberId)))
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['roomTrackingAllowed'])
           || (request.resource.data.roomTrackingAllowed is bool
             && request.resource.data.roomTrackingConsentVersion == resource.data.get('roomTrackingConsentVersion', 0) + 1));
@@ -99,22 +125,96 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    // Public lookup is limited to the random eight-digit member ID registry.
-    // Only trusted Cloud Functions may allocate IDs or mutate friend records.
+    // Registry entries are linked atomically to both profile documents.
     match /memberIds/{memberId} {
-      allow read, write: if false;
+      allow read: if signedIn();
+      allow create: if signedIn()
+        && validMemberId(memberId)
+        && !exists(/databases/$(database)/documents/memberIds/$(memberId))
+        && request.resource.data.keys().hasOnly(['uid', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.memberId == memberId
+        && existsAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/publicProfiles/$(request.auth.uid)).data.memberId == memberId;
+      allow update, delete: if false;
+    }
+
+    // Read the accepted request once, using the direction of the friendship
+    // record to select its canonical sender_recipient document ID.
+    function acceptedRequestAfter(uid, friendUid) {
+      let requestId = request.auth.uid == friendUid
+        ? uid + '_' + friendUid
+        : friendUid + '_' + uid;
+      let requestPath = /databases/$(database)/documents/friendRequests/$(requestId);
+      let expectedSender = request.auth.uid == friendUid ? uid : friendUid;
+      let expectedRecipient = request.auth.uid == friendUid ? friendUid : uid;
+      return request.auth.uid in [uid, friendUid]
+        && exists(requestPath)
+        && get(requestPath).data.status == 'accepted'
+        && get(requestPath).data.senderUid == expectedSender
+        && get(requestPath).data.recipientUid == expectedRecipient;
+    }
+
+    function removedRequestAfter(uid, friendUid) {
+      return (exists(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
+          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'removed')
+        || (exists(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
+          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'removed');
     }
 
     match /friendRequests/{requestId} {
       allow read: if signedIn()
         && (resource.data.senderUid == request.auth.uid
           || resource.data.recipientUid == request.auth.uid);
-      allow write: if false;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'senderUid', 'recipientUid', 'memberId', 'status', 'createdAt', 'updatedAt'
+        ])
+        && requestId == request.auth.uid + '_' + request.resource.data.recipientUid
+        && request.resource.data.senderUid == request.auth.uid
+        && request.resource.data.recipientUid is string
+        && request.resource.data.recipientUid != request.auth.uid
+        && request.resource.data.memberId is string
+        && request.resource.data.memberId.matches('^[0-9]{8}$')
+        && exists(/databases/$(database)/documents/publicProfiles/$(request.resource.data.recipientUid))
+        && get(/databases/$(database)/documents/publicProfiles/$(request.resource.data.recipientUid)).data.memberId == request.resource.data.memberId
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && (
+          (resource.data.senderUid == request.auth.uid
+            && resource.data.status in ['rejected', 'removed']
+            && request.resource.data.status == 'pending'
+            && !existsAfter(/databases/$(database)/documents/friendships/$(resource.data.senderUid)/friends/$(resource.data.recipientUid))
+            && !existsAfter(/databases/$(database)/documents/friendships/$(resource.data.recipientUid)/friends/$(resource.data.senderUid)))
+          || (resource.data.recipientUid == request.auth.uid
+            && resource.data.status == 'pending'
+            && request.resource.data.status in ['accepted', 'rejected'])
+          || (request.auth.uid in [resource.data.senderUid, resource.data.recipientUid]
+            && resource.data.status == 'accepted'
+            && request.resource.data.status == 'removed')
+        );
+      allow delete: if false;
     }
 
     match /friendships/{uid}/friends/{friendUid} {
       allow read: if isSelf(uid);
-      allow write: if false;
+      allow create: if signedIn()
+        && request.auth.uid in [uid, friendUid]
+        && request.resource.data.keys().hasOnly(['status', 'createdAt', 'friendUid'])
+        && request.resource.data.status == 'accepted'
+        && request.resource.data.friendUid == friendUid
+        && request.resource.data.createdAt == request.time
+        && acceptedRequestAfter(uid, friendUid);
+      allow delete: if signedIn()
+        && request.auth.uid in [uid, friendUid]
+        && resource.data.status == 'accepted'
+        && removedRequestAfter(uid, friendUid);
     }
 
     match /conversations/{conversationId} {
