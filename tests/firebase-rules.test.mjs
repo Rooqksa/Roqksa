@@ -546,7 +546,7 @@ test('member ID registry and friend requests are readable only by signed-in part
   const mallory = testEnv.authenticatedContext('mallory').firestore();
   const anonymous = testEnv.unauthenticatedContext().firestore();
 
-  await assertSucceeds(getDoc(doc(alice, 'memberIds/12345678')));
+  await assertFails(getDoc(doc(alice, 'memberIds/12345678')));
   await assertSucceeds(getDoc(doc(alice, 'friendRequests/alice_bob')));
   await assertSucceeds(getDoc(doc(bob, 'friendRequests/alice_bob')));
   await assertFails(getDoc(doc(mallory, 'friendRequests/alice_bob')));
