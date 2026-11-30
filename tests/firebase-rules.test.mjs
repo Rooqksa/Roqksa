@@ -587,7 +587,7 @@ test('member IDs are allocated atomically, readable by signed-in users, and cann
 test('friend requests can be sent, accepted, and removed only through matching atomic friendship writes', async () => {
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), 'publicProfiles/bob'), {
-      uid: 'bob', displayName: 'Bob', giftsCount: 0, postsCount: 0,
+      uid: 'bob', displayName: 'Bob', giftsCount: 0, postsCount: 0, memberId: '12345678',
     });
   });
 
