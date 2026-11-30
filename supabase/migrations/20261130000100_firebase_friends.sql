@@ -138,6 +138,7 @@ begin
 end;
 $$;
 
+revoke all on function public.firebase_uid() from public;
 revoke all on function public.send_friend_request(text) from public;
 revoke all on function public.respond_friend_request(uuid, boolean) from public;
 revoke all on function public.remove_friendship(text) from public;
