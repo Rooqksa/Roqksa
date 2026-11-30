@@ -1,7 +1,7 @@
 set role anon;
 select set_config('request.jwt.claims', '{"iss":"https://securetoken.google.com/roqksa","sub":"uid-A"}', false);
 select set_config('test.request_id', public.send_friend_request('uid-B')::text, false);
-do $
+do $$
 begin
   if (select count(*) from public.friend_requests where status='pending') <> 1 then raise exception 'A cannot see outgoing request'; end if;
   begin
@@ -14,7 +14,7 @@ begin
     raise exception 'Self-friend request was accepted';
   exception when invalid_parameter_value then null;
   end;
-end $;
+end $$;
 reset role;
 
 set role anon;
