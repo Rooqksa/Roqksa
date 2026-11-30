@@ -18,7 +18,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
   static const turquoise = Color(0xFF27D7D0);
 
   final posts = <Map<String, dynamic>>[
-    {'name': 'صديق 3ynksa', 'vip': 8, 'text': 'مساء الخير يا أجمل مجتمع ❤️', 'likes': 12},
+    {'name': 'صديق Roqksa', 'vip': 8, 'text': 'مساء الخير يا أجمل مجتمع ❤️', 'likes': 12},
     {'name': 'عضو مميز', 'vip': 4, 'text': 'نلتقي الليلة في الغرف الصوتية 🌙', 'likes': 7},
   ];
 
@@ -107,7 +107,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
             child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                const Text('مجتمع 3ynksa', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
+                const Text('مجتمع Roqksa', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
                 const SizedBox(height: 18),
                 heading('الألعاب الجماعية', Icons.sports_esports_rounded),
                 const SizedBox(height: 6),
@@ -118,7 +118,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
                 const SizedBox(height: 12),
                 _buildGamesGrid(),
                 const SizedBox(height: 22),
-                heading('جميع خدمات 3ynksa', Icons.apps_rounded),
+                heading('جميع خدمات Roqksa', Icons.apps_rounded),
                 const SizedBox(height: 6),
                 const Text('هذه خارطة الوظائف المعتمدة؛ تظهر هنا للتوضيح، وتُفعّل الخدمات تدريجياً بعد ربط الخوادم وقواعد البيانات.', style: TextStyle(color: Colors.white60, fontSize: 12)),
                 const SizedBox(height: 10),
@@ -182,7 +182,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
                   )),
                 )),
                 const SizedBox(height: 12),
-                heading('متجر 3ynksa', Icons.shopping_bag),
+                heading('متجر Roqksa', Icons.shopping_bag),
                 const SizedBox(height: 10),
                 GridView.builder(
                   shrinkWrap: true,
