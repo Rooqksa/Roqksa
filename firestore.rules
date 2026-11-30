@@ -141,19 +141,18 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
-    // The request status is committed before the two friendship records are
-    // created, so validate the persisted accepted request with exists/get.
+    // Read the accepted request once, using the direction of the friendship
+    // record to select its canonical sender_recipient document ID.
     function acceptedRequestAfter(uid, friendUid) {
-      return (request.auth.uid == friendUid
-          && exists(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
-          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'accepted'
-          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.senderUid == uid
-          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.recipientUid == friendUid)
-        || (request.auth.uid == uid
-          && exists(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
-          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'accepted'
-          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.senderUid == friendUid
-          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.recipientUid == uid);
+      let requestId = request.auth.uid == friendUid
+        ? uid + '_' + friendUid
+        : friendUid + '_' + uid;
+      let requestData = get(/databases/$(database)/documents/friendRequests/$(requestId)).data;
+      let expectedSender = request.auth.uid == friendUid ? uid : friendUid;
+      let expectedRecipient = request.auth.uid == friendUid ? friendUid : uid;
+      return requestData.status == 'accepted'
+        && requestData.senderUid == expectedSender
+        && requestData.recipientUid == expectedRecipient;
     }
 
     function removedRequestAfter(uid, friendUid) {
