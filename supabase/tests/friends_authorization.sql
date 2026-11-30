@@ -1,8 +1,7 @@
 set role anon;
 select set_config('request.jwt.claims', '{"iss":"https://securetoken.google.com/roqksa","sub":"uid-A"}', false);
-select public.send_friend_request('uid-B') as request_id \\gset
+select set_config('test.request_id', public.send_friend_request('uid-B')::text, false);
 reset role;
-select set_config('test.request_id', :'request_id', false);
 
 set role anon;
 select set_config('request.jwt.claims', '{"iss":"https://securetoken.google.com/roqksa","sub":"uid-C"}', false);
@@ -22,7 +21,7 @@ select set_config('request.jwt.claims', '{"iss":"https://securetoken.google.com/
 do $$ begin
   if (select count(*) from public.friend_requests where status='pending') <> 1 then raise exception 'B cannot see incoming request'; end if;
 end $$;
-select public.respond_friend_request(:'request_id'::uuid, true);
+select public.respond_friend_request(current_setting('test.request_id')::uuid, true);
 do $$ begin
   if (select count(*) from public.friendships) <> 1 then raise exception 'B does not see reciprocal friendship'; end if;
 end $$;
