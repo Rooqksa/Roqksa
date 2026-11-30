@@ -123,17 +123,20 @@ class FriendsService {
         return 'pending';
       }
       final now = FieldValue.serverTimestamp();
-      final data = {
-        'senderUid': senderUid,
-        'recipientUid': recipientUid,
-        'memberId': memberId.trim(),
-        'status': 'pending',
-        'updatedAt': now,
-      };
       if (request.exists) {
-        transaction.update(requestRef, data);
+        transaction.update(requestRef, {
+          'status': 'pending',
+          'updatedAt': now,
+        });
       } else {
-        transaction.set(requestRef, {...data, 'createdAt': now});
+        transaction.set(requestRef, {
+          'senderUid': senderUid,
+          'recipientUid': recipientUid,
+          'memberId': memberId.trim(),
+          'status': 'pending',
+          'createdAt': now,
+          'updatedAt': now,
+        });
       }
       return 'pending';
     });
