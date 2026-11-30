@@ -14,7 +14,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
 
-  String displayName = 'عضو Roqksa';
+  String displayName = 'عضو 3ynksa';
   String bio = 'أهلاً بكم في عالمي الصوتي ❤️';
   String country = 'السعودية';
   int? age;
@@ -303,7 +303,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ]),
             ),
             const SizedBox(height: 18),
-            const Center(child: Text('Roqksa', style: TextStyle(color: muted, fontSize: 12))),
+            const Center(child: Text('3ynksa', style: TextStyle(color: muted, fontSize: 12))),
           ],
         ),
       ),
