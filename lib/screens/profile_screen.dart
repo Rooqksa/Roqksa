@@ -127,7 +127,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       final profileRef = FirebaseFirestore.instance.collection('publicProfiles').doc(user.uid);
                       final profileSnapshot = await profileRef.get();
                       final trackingUpdate = <String, dynamic>{
-                        'uid': user.uid,
                         'roomTrackingAllowed': value,
                         'roomTrackingConsentVersion': FieldValue.increment(1),
                         'updatedAt': FieldValue.serverTimestamp(),
