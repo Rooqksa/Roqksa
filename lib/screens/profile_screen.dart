@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'profile_visitors_screen.dart';
+import 'friends_screen.dart';
+import '../services/friends_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -21,6 +23,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String? gender;
   bool hideCountry = false;
   bool roomTrackingAllowed = false;
+  String memberId = '';
 
   User? get _currentUser {
     try {
@@ -53,10 +56,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
         country = (publicData['country'] ?? privateData['country'] ?? country) as String;
         hideCountry = (publicData['hideCountry'] ?? privateData['hideCountry'] ?? false) as bool;
         roomTrackingAllowed = (publicData['roomTrackingAllowed'] ?? false) as bool;
+        memberId = (publicData['memberId'] ?? privateData['memberId'] ?? '') as String;
         age = privateData['age'] as int?;
         gender = privateData['gender'] as String?;
       });
     } catch (_) {}
+    if (memberId.isEmpty) {
+      try {
+        final allocated = await FriendsService().ensureMemberId();
+        if (mounted) setState(() => memberId = allocated);
+      } catch (_) {
+        // The callable is deployed separately; retry on the next profile load.
+      }
+    }
   }
 
   Future<void> _editProfile() async {
@@ -251,7 +263,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const Icon(Icons.male_rounded, color: Color(0xFF55AFFF), size: 22),
                             ]),
                             const SizedBox(height: 5),
-                            Text('ID: ${_currentUser?.uid.substring(0, 7) ?? '—'}',
+                            Text('ID: ${memberId.isEmpty ? '...' : memberId}',
                               style: const TextStyle(color: muted, fontSize: 14)),
                             const SizedBox(height: 9),
                             Wrap(spacing: 6, runSpacing: 5, children: const [
@@ -263,12 +275,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         ),
                       ),
                       IconButton(
-                        tooltip: 'نسخ معرّف حسابك لدعوات الغرف',
+                        tooltip: 'نسخ معرّفك الرقمي',
                         onPressed: _currentUser == null ? null : () async {
-                          await Clipboard.setData(ClipboardData(text: _currentUser!.uid));
+                          if (memberId.isEmpty) return;
+                          await Clipboard.setData(ClipboardData(text: memberId));
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('تم نسخ معرّف حسابك. أرسله لمالك الغرفة ليدعوك.')),
+                              const SnackBar(content: Text('تم نسخ معرّفك الرقمي.')),
                             );
                           }
                         },
@@ -363,6 +376,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
               child: Column(children: [
                 menuRow(Icons.card_giftcard_rounded, 'تفاصيل الهدايا', () => _showInfo('تفاصيل الهدايا', 'سجل الهدايا سيظهر هنا بعد ربط خدمة الهدايا.')),
+                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
+                menuRow(Icons.people_alt_outlined, 'الأصدقاء', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FriendsScreen()))),
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
                 menuRow(Icons.person_add_alt_1_rounded, 'دعوة الصديق', () => _showInfo('دعوة الصديق', 'سيتم إضافة رابط دعوة خاص بك ومتابعة الدعوات هنا.')),
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
