@@ -143,15 +143,15 @@ service cloud.firestore {
 
     function acceptedRequestAfter(uid, friendUid) {
       return (request.auth.uid == friendUid
-          && exists(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
-          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'accepted'
-          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.senderUid == uid
-          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.recipientUid == friendUid)
+          && existsAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
+          && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'accepted'
+          && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.senderUid == uid
+          && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.recipientUid == friendUid)
         || (request.auth.uid == uid
-          && exists(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
-          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'accepted'
-          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.senderUid == friendUid
-          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.recipientUid == uid);
+          && existsAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
+          && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'accepted'
+          && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.senderUid == friendUid
+          && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.recipientUid == uid);
     }
 
     function removedRequestAfter(uid, friendUid) {
