@@ -141,17 +141,19 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    // The request status is committed before the two friendship records are
+    // created, so validate the persisted accepted request with exists/get.
     function acceptedRequestAfter(uid, friendUid) {
       return (request.auth.uid == friendUid
-          && existsAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
-          && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'accepted'
-          && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.senderUid == uid
-          && getAfter(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.recipientUid == friendUid)
+          && exists(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid))
+          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.status == 'accepted'
+          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.senderUid == uid
+          && get(/databases/$(database)/documents/friendRequests/$(uid + '_' + friendUid)).data.recipientUid == friendUid)
         || (request.auth.uid == uid
-          && existsAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
-          && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'accepted'
-          && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.senderUid == friendUid
-          && getAfter(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.recipientUid == uid);
+          && exists(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid))
+          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.status == 'accepted'
+          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.senderUid == friendUid
+          && get(/databases/$(database)/documents/friendRequests/$(friendUid + '_' + uid)).data.recipientUid == uid);
     }
 
     function removedRequestAfter(uid, friendUid) {
