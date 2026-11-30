@@ -134,7 +134,6 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
-
   Future<void> _sendPasswordResetEmail() async {
     final email = _emailController.text.trim();
     final validEmail = RegExp(r'^[^@ ]+@[^@ ]+[.][^@ ]+
@@ -395,7 +394,6 @@ class _AuthScreenState extends State<AuthScreen> {
       );
       return;
     }
-
     try {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
       if (!mounted) return;
@@ -404,14 +402,10 @@ class _AuthScreenState extends State<AuthScreen> {
       );
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
-      final message = error.code == 'invalid-email'
-          ? 'البريد الإلكتروني غير صحيح.'
-          : error.code == 'too-many-requests'
-              ? 'طلبات كثيرة. حاول مرة أخرى لاحقاً.'
-              : 'تعذر إرسال رسالة الاستعادة حالياً. حاول لاحقاً.';
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(message)),
-      );
+      final message = error.code == 'too-many-requests'
+          ? 'طلبات كثيرة. حاول مرة أخرى لاحقاً.'
+          : 'تعذر إرسال رسالة الاستعادة حالياً. تحقق من البريد وحاول مجدداً.';
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
     } catch (_) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
