@@ -601,3 +601,34 @@ test('room tracking locations require friendship, active consent, and owner visi
     updatedAt: serverTimestamp(),
   }));
 });
+
+test('outgoing tracking requests are readable only by the requester and server-managed', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(
+      context.firestore(),
+      'roomTrackingRequestsByRequester/alice/outgoing/bob',
+    ), {
+      requesterId: 'alice',
+      targetId: 'bob',
+      status: 'pending',
+      consentVersion: 1,
+    });
+  });
+
+  const alice = testEnv.authenticatedContext('alice').firestore();
+  const bob = testEnv.authenticatedContext('bob').firestore();
+  const mallory = testEnv.authenticatedContext('mallory').firestore();
+  const requestPath = 'roomTrackingRequestsByRequester/alice/outgoing/bob';
+
+  await assertSucceeds(getDoc(doc(alice, requestPath)));
+  await assertFails(getDoc(doc(bob, requestPath)));
+  await assertFails(getDoc(doc(mallory, requestPath)));
+  await assertFails(setDoc(doc(alice, requestPath), {
+    requesterId: 'alice',
+    targetId: 'bob',
+    status: 'pending',
+    consentVersion: 1,
+  }));
+  await assertFails(updateDoc(doc(alice, requestPath), { status: 'approved' }));
+  await assertFails(deleteDoc(doc(alice, requestPath)));
+});
