@@ -576,16 +576,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildRoomCard(Map<String, dynamic> room) {
-    return RoomCard(
-      title: room['title'] as String,
-      subtitle: room['subtitle'] as String,
-      listeners: room['listeners'] as int,
-      color: room['color'] as Color,
-      onTap: () => _openRoom(room['title'] as String),
-    );
-  }
-
   Widget _buildCreateRoomButton() {
     return OutlinedButton.icon(
       onPressed: _showCreateRoomInfo,
