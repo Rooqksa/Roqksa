@@ -629,25 +629,7 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           }
           return Column(
-            children: docs.map((doc) {
-              final data = doc.data();
-              final title = (data['title'] as String?) ?? 'غرفة';
-              final description = (data['description'] as String?) ?? '';
-              final count = (data['seatCount'] as int?) ?? 12;
-              final isPrivateRoom = data['visibility'] == 'private';
-              final color = isPrivateRoom
-                  ? const Color(0xFF7656A8)
-                  : const Color(0xFF267C78);
-              return RoomCard(
-                title: title,
-                subtitle: description.isEmpty
-                    ? 'غرفة ${isPrivateRoom ? 'خاصة' : 'عامة'} • $count مقعداً'
-                    : description,
-                listeners: 0,
-                color: color,
-                onTap: () => _openRoom(title, seatCount: count, roomId: doc.id),
-              );
-            }).toList(),
+            children: docs.map((doc) => _personalRoomCard(doc.id, doc.data(), false)).toList(),
           );
         },
       );
