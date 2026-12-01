@@ -36,6 +36,20 @@ service cloud.firestore {
     }
 
     // Private account data: only the account owner can read it.
+    // Personal room lists never confer room membership or access.
+    match /users/{uid}/roomFollows/{roomId} {
+      allow read, delete: if isSelf(uid);
+      allow create, update: if isSelf(uid) && canReadRoom(roomId)
+        && request.resource.data.keys().hasOnly(['followedAt'])
+        && request.resource.data.followedAt == request.time;
+    }
+    match /users/{uid}/recentRooms/{roomId} {
+      allow read, delete: if isSelf(uid);
+      allow create, update: if isSelf(uid) && canReadRoom(roomId)
+        && request.resource.data.keys().hasOnly(['visitedAt'])
+        && request.resource.data.visitedAt == request.time;
+    }
+
     match /users/{uid} {
       allow read: if isSelf(uid);
       allow create: if isSelf(uid)
