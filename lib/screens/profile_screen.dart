@@ -16,7 +16,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
 
-  String displayName = 'عضو 3ynksa';
+  String displayName = 'عضو Roqksa';
   String bio = 'أهلاً بكم في عالمي الصوتي ❤️';
   String country = 'السعودية';
   int? age;
@@ -202,9 +202,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const ink = Color(0xFF292929);
-    const muted = Color(0xFF969696);
-    const page = Color(0xFFF3F5F8);
+    const ink = Color(0xFFF1F5F9);
+    const muted = Color(0xFF9CAABC);
+    const page = Color(0xFF0B1320);
     const mint = Color(0xFF43D9B1);
     final actions = <({String title, IconData icon, Color color, String message})>[
       (title: 'المستوى', icon: Icons.workspace_premium_rounded, color: Color(0xFF45D9A8), message: 'تفاصيل مستوى العضوية ستظهر هنا.'),
@@ -232,11 +232,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
       child: ColoredBox(
         color: page,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 20),
           children: [
             Container(
-              padding: const EdgeInsets.fromLTRB(18, 16, 18, 22),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(25)),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+              decoration: BoxDecoration(color: const Color(0xFF1B202C), borderRadius: BorderRadius.circular(25)),
               child: Column(
                 children: [
                   Row(
@@ -246,9 +246,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         padding: const EdgeInsets.all(3),
                         decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: mint, width: 2)),
                         child: const CircleAvatar(
-                          radius: 43,
+                          radius: 32,
                           backgroundColor: Color(0xFFE8F4F1),
-                          child: Icon(Icons.person_rounded, color: Color(0xFF5C9D8D), size: 48),
+                          child: Icon(Icons.person_rounded, color: Color(0xFF5C9D8D), size: 36),
                         ),
                       ),
                       const SizedBox(width: 13),
@@ -258,7 +258,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           children: [
                             Row(children: [
                               Flexible(child: Text(displayName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: ink, fontSize: 23, fontWeight: FontWeight.w900))),
+                                style: const TextStyle(color: ink, fontSize: 18, fontWeight: FontWeight.w900))),
                               const SizedBox(width: 6),
                               const Icon(Icons.male_rounded, color: Color(0xFF55AFFF), size: 22),
                             ]),
@@ -319,7 +319,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 17, 16, 18),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+              decoration: BoxDecoration(color: const Color(0xFF1B202C), borderRadius: BorderRadius.circular(24)),
               child: Column(
                 children: [
                   Row(children: [
@@ -344,7 +344,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 14),
             Container(
               padding: const EdgeInsets.fromLTRB(10, 18, 10, 17),
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+              decoration: BoxDecoration(color: const Color(0xFF1B202C), borderRadius: BorderRadius.circular(24)),
               child: GridView.builder(
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
@@ -373,23 +373,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
             const SizedBox(height: 14),
             Container(
-              decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(24)),
+              decoration: BoxDecoration(color: const Color(0xFF1B202C), borderRadius: BorderRadius.circular(24)),
               child: Column(children: [
                 menuRow(Icons.card_giftcard_rounded, 'تفاصيل الهدايا', () => _showInfo('تفاصيل الهدايا', 'سجل الهدايا سيظهر هنا بعد ربط خدمة الهدايا.')),
-                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
+                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),
                 menuRow(Icons.people_alt_outlined, 'الأصدقاء', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FriendsScreen()))),
-                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
+                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),
                 menuRow(Icons.person_add_alt_1_rounded, 'دعوة الصديق', () => _showInfo('دعوة الصديق', 'سيتم إضافة رابط دعوة خاص بك ومتابعة الدعوات هنا.')),
-                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
+                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),
                 menuRow(Icons.visibility_outlined, 'من زارني', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ProfileVisitorsScreen()))),
-                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
+                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),
                 menuRow(Icons.article_outlined, 'منشوراتي', () => _showInfo('منشوراتي', 'ستظهر منشوراتك هنا بعد تفعيل خدمة المنشورات.')),
-                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFFF0F0F0)),
+                const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),
                 menuRow(Icons.settings_outlined, 'الإعدادات', _openSettings),
               ]),
             ),
             const SizedBox(height: 18),
-            const Center(child: Text('3ynksa', style: TextStyle(color: muted, fontSize: 12))),
+            const Center(child: Text('Roqksa', style: TextStyle(color: muted, fontSize: 12))),
           ],
         ),
       ),
@@ -424,7 +424,7 @@ class _MembershipCard extends StatelessWidget {
     onTap: onTap,
     borderRadius: BorderRadius.circular(17),
     child: Container(
-      height: 100, padding: const EdgeInsets.all(10),
+      height: 72, padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(17)),
       child: Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
         Icon(icon, size: 48, color: const Color(0xFF98612F)),
@@ -610,9 +610,9 @@ class _ProfileStat extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 3),
       child: Column(
         children: [
-          Text(value, style: const TextStyle(color: Color(0xFF292929), fontSize: 24, fontWeight: FontWeight.w900)),
+          Text(value, style: const TextStyle(color: Color(0xFFF1F5F9), fontSize: 19, fontWeight: FontWeight.w900)),
           const SizedBox(height: 5),
-          Text(label, style: const TextStyle(color: Color(0xFF969696), fontSize: 12, fontWeight: FontWeight.w600)),
+          Text(label, style: const TextStyle(color: Color(0xFF9CAABC), fontSize: 12, fontWeight: FontWeight.w600)),
         ],
       ),
     );
