@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../services/friends_service.dart';
 import 'package:flutter/material.dart';
 import '../services/profile_visit_service.dart';
+import '../widgets/tribe_profile_section.dart';
 
 /// Public member profile. Opening this screen records a visit for the owner.
 class PublicProfileScreen extends StatefulWidget {
@@ -49,7 +50,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
             }
             final photoUrl = data['photoUrl'] as String?;
             return Center(
-              child: Padding(
+              child: SingleChildScrollView(
                 padding: const EdgeInsets.all(24),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -94,6 +95,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                       ),
                     if (data['memberId'] is String)
                       Text('ID: ${data['memberId']}', style: const TextStyle(color: Colors.white70)),
+                    TribeProfileSection(uid: widget.userId),
 
                   ],
                 ),

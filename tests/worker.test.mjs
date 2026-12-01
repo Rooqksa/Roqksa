@@ -183,3 +183,47 @@ test('signed-in members without profile documents get a stable public ID', async
   }
   assert.equal(fetchMock.mock.calls.filter(({ arguments: [url] }) => url.endsWith(':commit')).length, 1);
 });
+
+test('tribe membership appears on profiles only after leader approval', async () => {
+  const { handleTribe } = await import('../cloudflare/tribes.js');
+  const docs = new Map();
+  let revision = 0;
+  const store = {
+    read: async (path) => docs.get(path) ?? null,
+    write: (path, previous, fields) => ({path, previous, fields}),
+    remove: (doc) => ({path: doc.path, previous: doc}),
+    async commit(writes) {
+      for (const {path, previous} of writes) {
+        assert.equal(docs.get(path)?.updateTime ?? null, previous?.updateTime ?? null);
+      }
+      for (const {path, fields} of writes) {
+        if (!fields) {
+          docs.delete(path);
+          continue;
+        }
+        docs.set(path, {path, updateTime: ++revision, fields: {...docs.get(path)?.fields, ...fields}});
+      }
+    },
+  };
+  const call = (action, sub, body = {}) => handleTribe(action, {sub}, body, store);
+  await call('create', 'leader', {name: 'روّاد روقكسا'});
+  await assert.rejects(call('create', 'leader', {name: 'ثانية'}), {status: 409});
+  const {tribe} = await call('profile', 'visitor', {uid: 'leader'});
+  assert.equal(tribe.name, 'روّاد روقكسا');
+  assert.equal(tribe.level, 1);
+  assert.deepEqual(tribe.memberUids, []);
+
+  await call('join', 'visitor', {id: tribe.id});
+  await call('join', 'visitor', {id: tribe.id});
+  assert.deepEqual((await call('details', 'leader', {id: tribe.id})).applicants, ['visitor']);
+  assert.deepEqual((await call('details', 'viewer', {id: tribe.id})).applicants, []);
+  assert.equal((await call('profile', 'viewer', {uid: 'visitor'})).tribe, null);
+  await assert.rejects(call('decide', 'visitor', {id: tribe.id, uid: 'visitor', accept: true}), {status: 403});
+
+  await call('decide', 'leader', {id: tribe.id, uid: 'visitor', accept: true});
+  assert.equal((await call('profile', 'viewer', {uid: 'visitor'})).tribe.id, tribe.id);
+  assert.deepEqual((await call('details', 'viewer', {id: tribe.id})).tribe.memberUids, ['leader', 'visitor']);
+  await assert.rejects(call('leave', 'leader', {id: tribe.id}), {status: 409});
+  await call('leave', 'visitor', {id: tribe.id});
+  assert.equal((await call('profile', 'viewer', {uid: 'visitor'})).tribe, null);
+});

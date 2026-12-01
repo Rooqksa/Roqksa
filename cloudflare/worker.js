@@ -1,4 +1,5 @@
 import agoraToken from "agora-token";
+import { handleTribe } from './tribes.js';
 const { RtcTokenBuilder, RtcRole } = agoraToken;
 const PROJECT_ID = "roqksa", TOKEN_TTL = 3600;
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -365,6 +366,39 @@ async function changeFriendship(actor, body, env, remove=false) {
   return remove?{success:true}:{status:body.accept?"accepted":"rejected"};
 }
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
+async function tribeStore(env) {
+  const prefix = `projects/${PROJECT_ID}/databases/(default)/documents`;
+  const root = 'https://firestore.googleapis.com/v1/' + prefix;
+  const headers = {authorization: 'Bearer ' + await firestoreAccessToken(env), 'content-type': 'application/json'};
+  return {
+    async read(path) {
+      const response = await fetch(root + '/' + path, {headers});
+      if (response.status === 404) return null;
+      if (!response.ok) throw httpError('تعذر تحميل القبيلة.', 503);
+      return response.json();
+    },
+    write(path, previous, fields, timestamp) {
+      return {
+        update: {name: prefix + '/' + path, fields},
+        updateMask: {fieldPaths: Object.keys(fields)},
+        currentDocument: previous ? {updateTime: previous.updateTime} : {exists: false},
+        ...(timestamp && {updateTransforms: [{fieldPath: timestamp, setToServerValue: 'REQUEST_TIME'}]}),
+      };
+    },
+    remove(doc) {
+      return {delete: doc.name, currentDocument: {updateTime: doc.updateTime}};
+    },
+    async commit(writes) {
+      const response = await fetch(root + ':commit', {method: 'POST', headers, body: JSON.stringify({writes})});
+      if (response.ok) return;
+      const body = await response.json().catch(() => ({}));
+      if (['ALREADY_EXISTS', 'FAILED_PRECONDITION', 'ABORTED'].includes(body.error?.status)) {
+        throw httpError('تغيّرت بيانات القبيلة. أعد المحاولة.', 409);
+      }
+      throw httpError('تعذر حفظ بيانات القبيلة.', 503);
+    },
+  };
+}
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
   if(request.method==="OPTIONS") return new Response(null,{status:204,headers:{
@@ -375,6 +409,10 @@ export default { async fetch(request,env) {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
     const user=await verify(m[1]), body=await request.json();
+    const path = new URL(request.url).pathname;
+    if (path.startsWith('/tribes/')) {
+      return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
+    }
     if(new URL(request.url).pathname === "/friends/respond") {
       return reply(await changeFriendship(user,body,env),200,origin);
     }
