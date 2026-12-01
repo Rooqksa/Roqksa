@@ -302,12 +302,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 onPressed: () => _ensureMemberId(user),
                                 child: const Text('إعادة محاولة تحميل المعرّف'),
                               ),
-                            const SizedBox(height: 9),
-                            Wrap(spacing: 6, runSpacing: 5, children: const [
-                              _ProfilePill(icon: Icons.emoji_events_rounded, label: '4', color: Color(0xFFEBCB87)),
-                              _ProfilePill(icon: Icons.favorite, label: '79', color: Color(0xFFF05A67)),
-                              _ProfilePill(icon: Icons.diamond_rounded, label: '78', color: Color(0xFF9A58E9)),
-                            ]),
                           ],
                         ),
                       ),
@@ -369,11 +363,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     const Icon(Icons.chevron_left, color: Color(0xFFCCCCCC)),
                   ]),
                   const SizedBox(height: 16),
-                  Row(children: [
-                    Expanded(child: _MembershipCard(title: 'SVIP', icon: Icons.workspace_premium_rounded, color: Color(0xFFF6D2BC), onTap: () => _showInfo('SVIP', 'مزايا SVIP لم تُفعّل بعد.'))),
-                    const SizedBox(width: 12),
-                    Expanded(child: _MembershipCard(title: 'VIP', icon: Icons.military_tech_rounded, color: Color(0xFFFFE9A5), onTap: () => _showInfo('VIP', 'مستويات VIP من 1 إلى 17 ستظهر بعد ربط الاشتراكات والتحقق من الدفع.'))),
-                  ]),
+                  SizedBox(
+                    width: double.infinity,
+                    child: _MembershipCard(
+                      title: 'VIP',
+                      icon: Icons.military_tech_rounded,
+                      color: const Color(0xFFFFE9A5),
+                      onTap: () => _showInfo('VIP', 'مستويات VIP من 1 إلى 17 ستظهر بعد ربط الاشتراكات والتحقق من الدفع.'),
+                    ),
+                  ),
                 ],
               ),
             ),
@@ -431,22 +429,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
-}
-
-class _ProfilePill extends StatelessWidget {
-  const _ProfilePill({required this.icon, required this.label, required this.color});
-  final IconData icon;
-  final String label;
-  final Color color;
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(18)),
-    child: Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 14, color: Colors.white), const SizedBox(width: 4),
-      Text(label, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12)),
-    ]),
-  );
 }
 
 class _MembershipCard extends StatelessWidget {
