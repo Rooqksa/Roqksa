@@ -303,6 +303,51 @@ async function sendFriendRequest(actor, body, env) {
   if(!res.ok)throw httpError("تعذر إرسال الطلب. أعد المحاولة.",409);
   return {status:"pending",requestId};
 }
+async function changeFriendship(actor, body, env, remove=false) {
+  const valid=v=>typeof v==="string" && v.length>0 && v.length<=300 && !v.includes("/") && v!=="." && v!=="..";
+  const uid=actor.sub;
+  if(!valid(uid))throw httpError("معرف غير صالح.",400);
+  const token=await firestoreAccessToken(env);
+  const prefix=`projects/${PROJECT_ID}/databases/(default)/documents`;
+  const root="https://firestore.googleapis.com/v1/"+prefix;
+  const headers={authorization:"Bearer "+token,"content-type":"application/json"};
+  async function read(path) {
+    const res=await fetch(root+"/"+path,{headers});
+    if(res.status===404)return null;
+    if(!res.ok)throw httpError("تعذر قراءة البيانات.",503);
+    return res.json();
+  }
+  const pre=d=>d?{updateTime:d.updateTime}:{exists:false};
+  const status=d=>d?.fields?.status?.stringValue;
+  let other, writes=[];
+  if(remove) {
+    other=body?.friendUid;
+    if(!valid(other)||other===uid)throw httpError("الصديق غير صالح.",400);
+  } else {
+    if(!valid(body?.requestId)||typeof body?.accept!=="boolean")throw httpError("بيانات الطلب غير صحيحة.",400);
+    const path="friendRequests/"+body.requestId;
+    const doc=await read(path);
+    if(!doc)throw httpError("الطلب غير موجود.",404);
+    if(doc.fields?.recipientUid?.stringValue!==uid)throw httpError("هذا الطلب ليس موجهاً إليك.",403);
+    if(status(doc)!=="pending")throw httpError("تم التعامل مع الطلب مسبقاً.",409);
+    other=doc.fields?.senderUid?.stringValue;
+    if(!valid(other)||other===uid)throw httpError("معرف غير صالح.",400);
+    writes.push({update:{name:prefix+"/"+path,fields:{status:{stringValue:body.accept?"accepted":"rejected"}}},updateMask:{fieldPaths:["status"]},currentDocument:pre(doc),updateTransforms:[{fieldPath:"updatedAt",setToServerValue:"REQUEST_TIME"}]});
+  }
+  if(remove||body.accept) {
+    const paths=["friendships/"+uid+"/friends/"+other,"friendships/"+other+"/friends/"+uid];
+    const docs=await Promise.all(paths.map(read));
+    if(remove && docs.some(d=>status(d)!=="accepted"))throw httpError("الصداقة غير موجودة.",404);
+    for(let i=0;i<2;i++){
+      const name=prefix+"/"+paths[i];
+      if(remove)writes.push({delete:name,currentDocument:pre(docs[i])});
+      else writes.push({update:{name,fields:{status:{stringValue:"accepted"},friendUid:{stringValue:i===0?other:uid}}},currentDocument:pre(docs[i]),updateTransforms:[{fieldPath:"createdAt",setToServerValue:"REQUEST_TIME"}]});
+    }
+  }
+  const res=await fetch(root+":commit",{method:"POST",headers,body:JSON.stringify({writes})});
+  if(!res.ok)throw httpError("تعذر تحديث الصداقة. أعد المحاولة.",409);
+  return remove?{success:true}:{status:body.accept?"accepted":"rejected"};
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
@@ -314,6 +359,12 @@ export default { async fetch(request,env) {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
     const user=await verify(m[1]), body=await request.json();
+    if(new URL(request.url).pathname === "/friends/respond") {
+      return reply(await changeFriendship(user,body,env),200,origin);
+    }
+    if(new URL(request.url).pathname === "/friends/remove") {
+      return reply(await changeFriendship(user,body,env,true),200,origin);
+    }
     if(new URL(request.url).pathname === "/friends/send") {
       return reply(await sendFriendRequest(user,body,env),200,origin);
     }
