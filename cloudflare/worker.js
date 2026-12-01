@@ -269,6 +269,40 @@ async function lookupMemberId(actor, body, env) {
   // Return only the identifier; public profile reads remain subject to client rules.
   return {uid};
 }
+async function sendFriendRequest(actor, body, env) {
+  const {uid:recipientUid}=await lookupMemberId(actor,body,env);
+  const senderUid=actor.sub;
+  if(senderUid===recipientUid) throw httpError("لا يمكنك إضافة حسابك صديقاً.",400);
+  if([senderUid,recipientUid].some(v=>!v || v.includes("/") || v==="." || v==="..")) throw httpError("معرف غير صالح.",400);
+  const token=await firestoreAccessToken(env);
+  const prefix=`projects/${PROJECT_ID}/databases/(default)/documents`;
+  const root="https://firestore.googleapis.com/v1/"+prefix;
+  const headers={authorization:"Bearer "+token,"content-type":"application/json"};
+  async function read(path) {
+    const res=await fetch(root+"/"+path,{headers});
+    if(res.status===404)return null;
+    if(!res.ok)throw httpError("تعذر قراءة الطلب.",503);
+    return res.json();
+  }
+  const requestId=senderUid+"_"+recipientUid;
+  const reverseId=recipientUid+"_"+senderUid;
+  const paths=["friendRequests/"+requestId,"friendRequests/"+reverseId,
+    "friendships/"+senderUid+"/friends/"+recipientUid,"friendships/"+recipientUid+"/friends/"+senderUid,
+    "publicProfiles/"+recipientUid];
+  const docs=await Promise.all(paths.map(read));
+  const status=d=>d?.fields?.status?.stringValue;
+  if(!docs[4])throw httpError("العضو غير موجود.",404);
+  if(status(docs[2])==="accepted" && status(docs[3])==="accepted")return {status:"accepted",requestId};
+  if(status(docs[0])==="pending")return {status:"pending",requestId};
+  if(status(docs[1])==="pending")throw httpError("لديك طلب وارد من هذا العضو.",409);
+  const pre=d=>d?{updateTime:d.updateTime}:{exists:false};
+  const fields=Object.fromEntries(Object.entries({senderUid,recipientUid,memberId:body.memberId,status:"pending"}).map(([k,v])=>[k,{stringValue:v}]));
+  const writes=[{update:{name:prefix+"/"+paths[0],fields},currentDocument:pre(docs[0]),updateTransforms:["createdAt","updatedAt"].map(fieldPath=>({fieldPath,setToServerValue:"REQUEST_TIME"}))},
+    ...paths.slice(1).map((path,i)=>({verify:prefix+"/"+path,currentDocument:pre(docs[i+1])}))];
+  const res=await fetch(root+":commit",{method:"POST",headers,body:JSON.stringify({writes})});
+  if(!res.ok)throw httpError("تعذر إرسال الطلب. أعد المحاولة.",409);
+  return {status:"pending",requestId};
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
@@ -280,6 +314,9 @@ export default { async fetch(request,env) {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
     const user=await verify(m[1]), body=await request.json();
+    if(new URL(request.url).pathname === "/friends/send") {
+      return reply(await sendFriendRequest(user,body,env),200,origin);
+    }
     if(new URL(request.url).pathname === "/member-id/lookup") {
       return reply(await lookupMemberId(user,body,env),200,origin);
     }
