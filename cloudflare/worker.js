@@ -94,6 +94,17 @@ export async function authorizeRoom(channel, uid, idToken, fetchImpl = fetch) {
   if (micMode === "open" || hostId === uid) return true;
   throw httpError("إعدادات الغرفة لا تسمح بالصعود إلى المايك.", 403);
 }
+// Canonical premium aliases share one namespace across Arabic and Latin IDs.
+export function normalizePremiumId(value) {
+  if (typeof value !== "string") throw httpError("الأيدي غير صالح.", 400);
+  const alias = value.normalize("NFKC").trim()
+    .replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0)-0x660))
+    .replace(/[\u06f0-\u06f9]/g, c => String(c.charCodeAt(0)-0x6f0));
+  if (!/^[A-Za-z0-9\u0621-\u063a\u0641-\u064a]{1,24}$/u.test(alias) ||
+      /^[1-9][0-9]{7}$/.test(alias))
+    throw httpError("الأيدي غير صالح أو محجوز للأيديات الأساسية.", 400);
+  return { display: alias, key: alias.toLowerCase() };
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
