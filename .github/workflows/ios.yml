@@ -12,7 +12,7 @@ permissions:
 
 concurrency:
   group: ios-build-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   build-ios:
@@ -50,10 +50,16 @@ jobs:
       - name: Build iOS app without code signing
         run: flutter build ios --release --no-codesign -v
 
+      - name: Package unsigned iOS build
+        run: ditto -c -k --keepParent build/ios/iphoneos/Runner.app "$RUNNER_TEMP/roqksa-ios.zip"
+
       - name: Upload unsigned iOS build
+        timeout-minutes: 10
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: roqksa-ios-unsigned-build
-          path: build/ios/iphoneos/Runner.app
+          path: ${{ runner.temp }}/roqksa-ios.zip
+          compression-level: 0
+          retention-days: 3
           if-no-files-found: error
