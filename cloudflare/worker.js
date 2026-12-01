@@ -105,6 +105,20 @@ export function normalizePremiumId(value) {
     throw httpError("الأيدي غير صالح أو محجوز للأيديات الأساسية.", 400);
   return { display: alias, key: alias.toLowerCase() };
 }
+// Prepare a grant for a trusted transactional persistence layer.
+export function preparePremiumGrant(actor, targetUid, value) {
+  if (!actor || actor.roqksaOwner !== true || typeof actor.sub !== "string" || !actor.sub)
+    throw httpError("هذه الصلاحية للمالك فقط.", 403);
+  if (typeof targetUid !== "string" || !targetUid.trim() || targetUid.length > 128 || targetUid.includes("/"))
+    throw httpError("معرف العضو غير صالح.", 400);
+  const alias = normalizePremiumId(value);
+  return {
+    registryKey: alias.key,
+    asset: { type: "premiumId", ownerUid: targetUid, displayId: alias.display,
+      normalizedId: alias.key, acquisition: "ownerGrant", resaleEligible: false },
+    audit: { action: "grantPremiumId", actorUid: actor.sub, targetUid, normalizedId: alias.key }
+  };
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
