@@ -78,13 +78,13 @@ class FriendsService {
   Stream<QuerySnapshot<Map<String, dynamic>>> watchIncoming() {
     final uid = currentUid;
     if (uid == null) return const Stream.empty();
-    return _firestore.collection('friendRequests').where('recipientUid', isEqualTo: uid).where('status', isEqualTo: 'pending').snapshots();
+    return _firestore.collection('friendRequests').where('recipientUid', isEqualTo: uid).snapshots();
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> watchOutgoing() {
     final uid = currentUid;
     if (uid == null) return const Stream.empty();
-    return _firestore.collection('friendRequests').where('senderUid', isEqualTo: uid).where('status', isEqualTo: 'pending').snapshots();
+    return _firestore.collection('friendRequests').where('senderUid', isEqualTo: uid).snapshots();
   }
 
   Future<Map<String, dynamic>?> loadPublicProfile(String uid) async {

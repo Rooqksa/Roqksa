@@ -7,13 +7,17 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
+  collection,
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
+  query,
   setDoc,
   serverTimestamp,
   Timestamp,
   updateDoc,
+  where,
 } from 'firebase/firestore';
 import { getBytes, ref, uploadBytes } from 'firebase/storage';
 
@@ -549,6 +553,17 @@ test('member ID registry and friend requests are readable only by signed-in part
   await assertFails(getDoc(doc(alice, 'memberIds/12345678')));
   await assertSucceeds(getDoc(doc(alice, 'friendRequests/alice_bob')));
   await assertSucceeds(getDoc(doc(bob, 'friendRequests/alice_bob')));
+  const outgoing = await assertSucceeds(getDocs(query(
+    collection(alice, 'friendRequests'), where('senderUid', '==', 'alice'),
+  )));
+  const incoming = await assertSucceeds(getDocs(query(
+    collection(bob, 'friendRequests'), where('recipientUid', '==', 'bob'),
+  )));
+  assert.deepEqual(outgoing.docs.map((request) => request.id), ['alice_bob']);
+  assert.deepEqual(incoming.docs.map((request) => request.id), ['alice_bob']);
+  await assertFails(getDocs(query(
+    collection(mallory, 'friendRequests'), where('recipientUid', '==', 'bob'),
+  )));
   await assertFails(getDoc(doc(mallory, 'friendRequests/alice_bob')));
   await assertFails(getDoc(doc(anonymous, 'memberIds/12345678')));
   await assertFails(setDoc(doc(alice, 'memberIds/87654321'), { uid: 'alice' }));

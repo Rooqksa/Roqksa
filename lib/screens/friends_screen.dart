@@ -13,6 +13,10 @@ class FriendsScreen extends StatefulWidget {
 class _FriendsScreenState extends State<FriendsScreen> {
   final FriendsService _service = FriendsService();
   final TextEditingController _idController = TextEditingController();
+  late final _incoming = _service.watchIncoming();
+  late final _outgoing = _service.watchOutgoing();
+  final _requestProfiles = <String, Future<Map<String, dynamic>?>>{};
+  final _responding = <String>{};
   Future<Map<String, dynamic>>? _search;
   bool _working = false;
   @override
@@ -38,6 +42,27 @@ class _FriendsScreenState extends State<FriendsScreen> {
     if (text.contains('not-found')) return 'لم يتم العثور على هذا المعرّف.';
     return text.replaceFirst('Exception: ', '');
   }
+  Future<void> _respond(String id, {required bool accept}) async {
+    if (_responding.contains(id)) return;
+    setState(() => _responding.add(id));
+    try {
+      await _service.respond(id, accept: accept);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(accept ? 'تم قبول طلب الصداقة.' : 'تم رفض طلب الصداقة.'),
+        ));
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تحديث الطلب. أعد المحاولة.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _responding.remove(id));
+    }
+  }
+
   void _openProfile(String uid) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => PublicProfileScreen(userId: uid),
@@ -107,30 +132,77 @@ class _FriendsScreenState extends State<FriendsScreen> {
       });
     });
   });
-  Widget _requestsList() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(stream: _service.watchIncoming(), builder: (context, incoming) {
-    if (incoming.hasError) return const Center(child: Text('تعذر تحميل الطلبات.'));
-    if (!incoming.hasData) return const Center(child: CircularProgressIndicator());
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(stream: _service.watchOutgoing(), builder: (context, outgoing) {
-      final requests = incoming.data!.docs;
-      final sent = outgoing.data?.docs ?? [];
-      if (requests.isEmpty && sent.isEmpty) return const Center(child: Text('لا توجد طلبات صداقة حالياً.'));
-      return ListView(padding: const EdgeInsets.all(12), children: [
-        if (requests.isNotEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('طلبات واردة', style: TextStyle(fontWeight: FontWeight.bold))),
-        ...requests.map((doc) => Card(child: ListTile(
-          title: FutureBuilder<Map<String, dynamic>?>(future: _service.loadPublicProfile(doc.data()['senderUid'] as String), builder: (context, p) => Text(p.data?['displayName'] as String? ?? 'عضو')),
-          subtitle: const Text('يريد إضافتك صديقاً'),
-          trailing: Wrap(spacing: 4, children: [
-            IconButton(tooltip: 'قبول', onPressed: () => _service.respond(doc.id, accept: true), icon: const Icon(Icons.check_circle, color: Colors.green)),
-            IconButton(tooltip: 'رفض', onPressed: () => _service.respond(doc.id, accept: false), icon: const Icon(Icons.cancel, color: Colors.redAccent)),
-          ]),
-        ))),
-        if (sent.isNotEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('طلبات مرسلة', style: TextStyle(fontWeight: FontWeight.bold))),
-        ...sent.map((doc) => Card(child: ListTile(
-          title: FutureBuilder<Map<String, dynamic>?>(future: _service.loadPublicProfile(doc.data()['recipientUid'] as String), builder: (context, p) => Text(p.data?['displayName'] as String? ?? 'عضو')),
-          subtitle: const Text('بانتظار الرد'),
-          trailing: const Icon(Icons.hourglass_top),
-        ))),
-      ]);
+  Widget _requestsList() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: _incoming,
+    builder: (context, incoming) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: _outgoing,
+      builder: (context, outgoing) => ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          _requestSection(incoming, incoming: true),
+          _requestSection(outgoing, incoming: false),
+        ],
+      ),
+    ),
+  );
+
+  Widget _requestSection(
+    AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot,
+    {required bool incoming}
+  ) {
+    final docs = (snapshot.data?.docs ?? []).where((doc) {
+      final data = doc.data();
+      final uid = data[incoming ? 'senderUid' : 'recipientUid'];
+      return data['status'] == 'pending' && uid is String && uid.isNotEmpty;
     });
-  });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: Text(incoming ? 'طلبات واردة' : 'طلبات مرسلة',
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+        ),
+        if (snapshot.hasError)
+          const ListTile(title: Text('تعذر تحميل هذه الطلبات.'))
+        else if (!snapshot.hasData && snapshot.connectionState != ConnectionState.done)
+          const Padding(
+            padding: EdgeInsets.all(12),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (docs.isEmpty)
+          ListTile(title: Text(incoming ? 'لا توجد طلبات واردة.' : 'لا توجد طلبات مرسلة.'))
+        else
+          for (final doc in docs)
+            _requestTile(doc, incoming: incoming),
+      ],
+    );
+  }
+
+  Widget _requestTile(QueryDocumentSnapshot<Map<String, dynamic>> doc, {required bool incoming}) {
+    final uid = doc.data()[incoming ? 'senderUid' : 'recipientUid'] as String;
+    final busy = _responding.contains(doc.id);
+    return Card(child: ListTile(
+      onTap: () => _openProfile(uid),
+      title: FutureBuilder<Map<String, dynamic>?>(
+        future: _requestProfiles.putIfAbsent(uid, () => _service.loadPublicProfile(uid)),
+        builder: (context, snapshot) => Text(snapshot.data?['displayName'] as String? ?? 'عضو'),
+      ),
+      subtitle: Text(incoming ? 'يريد إضافتك صديقاً' : 'بانتظار الرد'),
+      trailing: incoming
+          ? Wrap(spacing: 4, children: [
+              IconButton(
+                tooltip: 'قبول',
+                onPressed: busy ? null : () => _respond(doc.id, accept: true),
+                icon: const Icon(Icons.check_circle, color: Colors.green),
+              ),
+              IconButton(
+                tooltip: 'رفض',
+                onPressed: busy ? null : () => _respond(doc.id, accept: false),
+                icon: const Icon(Icons.cancel, color: Colors.redAccent),
+              ),
+            ])
+          : const Icon(Icons.hourglass_top),
+    ));
+  }
 }

@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
 import '../widgets/tribe_profile_section.dart';
+import 'public_profile_screen.dart';
+import 'tribe_screen.dart';
 
 class RoomScreen extends StatefulWidget {
   const RoomScreen({
@@ -15,10 +17,16 @@ class RoomScreen extends StatefulWidget {
     required this.roomName,
     this.initialSeatCount,
     this.roomId,
+    this.onMinimize,
+    this.onExit,
+    this.onBrowse,
   });
   final String roomName;
   final int? initialSeatCount;
   final String? roomId;
+  final VoidCallback? onMinimize;
+  final VoidCallback? onExit;
+  final Future<void> Function(Widget page)? onBrowse;
   @override
   State<RoomScreen> createState() => _RoomScreenState();
 }
@@ -29,6 +37,7 @@ class _RoomScreenState extends State<RoomScreen> {
   bool speakerEnabled = true;
   int _remoteUsers = 0;
   final AgoraVoiceService _voiceService = AgoraVoiceService();
+  Future<void>? _voiceJoin;
   int requestedSeat = -1;
   final messageController = TextEditingController();
   final List<String> messages = <String>[];
@@ -118,6 +127,7 @@ class _RoomScreenState extends State<RoomScreen> {
     displayName = (displayName == null || displayName.isEmpty) ? 'عضو' : displayName;
     try {
       final existingPresence = await ref.get();
+      if (!mounted) return;
       if (existingPresence.exists) {
         await ref.update({
           'displayName': displayName,
@@ -165,9 +175,27 @@ class _RoomScreenState extends State<RoomScreen> {
       unawaited(_roomRef.collection('micGrants').doc(user.uid)
           .delete().catchError((_) {}));
     }
-    _voiceService.leave();
+    unawaited(_leaveVoice());
     messageController.dispose();
     super.dispose();
+  }
+
+  Future<void> _leaveVoice() async {
+    try {
+      await _voiceJoin;
+    } catch (_) {}
+    try {
+      await _voiceService.leave();
+    } catch (_) {}
+  }
+
+  void _exitRoom() {
+    final exit = widget.onExit;
+    if (exit != null) {
+      exit();
+    } else {
+      Navigator.pop(context);
+    }
   }
 
   String get _roomDocumentId => widget.roomId ?? _channelNameForRoom(widget.roomName);
@@ -455,7 +483,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
     setState(() => _voiceConnecting = true);
     try {
-      await _voiceService.join(
+      final join = _voiceService.join(
         channelName: _roomDocumentId,
         onLocalJoin: () {
           if (mounted) setState(() => _voiceJoined = true);
@@ -495,6 +523,8 @@ class _RoomScreenState extends State<RoomScreen> {
           }
         },
       );
+      _voiceJoin = join;
+      await join;
       if (mounted) {
         setState(() => _voiceJoined = true);
         ScaffoldMessenger.of(context).showSnackBar(
@@ -536,11 +566,19 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget _header() => Padding(
     padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
     child: Row(children: [
-      _circleButton(Icons.arrow_back_rounded, () => Navigator.pop(context)),
+      _circleButton(Icons.arrow_back_rounded, widget.onMinimize ?? _exitRoom),
       const SizedBox(width: 8),
       const Text('روكسا', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17)),
-      const Spacer(),
-      const Text('💗  نجوم الغرفة', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+      const Expanded(child: Text('💗  نجوم الغرفة', maxLines: 1,
+        overflow: TextOverflow.ellipsis, textAlign: TextAlign.right,
+        style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
+      if (widget.onMinimize != null) ...[
+        const SizedBox(width: 6),
+        Tooltip(
+          message: 'تصغير الروم',
+          child: _circleButton(Icons.minimize_rounded, widget.onMinimize!),
+        ),
+      ],
       const SizedBox(width: 8), _circleButton(Icons.more_vert, _roomMenu),
     ]),
   );
@@ -867,6 +905,8 @@ class _RoomScreenState extends State<RoomScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(message)),
             );
+          } else if (!isMe && memberUid is String && memberUid.isNotEmpty && widget.onBrowse != null) {
+            unawaited(widget.onBrowse!(PublicProfileScreen(userId: memberUid)));
           } else {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(isMe ? 'هذا مقعدك' : 'عضو الغرفة: $name')),
@@ -916,6 +956,8 @@ class _RoomScreenState extends State<RoomScreen> {
                           key: ValueKey(memberUid),
                           uid: memberUid,
                           compact: true,
+                          onOpenTribe: widget.onBrowse == null ? null :
+                            (id) => widget.onBrowse!(TribeScreen(id: id)),
                         ),
                       ),
                     ),
@@ -1017,7 +1059,7 @@ class _RoomScreenState extends State<RoomScreen> {
         _handleMicAction,
         color: aqua,
       )),
-      Expanded(child: _bottomAction(Icons.exit_to_app, 'خروج', () => Navigator.pop(context))),
+      Expanded(child: _bottomAction(Icons.exit_to_app, 'خروج', _exitRoom)),
     ]));
 
   Widget _bottomAction(IconData icon, String label, VoidCallback onTap, {Color color = Colors.white}) =>

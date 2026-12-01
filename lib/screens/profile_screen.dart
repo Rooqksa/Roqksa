@@ -390,7 +390,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 physics: const NeverScrollableScrollPhysics(),
                 itemCount: actions.length,
                 gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4, mainAxisSpacing: 17, crossAxisSpacing: 5, childAspectRatio: .78,
+                  crossAxisCount: 4, mainAxisSpacing: 17, crossAxisSpacing: 5, mainAxisExtent: 115,
                 ),
                 itemBuilder: (context, index) {
                   final item = actions[index];
@@ -412,8 +412,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            Container(
-              decoration: BoxDecoration(color: const Color(0xFF1B202C), borderRadius: BorderRadius.circular(24)),
+            Material(
+              color: const Color(0xFF1B202C),
+              borderRadius: BorderRadius.circular(24),
+              clipBehavior: Clip.antiAlias,
               child: Column(children: [
                 menuRow(Icons.card_giftcard_rounded, 'تفاصيل الهدايا', () => _showInfo('تفاصيل الهدايا', 'سجل الهدايا سيظهر هنا بعد ربط خدمة الهدايا.')),
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),

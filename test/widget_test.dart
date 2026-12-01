@@ -5,8 +5,45 @@ import 'package:roqksa/main.dart';
 import 'package:roqksa/screens/profile_screen.dart';
 import 'package:roqksa/screens/game_screen.dart';
 import 'package:roqksa/screens/room_screen.dart';
+import 'package:roqksa/screens/home_screen.dart';
 
 void main() {
+  testWidgets('minimizing a room keeps its screen alive while browsing the account', (tester) async {
+    tester.view.physicalSize = const Size(390, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.tap(find.byTooltip('البحث'));
+    await tester.pumpAndSettle();
+    const room = 'سوالف آخر الليل';
+    await tester.tap(find.text(room));
+    await tester.pumpAndSettle();
+    final roomFinder = find.byType(RoomScreen, skipOffstage: false);
+    final roomState = tester.state(roomFinder);
+    await tester.enterText(find.descendant(of: roomFinder, matching: find.byType(TextField)), 'رسالة قبل التصغير');
+    await tester.testTextInput.receiveAction(TextInputAction.send);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('تصغير الروم'));
+    await tester.pumpAndSettle();
+    expect(find.byType(RoomScreen), findsNothing);
+    expect(tester.state(roomFinder), same(roomState));
+    await tester.tap(find.text('حسابي'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ProfileScreen), findsOneWidget);
+    expect(find.byIcon(Icons.open_in_full_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.open_in_full_rounded));
+    await tester.pumpAndSettle();
+    expect(tester.state(roomFinder), same(roomState));
+    expect(find.text('رسالة قبل التصغير'), findsOneWidget);
+    await tester.tap(find.text('خروج'));
+    await tester.pumpAndSettle();
+    expect(roomFinder, findsNothing);
+  });
+
   testWidgets('sign-in form blocks empty and invalid email input', (tester) async {
     await tester.pumpWidget(const RoqksaApp());
     await tester.pumpAndSettle();

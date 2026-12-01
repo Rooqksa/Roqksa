@@ -20,6 +20,9 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final _browseNavigator = GlobalKey<NavigatorState>();
+  ({String name, int? seats, String? id})? _activeRoom;
+  bool _roomExpanded = false;
   int selectedTab = 1;
   int selectedCategory = 0;
   final List<String> myMoments = [];
@@ -60,6 +63,54 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final room = _activeRoom;
+    return PopScope<void>(
+      canPop: !_roomExpanded,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _roomExpanded) _minimizeRoom();
+      },
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          NavigatorPopHandler<void>(
+            enabled: !_roomExpanded,
+            onPopWithResult: (_) => _browseNavigator.currentState?.maybePop(),
+            child: Navigator(
+              key: _browseNavigator,
+              pages: [
+                MaterialPage<void>(
+                  key: const ValueKey('home'),
+                  child: Builder(builder: _buildHome),
+                ),
+              ],
+              onDidRemovePage: (_) {},
+            ),
+          ),
+          if (room != null)
+            Offstage(
+              offstage: !_roomExpanded,
+              child: ExcludeFocus(
+                excluding: !_roomExpanded,
+                child: TickerMode(
+                  enabled: _roomExpanded,
+                  child: RoomScreen(
+                    roomName: room.name,
+                    initialSeatCount: room.seats,
+                    roomId: room.id,
+                    onMinimize: _minimizeRoom,
+                    onExit: _closeRoom,
+                    onBrowse: _browseFromRoom,
+                  ),
+                ),
+              ),
+            ),
+          if (room != null && !_roomExpanded) _minimizedRoom(room.name),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHome(BuildContext context) {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -91,7 +142,7 @@ class _HomeScreenState extends State<HomeScreen> {
           actions: [
             IconButton(
               tooltip: 'البحث',
-              onPressed: _showSearch,
+              onPressed: () => _showSearch(context),
               icon: const Icon(Icons.search_rounded),
             ),
             IconButton(
@@ -662,21 +713,76 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openRoom(String roomName, {int? seatCount, String? roomId}) {
+    final current = _activeRoom;
+    if (current != null) {
+      if (current.id == roomId && (roomId != null || current.name == roomName)) {
+        setState(() => _roomExpanded = true);
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('غادر الروم المفتوح قبل دخول روم آخر.')),
+        );
+      }
+      return;
+    }
     if (roomId != null && Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null) {
       RoomService().recordRoomVisit(roomId).catchError((Object _) {});
     }
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => RoomScreen(
-          roomName: roomName,
-          initialSeatCount: seatCount,
-          roomId: roomId,
-        ),
-      ),
-    );
+    setState(() {
+      _activeRoom = (name: roomName, seats: seatCount, id: roomId);
+      _roomExpanded = true;
+    });
   }
 
-  void _showSearch() {
+  void _minimizeRoom() {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _roomExpanded = false);
+  }
+
+  void _closeRoom() => setState(() {
+    _roomExpanded = false;
+    _activeRoom = null;
+  });
+
+  Future<void> _browseFromRoom(Widget page) async {
+    _minimizeRoom();
+    await _browseNavigator.currentState?.push<void>(MaterialPageRoute(
+      builder: (_) => page,
+    ));
+  }
+
+  Widget _minimizedRoom(String name) => PositionedDirectional(
+    start: 12,
+    bottom: 70,
+    child: SafeArea(
+      top: false,
+      child: Directionality(
+        textDirection: TextDirection.rtl,
+        child: Material(
+          color: const Color(0xFF24565C),
+          elevation: 5,
+          borderRadius: BorderRadius.circular(20),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            TextButton.icon(
+              onPressed: () => setState(() => _roomExpanded = true),
+              style: TextButton.styleFrom(foregroundColor: Colors.white),
+              icon: const Icon(Icons.open_in_full_rounded, size: 16),
+              label: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 146),
+                child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+            IconButton(
+              tooltip: 'مغادرة الروم',
+              onPressed: _closeRoom,
+              icon: const Icon(Icons.close, color: Colors.white),
+            ),
+          ]),
+        ),
+      ),
+    ),
+  );
+
+  void _showSearch(BuildContext context) {
     showSearch(
       context: context,
       delegate: _RoomSearchDelegate(
