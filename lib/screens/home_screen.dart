@@ -19,7 +19,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  int selectedTab = 0;
+  int selectedTab = 1;
   int selectedCategory = 0;
   final List<String> myMoments = [];
 
@@ -63,6 +63,8 @@ class _HomeScreenState extends State<HomeScreen> {
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
+          backgroundColor: const Color(0xFF111D2B),
+          foregroundColor: Colors.white,
           titleSpacing: 18,
           title: Row(
             children: [
@@ -71,7 +73,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 35,
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
-                    colors: [purple, Color(0xFFCB78E8)],
+                    colors: [purple, Color(0xFF087B91)],
                   ),
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -79,7 +81,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(width: 10),
               const Text(
-                '3ynksa',
+                'Roqksa',
                 style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5),
               ),
             ],
@@ -98,36 +100,25 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(width: 5),
           ],
         ),
-        body: _buildSelectedPage(),
+        backgroundColor: const Color(0xFF0B1320),
+        body: Container(
+          decoration: const BoxDecoration(gradient: LinearGradient(
+            begin: Alignment.topRight, end: Alignment.bottomLeft,
+            colors: [Color(0xFF172C3D), Color(0xFF0B1320), Color(0xFF111B2A)],
+          )),
+          child: _buildSelectedPage(),
+        ),
         bottomNavigationBar: NavigationBar(
+          backgroundColor: const Color(0xFF141D2B),
+          indicatorColor: const Color(0xFF24565C),
           selectedIndex: selectedTab,
           onDestinationSelected: (value) => setState(() => selectedTab = value),
           destinations: const [
-            NavigationDestination(
-              icon: Icon(Icons.home_outlined),
-              selectedIcon: Icon(Icons.home_rounded),
-              label: 'الرئيسية',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.mic_none_rounded),
-              selectedIcon: Icon(Icons.mic_rounded),
-              label: 'الغرف',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.chat_bubble_outline_rounded),
-              selectedIcon: Icon(Icons.chat_bubble_rounded),
-              label: 'الرسائل',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.person_outline_rounded),
-              selectedIcon: Icon(Icons.person_rounded),
-              label: 'أنا',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.grid_view_rounded),
-              selectedIcon: Icon(Icons.grid_view),
-              label: 'المزيد',
-            ),
+            NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore, color: purple), label: 'استكشاف'),
+            NavigationDestination(icon: Icon(Icons.mic_none_rounded), selectedIcon: Icon(Icons.mic_rounded, color: purple), label: 'الغرف'),
+            NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_bubble_rounded, color: purple), label: 'الرسائل'),
+            NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded, color: purple), label: 'حسابي'),
+            NavigationDestination(icon: Icon(Icons.sports_esports_outlined), selectedIcon: Icon(Icons.sports_esports, color: purple), label: 'الألعاب والمزيد'),
           ],
         ),
       ),
