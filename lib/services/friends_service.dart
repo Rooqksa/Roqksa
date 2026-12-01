@@ -7,11 +7,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 class FriendsService {
   FriendsService({FirebaseFirestore? firestore, FirebaseFunctions? functions, FirebaseAuth? auth})
       : _firestore = firestore ?? FirebaseFirestore.instance,
-        _functions = functions ?? FirebaseFunctions.instanceFor(region: 'us-central1'),
         _auth = auth ?? FirebaseAuth.instance;
 
   final FirebaseFirestore _firestore;
-  final FirebaseFunctions _functions;
   final FirebaseAuth _auth;
 
   String? get currentUid => _auth.currentUser?.uid;
