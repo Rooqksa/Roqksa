@@ -66,7 +66,8 @@ class _HomeScreenState extends State<HomeScreen> {
         appBar: AppBar(
           backgroundColor: const Color(0xFF111D2B),
           foregroundColor: Colors.white,
-          titleSpacing: 18,
+          toolbarHeight: 48,
+          titleSpacing: 12,
           title: Row(
             children: [
               Container(
@@ -114,6 +115,8 @@ class _HomeScreenState extends State<HomeScreen> {
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: NavigationBar(
           backgroundColor: const Color(0xE6141D2B),
+          height: 58,
+          labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 10)),
           indicatorColor: const Color(0xFF24565C),
           selectedIndex: selectedTab,
           onDestinationSelected: (value) => setState(() => selectedTab = value),
@@ -263,7 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
       child: Column(children: [
         const Padding(padding: EdgeInsets.fromLTRB(18, 12, 18, 10),
           child: Align(alignment: AlignmentDirectional.centerStart,
-            child: Text('غرفي', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)))),
+            child: Text('غرفي', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)))),
         Container(
           margin: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(color: const Color(0xFF20212B), borderRadius: BorderRadius.circular(28)),
@@ -271,8 +274,9 @@ class _HomeScreenState extends State<HomeScreen> {
             indicatorSize: TabBarIndicatorSize.tab,
             indicator: BoxDecoration(color: purple, borderRadius: BorderRadius.circular(28)),
             labelColor: Colors.black, unselectedLabelColor: Colors.white70,
+            labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             dividerColor: Colors.transparent,
-            tabs: const [Tab(text: 'أتابع'), Tab(text: 'انضممت'), Tab(text: 'مؤخرًا')],
+            tabs: const [Tab(height: 36, text: 'أتابع'), Tab(height: 36, text: 'انضممت'), Tab(height: 36, text: 'مؤخرًا')],
           ),
         ),
         Expanded(child: TabBarView(children: [
