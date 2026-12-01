@@ -55,16 +55,20 @@ class FriendsService {
   }
 
   Future<String> sendRequest(String memberId) async {
-    final result = await _functions.httpsCallable('sendFriendRequest').call({'memberId': memberId});
-    return Map<String, dynamic>.from(result.data as Map)['status'] as String;
+    final result = await _memberCall('friends/send', {'memberId': memberId.trim()});
+    final status = result['status'];
+    if (status != 'pending' && status != 'accepted') throw StateError('تعذر إرسال الطلب.');
+    return status as String;
   }
 
   Future<void> respond(String requestId, {required bool accept}) async {
-    await _functions.httpsCallable('respondFriendRequest').call({'requestId': requestId, 'accept': accept});
+    final result = await _memberCall('friends/respond', {'requestId': requestId, 'accept': accept});
+    if (result['status'] != (accept ? 'accepted' : 'rejected')) throw StateError('تعذر تحديث الطلب.');
   }
 
   Future<void> removeFriend(String friendUid) async {
-    await _functions.httpsCallable('removeFriend').call({'friendUid': friendUid});
+    final result = await _memberCall('friends/remove', {'friendUid': friendUid});
+    if (result['success'] != true) throw StateError('تعذر حذف الصديق.');
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> watchFriends() {
