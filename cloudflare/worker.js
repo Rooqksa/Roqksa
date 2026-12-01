@@ -163,6 +163,23 @@ async function firestoreAccessToken(env) {
   if (typeof data.access_token !== "string") throw httpError("تعذر اعتماد خادم البيانات.",503);
   return data.access_token;
 }
+async function grantPremiumId(actor, body, env) {
+  const writes = premiumGrantWrites(actor, body?.targetUid, body?.premiumId, crypto.randomUUID());
+  const token = await firestoreAccessToken(env);
+  const root = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+  const headers = {authorization:"Bearer "+token,"content-type":"application/json"};
+  const profile = await fetch(root+"/users/"+encodeURIComponent(body.targetUid),{headers});
+  if (profile.status === 404) throw httpError("العضو غير موجود.",404);
+  if (!profile.ok) throw httpError("تعذر التحقق من العضو.",503);
+  const result = await fetch(root+":commit",{method:"POST",headers,body:JSON.stringify({writes})});
+  if (!result.ok) {
+    const failure = await result.json().catch(()=>({}));
+    if (["ALREADY_EXISTS","FAILED_PRECONDITION"].includes(failure.error?.status))
+      throw httpError("الأيدي محجوز أو العضو لديه أيدي مميز.",409);
+    throw httpError("تعذر حفظ الأيدي المميز.",503);
+  }
+  return {ok:true,displayId:normalizePremiumId(body.premiumId).display};
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
@@ -173,7 +190,13 @@ export default { async fetch(request,env) {
   try {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
-    const user=await verify(m[1]), body=await request.json(), channel=body?.channelName;
+    const user=await verify(m[1]), body=await request.json();
+    if(new URL(request.url).pathname === "/owner/premium-id/grant") {
+      if(user.roqksaOwner !== true || !env.ROQKSA_OWNER_UID || user.sub !== env.ROQKSA_OWNER_UID)
+        throw httpError("هذه الصلاحية للمالك فقط.",403);
+      return reply(await grantPremiumId(user,body,env),200,origin);
+    }
+    const channel=body?.channelName;
     if(typeof channel!=="string"||!channel.length||new TextEncoder().encode(channel).length>64||
       !/^[A-Za-z0-9 _!#$%&()+,:;=?@^{}|~.-]+$/.test(channel))
       return reply({error:"اسم الغرفة غير صالح."},400,origin);
