@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -100,16 +101,19 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(width: 5),
           ],
         ),
+        extendBody: true,
         backgroundColor: const Color(0xFF0B1320),
         body: Container(
           decoration: const BoxDecoration(gradient: LinearGradient(
             begin: Alignment.topRight, end: Alignment.bottomLeft,
             colors: [Color(0xFF172C3D), Color(0xFF0B1320), Color(0xFF111B2A)],
           )),
-          child: _buildSelectedPage(),
+          child: SafeArea(top: false, child: _buildSelectedPage()),
         ),
-        bottomNavigationBar: NavigationBar(
-          backgroundColor: const Color(0xFF141D2B),
+        bottomNavigationBar: ClipRect(child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
+          child: NavigationBar(
+          backgroundColor: const Color(0xE6141D2B),
           indicatorColor: const Color(0xFF24565C),
           selectedIndex: selectedTab,
           onDestinationSelected: (value) => setState(() => selectedTab = value),
@@ -120,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
             NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded, color: purple), label: 'حسابي'),
             NavigationDestination(icon: Icon(Icons.sports_esports_outlined), selectedIcon: Icon(Icons.sports_esports, color: purple), label: 'الألعاب والمزيد'),
           ],
-        ),
+        ))),
       ),
     );
   }
