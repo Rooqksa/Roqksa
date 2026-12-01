@@ -138,6 +138,22 @@ export function premiumGrantWrites(actor, targetUid, value, auditId) {
       updateTransforms:[{fieldPath:"createdAt",setToServerValue:"REQUEST_TIME"}]}
   ];
 }
+async function importFirestorePrivateKey(secret) {
+  try {
+    let pem = secret.trim();
+    if (pem.startsWith('"') || pem.startsWith('{')) {
+      const parsed = JSON.parse(pem);
+      pem = typeof parsed === 'string' ? parsed : parsed.private_key;
+    }
+    const encoded = pem.replace(/\\r\\n|\\n|\\r/g, '\n')
+      .replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, '');
+    return await crypto.subtle.importKey('pkcs8', Uint8Array.from(atob(encoded), c => c.charCodeAt(0)),
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
+  } catch {
+    throw httpError('صيغة مفتاح خادم Firestore غير صالحة.', 503);
+  }
+}
+
 // Service account credentials must be configured as Worker secrets.
 async function firestoreAccessToken(env) {
   if (!env.FIRESTORE_CLIENT_EMAIL || !env.FIRESTORE_PRIVATE_KEY)
@@ -150,9 +166,7 @@ async function firestoreAccessToken(env) {
     iss:env.FIRESTORE_CLIENT_EMAIL, scope:"https://www.googleapis.com/auth/datastore",
     aud:"https://oauth2.googleapis.com/token", iat:now, exp:now+3600
   });
-  const pem = env.FIRESTORE_PRIVATE_KEY.replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
-  const key = await crypto.subtle.importKey("pkcs8",Uint8Array.from(atob(pem),c=>c.charCodeAt(0)),
-    {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const key = await importFirestorePrivateKey(env.FIRESTORE_PRIVATE_KEY);
   const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,enc.encode(unsigned));
   const response = await fetch("https://oauth2.googleapis.com/token",{
     method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},
@@ -225,7 +239,6 @@ async function ensureMemberId(actor, env) {
   const userPath="users/"+uid, publicPath="publicProfiles/"+uid;
   for(let attempt=0;attempt<8;attempt++) {
     const [user,profile]=await Promise.all([read(userPath),read(publicPath)]);
-    if(!user && !profile) throw httpError("أكمل إعداد حسابك أولاً.",409);
     const ids=[...new Set([field(profile,"memberId"),field(user,"memberId")].filter(id=>typeof id==="string" && /^[0-9]{8}$/.test(id)))];
     const entries=await Promise.all(ids.map(async id=>({id,doc:await read("memberIds/"+id)})));
     let chosen=entries.find(e=>field(e.doc,"uid")===uid)||entries.find(e=>!e.doc);
@@ -242,8 +255,11 @@ async function ensureMemberId(actor, env) {
     const writes=[];
     if(!chosen.doc) writes.push(write("memberIds/"+id,null,{uid},"createdAt"));
     else writes.push({verify:chosen.doc.name,currentDocument:{updateTime:chosen.doc.updateTime}});
-    writes.push(write(userPath,user,{uid,memberId:id},"updatedAt"));
-    writes.push(write(publicPath,profile,{uid,memberId:id,displayName:field(profile,"displayName")||field(user,"displayName")||"عضو Roqksa"},"updatedAt"));
+    const displayName = field(profile,"displayName") || field(user,"displayName") ||
+      (typeof actor.name === "string" && actor.name.trim().slice(0, 80)) || "عضو Roqksa";
+    const userFields = user ? {uid,memberId:id} : {uid,memberId:id,displayName};
+    writes.push(write(userPath,user,userFields,"updatedAt"));
+    writes.push(write(publicPath,profile,{uid,memberId:id,displayName},"updatedAt"));
     const res=await fetch(root+":commit",{method:"POST",headers,body:JSON.stringify({writes})});
     if(res.ok) return {memberId:id};
     const err=await res.json().catch(()=>({}));
