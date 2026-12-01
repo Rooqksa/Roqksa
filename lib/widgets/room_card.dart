@@ -47,7 +47,7 @@ class RoomCard extends StatelessWidget {
             const SizedBox(width: 8),
             Row(mainAxisSize: MainAxisSize.min, children: [
               const Icon(Icons.bar_chart_rounded, color: Color(0xFF2ACCC2), size: 20),
-              Text(listeners.toString(), style: const TextStyle(color: Color(0xFF2ACCC2), fontWeight: FontWeight.w800)),
+              Text(listeners < 0 ? '—' : listeners.toString(), style: const TextStyle(color: Color(0xFF2ACCC2), fontWeight: FontWeight.w800)),
             ]),
           ]),
         )),
