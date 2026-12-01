@@ -208,6 +208,49 @@ async function revokePremiumId(actor, body, env) {
   if(!response.ok) throw httpError("تعذر السحب؛ ربما تغيرت الملكية. أعد المحاولة.",409);
   return {ok:true};
 }
+async function ensureMemberId(actor, env) {
+  const uid = actor.sub;
+  if (!uid || uid.includes("/") || uid === "." || uid === "..") throw httpError("معرف غير صالح.",400);
+  const token = await firestoreAccessToken(env);
+  const root = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+  const name = path => `projects/${PROJECT_ID}/databases/(default)/documents/`+path;
+  const headers = {authorization:"Bearer "+token,"content-type":"application/json"};
+  async function read(path) {
+    const res = await fetch(root+"/"+path,{headers});
+    if(res.status===404) return null;
+    if(!res.ok) throw httpError("تعذر قراءة الحساب.",503);
+    return res.json();
+  }
+  const field = (doc,k) => doc?.fields?.[k]?.stringValue;
+  const userPath="users/"+uid, publicPath="publicProfiles/"+uid;
+  for(let attempt=0;attempt<8;attempt++) {
+    const [user,profile]=await Promise.all([read(userPath),read(publicPath)]);
+    if(!user && !profile) throw httpError("أكمل إعداد حسابك أولاً.",409);
+    const ids=[...new Set([field(profile,"memberId"),field(user,"memberId")].filter(id=>typeof id==="string" && /^[0-9]{8}$/.test(id)))];
+    const entries=await Promise.all(ids.map(async id=>({id,doc:await read("memberIds/"+id)})));
+    let chosen=entries.find(e=>field(e.doc,"uid")===uid)||entries.find(e=>!e.doc);
+    if(!chosen) {
+      let n; do { n=crypto.getRandomValues(new Uint32Array(1))[0]; } while(n>=4230000000);
+      const id=String(10000000+n%90000000);
+      const doc=await read("memberIds/"+id);
+      if(doc) continue;
+      chosen={id,doc:null};
+    }
+    const id=chosen.id;
+    if(chosen.doc && field(user,"memberId")===id && field(profile,"memberId")===id) return {memberId:id};
+    const write=(path,doc,data,stamp)=>({update:{name:name(path),fields:Object.fromEntries(Object.entries(data).map(([k,v])=>[k,{stringValue:v}]))},updateMask:{fieldPaths:Object.keys(data)},currentDocument:doc?{updateTime:doc.updateTime}:{exists:false},updateTransforms:[{fieldPath:stamp,setToServerValue:"REQUEST_TIME"}]});
+    const writes=[];
+    if(!chosen.doc) writes.push(write("memberIds/"+id,null,{uid},"createdAt"));
+    else writes.push({verify:chosen.doc.name,currentDocument:{updateTime:chosen.doc.updateTime}});
+    writes.push(write(userPath,user,{uid,memberId:id},"updatedAt"));
+    writes.push(write(publicPath,profile,{uid,memberId:id,displayName:field(profile,"displayName")||field(user,"displayName")||"عضو Roqksa"},"updatedAt"));
+    const res=await fetch(root+":commit",{method:"POST",headers,body:JSON.stringify({writes})});
+    if(res.ok) return {memberId:id};
+    const err=await res.json().catch(()=>({}));
+    if(!["ALREADY_EXISTS","FAILED_PRECONDITION","ABORTED"].includes(err.error?.status)) throw httpError("تعذر حفظ الأيدي.",503);
+  }
+  throw httpError("تعذر إنشاء الأيدي الآن. حاول مرة أخرى.",503);
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
@@ -219,6 +262,9 @@ export default { async fetch(request,env) {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
     const user=await verify(m[1]), body=await request.json();
+    if(new URL(request.url).pathname === "/member-id/ensure") {
+      return reply(await ensureMemberId(user,env),200,origin);
+    }
     if(new URL(request.url).pathname === "/owner/premium-id/revoke") {
       if(user.roqksaOwner !== true || !env.ROQKSA_OWNER_UID || user.sub !== env.ROQKSA_OWNER_UID)
         throw httpError("هذه الصلاحية للمالك فقط.",403);
