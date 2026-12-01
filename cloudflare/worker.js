@@ -180,6 +180,34 @@ async function grantPremiumId(actor, body, env) {
   }
   return {ok:true,displayId:normalizePremiumId(body.premiumId).display};
 }
+async function revokePremiumId(actor, body, env) {
+  const uid = body?.targetUid;
+  if(typeof uid !== "string" || !uid.trim() || uid.length > 128 || uid.includes("/") || uid === "." || uid === "..")
+    throw httpError("معرف العضو غير صالح.",400);
+  const token = await firestoreAccessToken(env);
+  const root = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+  const headers = {authorization:"Bearer "+token,"content-type":"application/json"};
+  async function read(path) {
+    const response = await fetch(root+"/"+path,{headers});
+    if(response.status===404) throw httpError("الأيدي المميز غير موجود.",404);
+    if(!response.ok) throw httpError("تعذر قراءة الملكية.",503);
+    return response.json();
+  }
+  const alias = await read("memberAliases/"+encodeURIComponent(uid));
+  const key = alias.fields?.normalizedId?.stringValue;
+  if(!key || normalizePremiumId(key).key !== key) throw httpError("سجل الملكية غير صالح.",409);
+  const [registry,asset] = await Promise.all([read("premiumMemberIds/"+encodeURIComponent(key)),read("premiumAssets/"+encodeURIComponent(key))]);
+  for(const doc of [registry,asset]) {
+    if(doc.fields?.ownerUid?.stringValue !== uid || doc.fields?.acquisition?.stringValue !== "ownerGrant" || doc.fields?.resaleEligible?.booleanValue !== false)
+      throw httpError("لا يمكن سحب أصل مشترى أو ملكية غير متطابقة بهذه العملية.",409);
+  }
+  const writes = [alias,registry,asset].map(doc=>({delete:doc.name,currentDocument:{updateTime:doc.updateTime}}));
+  const auditName = `projects/${PROJECT_ID}/databases/(default)/documents/ownerAudit/${crypto.randomUUID()}`;
+  writes.push({update:{name:auditName,fields:{action:{stringValue:"revokePremiumId"},actorUid:{stringValue:actor.sub},targetUid:{stringValue:uid},normalizedId:{stringValue:key}}},currentDocument:{exists:false},updateTransforms:[{fieldPath:"createdAt",setToServerValue:"REQUEST_TIME"}]});
+  const response = await fetch(root+":commit",{method:"POST",headers,body:JSON.stringify({writes})});
+  if(!response.ok) throw httpError("تعذر السحب؛ ربما تغيرت الملكية. أعد المحاولة.",409);
+  return {ok:true};
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
@@ -191,6 +219,11 @@ export default { async fetch(request,env) {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
     const user=await verify(m[1]), body=await request.json();
+    if(new URL(request.url).pathname === "/owner/premium-id/revoke") {
+      if(user.roqksaOwner !== true || !env.ROQKSA_OWNER_UID || user.sub !== env.ROQKSA_OWNER_UID)
+        throw httpError("هذه الصلاحية للمالك فقط.",403);
+      return reply(await revokePremiumId(user,body,env),200,origin);
+    }
     if(new URL(request.url).pathname === "/owner/premium-id/grant") {
       if(user.roqksaOwner !== true || !env.ROQKSA_OWNER_UID || user.sub !== env.ROQKSA_OWNER_UID)
         throw httpError("هذه الصلاحية للمالك فقط.",403);
