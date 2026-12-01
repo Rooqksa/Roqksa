@@ -11,6 +11,50 @@ class RoomService {
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
 
+  CollectionReference<Map<String, dynamic>> _personalRooms(String uid, String list) =>
+      _firestore.collection('users').doc(uid).collection(list);
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchFollowedRooms(String uid) =>
+      _personalRooms(uid, 'roomFollows').orderBy('followedAt', descending: true).snapshots();
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchRecentRooms(String uid) =>
+      _personalRooms(uid, 'recentRooms').orderBy('visitedAt', descending: true).limit(50).snapshots();
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchJoinedRooms(String uid) =>
+      _firestore.collection('rooms').where('memberIds', arrayContains: uid).snapshots();
+
+  Future<void> setFollowing(String roomId, bool following) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) throw StateError('يجب تسجيل الدخول.');
+    final ref = _personalRooms(uid, 'roomFollows').doc(roomId);
+    if (following) {
+      await ref.set({'followedAt': FieldValue.serverTimestamp()});
+    } else {
+      await ref.delete();
+    }
+  }
+
+  Future<void> recordRoomVisit(String roomId) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) throw StateError('يجب تسجيل الدخول.');
+    await _personalRooms(uid, 'recentRooms').doc(roomId).set({'visitedAt': FieldValue.serverTimestamp()});
+  }
+
+  Future<void> clearRecentRooms() async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) throw StateError('يجب تسجيل الدخول.');
+    final collection = _personalRooms(uid, 'recentRooms');
+    while (_auth.currentUser?.uid == uid) {
+      final page = await collection.limit(400).get();
+      if (page.docs.isEmpty) return;
+      final batch = _firestore.batch();
+      for (final doc in page.docs) {
+        batch.delete(doc.reference);
+      }
+      await batch.commit();
+    }
+  }
+
   static String roomIdForName(String name) {
     var hash = 0;
     for (final unit in name.codeUnits) {
