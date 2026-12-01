@@ -156,9 +156,14 @@ test('signed-in members without profile documents get a stable public ID', async
     FIRESTORE_CLIENT_EMAIL: 'worker@example.invalid',
     FIRESTORE_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }),
   };
-  const ensure = () => worker.fetch(new Request('https://worker.invalid/member-id/ensure', {
+  const ensure = (secret = env.FIRESTORE_PRIVATE_KEY) => worker.fetch(new Request('https://worker.invalid/member-id/ensure', {
     method: 'POST', headers: { authorization: 'Bearer ' + token }, body: '{}',
-  }), env);
+  }), { ...env, FIRESTORE_PRIVATE_KEY: secret });
+
+  const invalid = await ensure('invalid-key-test-marker');
+  assert.equal(invalid.status, 503);
+  assert.deepEqual(await invalid.json(), { error: 'صيغة مفتاح خادم Firestore غير صالحة.' });
+  assert.equal(documents.size, 0);
 
   const response = await ensure();
   assert.equal(response.status, 200);
@@ -170,8 +175,11 @@ test('signed-in members without profile documents get a stable public ID', async
   assert.equal(profile.memberId.stringValue, memberId);
   assert.equal(profile.displayName.stringValue, 'Legacy member');
 
-  const retry = await ensure();
-  assert.equal(retry.status, 200);
-  assert.deepEqual(await retry.json(), { memberId });
+  const pem = env.FIRESTORE_PRIVATE_KEY;
+  for (const secret of [pem.replace(/\n/g, '\\n'), JSON.stringify(pem), JSON.stringify({ private_key: pem })]) {
+    const retry = await ensure(secret);
+    assert.equal(retry.status, 200);
+    assert.deepEqual(await retry.json(), { memberId });
+  }
   assert.equal(fetchMock.mock.calls.filter(({ arguments: [url] }) => url.endsWith(':commit')).length, 1);
 });
