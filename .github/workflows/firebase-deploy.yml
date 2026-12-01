@@ -1,4 +1,4 @@
-name: Deploy Firebase friends and member IDs
+name: Deploy Firebase rules and indexes (Spark)
 
 on:
   workflow_dispatch:
@@ -23,12 +23,6 @@ jobs:
         with:
           node-version: '22'
 
-      - name: Validate Cloud Functions source
-        working-directory: functions
-        run: |
-          node --check index.js
-          npm install --ignore-scripts --no-audit --no-fund
-
       - name: Install Firebase CLI
         run: npm install --global firebase-tools
 
@@ -43,9 +37,9 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
 
-      - name: Deploy member ID and friendship services
+      - name: Deploy Firestore rules and indexes only
         run: >-
           firebase deploy
           --project roqksa
-          --only functions:ensureMemberId,functions:sendFriendRequest,functions:respondFriendRequest,functions:removeFriend,firestore:rules,firestore:indexes
+          --only firestore:rules,firestore:indexes
           --non-interactive
