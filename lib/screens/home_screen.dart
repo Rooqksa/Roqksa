@@ -321,11 +321,21 @@ class _HomeScreenState extends State<HomeScreen> {
     final title = data['title'] as String? ?? 'غرفة';
     final uid = FirebaseAuth.instance.currentUser?.uid;
     return Column(children: [
-      RoomCard(title: title, subtitle: data['description'] as String? ?? '',
-        imageUrl: data['photoUrl'] is String ? data['photoUrl'] as String : null,
-        level: data['level'] is int ? data['level'] as int : null,
-        listeners: 0, color: const Color(0xFF267C78),
-        onTap: () => _openRoom(title, roomId: id, seatCount: data['seatCount'] as int?)),
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('rooms').doc(id)
+            .collection('participants').snapshots(),
+        builder: (context, snapshot) {
+          final now = DateTime.now();
+          final count = snapshot.data?.docs.where((doc) {
+            final seen = doc.data()['lastSeenAt'];
+            return seen is Timestamp && now.difference(seen.toDate()).inSeconds <= 100;
+          }).length;
+          return RoomCard(title: title, subtitle: data['description'] as String? ?? '',
+            imageUrl: data['photoUrl'] is String ? data['photoUrl'] as String : null,
+            level: data['level'] is int ? data['level'] as int : null,
+            listeners: snapshot.hasError ? -1 : (count ?? -1), color: const Color(0xFF267C78),
+            onTap: () => _openRoom(title, roomId: id, seatCount: data['seatCount'] as int?));
+        }),
       if (uid != null) StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('users').doc(uid)
             .collection('roomFollows').doc(id).snapshots(),
