@@ -119,6 +119,25 @@ export function preparePremiumGrant(actor, targetUid, value) {
     audit: { action: "grantPremiumId", actorUid: actor.sub, targetUid, normalizedId: alias.key }
   };
 }
+// Firestore atomic commit: all documents are created together or none are.
+export function premiumGrantWrites(actor, targetUid, value, auditId) {
+  const grant = preparePremiumGrant(actor, targetUid, value);
+  if (typeof auditId !== "string" || !/^[a-zA-Z0-9-]{1,128}$/.test(auditId))
+    throw httpError("معرف العملية غير صالح.", 400);
+  const root = `projects/${PROJECT_ID}/databases/(default)/documents/`;
+  const create = (path, data) => ({
+    update: { name: root + path, fields: Object.fromEntries(Object.entries(data).map(([k,v]) =>
+      [k, typeof v === "boolean" ? {booleanValue:v} : {stringValue:v}])) },
+    currentDocument: { exists: false }
+  });
+  return [
+    create("premiumMemberIds/" + grant.registryKey, grant.asset),
+    create("premiumAssets/" + grant.registryKey, grant.asset),
+    create("memberAliases/" + targetUid, {displayId:grant.asset.displayId, normalizedId:grant.registryKey}),
+    {...create("ownerAudit/" + auditId, grant.audit),
+      updateTransforms:[{fieldPath:"createdAt",setToServerValue:"REQUEST_TIME"}]}
+  ];
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
