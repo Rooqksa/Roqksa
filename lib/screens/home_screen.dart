@@ -164,7 +164,7 @@ class _HomeScreenState extends State<HomeScreen> {
           setState(() => selectedTab = 1);
         }),
         const SizedBox(height: 11),
-        ...rooms.take(3).map(_buildRoomCard),
+        _buildLiveRooms(),
         const SizedBox(height: 8),
         _buildCreateRoomButton(),
       ],
@@ -319,17 +319,26 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _personalRoomCard(String id, Map<String, dynamic> data, bool followed) {
     final title = data['title'] as String? ?? 'غرفة';
+    final uid = FirebaseAuth.instance.currentUser?.uid;
     return Column(children: [
       RoomCard(title: title, subtitle: data['description'] as String? ?? '',
+        imageUrl: data['photoUrl'] is String ? data['photoUrl'] as String : null,
+        level: data['level'] is int ? data['level'] as int : null,
         listeners: 0, color: const Color(0xFF267C78),
         onTap: () => _openRoom(title, roomId: id, seatCount: data['seatCount'] as int?)),
-      Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
-        icon: Icon(followed ? Icons.favorite : Icons.favorite_border),
-        label: Text(followed ? 'إلغاء المتابعة' : 'متابعة'),
-        onPressed: () async {
-          try { await RoomService().setFollowing(id, !followed); }
-          catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث المتابعة.'))); }
-        })),
+      if (uid != null) StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+        stream: FirebaseFirestore.instance.collection('users').doc(uid)
+            .collection('roomFollows').doc(id).snapshots(),
+        builder: (context, snapshot) {
+          final isFollowing = snapshot.data?.exists ?? followed;
+          return Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
+            icon: Icon(isFollowing ? Icons.favorite : Icons.favorite_border),
+            label: Text(isFollowing ? 'إلغاء المتابعة' : 'متابعة'),
+            onPressed: !snapshot.hasData || snapshot.hasError ? null : () async {
+              try { await RoomService().setFollowing(id, !isFollowing); }
+              catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث المتابعة.'))); }
+            }));
+        }),
     ]);
   }
 
