@@ -251,6 +251,24 @@ async function ensureMemberId(actor, env) {
   }
   throw httpError("تعذر إنشاء الأيدي الآن. حاول مرة أخرى.",503);
 }
+async function lookupMemberId(actor, body, env) {
+  const raw = body?.memberId;
+  if(typeof raw !== "string") throw httpError("الأيدي غير صالح.",400);
+  const input = raw.normalize("NFKC").trim().replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-0x6f0));
+  const base = /^[0-9]{8}$/.test(input);
+  const key = base ? input : normalizePremiumId(input).key;
+  const token = await firestoreAccessToken(env);
+  const root = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/`;
+  const headers = {authorization:"Bearer "+token};
+  const response = await fetch(root+(base?"memberIds/":"premiumMemberIds/")+encodeURIComponent(key),{headers});
+  if(response.status===404) throw httpError("لم يتم العثور على الأيدي.",404);
+  if(!response.ok) throw httpError("تعذر البحث حالياً.",503);
+  const fields=(await response.json()).fields;
+  const uid=fields?.[base?"uid":"ownerUid"]?.stringValue;
+  if(!uid || uid.includes("/") || uid==="." || uid==="..") throw httpError("لم يتم العثور على العضو.",404);
+  // Return only the identifier; public profile reads remain subject to client rules.
+  return {uid};
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
@@ -262,6 +280,9 @@ export default { async fetch(request,env) {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
     const user=await verify(m[1]), body=await request.json();
+    if(new URL(request.url).pathname === "/member-id/lookup") {
+      return reply(await lookupMemberId(user,body,env),200,origin);
+    }
     if(new URL(request.url).pathname === "/member-id/ensure") {
       return reply(await ensureMemberId(user,env),200,origin);
     }
