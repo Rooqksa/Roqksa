@@ -49,10 +49,10 @@ class _FriendsScreenState extends State<FriendsScreen> {
     ),
   );
   Widget _searchPanel() => ListView(padding: const EdgeInsets.all(18), children: [
-    const Text('ابحث عن صديق بالمعرّف الرقمي فقط', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+    const Text('ابحث عن صديق بالأيدي الأصلي أو المميز', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
     const SizedBox(height: 12),
-    TextField(controller: _idController, keyboardType: TextInputType.number, maxLength: 8, textDirection: TextDirection.ltr,
-      decoration: const InputDecoration(labelText: 'المعرّف المكوّن من 8 أرقام', prefixIcon: Icon(Icons.numbers), border: OutlineInputBorder()),
+    TextField(controller: _idController, keyboardType: TextInputType.text, maxLength: 24, autocorrect: false, enableSuggestions: false,
+      decoration: const InputDecoration(labelText: 'الأيدي: 777 أو KING أو الملك', prefixIcon: Icon(Icons.numbers), border: OutlineInputBorder()),
       onSubmitted: (_) => _searchMember()),
     FilledButton.icon(onPressed: _working ? null : _searchMember, icon: const Icon(Icons.search), label: const Text('بحث')),
     if (_search != null) FutureBuilder<Map<String, dynamic>>(future: _search, builder: (context, snapshot) {
@@ -63,7 +63,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       final photo = data['photoUrl'] as String?;
       return Card(child: ListTile(
         leading: CircleAvatar(backgroundImage: photo != null && photo.isNotEmpty ? NetworkImage(photo) : null, child: photo == null || photo.isEmpty ? const Icon(Icons.person) : null),
-        title: Text(data['displayName'] as String? ?? 'عضو 3ynksa'),
+        title: Text(data['displayName'] as String? ?? 'عضو Roqksa'),
         subtitle: Text('ID: $memberId'),
         trailing: FilledButton(onPressed: _working || memberId.isEmpty ? null : () => _send(memberId), child: const Text('إضافة')),
       ));
@@ -73,7 +73,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     if (snapshot.hasError) return const Center(child: Text('تعذر تحميل الأصدقاء.'));
     if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
     final docs = snapshot.data!.docs;
-    if (docs.isEmpty) return const Center(child: Text('لم تضف أصدقاء بعد. ابحث بالمعرّف الرقمي.'));
+    if (docs.isEmpty) return const Center(child: Text('لم تضف أصدقاء بعد. ابحث بالأيدي الأصلي أو المميز.'));
     return ListView.builder(padding: const EdgeInsets.all(12), itemCount: docs.length, itemBuilder: (context, index) {
       final friendUid = docs[index].id;
       return FutureBuilder<Map<String, dynamic>?>(future: _service.loadPublicProfile(friendUid), builder: (context, profile) {
