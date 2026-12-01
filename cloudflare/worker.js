@@ -225,7 +225,6 @@ async function ensureMemberId(actor, env) {
   const userPath="users/"+uid, publicPath="publicProfiles/"+uid;
   for(let attempt=0;attempt<8;attempt++) {
     const [user,profile]=await Promise.all([read(userPath),read(publicPath)]);
-    if(!user && !profile) throw httpError("أكمل إعداد حسابك أولاً.",409);
     const ids=[...new Set([field(profile,"memberId"),field(user,"memberId")].filter(id=>typeof id==="string" && /^[0-9]{8}$/.test(id)))];
     const entries=await Promise.all(ids.map(async id=>({id,doc:await read("memberIds/"+id)})));
     let chosen=entries.find(e=>field(e.doc,"uid")===uid)||entries.find(e=>!e.doc);
@@ -242,8 +241,11 @@ async function ensureMemberId(actor, env) {
     const writes=[];
     if(!chosen.doc) writes.push(write("memberIds/"+id,null,{uid},"createdAt"));
     else writes.push({verify:chosen.doc.name,currentDocument:{updateTime:chosen.doc.updateTime}});
-    writes.push(write(userPath,user,{uid,memberId:id},"updatedAt"));
-    writes.push(write(publicPath,profile,{uid,memberId:id,displayName:field(profile,"displayName")||field(user,"displayName")||"عضو Roqksa"},"updatedAt"));
+    const displayName = field(profile,"displayName") || field(user,"displayName") ||
+      (typeof actor.name === "string" && actor.name.trim().slice(0, 80)) || "عضو Roqksa";
+    const userFields = user ? {uid,memberId:id} : {uid,memberId:id,displayName};
+    writes.push(write(userPath,user,userFields,"updatedAt"));
+    writes.push(write(publicPath,profile,{uid,memberId:id,displayName},"updatedAt"));
     const res=await fetch(root+":commit",{method:"POST",headers,body:JSON.stringify({writes})});
     if(res.ok) return {memberId:id};
     const err=await res.json().catch(()=>({}));

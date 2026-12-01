@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { authorizeRoom } from '../cloudflare/worker.js';
+import { generateKeyPairSync, sign } from 'node:crypto';
+import worker, { authorizeRoom } from '../cloudflare/worker.js';
 
 const room = (micMode = 'open', hostId = 'alice', seatCount = 12) => ({
   fields: {
@@ -115,4 +116,62 @@ test('legacy built-in room channels remain compatible', async () => {
   await assert.doesNotReject(
     authorizeRoom('roqksa_room_12345', 'bob', 'test-token', fakeFetch({})),
   );
+});
+
+test('signed-in members without profile documents get a stable public ID', async (t) => {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const jwt = [
+    encode({ alg: 'RS256', kid: 'member-test' }),
+    encode({ sub: 'legacy-member', name: 'Legacy member', aud: 'roqksa',
+      iss: 'https://securetoken.google.com/roqksa', iat: now, exp: now + 600 }),
+  ].join('.');
+  const token = jwt + '.' + sign('RSA-SHA256', Buffer.from(jwt), privateKey).toString('base64url');
+  const documents = new Map();
+  const fetchMock = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.includes('/jwk/')) {
+      return Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'member-test' }] });
+    }
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return Response.json({ access_token: 'test-firestore-token' });
+    }
+
+    assert.equal(options.headers.authorization, 'Bearer test-firestore-token');
+    if (url.endsWith('/documents:commit')) {
+      assert.equal(documents.size, 0, 'a retry must reuse the existing ID');
+      const { writes } = JSON.parse(options.body);
+      assert.equal(writes.length, 3);
+      for (const { update, currentDocument } of writes) {
+        assert.deepEqual(currentDocument, { exists: false });
+        documents.set(update.name.split('/documents/')[1], { ...update, updateTime: 'saved' });
+      }
+      return Response.json({});
+    }
+
+    const document = documents.get(url.split('/documents/')[1]);
+    return document ? Response.json(document) : new Response(null, { status: 404 });
+  });
+  const env = {
+    FIRESTORE_CLIENT_EMAIL: 'worker@example.invalid',
+    FIRESTORE_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+  };
+  const ensure = () => worker.fetch(new Request('https://worker.invalid/member-id/ensure', {
+    method: 'POST', headers: { authorization: 'Bearer ' + token }, body: '{}',
+  }), env);
+
+  const response = await ensure();
+  assert.equal(response.status, 200);
+  const { memberId } = await response.json();
+  assert.match(memberId, /^[1-9][0-9]{7}$/);
+  assert.equal(documents.get('memberIds/' + memberId).fields.uid.stringValue, 'legacy-member');
+  assert.equal(documents.get('users/legacy-member').fields.memberId.stringValue, memberId);
+  const profile = documents.get('publicProfiles/legacy-member').fields;
+  assert.equal(profile.memberId.stringValue, memberId);
+  assert.equal(profile.displayName.stringValue, 'Legacy member');
+
+  const retry = await ensure();
+  assert.equal(retry.status, 200);
+  assert.deepEqual(await retry.json(), { memberId });
+  assert.equal(fetchMock.mock.calls.filter(({ arguments: [url] }) => url.endsWith(':commit')).length, 1);
 });
