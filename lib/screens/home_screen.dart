@@ -260,53 +260,82 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildRoomsPage() {
-    const categories = ['الكل', 'تعارف', 'مجالس', 'هدوء'];
-    final visibleRooms = rooms.where((room) {
-      return selectedCategory == 0 || room['category'] == selectedCategory - 1;
-    }).toList();
-
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      children: [
-        const Text(
-          'اكتشف الغرف',
-          style: TextStyle(fontSize: 23, fontWeight: FontWeight.w900),
-        ),
-        const SizedBox(height: 6),
-        const Text(
-          'اختر مجلسك وانضم إلى الأصدقاء',
-          style: TextStyle(color: Colors.white60),
-        ),
-        const SizedBox(height: 18),
-        SizedBox(
-          height: 42,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: categories.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final selected = selectedCategory == index;
-              return ChoiceChip(
-                label: Text(categories[index]),
-                selected: selected,
-                onSelected: (_) => setState(() => selectedCategory = index),
-                selectedColor: purple,
-                backgroundColor: const Color(0xFF252235),
-                labelStyle: TextStyle(
-                  color: selected ? Colors.white : Colors.white70,
-                  fontWeight: FontWeight.w600,
-                ),
-                side: BorderSide.none,
-              );
-            },
+    final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
+    if (user == null) return const Center(child: Text('سجّل الدخول لعرض غرفك.'));
+    final service = RoomService();
+    return DefaultTabController(
+      length: 3,
+      child: Column(children: [
+        const Padding(padding: EdgeInsets.fromLTRB(18, 12, 18, 10),
+          child: Align(alignment: AlignmentDirectional.centerStart,
+            child: Text('غرفي', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)))),
+        Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          decoration: BoxDecoration(color: const Color(0xFF20212B), borderRadius: BorderRadius.circular(28)),
+          child: TabBar(
+            indicatorSize: TabBarIndicatorSize.tab,
+            indicator: BoxDecoration(color: purple, borderRadius: BorderRadius.circular(28)),
+            labelColor: Colors.black, unselectedLabelColor: Colors.white70,
+            dividerColor: Colors.transparent,
+            tabs: const [Tab(text: 'أتابع'), Tab(text: 'انضممت'), Tab(text: 'مؤخرًا')],
           ),
         ),
-        const SizedBox(height: 18),
-        ...visibleRooms.map(_buildRoomCard),
-        _buildLiveRooms(),
-        _buildCreateRoomButton(),
-      ],
+        Expanded(child: TabBarView(children: [
+          _personalRoomList(service.watchFollowedRooms(user.uid), references: true, followed: true),
+          _personalRoomList(service.watchJoinedRooms(user.uid)),
+          Column(children: [
+            Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
+              onPressed: () async {
+                try { await service.clearRecentRooms(); }
+                catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر مسح السجل.'))); }
+              }, child: const Text('مسح السجل'))),
+            Expanded(child: _personalRoomList(service.watchRecentRooms(user.uid), references: true)),
+          ]),
+        ])),
+        Padding(padding: const EdgeInsets.all(12), child: _buildCreateRoomButton()),
+      ]),
     );
+  }
+
+  Widget _personalRoomList(Stream<QuerySnapshot<Map<String, dynamic>>> stream,
+      {bool references = false, bool followed = false}) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: stream,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Center(child: Text('تعذر تحميل الغرف.'));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final docs = snapshot.data!.docs;
+        if (docs.isEmpty) return const Center(child: Text('لا توجد غرف في هذه القائمة.'));
+        return ListView.builder(padding: const EdgeInsets.all(16), itemCount: docs.length,
+          itemBuilder: (context, index) {
+            final doc = docs[index];
+            if (!references) return _personalRoomCard(doc.id, doc.data(), followed);
+            return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance.collection('rooms').doc(doc.id).snapshots(),
+              builder: (context, room) {
+                if (room.hasError || (room.hasData && !room.data!.exists)) return const SizedBox.shrink();
+                final data = room.data?.data();
+                if (data == null) return const SizedBox.shrink();
+                return _personalRoomCard(doc.id, data, followed);
+              });
+          });
+      });
+  }
+
+  Widget _personalRoomCard(String id, Map<String, dynamic> data, bool followed) {
+    final title = data['title'] as String? ?? 'غرفة';
+    return Column(children: [
+      RoomCard(title: title, subtitle: data['description'] as String? ?? '',
+        listeners: 0, color: const Color(0xFF267C78),
+        onTap: () => _openRoom(title, roomId: id, seatCount: data['seatCount'] as int?)),
+      Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
+        icon: Icon(followed ? Icons.favorite : Icons.favorite_border),
+        label: Text(followed ? 'إلغاء المتابعة' : 'متابعة'),
+        onPressed: () async {
+          try { await RoomService().setFollowing(id, !followed); }
+          catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث المتابعة.'))); }
+        })),
+    ]);
   }
 
   Widget _buildWelcomeBanner() {
@@ -643,6 +672,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _openRoom(String roomName, {int? seatCount, String? roomId}) {
+    if (roomId != null && Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null) {
+      RoomService().recordRoomVisit(roomId).catchError((Object _) {});
+    }
     Navigator.of(context).push(
       MaterialPageRoute(
         builder: (_) => RoomScreen(
