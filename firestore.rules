@@ -101,6 +101,23 @@ service cloud.firestore {
 
     // Public lookup is limited to the random eight-digit member ID registry.
     // Only trusted Cloud Functions may allocate IDs or mutate friend records.
+    // Marketplace is disabled until a trusted backend explicitly enables it.
+    match /appConfig/marketplace {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Ownership, provenance, prices and balances are server-managed.
+    match /premiumAssets/{assetId} {
+      allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /wallets/{uid} {
+      allow read: if isSelf(uid);
+      allow write: if false;
+    }
+
     match /memberIds/{memberId} {
       allow read, write: if false;
     }
