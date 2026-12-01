@@ -125,6 +125,18 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    // Immutable ledger entries are written only by the trusted financial backend.
+    match /walletLedger/{entryId} {
+      allow read: if isAppOwner() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Owner actions are audited by the backend, not by the client.
+    match /ownerAudit/{entryId} {
+      allow read: if isAppOwner();
+      allow write: if false;
+    }
+
     match /wallets/{uid} {
       allow read: if isSelf(uid);
       allow write: if false;
