@@ -7,10 +7,11 @@ import '../services/tribe_service.dart';
 import 'tribe_controls.dart';
 
 class TribeProfileSection extends StatefulWidget {
-  const TribeProfileSection({super.key, required this.uid, this.canCreate = false});
+  const TribeProfileSection({super.key, required this.uid, this.canCreate = false, this.compact = false});
 
   final String uid;
   final bool canCreate;
+  final bool compact;
 
   @override
   State<TribeProfileSection> createState() => _TribeProfileSectionState();
@@ -39,6 +40,7 @@ class _TribeProfileSectionState extends State<TribeProfileSection> {
           return const SizedBox.shrink();
         }
         if (snapshot.hasError) {
+          if (widget.compact) return const SizedBox.shrink();
           return TextButton(onPressed: _reload, child: const Text('إعادة تحميل القبيلة'));
         }
         final tribe = snapshot.data;
@@ -54,10 +56,11 @@ class _TribeProfileSectionState extends State<TribeProfileSection> {
               : const SizedBox.shrink();
         }
         return Padding(
-          padding: const EdgeInsets.only(top: 10),
+          padding: widget.compact ? EdgeInsets.zero : const EdgeInsets.only(top: 10),
           child: TribeBadge(
             tribe: tribe,
             leader: tribe.leaderUid == widget.uid,
+            compact: widget.compact,
             onTap: () async {
               await Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => TribeScreen(id: tribe.id),

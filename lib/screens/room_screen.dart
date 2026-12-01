@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
+import '../widgets/tribe_profile_section.dart';
 
 class RoomScreen extends StatefulWidget {
   const RoomScreen({
@@ -840,7 +841,8 @@ class _RoomScreenState extends State<RoomScreen> {
     final occupied = member != null;
     final name = member?['displayName'] as String? ?? '';
     final photoUrl = member?['photoUrl'] as String? ?? '';
-    final isMe = member?['uid'] == _currentUser?.uid;
+    final memberUid = member?['uid'];
+    final isMe = memberUid != null && memberUid == _currentUser?.uid;
     final lockedSeats = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
     final seatLocked = lockedSeats.contains(index);
     return Tooltip(
@@ -876,27 +878,48 @@ class _RoomScreenState extends State<RoomScreen> {
               .clamp(38.0, 82.0).toDouble();
           final hasPhoto = photoUrl.startsWith('https://') || photoUrl.startsWith('http://');
           return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Container(
-              width: d, height: d,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: seatLocked ? Colors.white.withOpacity(.07) : Colors.white.withOpacity(.17),
-                border: Border.all(
-                  color: occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
-                  width: occupied ? 2 : 1,
-                ),
-                boxShadow: occupied
-                    ? [BoxShadow(color: aqua.withOpacity(.18), blurRadius: 12)]
-                    : null,
-              ),
-              child: ClipOval(
-                child: occupied && hasPhoto
-                    ? Image.network(photoUrl, fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _memberFallback(name, d))
-                    : occupied
-                        ? _memberFallback(name, d)
-                        : Icon(seatLocked ? Icons.lock : Icons.add,
-                            color: Colors.white.withOpacity(seatLocked ? .85 : .55), size: d * .55),
+            SizedBox(
+              width: box.maxWidth,
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  Container(
+                    width: d, height: d,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: seatLocked ? Colors.white.withOpacity(.07) : Colors.white.withOpacity(.17),
+                      border: Border.all(
+                        color: occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
+                        width: occupied ? 2 : 1,
+                      ),
+                      boxShadow: occupied
+                          ? [BoxShadow(color: aqua.withOpacity(.18), blurRadius: 12)]
+                          : null,
+                    ),
+                    child: ClipOval(
+                      child: occupied && hasPhoto
+                          ? Image.network(photoUrl, fit: BoxFit.cover,
+                              errorBuilder: (_, __, ___) => _memberFallback(name, d))
+                          : occupied
+                              ? _memberFallback(name, d)
+                              : Icon(seatLocked ? Icons.lock : Icons.add,
+                                  color: Colors.white.withOpacity(seatLocked ? .85 : .55), size: d * .55),
+                    ),
+                  ),
+                  if (memberUid is String && memberUid.isNotEmpty)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Center(
+                        child: TribeProfileSection(
+                          key: ValueKey(memberUid),
+                          uid: memberUid,
+                          compact: true,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
             const SizedBox(height: 4),
