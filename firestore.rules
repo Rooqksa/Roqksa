@@ -120,6 +120,18 @@ service cloud.firestore {
     }
 
     // Ownership, provenance, prices and balances are server-managed.
+    // Premium aliases are distinct from permanent numeric membership IDs.
+    // Only a trusted backend may reserve, grant, transfer or revoke an alias.
+    match /premiumMemberIds/{normalizedId} {
+      allow read, write: if false;
+    }
+
+    // Public display alias is separate from the permanent account identity.
+    match /memberAliases/{uid} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
     match /premiumAssets/{assetId} {
       allow read: if signedIn() && resource.data.ownerUid == request.auth.uid;
       allow write: if false;
