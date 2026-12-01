@@ -3,6 +3,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../services/friends_service.dart';
+import 'public_profile_screen.dart';
 
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
@@ -37,6 +38,11 @@ class _FriendsScreenState extends State<FriendsScreen> {
     if (text.contains('not-found')) return 'لم يتم العثور على هذا المعرّف.';
     return text.replaceFirst('Exception: ', '');
   }
+  void _openProfile(String uid) {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => PublicProfileScreen(userId: uid),
+    ));
+  }
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
@@ -61,7 +67,9 @@ class _FriendsScreenState extends State<FriendsScreen> {
       final data = snapshot.data!;
       final memberId = data['memberId'] as String? ?? '';
       final photo = data['photoUrl'] as String?;
+      final uid = data['uid'] as String?;
       return Card(child: ListTile(
+        onTap: uid == null ? null : () => _openProfile(uid),
         leading: CircleAvatar(backgroundImage: photo != null && photo.isNotEmpty ? NetworkImage(photo) : null, child: photo == null || photo.isEmpty ? const Icon(Icons.person) : null),
         title: Text(data['displayName'] as String? ?? 'عضو Roqksa'),
         subtitle: Text('ID: $memberId'),
@@ -79,6 +87,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
       return FutureBuilder<Map<String, dynamic>?>(future: _service.loadPublicProfile(friendUid), builder: (context, profile) {
         final data = profile.data;
         return Card(child: ListTile(
+          onTap: () => _openProfile(friendUid),
           leading: const CircleAvatar(child: Icon(Icons.person)),
           title: Text(data?['displayName'] as String? ?? 'عضو'),
           subtitle: Text('ID: ${data?['memberId'] ?? '—'}'),
