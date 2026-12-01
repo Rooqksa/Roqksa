@@ -24,6 +24,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool hideCountry = false;
   bool roomTrackingAllowed = false;
   String memberId = '';
+  bool _loadingMemberId = true;
+  static final _memberIdPattern = RegExp(r'^[0-9]{8}$');
 
   User? get _currentUser {
     try {
@@ -43,31 +45,57 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _loadProfile() async {
     final user = _currentUser;
-    if (user == null) return;
+    if (user == null) {
+      setState(() => _loadingMemberId = false);
+      return;
+    }
+    var needsMemberIdSync = true;
     try {
-      final privateDoc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
-      final publicDoc = await FirebaseFirestore.instance.collection('publicProfiles').doc(user.uid).get();
-      final privateData = privateDoc.data() ?? {};
-      final publicData = publicDoc.data() ?? {};
-      if (!mounted) return;
+      final firestore = FirebaseFirestore.instance;
+      final documents = await Future.wait([
+        firestore.collection('users').doc(user.uid).get(),
+        firestore.collection('publicProfiles').doc(user.uid).get(),
+      ]);
+      final privateData = documents[0].data() ?? {};
+      final publicData = documents[1].data() ?? {};
+      if (!mounted || _currentUser?.uid != user.uid) return;
+      final publicId = publicData['memberId'];
+      final privateId = privateData['memberId'];
       setState(() {
         displayName = (privateData['displayName'] ?? publicData['displayName'] ?? displayName) as String;
         bio = (privateData['bio'] ?? publicData['bio'] ?? bio) as String;
         country = (publicData['country'] ?? privateData['country'] ?? country) as String;
         hideCountry = (publicData['hideCountry'] ?? privateData['hideCountry'] ?? false) as bool;
         roomTrackingAllowed = (publicData['roomTrackingAllowed'] ?? false) as bool;
-        memberId = (publicData['memberId'] ?? privateData['memberId'] ?? '') as String;
+        if (publicId is String && _memberIdPattern.hasMatch(publicId)) {
+          memberId = publicId;
+          needsMemberIdSync = publicId != privateId;
+        } else if (privateId is String && _memberIdPattern.hasMatch(privateId)) {
+          memberId = privateId;
+        }
         age = privateData['age'] as int?;
         gender = privateData['gender'] as String?;
       });
     } catch (_) {}
-    if (memberId.isEmpty) {
-      try {
-        final allocated = await FriendsService().ensureMemberId();
-        if (mounted) setState(() => memberId = allocated);
-      } catch (_) {
-        // The callable is deployed separately; retry on the next profile load.
+    if (!mounted || _currentUser?.uid != user.uid) return;
+    if (!needsMemberIdSync) {
+      setState(() => _loadingMemberId = false);
+      return;
+    }
+    await _ensureMemberId(user);
+  }
+
+  Future<void> _ensureMemberId(User user) async {
+    setState(() => _loadingMemberId = true);
+    try {
+      final allocated = await FriendsService().ensureMemberId();
+      if (mounted && _currentUser?.uid == user.uid) {
+        setState(() => memberId = allocated);
       }
+    } catch (_) {
+      // Keep retry available when the Worker or network is unavailable.
+    } finally {
+      if (mounted) setState(() => _loadingMemberId = false);
     }
   }
 
@@ -263,8 +291,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               const Icon(Icons.male_rounded, color: Color(0xFF55AFFF), size: 22),
                             ]),
                             const SizedBox(height: 5),
-                            Text('ID: ${memberId.isEmpty ? '...' : memberId}',
-                              style: const TextStyle(color: muted, fontSize: 14)),
+                            if (memberId.isNotEmpty)
+                              Text('ID: $memberId',
+                                style: const TextStyle(color: muted, fontSize: 14))
+                            else if (_loadingMemberId)
+                              const Text('جارٍ تحميل المعرّف…',
+                                style: TextStyle(color: muted, fontSize: 14))
+                            else if (_currentUser case final user?)
+                              TextButton(
+                                onPressed: () => _ensureMemberId(user),
+                                child: const Text('إعادة محاولة تحميل المعرّف'),
+                              ),
                             const SizedBox(height: 9),
                             Wrap(spacing: 6, runSpacing: 5, children: const [
                               _ProfilePill(icon: Icons.emoji_events_rounded, label: '4', color: Color(0xFFEBCB87)),
@@ -276,8 +313,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                       IconButton(
                         tooltip: 'نسخ معرّفك الرقمي',
-                        onPressed: _currentUser == null ? null : () async {
-                          if (memberId.isEmpty) return;
+                        onPressed: memberId.isEmpty || _currentUser == null ? null : () async {
                           await Clipboard.setData(ClipboardData(text: memberId));
                           if (context.mounted) {
                             ScaffoldMessenger.of(context).showSnackBar(
