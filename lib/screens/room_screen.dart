@@ -569,8 +569,9 @@ class _RoomScreenState extends State<RoomScreen> {
       _circleButton(Icons.arrow_back_rounded, widget.onMinimize ?? _exitRoom),
       const SizedBox(width: 8),
       const Text('روكسا', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17)),
-      const Spacer(),
-      const Text('💗  نجوم الغرفة', style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold)),
+      const Expanded(child: Text('💗  نجوم الغرفة', maxLines: 1,
+        overflow: TextOverflow.ellipsis, textAlign: TextAlign.right,
+        style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
       if (widget.onMinimize != null) ...[
         const SizedBox(width: 6),
         Tooltip(
