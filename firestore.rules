@@ -102,9 +102,21 @@ service cloud.firestore {
     // Public lookup is limited to the random eight-digit member ID registry.
     // Only trusted Cloud Functions may allocate IDs or mutate friend records.
     // Marketplace is disabled until a trusted backend explicitly enables it.
+    // Owner claim must be provisioned by a trusted administrator, never a client.
+    function isAppOwner() {
+      return signedIn() && request.auth.token.get('roqksaOwner', false) == true;
+    }
+
     match /appConfig/marketplace {
       allow read: if signedIn();
-      allow write: if false;
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['membersMarketVisible', 'officialStoreVisible', 'coinsTradingEnabled', 'cashTradingEnabled'])
+        && request.resource.data.membersMarketVisible is bool
+        && request.resource.data.officialStoreVisible is bool
+        && request.resource.data.coinsTradingEnabled is bool
+        // Real-money trading requires a separate trusted backend release.
+        && request.resource.data.cashTradingEnabled == false;
+      allow delete: if false;
     }
 
     // Ownership, provenance, prices and balances are server-managed.
