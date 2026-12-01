@@ -138,6 +138,31 @@ export function premiumGrantWrites(actor, targetUid, value, auditId) {
       updateTransforms:[{fieldPath:"createdAt",setToServerValue:"REQUEST_TIME"}]}
   ];
 }
+// Service account credentials must be configured as Worker secrets.
+async function firestoreAccessToken(env) {
+  if (!env.FIRESTORE_CLIENT_EMAIL || !env.FIRESTORE_PRIVATE_KEY)
+    throw httpError("إعدادات خادم البيانات غير مكتملة.", 503);
+  const enc = new TextEncoder();
+  const b64 = bytes => btoa(String.fromCharCode(...bytes)).replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/,"");
+  const json = obj => b64(enc.encode(JSON.stringify(obj)));
+  const now = Math.floor(Date.now()/1000);
+  const unsigned = json({alg:"RS256",typ:"JWT"}) + "." + json({
+    iss:env.FIRESTORE_CLIENT_EMAIL, scope:"https://www.googleapis.com/auth/datastore",
+    aud:"https://oauth2.googleapis.com/token", iat:now, exp:now+3600
+  });
+  const pem = env.FIRESTORE_PRIVATE_KEY.replace(/\\n/g,"\n").replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g,"");
+  const key = await crypto.subtle.importKey("pkcs8",Uint8Array.from(atob(pem),c=>c.charCodeAt(0)),
+    {name:"RSASSA-PKCS1-v1_5",hash:"SHA-256"},false,["sign"]);
+  const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5",key,enc.encode(unsigned));
+  const response = await fetch("https://oauth2.googleapis.com/token",{
+    method:"POST",headers:{"content-type":"application/x-www-form-urlencoded"},
+    body:new URLSearchParams({grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer",assertion:unsigned+"."+b64(new Uint8Array(signature))})
+  });
+  if (!response.ok) throw httpError("تعذر اعتماد خادم البيانات.",503);
+  const data = await response.json();
+  if (typeof data.access_token !== "string") throw httpError("تعذر اعتماد خادم البيانات.",503);
+  return data.access_token;
+}
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
 export default { async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
