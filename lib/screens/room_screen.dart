@@ -41,6 +41,7 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void>? _voiceJoin;
   int requestedSeat = -1;
   final messageController = TextEditingController();
+  final _messageFocus = FocusNode();
   Stream<QuerySnapshot<Map<String, dynamic>>>? _roomMessages;
   final _localMessages = <String>[];
   String? _presenceName;
@@ -80,7 +81,9 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>>? get _participantsStream {
+  late final _participantsStream = _watchParticipants();
+
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _watchParticipants() {
     try {
       return FirebaseFirestore.instance.collection('rooms')
           .doc(_roomDocumentId)
@@ -223,6 +226,7 @@ class _RoomScreenState extends State<RoomScreen> {
     }
     unawaited(_leaveVoice());
     messageController.dispose();
+    _messageFocus.dispose();
     super.dispose();
   }
 
@@ -620,96 +624,92 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    backgroundColor: const Color(0xFF063B4A),
-    resizeToAvoidBottomInset: true,
-    body: Stack(children: [
-      const Positioned.fill(child: _RoomBackdrop()),
-      SafeArea(child: Column(children: [
-        _header(), _roomBanner(), Expanded(child: _seatsArea()),
-        _chatArea(), _bottomBar(),
-      ])),
-    ]),
-  );
-
-  Widget _header() => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 5, 12, 5),
-    child: Row(children: [
-      _circleButton(Icons.arrow_back_rounded, widget.onMinimize ?? _exitRoom),
-      const SizedBox(width: 8),
-      const Text('روكسا', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17)),
-      const Expanded(child: Text('💗  نجوم الغرفة', maxLines: 1,
-        overflow: TextOverflow.ellipsis, textAlign: TextAlign.right,
-        style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold))),
-      if (widget.onMinimize != null) ...[
-        const SizedBox(width: 6),
-        Tooltip(
-          message: 'تصغير الروم',
-          child: _circleButton(Icons.minimize_rounded, widget.onMinimize!),
+  Widget build(BuildContext context) {
+    final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return Scaffold(
+      backgroundColor: const Color(0xFF17162C),
+      body: Stack(fit: StackFit.expand, children: [
+        const _RoomBackdrop(),
+        SafeArea(
+          child: LayoutBuilder(builder: (context, viewport) => Column(children: [
+            _roomHeader(),
+            if (!typing)
+              SizedBox(
+                height: math.min(430.0, viewport.maxHeight * .54),
+                child: _seatsArea(),
+              ),
+            Expanded(child: _chatArea()),
+            _roomControls(),
+          ])),
         ),
-      ],
-      const SizedBox(width: 8), _circleButton(Icons.more_vert, _roomMenu),
-    ]),
-  );
+      ]),
+    );
+  }
 
-  Widget _circleButton(IconData icon, VoidCallback onTap) => Material(
-    color: Colors.black.withOpacity(.22), shape: const CircleBorder(),
-    child: InkWell(onTap: onTap, customBorder: const CircleBorder(),
-      child: SizedBox(width: 38, height: 38, child: Icon(icon, color: Colors.white, size: 21))),
-  );
-
-  Widget _roomBanner() {
+  Widget _roomHeader() {
     final host = _roomData?['hostId'];
-    final category = _roomData?['category'] as String?;
+    final name = (_roomData?['title'] as String?) ?? widget.roomName;
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: Container(
-        margin: const EdgeInsets.fromLTRB(14, 3, 14, 8),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        decoration: BoxDecoration(
-          color: const Color(0xD51D1C38),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: const Color(0x426C78A5)),
-        ),
-        child: Row(children: [
-          Container(
-            width: 35,
-            height: 35,
-            decoration: BoxDecoration(
-              color: const Color(0x3334D8C8),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Icon(Icons.graphic_eq, color: Color(0xFF69E9D8), size: 20),
-          ),
-          const SizedBox(width: 9),
-          Expanded(child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text((_roomData?['title'] as String?) ?? widget.roomName,
-                maxLines: 1, overflow: TextOverflow.ellipsis,
-                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
-              if (host is String && host.isNotEmpty)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: TribeProfileSection(
-                    uid: host,
-                    compact: true,
-                    roomHeader: true,
-                    onOpenTribe: widget.onBrowse == null ? null :
-                      (id) => widget.onBrowse!(TribeScreen(id: id)),
-                  ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (widget.onMinimize != null)
+              _roomButton(Icons.keyboard_arrow_down_rounded, 'تصغير الروم', widget.onMinimize!),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Row(children: [
+                      const Icon(Icons.graphic_eq_rounded, size: 18, color: aqua),
+                      const SizedBox(width: 6),
+                      Flexible(child: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17),
+                      )),
+                    ]),
+                    if (host is String && host.isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 5),
+                        child: TribeProfileSection(
+                          uid: host,
+                          compact: true,
+                          roomHeader: true,
+                          onOpenTribe: widget.onBrowse == null ? null :
+                            (id) => widget.onBrowse!(TribeScreen(id: id)),
+                        ),
+                      ),
+                  ],
                 ),
-            ],
-          )),
-          if (category != null) ...[
-            const SizedBox(width: 8),
-            Text(category, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+              ),
+            ),
+            _roomButton(Icons.more_horiz_rounded, 'قائمة الروم', _roomMenu),
+            _roomButton(Icons.logout_rounded, 'خروج', _exitRoom),
           ],
-        ]),
+        ),
       ),
     );
   }
+
+  Widget _roomButton(IconData icon, String label, VoidCallback? onPressed, {Color color = Colors.white}) =>
+      IconButton(
+        tooltip: label,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 20),
+        style: IconButton.styleFrom(
+          padding: EdgeInsets.zero,
+          minimumSize: const Size(38, 44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          foregroundColor: color,
+        ),
+      );
 
   int seatLayout = 0;
 
@@ -829,16 +829,20 @@ class _RoomScreenState extends State<RoomScreen> {
         return Offset(.5 + .36 * math.cos(angle), .5 + .36 * math.sin(angle));
       });
     }
-    if (layout == 1 || layout == 5 || layout == 3 || layout == 7) {
+    if (layout == 0 || layout == 1 || layout == 5 || layout == 3 || layout == 7) {
       final remaining = count - 2;
       final columns = layout == 3 ? 6 : 4;
       final rows = (remaining / columns).ceil();
       return [
-        const Offset(.38, .12), const Offset(.62, .12),
-        ...List.generate(remaining, (i) => Offset(
-          ((i % columns) + .5) / columns,
-          .38 + ((i ~/ columns) + .5) / rows * .55,
-        )),
+        const Offset(.36, .12), const Offset(.64, .12),
+        ...List.generate(remaining, (i) {
+          final row = i ~/ columns;
+          final rowSize = math.min(columns, remaining - row * columns);
+          return Offset(
+            ((i % columns) + .5) / rowSize,
+            .29 + (row + .5) / rows * .69,
+          );
+        }),
       ];
     }
     if (layout == 6) {
@@ -860,31 +864,34 @@ class _RoomScreenState extends State<RoomScreen> {
     ));
   }
 
-  Widget _seatsArea() => LayoutBuilder(builder: (context, constraints) {
+  Widget _seatsArea() {
     final points = _seatPoints(seatLayout);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(5, 2, 5, 2),
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 3),
       child: Column(children: [
         Align(
-          alignment: Alignment.centerRight,
-          child: InkWell(
-            onTap: _showSeatLayouts,
-            borderRadius: BorderRadius.circular(22),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
-              decoration: BoxDecoration(
-                color: Colors.black.withOpacity(.28),
-                borderRadius: BorderRadius.circular(22),
-                border: Border.all(color: aqua.withOpacity(.55)),
+          alignment: Alignment.centerLeft,
+          child: Tooltip(
+            message: 'تخطيط المقاعد',
+            child: InkWell(
+              onTap: _showSeatLayouts,
+              borderRadius: BorderRadius.circular(22),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+                decoration: BoxDecoration(
+                  color: const Color(0x66201B2E),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: const Color(0x55ADC1DB)),
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  const Icon(Icons.event_seat, color: aqua, size: 17),
+                  const SizedBox(width: 6),
+                  Text(_seatLayoutNames[seatLayout],
+                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                  const SizedBox(width: 5),
+                  const Icon(Icons.keyboard_arrow_down, color: Colors.white70, size: 17),
+                ]),
               ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.event_seat, color: aqua, size: 17),
-                const SizedBox(width: 6),
-                Text(_seatLayoutNames[seatLayout],
-                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                const SizedBox(width: 5),
-                const Icon(Icons.keyboard_arrow_down, color: Colors.white70, size: 17),
-              ]),
             ),
           ),
         ),
@@ -930,48 +937,76 @@ class _RoomScreenState extends State<RoomScreen> {
                 nextFreeSeat++;
               }
             }
-            return LayoutBuilder(builder: (context, area) {
-              final areaW = area.maxWidth;
-              final areaH = area.maxHeight;
-              return Stack(clipBehavior: Clip.hardEdge, children: [
-                for (var i = 0; i < visiblePoints.length; i++)
-                  Positioned(
-                    left: (visiblePoints[i].dx * areaW - 35).clamp(0.0, areaW - 70).toDouble(),
-                    top: (visiblePoints[i].dy * areaH - 39).clamp(0.0, areaH - 78).toDouble(),
-                    child: SizedBox(
-                      width: 70,
-                      height: 78,
-                      child: _seat(i, seatMembers[i]),
+            return Column(children: [
+              Expanded(child: LayoutBuilder(builder: (context, area) {
+                final areaW = area.maxWidth;
+                final areaH = area.maxHeight;
+                final columns = seatLayout == 3 || seatLayout == 6 || seatLayout == 8 ? 6 : 4;
+                final seatWidth = math.min(70.0, areaW / columns);
+                final seatHeight = math.min(78.0, areaH / (seatLayout == 7 || seatLayout == 0 || seatLayout == 8 ? 4 : 3.5));
+                return Stack(clipBehavior: Clip.hardEdge, children: [
+                  for (var i = 0; i < visiblePoints.length; i++)
+                    Positioned(
+                      left: (visiblePoints[i].dx * areaW - seatWidth / 2).clamp(0.0, areaW - seatWidth).toDouble(),
+                      top: (visiblePoints[i].dy * areaH - seatHeight / 2).clamp(0.0, areaH - seatHeight).toDouble(),
+                      child: SizedBox(
+                        width: seatWidth,
+                        height: seatHeight,
+                        child: _seat(i, seatMembers[i]),
+                      ),
+                    ),
+                  if (snapshot.hasError)
+                    const Positioned(left: 8, right: 8, bottom: 4,
+                      child: Text('تعذر تحديث قائمة أعضاء الغرفة',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: Colors.white70, fontSize: 10))),
+                  if (seatLayout == 2)
+                Positioned(
+                  left: areaW / 2 - 27,
+                  top: areaH / 2 - 27,
+                  child: Container(
+                    width: 54,
+                    height: 54,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: const Color(0xFF102D43),
+                      border: Border.all(color: aqua, width: 2),
+                      boxShadow: [BoxShadow(color: aqua.withOpacity(.4), blurRadius: 16)],
+                    ),
+                    child: const Icon(Icons.mic, color: Colors.white, size: 29),
+                  ),
+                ),
+                ]);
+              })),
+              if (_participantsStream != null && !snapshot.hasError && snapshot.hasData)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Semantics(
+                    label: 'الحاضرون في الروم: ${members.length}',
+                    child: ExcludeSemantics(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: const Color(0x73201B2E),
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.people_outline_rounded, color: Colors.white, size: 14),
+                            const SizedBox(width: 5),
+                            Text('${members.length}', style: const TextStyle(color: Colors.white, fontSize: 11)),
+                          ]),
+                        ),
+                      ),
                     ),
                   ),
-                if (snapshot.hasError)
-                  const Positioned(left: 8, right: 8, bottom: 4,
-                    child: Text('تعذر تحديث قائمة أعضاء الغرفة',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: Colors.white70, fontSize: 10))),
-                if (seatLayout == 2)
-              Positioned(
-                left: areaW / 2 - 27,
-                top: areaH / 2 - 27,
-                child: Container(
-                  width: 54,
-                  height: 54,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: const Color(0xFF102D43),
-                    border: Border.all(color: aqua, width: 2),
-                    boxShadow: [BoxShadow(color: aqua.withOpacity(.4), blurRadius: 16)],
-                  ),
-                  child: const Icon(Icons.mic, color: Colors.white, size: 29),
                 ),
-              ),
-          ]);
-            });
+            ]);
           }),
         ),
       ]),
     );
-  });
+  }
 
   Widget _seat(int index, Map<String, dynamic>? member) {
     final occupied = member != null;
@@ -1013,7 +1048,7 @@ class _RoomScreenState extends State<RoomScreen> {
         },
         child: LayoutBuilder(builder: (context, box) {
           final d = math.min(box.maxWidth * .76, box.maxHeight * .72)
-              .clamp(38.0, 82.0).toDouble();
+              .clamp(18.0, 74.0).toDouble();
           final hasPhoto = photoUrl.startsWith('https://') || photoUrl.startsWith('http://');
           return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             SizedBox(
@@ -1025,7 +1060,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     width: d, height: d,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: seatLocked ? Colors.white.withOpacity(.07) : Colors.white.withOpacity(.17),
+                      color: seatLocked ? const Color(0x266996AA) : const Color(0x42938AA5),
                       border: Border.all(
                         color: occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
                         width: occupied ? 2 : 1,
@@ -1062,9 +1097,9 @@ class _RoomScreenState extends State<RoomScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 4),
+            const SizedBox(height: 3),
             Text(
-              occupied ? (isMe ? '$name (أنت)' : name) : 'مقعد ${index + 1}',
+              occupied ? (isMe ? '$name (أنت)' : name) : '${index + 1}',
               maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: isMe ? green : Colors.white.withOpacity(.82),
@@ -1088,89 +1123,49 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _chatArea() => SizedBox(height: MediaQuery.of(context).size.height * .28,
-    child: Stack(children: [
-      Positioned.fill(child: IgnorePointer(child: Container(decoration: BoxDecoration(
-        gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-          colors: [Colors.transparent, const Color(0xFF001B28).withOpacity(.72)]))))),
-      Column(children: [
-        Expanded(child: StreamBuilder(
-          stream: _roomMessages,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return const Align(
-                alignment: Alignment.bottomRight,
-                child: Padding(padding: EdgeInsets.all(8), child: Text('تعذر تحميل دردشة الروم.')),
-              );
-            }
-            final docs = snapshot.data?.docs ?? const [];
-            return ListView.builder(
-              reverse: true,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              itemCount: _roomMessages == null ? _localMessages.length : docs.length,
-              itemBuilder: (context, index) {
-                final data = _roomMessages == null
-                    ? {'text': _localMessages[_localMessages.length - 1 - index]}
-                    : docs[index].data();
-                return Align(
-                  alignment: Alignment.centerRight,
-                  child: Container(
-                    margin: const EdgeInsets.only(bottom: 5),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    decoration: BoxDecoration(
-                      color: const Color(0xC3212035),
-                      borderRadius: BorderRadius.circular(9),
-                    ),
-                    child: Text.rich(
-                      TextSpan(children: [
-                        if (data['senderName'] != null)
-                          TextSpan(text: '${data['senderName']}  ',
-                            style: const TextStyle(color: Color(0xFF7FEBDC), fontWeight: FontWeight.w800)),
-                        TextSpan(text: data['text'] as String? ?? ''),
-                      ]),
-                      textDirection: TextDirection.rtl,
-                      style: const TextStyle(color: Colors.white, fontSize: 12),
-                    ),
-                  ),
-                );
-              },
-            );
-          },
-        )),
-        Padding(padding: const EdgeInsets.fromLTRB(10, 2, 10, 5), child: Row(children: [
-          IconButton(
-            tooltip: 'إرسال إلى الروم',
-            onPressed: _sendingRoomMessage || (_roomMessages != null && _presenceName == null) ? null : sendMessage,
-            icon: const Icon(Icons.send_rounded, size: 19),
-          ),
-          _chatIcon(Icons.card_giftcard, _giftSheet),
-          const SizedBox(width: 6),
-          Expanded(child: TextField(controller: messageController, textDirection: TextDirection.rtl,
-            maxLength: 500,
-            textInputAction: TextInputAction.send, onSubmitted: (_) => sendMessage(),
-            style: const TextStyle(color: Colors.white, fontSize: 13),
-            decoration: InputDecoration(counterText: '',
-              hintText: _roomMessages == null ? 'دردشة محلية…' : 'اكتب في الروم…', hintStyle: const TextStyle(color: Colors.white60),
-              filled: true, fillColor: Colors.black.withOpacity(.25), isDense: true,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(25), borderSide: BorderSide.none)))),
-          _chatIcon(Icons.emoji_emotions_outlined, _emojiSheet),
-          _chatIcon(_voiceConnecting ? Icons.hourglass_top_rounded :
-            (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded), _handleMicAction),
-          _chatIcon(speakerEnabled ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-            () async {
-              final next = !speakerEnabled;
-              if (_voiceJoined) await _voiceService.setSpeakerEnabled(next);
-              if (mounted) setState(() => speakerEnabled = next);
-            }),
-        ])),
-      ]),
-    ]),
+  Widget _chatArea() => StreamBuilder(
+    stream: _roomMessages,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return const Align(
+          alignment: Alignment.topRight,
+          child: Padding(padding: EdgeInsets.all(12), child: Text('تعذر تحميل دردشة الروم.')),
+        );
+      }
+      final docs = snapshot.data?.docs ?? const [];
+      return ListView.builder(
+        padding: const EdgeInsets.fromLTRB(14, 5, 14, 10),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        itemCount: _roomMessages == null ? _localMessages.length : docs.length,
+        itemBuilder: (context, index) {
+          final data = _roomMessages == null
+              ? {'text': _localMessages[_localMessages.length - 1 - index]}
+              : docs[index].data();
+          return Align(
+            alignment: Alignment.centerRight,
+            child: Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xA5211B2D),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text.rich(
+                TextSpan(children: [
+                  if (data['senderName'] != null)
+                    TextSpan(text: '${data['senderName']}  ',
+                      style: const TextStyle(color: Color(0xFF9DEADE), fontWeight: FontWeight.w800)),
+                  TextSpan(text: data['text'] as String? ?? ''),
+                ]),
+                textDirection: TextDirection.rtl,
+                style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.22),
+              ),
+            ),
+          );
+        },
+      );
+    },
   );
-
-  Widget _chatIcon(IconData icon, VoidCallback onTap) => IconButton(onPressed: onTap,
-    icon: Icon(icon, color: Colors.white.withOpacity(.88), size: 24),
-    padding: const EdgeInsets.symmetric(horizontal: 5), constraints: const BoxConstraints(minWidth: 38));
 
   String get _voiceButtonLabel {
     if (_voiceReconnecting) return 'جارٍ استعادة الاتصال';
@@ -1186,30 +1181,68 @@ class _RoomScreenState extends State<RoomScreen> {
         : 'تشغيل الصوت';
   }
 
-  Widget _bottomBar() => Container(padding: const EdgeInsets.fromLTRB(8, 4, 8, 7),
-    color: Colors.black.withOpacity(.25),
-    child: Row(children: [
-      Expanded(child: _bottomAction(Icons.chat_bubble_outline, 'الدردشة', () {})),
-      Expanded(child: _bottomAction(Icons.card_giftcard, 'الهدايا', _giftSheet, color: const Color(0xFFFF9BCB))),
-      Expanded(child: _bottomAction(Icons.menu, 'القائمة', _roomMenu)),
-      Expanded(child: _bottomAction(
-        _voiceConnecting ? Icons.hourglass_top_rounded :
-          (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
-        _voiceButtonLabel,
-        _handleMicAction,
-        color: aqua,
-      )),
-      Expanded(child: _bottomAction(Icons.exit_to_app, 'خروج', _exitRoom)),
-    ]));
-
-  Widget _bottomAction(IconData icon, String label, VoidCallback onTap, {Color color = Colors.white}) =>
-    InkWell(onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 4),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Icon(icon, color: color, size: 25), const SizedBox(height: 2),
-        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis,
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Colors.white70, fontSize: 9)),
-      ])));
+  Widget _roomControls() => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(9, 4, 9, 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: const Color(0xEC15151F),
+          borderRadius: BorderRadius.circular(17),
+          border: Border.all(color: const Color(0x44D7B3AC)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+          child: Row(children: [
+            _roomButton(
+              speakerEnabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
+              speakerEnabled ? 'كتم السماعة' : 'تشغيل السماعة',
+              () async {
+                final next = !speakerEnabled;
+                if (_voiceJoined) await _voiceService.setSpeakerEnabled(next);
+                if (mounted) setState(() => speakerEnabled = next);
+              },
+            ),
+            _roomButton(
+              _voiceConnecting ? Icons.hourglass_top_rounded :
+                (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
+              _voiceButtonLabel,
+              _handleMicAction,
+              color: aqua,
+            ),
+            Expanded(child: TextField(
+              controller: messageController,
+              focusNode: _messageFocus,
+              maxLength: 500,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => sendMessage(),
+              style: const TextStyle(color: Colors.white, fontSize: 13),
+              decoration: InputDecoration(
+                counterText: '',
+                hintText: _roomMessages == null ? 'دردشة محلية…' : 'اكتب في الروم…',
+                hintStyle: const TextStyle(color: Colors.white70, fontSize: 12),
+                filled: true,
+                fillColor: const Color(0x432C2637),
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+            )),
+            _roomButton(Icons.emoji_emotions_outlined, 'رموز تعبيرية', _emojiSheet),
+            _roomButton(Icons.redeem_rounded, 'الهدايا', _giftSheet, color: const Color(0xFFFFACC4)),
+            _roomButton(
+              Icons.send_rounded, 'إرسال إلى الروم',
+              _sendingRoomMessage || (_roomMessages != null && _presenceName == null) ? null : sendMessage,
+              color: const Color(0xFFACEEE1),
+            ),
+          ]),
+        ),
+      ),
+    ),
+  );
 
   void _giftSheet() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Wrap(
@@ -1220,7 +1253,7 @@ class _RoomScreenState extends State<RoomScreen> {
   void _emojiSheet() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(18), child: Wrap(
       spacing: 12, runSpacing: 12, children: ['😀','😂','😍','🥰','😎','👏','👍','❤️','🔥','🌹','🙏','🥳'].map((e) =>
-        TextButton(onPressed: () { messageController.text += e; Navigator.pop(ctx); },
+        TextButton(onPressed: () { messageController.text += e; Navigator.pop(ctx); _messageFocus.requestFocus(); },
           child: Text(e, style: const TextStyle(fontSize: 28)))).toList()))));
 
   Future<void> _showRoomSettings() async {
@@ -1560,33 +1593,24 @@ class _RoomScreenState extends State<RoomScreen> {
 
 class _RoomBackdrop extends StatelessWidget {
   const _RoomBackdrop();
-  @override
-  Widget build(BuildContext context) => CustomPaint(painter: _RoomBackdropPainter(), child: const SizedBox.expand());
-}
 
-class _RoomBackdropPainter extends CustomPainter {
   @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    canvas.drawRect(rect, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [Color(0xFF211D3D), Color(0xFF453557), Color(0xFF64455B), Color(0xFF0C2430)]).createShader(rect));
-    final star = Paint()..color = const Color(0xFFB8F8F4).withOpacity(.42);
-    for (int i = 0; i < 220; i++) {
-      final x = ((i * 73) % 997) / 997 * size.width;
-      final y = ((i * 137) % 1009) / 1009 * size.height * .72;
-      canvas.drawCircle(Offset(x, y), i % 7 == 0 ? 1.15 : .55, star);
-    }
-    final mountain = Path()..moveTo(0, size.height * .78)
-      ..lineTo(size.width * .23, size.height * .73)..lineTo(size.width * .40, size.height * .77)
-      ..lineTo(size.width * .58, size.height * .68)..lineTo(size.width * .70, size.height * .74)
-      ..lineTo(size.width * .84, size.height * .70)..lineTo(size.width, size.height * .76)
-      ..lineTo(size.width, size.height)..lineTo(0, size.height)..close();
-    canvas.drawPath(mountain, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [Color(0xFF302642), Color(0xFF111B2C)]).createShader(rect));
-    final peak = Path()..moveTo(size.width * .35, size.height)..lineTo(size.width * .50, size.height * .72)
-      ..lineTo(size.width * .66, size.height)..close();
-    canvas.drawPath(peak, Paint()..color = const Color(0xFF001B2A).withOpacity(.9));
-  }
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
+    Image.asset(
+      'assets/rooms/evening-valley.webp',
+      fit: BoxFit.cover,
+      alignment: Alignment.bottomCenter,
+      excludeFromSemantics: true,
+    ),
+    const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x52171430), Color(0x20171A29), Color(0xCB121019)],
+          stops: [0, .62, 1],
+        ),
+      ),
+    ),
+  ]);
 }
