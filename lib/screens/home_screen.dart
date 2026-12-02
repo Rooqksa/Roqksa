@@ -15,6 +15,7 @@ import 'messages_screen.dart';
 import 'popular_rooms.dart';
 import 'features_screen.dart';
 import 'game_screen.dart';
+import 'castle_overview_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -30,6 +31,8 @@ class _HomeScreenState extends State<HomeScreen> {
   final _miniRoomOffset = ValueNotifier<Offset?>(null);
   ({String? name, Blob? image, String? url})? _activeRoomCard;
   int selectedTab = 1;
+  int _lastStandardTab = 1;
+  static const _castleTab = 5;
   int selectedCategory = 0;
   final List<String> myMoments = [];
 
@@ -144,7 +147,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: selectedTab == _castleTab ? null : AppBar(
           backgroundColor: const Color(0xFF111D2B),
           foregroundColor: Colors.white,
           toolbarHeight: 48,
@@ -192,6 +195,35 @@ class _HomeScreenState extends State<HomeScreen> {
           )),
           child: SafeArea(top: false, child: _buildSelectedPage()),
         ),
+        floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+        floatingActionButton: MediaQuery.viewInsetsOf(context).bottom > 0
+            ? null
+            : FloatingActionButton(
+                heroTag: null,
+                tooltip: 'القلعة',
+                backgroundColor: const Color(0xFF203E51),
+                shape: CircleBorder(
+                  side: BorderSide(
+                    color: selectedTab == _castleTab ? gold : const Color(0xFFC3CFFF),
+                    width: 2.5,
+                  ),
+                ),
+                clipBehavior: Clip.antiAlias,
+                onPressed: () {
+                  if (selectedTab == _castleTab) return;
+                  setState(() {
+                    _lastStandardTab = selectedTab;
+                    selectedTab = _castleTab;
+                  });
+                },
+                child: Padding(
+                  padding: const EdgeInsets.all(5),
+                  child: Image.asset(
+                    'assets/tribes/world-castle-1.webp',
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
         bottomNavigationBar: ClipRect(child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: NavigationBar(
@@ -199,7 +231,7 @@ class _HomeScreenState extends State<HomeScreen> {
           height: _navigationHeight,
           labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 10)),
           indicatorColor: const Color(0xFF24565C),
-          selectedIndex: selectedTab,
+          selectedIndex: selectedTab == _castleTab ? _lastStandardTab : selectedTab,
           onDestinationSelected: (value) => setState(() => selectedTab = value),
           destinations: const [
             NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore, color: purple), label: 'استكشاف'),
@@ -223,6 +255,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return ProfileScreen(onJoinRoom: _joinTrackedRoom);
       case 4:
         return const FeaturesScreen();
+      case _castleTab:
+        return const CastleOverviewScreen();
       default:
         return _buildHomePage();
     }
