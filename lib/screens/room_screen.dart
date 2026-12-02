@@ -24,6 +24,7 @@ class RoomScreen extends StatefulWidget {
     this.onMinimize,
     this.onExit,
     this.onBrowse,
+    this.onCardChanged,
   });
   final String roomName;
   final int? initialSeatCount;
@@ -31,6 +32,7 @@ class RoomScreen extends StatefulWidget {
   final VoidCallback? onMinimize;
   final VoidCallback? onExit;
   final Future<void> Function(Widget page)? onBrowse;
+  final void Function(Map<String, dynamic>?)? onCardChanged;
   @override
   State<RoomScreen> createState() => _RoomScreenState();
 }
@@ -121,6 +123,7 @@ class _RoomScreenState extends State<RoomScreen> {
               _roomMetadataLoaded = true;
               _roomMetadataLoadFailed = false;
             });
+            widget.onCardChanged?.call(_roomData);
           }
         },
         onError: (Object error) {
@@ -129,6 +132,7 @@ class _RoomScreenState extends State<RoomScreen> {
               _roomMetadataLoaded = true;
               _roomMetadataLoadFailed = true;
             });
+            widget.onCardChanged?.call(null);
           }
         },
       );
@@ -1362,7 +1366,7 @@ class _RoomScreenState extends State<RoomScreen> {
                           } catch (_) {
                             if (dialogContext.mounted && mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                                content: Text('اختر صورة JPG أو PNG أو WebP بحجم أقل من 12 ميغابايت.'),
+                                content: Text('تعذّر فتح هذه الصورة على جهازك. جرّب صورة أخرى.'),
                               ));
                             }
                           } finally {

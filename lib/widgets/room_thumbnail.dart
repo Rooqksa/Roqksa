@@ -9,6 +9,7 @@ class RoomThumbnail extends StatelessWidget {
     super.key,
     this.bytes,
     this.url,
+    this.radius,
     required this.size,
     required this.color,
   });
@@ -16,6 +17,7 @@ class RoomThumbnail extends StatelessWidget {
   final Uint8List? bytes;
   final String? url;
   final double size;
+  final double? radius;
   final Color color;
 
   @override
@@ -27,7 +29,7 @@ class RoomThumbnail extends StatelessWidget {
     final image = bytes;
     final uri = Uri.tryParse(url ?? '');
     return ClipRRect(
-      borderRadius: BorderRadius.circular(size * .22),
+      borderRadius: BorderRadius.circular(radius ?? size * .22),
       child: SizedBox.square(
         dimension: size,
         child: image != null
