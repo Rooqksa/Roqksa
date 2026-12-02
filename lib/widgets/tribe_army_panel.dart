@@ -17,10 +17,12 @@ const _designNames = {
 };
 
 class TribeArmyPanel extends StatefulWidget {
-  const TribeArmyPanel({super.key, required this.tribeId, required this.isLeader});
+  const TribeArmyPanel({super.key, required this.tribeId, required this.isLeader, required this.tribeName, required this.canEnterCity});
 
   final String tribeId;
+  final String tribeName;
   final bool isLeader;
+  final bool canEnterCity;
 
   @override
   State<TribeArmyPanel> createState() => _TribeArmyPanelState();
@@ -84,14 +86,14 @@ class _TribeArmyPanelState extends State<TribeArmyPanel> {
                   ),
                 ],
                 const SizedBox(height: 12),
-                if (setup != null)
+                if (setup != null && widget.canEnterCity)
                   FilledButton.icon(
                     icon: const Icon(Icons.castle_outlined),
                     label: const Text('ادخل المدينة داخل القلعة'),
                     onPressed: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(builder: (_) => TribeCityScreen(
                         tribeId: widget.tribeId, isLeader: widget.isLeader,
-                        castle: setup.castle,
+                        castle: setup.castle, tribeName: widget.tribeName,
                       )),
                     ),
                   ),

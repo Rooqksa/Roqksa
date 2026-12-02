@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
+import 'tribe_world_screen.dart';
 
 class TribeCityScreen extends StatefulWidget {
   const TribeCityScreen({
@@ -12,11 +13,13 @@ class TribeCityScreen extends StatefulWidget {
     required this.tribeId,
     required this.isLeader,
     required this.castle,
+    required this.tribeName,
   });
 
   final String tribeId;
   final bool isLeader;
   final int castle;
+  final String tribeName;
 
   @override
   State<TribeCityScreen> createState() => _TribeCityScreenState();
@@ -56,7 +59,27 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       builder: (context, snapshot) {
         final city = snapshot.data;
         return Scaffold(
-          appBar: AppBar(title: Text(_castleNames[widget.castle - 1])),
+          appBar: AppBar(
+            title: Text(_castleNames[widget.castle - 1]),
+            actions: [
+              if (city != null)
+                IconButton(
+                  tooltip: 'خريطة العالم',
+                  icon: const Icon(Icons.public_outlined),
+                  onPressed: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TribeWorldScreen(
+                        tribeId: widget.tribeId,
+                        tribeName: widget.tribeName,
+                        castle: widget.castle,
+                        canCommand: widget.isLeader,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
           body: snapshot.hasError
               ? const Center(child: Text('تعذر تحميل مدينة القبيلة.'))
               : snapshot.connectionState == ConnectionState.waiting

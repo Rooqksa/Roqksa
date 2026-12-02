@@ -838,6 +838,113 @@ service cloud.firestore {
         && validSetup();
     }
 
+    function tribeGame(id, document) {
+      return /databases/$(database)/documents/tribes/$(id)/game/$(document);
+    }
+
+    function tribeData(id) {
+      return get(/databases/$(database)/documents/tribes/$(id)).data;
+    }
+
+    function tribeLeader(id) {
+      return signedIn() && tribeData(id).leaderUid == request.auth.uid;
+    }
+
+    function tribeMember(id) {
+      return signedIn() && (tribeData(id).leaderUid == request.auth.uid
+        || request.auth.uid in tribeData(id).get('memberUids', []));
+    }
+
+    function worldCastle(id) {
+      return /databases/$(database)/documents/worldCastles/$(id);
+    }
+
+    function armyCount(units) {
+      return units.infantry + units.archers + units.cavalry + units.catapults;
+    }
+
+    function armyPower(units) {
+      return units.infantry + 2 * units.archers + 3 * units.cavalry + 4 * units.catapults;
+    }
+
+    function missionArrived(mission) {
+      return request.time >= mission.sentAt +
+        duration.value(mission.mode == 'scout' ? 20 : 60, 's');
+    }
+
+    function scoutMayRead(target, origin) {
+      let path = tribeGame(origin, 'mission');
+      let mission = get(path).data;
+      return mission.mode == 'scout' && mission.target == target
+        && mission.state == 'marching' && missionArrived(mission)
+        && request.time < mission.sentAt + duration.value(600, 's');
+    }
+
+    function scoutAccess(target) {
+      let origin = get(/databases/$(database)/documents/tribeMemberships/$(request.auth.uid)).data.tribeId;
+      return scoutMayRead(target, origin);
+    }
+
+    match /worldCastles/{id} {
+      function validMarker() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['name', 'castle'])
+          && (data.name == tribeData(id).name || (resource != null && data.name == resource.data.name))
+          && data.castle in [1, 2, 3, 4]
+          && data.castle is int
+          && data.castle == getAfter(tribeGame(id, 'setup')).data.castle
+          && exists(tribeGame(id, 'city'));
+      }
+
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 40;
+      allow create, update: if tribeLeader(id) && validMarker();
+    }
+
+    match /tribes/{origin}/game/mission {
+      function validDispatch() {
+        let data = request.resource.data;
+        let city = get(tribeGame(origin, 'city')).data;
+        return data.keys().hasOnly(['mode', 'target', 'sentAt', 'state', 'units'])
+          && data.target is string && data.target != origin
+          && exists(worldCastle(origin)) && exists(worldCastle(data.target))
+          && data.sentAt == request.time && data.state == 'marching'
+          && ((data.mode == 'scout' && data.units == {})
+            || (data.mode == 'attack' && data.units == city.units
+              && armyCount(city.units) > 0
+              && getAfter(tribeGame(origin, 'city')).data.action == 'march'
+              && getAfter(tribeGame(origin, 'city')).data.target == data.target
+              && getAfter(tribeGame(origin, 'city')).data.stock.food == city.stock.food - 15));
+      }
+
+      function canReplace() {
+        let last = resource.data;
+        return last.mode == 'attack'
+          ? last.state == 'resolved' && request.time >= last.sentAt + duration.value(90, 's')
+          : last.state == 'resolved' || request.time >= last.sentAt + duration.value(600, 's');
+      }
+
+      function validResolution() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let targetCity = get(tribeGame(before.target, 'city')).data;
+        return before.state == 'marching' && after.state == 'resolved'
+          && missionArrived(before)
+          && after.diff(before).affectedKeys().hasOnly(['state', 'report', 'victory'])
+          && ((before.mode == 'scout'
+            && request.time < before.sentAt + duration.value(600, 's')
+            && !('victory' in after)
+            && after.report == {'units': armyCount(targetCity.units), 'stock': targetCity.stock})
+          || (before.mode == 'attack' && !('report' in after)
+            && after.victory == (armyPower(before.units) > armyPower(targetCity.units)
+              + 10 * targetCity.levels.hall)));
+      }
+
+      allow get: if tribeMember(origin);
+      allow create: if tribeLeader(origin) && validDispatch();
+      allow update: if tribeLeader(origin) && ((canReplace() && validDispatch()) || validResolution());
+    }
+
     match /tribes/{tribeId}/game/city {
       function tribePath() {
         return /databases/$(database)/documents/tribes/$(tribeId);
@@ -903,7 +1010,15 @@ service cloud.firestore {
             || (unit == 'catapults' && before.levels.workshop >= 2 && spends(18, 24, 14)));
       }
 
-      allow get: if signedIn() && exists(tribePath());
+      function validMarch() {
+        let after = request.resource.data;
+        let mission = getAfter(tribeGame(tribeId, 'mission')).data;
+        return after.diff(resource.data).affectedKeys().hasOnly(['stock', 'action', 'target'])
+          && mission.mode == 'attack' && mission.sentAt == request.time
+          && mission.target == after.target && spends(15, 0, 0);
+      }
+
+      allow get: if tribeMember(tribeId) || (signedIn() && scoutAccess(tribeId));
       allow create: if leader()
         && exists(/databases/$(database)/documents/tribes/$(tribeId)/game/setup)
         && request.resource.data == {
@@ -917,6 +1032,7 @@ service cloud.firestore {
       };
       allow update: if leader() && (
         (request.resource.data.action == 'harvest' && validHarvest())
+        || (request.resource.data.action == 'march' && validMarch())
         || (request.resource.data.action == 'upgrade'
           && request.resource.data.target in ['hall', 'barracks', 'warehouse', 'farm',
             'lumberyard', 'quarry', 'stable', 'workshop']
