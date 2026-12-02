@@ -42,6 +42,7 @@ class _RoomScreenState extends State<RoomScreen> {
   int requestedSeat = -1;
   final messageController = TextEditingController();
   Stream<QuerySnapshot<Map<String, dynamic>>>? _roomMessages;
+  final _localMessages = <String>[];
   String? _presenceName;
   bool _sendingRoomMessage = false;
   DocumentReference<Map<String, dynamic>>? _presenceRef;
@@ -591,8 +592,14 @@ class _RoomScreenState extends State<RoomScreen> {
     final user = _currentUser;
     final name = _presenceName;
     final value = messageController.text.trim();
-    if (_roomMessages == null || user == null || name == null ||
-        value.isEmpty || value.length > 500 || _sendingRoomMessage) return;
+    if (value.isEmpty || value.length > 500 || _sendingRoomMessage) return;
+    if (_roomMessages == null) {
+      setState(() => _localMessages.add(value));
+      messageController.clear();
+      FocusScope.of(context).unfocus();
+      return;
+    }
+    if (user == null || name == null) return;
     setState(() => _sendingRoomMessage = true);
     try {
       await _roomRef.collection('messages').add({
@@ -1100,9 +1107,11 @@ class _RoomScreenState extends State<RoomScreen> {
             return ListView.builder(
               reverse: true,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              itemCount: docs.length,
+              itemCount: _roomMessages == null ? _localMessages.length : docs.length,
               itemBuilder: (context, index) {
-                final data = docs[index].data();
+                final data = _roomMessages == null
+                    ? {'text': _localMessages[_localMessages.length - 1 - index]}
+                    : docs[index].data();
                 return Align(
                   alignment: Alignment.centerRight,
                   child: Container(
@@ -1114,8 +1123,9 @@ class _RoomScreenState extends State<RoomScreen> {
                     ),
                     child: Text.rich(
                       TextSpan(children: [
-                        TextSpan(text: '${data['senderName']}  ',
-                          style: const TextStyle(color: Color(0xFF7FEBDC), fontWeight: FontWeight.w800)),
+                        if (data['senderName'] != null)
+                          TextSpan(text: '${data['senderName']}  ',
+                            style: const TextStyle(color: Color(0xFF7FEBDC), fontWeight: FontWeight.w800)),
                         TextSpan(text: data['text'] as String? ?? ''),
                       ]),
                       textDirection: TextDirection.rtl,
@@ -1130,18 +1140,17 @@ class _RoomScreenState extends State<RoomScreen> {
         Padding(padding: const EdgeInsets.fromLTRB(10, 2, 10, 5), child: Row(children: [
           IconButton(
             tooltip: 'إرسال إلى الروم',
-            onPressed: _presenceName == null || _roomMessages == null || _sendingRoomMessage ? null : sendMessage,
+            onPressed: _sendingRoomMessage || (_roomMessages != null && _presenceName == null) ? null : sendMessage,
             icon: const Icon(Icons.send_rounded, size: 19),
           ),
           _chatIcon(Icons.card_giftcard, _giftSheet),
           const SizedBox(width: 6),
           Expanded(child: TextField(controller: messageController, textDirection: TextDirection.rtl,
-            enabled: _roomMessages != null,
             maxLength: 500,
             textInputAction: TextInputAction.send, onSubmitted: (_) => sendMessage(),
             style: const TextStyle(color: Colors.white, fontSize: 13),
             decoration: InputDecoration(counterText: '',
-              hintText: _roomMessages == null ? 'الدردشة غير متاحة هنا' : 'اكتب في الروم…', hintStyle: const TextStyle(color: Colors.white60),
+              hintText: _roomMessages == null ? 'دردشة محلية…' : 'اكتب في الروم…', hintStyle: const TextStyle(color: Colors.white60),
               filled: true, fillColor: Colors.black.withOpacity(.25), isDense: true,
               contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(25), borderSide: BorderSide.none)))),
