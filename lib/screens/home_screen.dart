@@ -379,9 +379,20 @@ class _HomeScreenState extends State<HomeScreen> {
     return DefaultTabController(
       length: 4,
       child: Column(children: [
-        const Padding(padding: EdgeInsets.fromLTRB(18, 12, 18, 10),
-          child: Align(alignment: AlignmentDirectional.centerStart,
-            child: Text('الغرف', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)))),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'الغرف',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                ),
+              ),
+              _buildCreateRoomButton(compact: true),
+            ],
+          ),
+        ),
         Container(
           margin: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(color: const Color(0xFF20212B), borderRadius: BorderRadius.circular(28)),
@@ -407,7 +418,6 @@ class _HomeScreenState extends State<HomeScreen> {
             Expanded(child: _personalRoomList(service.watchRecentRooms(user.uid), references: true)),
           ]),
         ])),
-        Padding(padding: const EdgeInsets.all(12), child: _buildCreateRoomButton()),
       ]),
     );
   }
@@ -694,15 +704,17 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCreateRoomButton() {
+  Widget _buildCreateRoomButton({bool compact = false}) {
     return OutlinedButton.icon(
       onPressed: _showCreateRoomInfo,
       icon: const Icon(Icons.add_circle_outline_rounded),
-      label: const Text('إنشاء غرفة جديدة'),
+      label: Text(compact ? 'إنشاء غرفة' : 'إنشاء غرفة جديدة'),
       style: OutlinedButton.styleFrom(
         foregroundColor: gold,
         side: BorderSide(color: gold.withValues(alpha: .5)),
-        padding: const EdgeInsets.symmetric(vertical: 14),
+        padding: compact
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
+            : const EdgeInsets.symmetric(vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
       ),
     );
