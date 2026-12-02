@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
+import '../widgets/tribe_march_formation.dart';
 import 'tribe_screen.dart';
 
 class TribeWorldScreen extends StatefulWidget {
@@ -816,14 +817,27 @@ class _MarchOverlay extends StatelessWidget {
         Positioned.fill(
           child: CustomPaint(painter: _RoutePainter(from, to, color)),
         ),
-        if (!march.isAttack || (march.units['cavalry'] ?? 0) > 0)
-          _traveler(progress, 'world-horse', 36),
-        if (march.isAttack && (march.units['catapults'] ?? 0) > 0)
-          _traveler(math.max(0, progress - .07), 'world-catapult', 33),
-        if (march.isAttack &&
-            ((march.units['infantry'] ?? 0) + (march.units['archers'] ?? 0)) >
-                0)
-          _traveler(math.max(0, progress - .14), 'world-infantry', 29),
+        Positioned.fill(
+          child: TribeMarchFormation(
+            from: from,
+            to: to,
+            march: march,
+            now: now,
+            fallback: Stack(
+              children: [
+                if (!march.isAttack || (march.units['cavalry'] ?? 0) > 0)
+                  _traveler(progress, 'world-horse', 36),
+                if (march.isAttack && (march.units['catapults'] ?? 0) > 0)
+                  _traveler(math.max(0, progress - .07), 'world-catapult', 33),
+                if (march.isAttack &&
+                    ((march.units['infantry'] ?? 0) +
+                            (march.units['archers'] ?? 0)) >
+                        0)
+                  _traveler(math.max(0, progress - .14), 'world-infantry', 29),
+              ],
+            ),
+          ),
+        ),
       ],
     );
   }
