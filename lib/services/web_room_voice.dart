@@ -1,0 +1,81 @@
+import 'dart:js_interop';
+
+@JS('RoqksaRoomVoice')
+extension type _BrowserRoomVoice._(JSObject _) implements JSObject {
+  external _BrowserRoomVoice();
+  external void resume();
+  external JSPromise<JSAny?> connect(
+    JSString appId,
+    JSString channel,
+    JSString token,
+    JSNumber uid,
+    JSBoolean roomAudioMuted,
+    JSFunction onRemoteJoined,
+    JSFunction onRemoteLeft,
+    JSFunction onSpeech,
+    JSFunction onState,
+    JSFunction onTokenNeeded,
+  );
+  external JSPromise<JSAny?> renewToken(JSString token);
+  external JSPromise<JSAny?> setMicrophoneMuted(JSBoolean muted);
+  external JSPromise<JSAny?> setRoomAudioMuted(JSBoolean muted);
+  external JSPromise<JSAny?> setNoiseIsolation(JSBoolean enabled);
+  external JSPromise<JSAny?> setEcho(JSString preset);
+  external JSPromise<JSAny?> close();
+}
+
+class WebRoomVoice {
+  final _BrowserRoomVoice _voice = _BrowserRoomVoice();
+
+  void resume() => _voice.resume();
+
+  Future<void> connect({
+    required String appId,
+    required String channel,
+    required String token,
+    required int uid,
+    required bool roomAudioMuted,
+    required void Function(int) onRemoteJoined,
+    required void Function(int) onRemoteLeft,
+    required void Function(int) onSpeech,
+    required void Function(String) onState,
+    required void Function() onTokenNeeded,
+  }) async {
+    await _voice.connect(
+      appId.toJS,
+      channel.toJS,
+      token.toJS,
+      uid.toJS,
+      roomAudioMuted.toJS,
+      ((JSNumber n) => onRemoteJoined(n.toDartInt)).toJS,
+      ((JSNumber n) => onRemoteLeft(n.toDartInt)).toJS,
+      ((JSNumber n) => onSpeech(n.toDartInt)).toJS,
+      ((JSString s) => onState(s.toDart)).toJS,
+      onTokenNeeded.toJS,
+    ).toDart;
+  }
+
+  Future<void> renewToken(String token) async {
+    await _voice.renewToken(token.toJS).toDart;
+  }
+
+  Future<void> setMicrophoneMuted(bool muted) async {
+    await _voice.setMicrophoneMuted(muted.toJS).toDart;
+  }
+
+  Future<void> setRoomAudioMuted(bool muted) async {
+    await _voice.setRoomAudioMuted(muted.toJS).toDart;
+  }
+
+  Future<void> setNoiseIsolation(bool enabled) async {
+    await _voice.setNoiseIsolation(enabled.toJS).toDart;
+  }
+
+  Future<void> setEcho(String preset) async {
+    await _voice.setEcho(preset.toJS).toDart;
+  }
+
+  Future<void> close() async {
+    await _voice.close().toDart;
+  }
+}

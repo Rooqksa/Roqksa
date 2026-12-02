@@ -5,12 +5,22 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:permission_handler/permission_handler.dart';
+import 'web_room_voice_stub.dart'
+    if (dart.library.js_interop) 'web_room_voice.dart';
+
+enum RoomVoiceEcho {
+  off,
+  artist,
+  poet,
+}
 
 /// Agora RTC session. The certificate stays on Cloudflare; only a short-lived
 /// token is returned after the Worker verifies the signed-in Firebase user.
 class AgoraVoiceService {
   static const String _tokenUrl = 'https://roqksa-agora.j222j2222.workers.dev/';
   RtcEngine? _engine;
+  WebRoomVoice? _webVoice;
+  WebRoomVoice? _preparedWebVoice;
   bool _joined = false;
   bool _renewingToken = false;
   bool get isJoined => _joined;
@@ -52,22 +62,40 @@ class AgoraVoiceService {
     return data;
   }
 
-  Future<void> _renewRtcToken(RtcEngine engine, String channelName) async {
-    if (_renewingToken || !identical(_engine, engine) || !_joined) return;
+  Future<void> _renewRtcToken(
+    Object session, String channelName, Future<void> Function(String) renew,
+  ) async {
+    bool isCurrent() =>
+        identical(_engine, session) || identical(_webVoice, session);
+    if (_renewingToken || !isCurrent() || !_joined) return;
     _renewingToken = true;
     try {
       final data = await _requestRtcToken(channelName);
-      if (!identical(_engine, engine) || !_joined) return;
+      if (!isCurrent() || !_joined) return;
       final token = data['token'];
       if (token is! String || token.isEmpty) {
         throw StateError('لم يصل رمز صوت جديد من الخادم.');
       }
-      await engine.renewToken(token);
+      await renew(token);
     } catch (error) {
       debugPrint('Agora token renewal failed: $error');
       rethrow;
     } finally {
       _renewingToken = false;
+    }
+  }
+
+  void prepareMicrophoneEffects() {
+    if (!kIsWeb || _joined) return;
+    try {
+      final prepared = _preparedWebVoice;
+      if (prepared == null) {
+        _preparedWebVoice = WebRoomVoice();
+      } else {
+        prepared.resume();
+      }
+    } catch (error) {
+      debugPrint('Agora web audio preparation failed: $error');
     }
   }
 
@@ -81,14 +109,34 @@ class AgoraVoiceService {
     required ValueChanged<int> onSpeechDetected,
   }) async {
     if (_joined) return;
-    if (_engine != null) await leave();
     if (channelName.isEmpty || channelName.length > 64) {
       throw ArgumentError.value(channelName, 'channelName', 'Invalid Agora channel name');
     }
-    if (!kIsWeb) {
-      final permission = await Permission.microphone.request();
-      if (!permission.isGranted) throw StateError('لم يتم السماح باستخدام الميكروفون.');
+    if (kIsWeb) {
+      final session = _preparedWebVoice ?? WebRoomVoice();
+      _preparedWebVoice = null;
+      if (_webVoice != null) {
+        try {
+          await leave();
+        } catch (error) {
+          debugPrint('Agora previous web session cleanup failed: $error');
+        }
+      }
+      await _joinWeb(
+        session: session,
+        channelName: channelName,
+        roomAudioMuted: roomAudioMuted,
+        onRemoteUserJoined: onRemoteUserJoined,
+        onRemoteUserLeft: onRemoteUserLeft,
+        onLocalJoin: onLocalJoin,
+        onConnectionStateChanged: onConnectionStateChanged,
+        onSpeechDetected: onSpeechDetected,
+      );
+      return;
     }
+    if (_engine != null) await leave();
+    final permission = await Permission.microphone.request();
+    if (!permission.isGranted) throw StateError('لم يتم السماح باستخدام الميكروفون.');
     final data = await _requestRtcToken(channelName);
     final appId = data['appId'] as String;
     final token = data['token'] as String;
@@ -101,6 +149,13 @@ class AgoraVoiceService {
         channelProfile: ChannelProfileType.channelProfileCommunication,
       ));
       await engine.enableAudio();
+      try {
+        await engine.setAudioProfile(
+          profile: AudioProfileType.audioProfileMusicHighQuality,
+        );
+      } catch (error) {
+        debugPrint('Agora music audio profile unavailable: $error');
+      }
       engine.registerEventHandler(RtcEngineEventHandler(
         onJoinChannelSuccess: (connection, elapsed) {
           _joined = true;
@@ -132,14 +187,14 @@ class AgoraVoiceService {
         onUserOffline: (connection, remoteUid, reason) => onRemoteUserLeft(remoteUid),
         onTokenPrivilegeWillExpire: (connection, token) async {
           try {
-            await _renewRtcToken(engine, channelName);
+            await _renewRtcToken(engine, channelName, engine.renewToken);
           } catch (error) {
             debugPrint('Agora token is near expiry and renewal failed: $error');
           }
         },
         onRequestToken: (connection) async {
           try {
-            await _renewRtcToken(engine, channelName);
+            await _renewRtcToken(engine, channelName, engine.renewToken);
           } catch (error) {
             debugPrint('Agora requested a new token but renewal failed: $error');
           }
@@ -168,20 +223,123 @@ class AgoraVoiceService {
     }
   }
 
+  Future<void> _joinWeb({
+    required WebRoomVoice session,
+    required String channelName,
+    required bool roomAudioMuted,
+    required ValueChanged<int> onRemoteUserJoined,
+    required ValueChanged<int> onRemoteUserLeft,
+    required VoidCallback onLocalJoin,
+    required ValueChanged<ConnectionStateType> onConnectionStateChanged,
+    required ValueChanged<int> onSpeechDetected,
+  }) async {
+    _webVoice = session;
+    var firstConnection = true;
+    try {
+      final data = await _requestRtcToken(channelName);
+      await session.connect(
+        appId: data['appId'] as String,
+        channel: channelName,
+        token: data['token'] as String,
+        uid: (data['uid'] as num).toInt(),
+        roomAudioMuted: roomAudioMuted,
+        onRemoteJoined: onRemoteUserJoined,
+        onRemoteLeft: onRemoteUserLeft,
+        onSpeech: onSpeechDetected,
+        onState: (state) {
+          if (!identical(_webVoice, session)) return;
+          switch (state) {
+            case 'CONNECTED':
+              _joined = true;
+              if (firstConnection) {
+                firstConnection = false;
+                onLocalJoin();
+              }
+              onConnectionStateChanged(ConnectionStateType.connectionStateConnected);
+            case 'RECONNECTING':
+              onConnectionStateChanged(ConnectionStateType.connectionStateReconnecting);
+            case 'DISCONNECTED':
+              _joined = false;
+              onConnectionStateChanged(ConnectionStateType.connectionStateFailed);
+          }
+        },
+        onTokenNeeded: () async {
+          try {
+            await _renewRtcToken(session, channelName, session.renewToken);
+          } catch (error) {
+            debugPrint('Agora web token renewal failed: $error');
+          }
+        },
+      );
+    } catch (_) {
+      _webVoice = null;
+      _joined = false;
+      try {
+        await session.close();
+      } catch (error) {
+        debugPrint('Agora web audio cleanup failed: $error');
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> setNoiseIsolation(bool enabled) async {
+    if (!_joined) throw StateError('الميكروفون غير متصل.');
+    final web = _webVoice;
+    if (web != null) {
+      await web.setNoiseIsolation(enabled);
+      return;
+    }
+    await _engine!.setAINSMode(
+      enabled: enabled,
+      mode: AudioAinsMode.ainsModeBalanced,
+    );
+  }
+
+  Future<void> setEcho(RoomVoiceEcho echo) async {
+    if (!_joined) throw StateError('الميكروفون غير متصل.');
+    final web = _webVoice;
+    if (web != null) {
+      await web.setEcho(echo.name);
+      return;
+    }
+    await _engine!.setAudioEffectPreset(switch (echo) {
+      RoomVoiceEcho.off => AudioEffectPreset.audioEffectOff,
+      RoomVoiceEcho.artist => AudioEffectPreset.roomAcousticsStudio,
+      RoomVoiceEcho.poet => AudioEffectPreset.roomAcousticsVocalConcert,
+    });
+  }
+
   Future<void> setMicrophoneMuted(bool muted) async {
+    final web = _webVoice;
+    if (web != null && _joined) {
+      await web.setMicrophoneMuted(muted);
+      return;
+    }
     final engine = _engine;
     if (engine == null || !_joined) return;
     await engine.muteLocalAudioStream(muted);
   }
   Future<void> setRoomAudioMuted(bool muted) async {
+    final web = _webVoice;
+    if (web != null && _joined) {
+      await web.setRoomAudioMuted(muted);
+      return;
+    }
     final engine = _engine;
     if (engine == null || !_joined) return;
     await engine.muteAllRemoteAudioStreams(muted);
   }
   Future<void> leave() async {
     final engine = _engine;
+    final web = _webVoice;
+    final preparedWeb = _preparedWebVoice;
     _engine = null;
+    _webVoice = null;
+    _preparedWebVoice = null;
     _joined = false;
+    if (preparedWeb != null) await preparedWeb.close();
+    if (web != null) await web.close();
     if (engine == null) return;
     try { await engine.leaveChannel(); } finally { await engine.release(); }
   }
