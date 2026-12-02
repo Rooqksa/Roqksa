@@ -8,6 +8,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
+import '../services/direct_chat_service.dart';
 import '../services/room_tracking_service.dart';
 import '../services/room_photo.dart';
 import '../services/friends_service.dart';
@@ -17,6 +18,7 @@ import '../widgets/tribe_controls.dart';
 import '../widgets/room_thumbnail.dart';
 import '../widgets/tribe_profile_section.dart';
 import 'public_profile_screen.dart';
+import 'game_screen.dart';
 import 'tribe_screen.dart';
 
 class RoomScreen extends StatefulWidget {
@@ -28,6 +30,7 @@ class RoomScreen extends StatefulWidget {
     this.onMinimize,
     this.onExit,
     this.onBrowse,
+    this.onMessages,
     this.onCardChanged,
   });
   final String roomName;
@@ -36,6 +39,7 @@ class RoomScreen extends StatefulWidget {
   final VoidCallback? onMinimize;
   final VoidCallback? onExit;
   final Future<void> Function(Widget page)? onBrowse;
+  final VoidCallback? onMessages;
   final void Function(Map<String, dynamic>?)? onCardChanged;
   @override
   State<RoomScreen> createState() => _RoomScreenState();
@@ -43,6 +47,8 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   bool _voiceConnecting = false, _voiceJoined = false, _micMuted = false;
+  late final _inboxUid = _currentUser?.uid;
+  late final _inbox = _inboxUid == null ? null : DirectChatService().conversations(_inboxUid!);
   final _speaking = <int, Timer>{};
   final _rtcUids = <String, int>{};
   final _chatMembers = <String, Future<({String? photo, int? vip, Tribe? tribe})>>{};
@@ -603,6 +609,7 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       final join = _voiceService.join(
         channelName: _roomDocumentId,
+        roomAudioMuted: !speakerEnabled,
         onLocalJoin: () {
           if (mounted) setState(() => _voiceJoined = true);
         },
@@ -662,14 +669,14 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  Future<void> sendMessage() async {
+  Future<void> sendMessage({String? quickText}) async {
     final user = _currentUser;
     final name = _presenceName;
-    final value = messageController.text.trim();
+    final value = quickText ?? messageController.text.trim();
     if (value.isEmpty || value.length > 500 || _sendingRoomMessage) return;
     if (_roomMessages == null) {
       setState(() => _localMessages.add(value));
-      messageController.clear();
+      if (quickText == null) messageController.clear();
       FocusScope.of(context).unfocus();
       return;
     }
@@ -683,7 +690,7 @@ class _RoomScreenState extends State<RoomScreen> {
         'createdAt': FieldValue.serverTimestamp(),
       });
       if (!mounted) return;
-      if (messageController.text.trim() == value) messageController.clear();
+      if (quickText == null && messageController.text.trim() == value) messageController.clear();
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تعذر إرسال الرسالة إلى الروم.')),
@@ -1164,8 +1171,8 @@ class _RoomScreenState extends State<RoomScreen> {
           }
         },
         child: LayoutBuilder(builder: (context, box) {
-          final d = math.min(box.maxWidth * .76, box.maxHeight * .72)
-              .clamp(18.0, 74.0).toDouble();
+          final d = math.min(box.maxWidth * .76, box.maxHeight - 20)
+              .clamp(0.0, 74.0).toDouble();
           final hasPhoto = photoUrl.startsWith('https://') || photoUrl.startsWith('http://');
           return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             SizedBox(
@@ -1206,21 +1213,6 @@ class _RoomScreenState extends State<RoomScreen> {
                         child: Icon(Icons.graphic_eq_rounded, size: 15, color: green),
                       ),
                     ),
-                  if (memberUid is String && memberUid.isNotEmpty)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: Center(
-                        child: TribeProfileSection(
-                          key: ValueKey(memberUid),
-                          uid: memberUid,
-                          compact: true,
-                          onOpenTribe: widget.onBrowse == null ? null :
-                            (id) => widget.onBrowse!(TribeScreen(id: id)),
-                        ),
-                      ),
-                    ),
                 ],
               ),
             ),
@@ -1229,8 +1221,9 @@ class _RoomScreenState extends State<RoomScreen> {
               occupied ? (isMe ? '$name (أنت)' : name) : '${index + 1}',
               maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                color: isMe ? green : Colors.white.withOpacity(.82),
-                fontSize: 10, fontWeight: FontWeight.w600,
+                color: isMe ? const Color(0xFF79EDAC) : Colors.white,
+                fontSize: 12, fontWeight: FontWeight.w800,
+                shadows: const [Shadow(color: Colors.black, blurRadius: 6)],
               ),
             ),
           ]);
@@ -1303,7 +1296,7 @@ class _RoomScreenState extends State<RoomScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(name, style: const TextStyle(
-                          color: Color(0xFFB1EFE3), fontWeight: FontWeight.w800, fontSize: 13)),
+                          color: Color(0xFFB1EFE3), fontWeight: FontWeight.w800, fontSize: 15)),
                         if (vip != null)
                           DecoratedBox(
                             decoration: BoxDecoration(
@@ -1341,11 +1334,11 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget _messageBubble(String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
     decoration: BoxDecoration(
-      color: const Color(0xA5211B2D),
+      color: const Color(0xE82B2236),
       borderRadius: BorderRadius.circular(12),
     ),
     child: Text(text, textDirection: TextDirection.rtl,
-      style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.22)),
+      style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.34)),
   );
 
   Widget _chatArea() => StreamBuilder(
@@ -1384,74 +1377,195 @@ class _RoomScreenState extends State<RoomScreen> {
         : 'تشغيل الصوت';
   }
 
-  Widget _roomControls() => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(9, 4, 9, 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: const Color(0xEC15151F),
-          borderRadius: BorderRadius.circular(17),
-          border: Border.all(color: const Color(0x44D7B3AC)),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-          child: Row(children: [
-            _roomButton(
-              speakerEnabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
-              speakerEnabled ? 'كتم السماعة' : 'تشغيل السماعة',
-              () async {
-                final next = !speakerEnabled;
-                if (_voiceJoined) await _voiceService.setSpeakerEnabled(next);
-                if (mounted) setState(() => speakerEnabled = next);
-              },
-            ),
-            _roomButton(
-              _voiceConnecting ? Icons.hourglass_top_rounded :
-                (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
-              _voiceButtonLabel,
-              _handleMicAction,
-              color: aqua,
-            ),
-            Expanded(child: TextField(
-              controller: messageController,
-              focusNode: _messageFocus,
-              maxLength: 500,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => sendMessage(),
-              style: const TextStyle(color: Colors.white, fontSize: 13),
-              decoration: InputDecoration(
-                counterText: '',
-                hintText: _roomMessages == null ? 'دردشة محلية…' : 'اكتب في الروم…',
-                hintStyle: const TextStyle(color: Colors.white70, fontSize: 12),
-                filled: true,
-                fillColor: const Color(0x432C2637),
-                isDense: true,
-                contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide.none,
-                ),
+  Widget _roomControls() => ListenableBuilder(
+    listenable: Listenable.merge([_messageFocus, messageController]),
+    builder: (context, _) => Directionality(
+      textDirection: TextDirection.rtl,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(9, 4, 9, 8),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xEC15151F),
+            borderRadius: BorderRadius.circular(17),
+            border: Border.all(color: const Color(0x44D7B3AC)),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+            child: Row(children: [
+              _roomButton(
+                speakerEnabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
+                speakerEnabled ? 'كتم صوت الروم' : 'تشغيل صوت الروم',
+                () async {
+                  final next = !speakerEnabled;
+                  try {
+                    await _voiceService.setRoomAudioMuted(!next);
+                    if (mounted) setState(() => speakerEnabled = next);
+                  } catch (_) {
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('تعذر تغيير صوت الروم.')),
+                    );
+                  }
+                },
               ),
-            )),
-            _roomButton(Icons.emoji_emotions_outlined, 'رموز تعبيرية', _emojiSheet),
-            _roomButton(Icons.redeem_rounded, 'الهدايا', _giftSheet, color: const Color(0xFFFFACC4)),
-            _roomButton(
-              Icons.send_rounded, 'إرسال إلى الروم',
-              _sendingRoomMessage || (_roomMessages != null && _presenceName == null) ? null : sendMessage,
-              color: const Color(0xFFACEEE1),
-            ),
-          ]),
+              _roomButton(
+                _voiceConnecting ? Icons.hourglass_top_rounded :
+                  (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
+                _voiceButtonLabel,
+                _handleMicAction,
+                color: aqua,
+              ),
+              Expanded(child: TextField(
+                controller: messageController,
+                focusNode: _messageFocus,
+                maxLength: 500,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => sendMessage(),
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+                decoration: InputDecoration(
+                  counterText: '',
+                  hintText: _roomMessages == null ? 'دردشة محلية…' : 'اكتب في الروم…',
+                  hintStyle: const TextStyle(color: Colors.white70, fontSize: 14),
+                  filled: true,
+                  fillColor: const Color(0x432C2637),
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              )),
+              if (_messageFocus.hasFocus || messageController.text.trim().isNotEmpty)
+                _roomButton(
+                  Icons.send_rounded, 'إرسال إلى الروم',
+                  _sendingRoomMessage || (_roomMessages != null && _presenceName == null) ? null : sendMessage,
+                  color: const Color(0xFFACEEE1),
+                )
+              else ...[
+                _roomButton(Icons.more_horiz_rounded, 'الأدوات والألعاب', _toolsSheet),
+                _roomButton(Icons.redeem_rounded, 'الهدايا', _giftSheet, color: const Color(0xFFFFACC4)),
+                if (widget.onMessages != null) _messagesButton(),
+              ],
+            ]),
+          ),
         ),
       ),
     ),
   );
 
-  void _giftSheet() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
-    builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(20), child: Wrap(
-      alignment: WrapAlignment.spaceAround, spacing: 18, runSpacing: 18,
-      children: ['🌹','❤️','🎁','💎','👑','🦋','⭐','🎉'].map((g) =>
-        TextButton(onPressed: () => Navigator.pop(ctx), child: Text(g, style: const TextStyle(fontSize: 32)))).toList()))));
+  Widget _messagesButton() => StreamBuilder(
+    stream: _inbox,
+    builder: (context, snapshot) {
+      final uid = _inboxUid;
+      final unread = uid == null ? 0 : (snapshot.data?.docs ?? []).fold<int>(
+        0, (sum, chat) => sum + DirectChatService.unreadFor(chat.data(), uid),
+      );
+      return Badge(
+        isLabelVisible: unread > 0,
+        backgroundColor: const Color(0xFFE3224E),
+        label: Text(unread > 99 ? '99+' : '$unread'),
+        child: _roomButton(Icons.chat_bubble_outline_rounded,
+          unread == 0 ? 'الرسائل' : 'الرسائل، $unread غير مقروءة', widget.onMessages),
+      );
+    },
+  );
+
+  void _giftSheet() => showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: const Color(0xFF132B33),
+    builder: (ctx) => SafeArea(child: Padding(
+      padding: const EdgeInsets.all(20),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text('هدايا رمزية مجانية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+        const SizedBox(height: 12),
+        Wrap(spacing: 14, runSpacing: 8, children: [
+          for (final gift in ['🌹', '❤️', '🎁', '💎', '👑', '🦋', '⭐', '🎉'])
+            TextButton(
+              onPressed: () {
+                Navigator.pop(ctx);
+                unawaited(sendMessage(quickText: gift));
+              },
+              child: Text(gift, style: const TextStyle(fontSize: 30)),
+            ),
+        ]),
+      ]),
+    )),
+  );
+
+  void _toolsSheet() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    backgroundColor: const Color(0xFF202236),
+    builder: (sheet) {
+      void run(VoidCallback action) {
+        Navigator.pop(sheet);
+        action();
+      }
+
+      final actions = <({String name, IconData icon, Color color, VoidCallback action})>[
+        (name: 'النرد', icon: Icons.casino_outlined, color: const Color(0xFF366D79),
+          action: () => unawaited(sendMessage(quickText: '🎲 نتيجة النرد: ${1 + math.Random().nextInt(6)}'))),
+        (name: 'رقم الحظ', icon: Icons.auto_awesome_outlined, color: const Color(0xFF685497),
+          action: () => unawaited(sendMessage(quickText: '✨ رقم الحظ: ${1 + math.Random().nextInt(100)}'))),
+        (name: 'الرموز', icon: Icons.emoji_emotions_outlined, color: const Color(0xFF8A5244), action: _emojiSheet),
+        (name: 'خيارات الروم', icon: Icons.tune_rounded, color: const Color(0xFF3C617F), action: _roomMenu),
+      ];
+      const games = ['كيرم', 'لودو', 'جاكارو مجنونة', 'جاكارو عادية', 'كاندي', 'من سيربح المليون؟'];
+      const icons = [Icons.album_outlined, Icons.casino, Icons.bolt, Icons.style, Icons.icecream_outlined, Icons.emoji_events_outlined];
+      return Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * .72),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 18),
+            children: [
+              const ListTile(title: Text('الأدوات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+              Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 10, children: [
+                for (final item in actions) _toolTile(item.name, item.icon, item.color, () => run(item.action)),
+              ]),
+              const ListTile(title: Text('الألعاب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
+              Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 10, children: [
+                for (var i = 0; i < games.length; i++)
+                  _toolTile(games[i], icons[i], actions[i % actions.length].color, () {
+                    final page = GameScreen(gameName: games[i], gameIndex: i);
+                    run(() {
+                      final browse = widget.onBrowse;
+                      if (browse != null) {
+                        unawaited(browse(page));
+                      } else {
+                        unawaited(Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page)));
+                      }
+                    });
+                  }),
+              ]),
+            ],
+          ),
+        )),
+      );
+    },
+  );
+
+  Widget _toolTile(String name, IconData icon, Color color, VoidCallback action) => SizedBox(
+    width: 76,
+    child: InkWell(
+      onTap: action,
+      borderRadius: BorderRadius.circular(13),
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: Column(children: [
+          Ink(
+            width: 44, height: 44,
+            decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: Colors.white, size: 23),
+          ),
+          const SizedBox(height: 6),
+          Text(name, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+        ]),
+      ),
+    ),
+  );
 
   void _emojiSheet() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(18), child: Wrap(

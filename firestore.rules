@@ -279,6 +279,40 @@ service cloud.firestore {
         && request.resource.data.lastMessage is string
         && request.resource.data.lastMessage.size() <= 2000
         && request.resource.data.lastMessageAt == request.time;
+      function peerUid() {
+        return resource.data.memberIds.removeAll([request.auth.uid])[0];
+      }
+
+      function validCountedSend() {
+        let sender = request.auth.uid;
+        let id = request.resource.data.lastMessageId;
+        let message = /databases/$(database)/documents/directConversations/$(chatId)/messages/$(id);
+        let before = resource.data.get('messageCounts', {});
+        let after = request.resource.data.messageCounts;
+        return id is string && !exists(message) && existsAfter(message)
+          && after.diff(before).affectedKeys().hasOnly([sender])
+          && after[sender] == before.get(sender, 0) + 1
+          && getAfter(message).data.sequence == after[sender]
+          && getAfter(message).data.senderId == sender
+          && getAfter(message).data.text == request.resource.data.lastMessage
+          && request.resource.data.lastMessageAt == request.time;
+      }
+
+      allow update: if signedIn() && request.auth.uid in resource.data.memberIds
+        && areAcceptedFriends(peerUid())
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['lastMessage', 'lastMessageAt', 'lastMessageId', 'messageCounts'])
+        && validCountedSend();
+
+      allow update: if signedIn() && request.auth.uid in resource.data.memberIds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readCounts'])
+        && request.resource.data.readCounts.diff(resource.data.get('readCounts', {}))
+          .affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.readCounts[request.auth.uid] is int
+        && request.resource.data.readCounts[request.auth.uid] >
+          resource.data.get('readCounts', {}).get(request.auth.uid, 0)
+        && request.resource.data.readCounts[request.auth.uid] <= resource.data.get('messageCounts', {}).get(peerUid(), 0);
+
       match /messages/{messageId} {
         function members() {
           return getAfter(/databases/$(database)/documents/directConversations/$(chatId)).data.memberIds;
@@ -287,10 +321,16 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/directConversations/$(chatId)).data.memberIds;
         allow create: if signedIn() && request.auth.uid in members()
           && areAcceptedFriends(members().removeAll([request.auth.uid])[0])
-          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt', 'mentionUid', 'replyId'])
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt', 'mentionUid', 'replyId', 'sequence'])
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.createdAt == request.time
           && directMessageText(request.resource.data)
+          && (!('sequence' in request.resource.data)
+            || (request.resource.data.sequence is int
+              && request.resource.data.sequence > 0
+              && getAfter(/databases/$(database)/documents/directConversations/$(chatId)).data.lastMessageId == messageId
+              && getAfter(/databases/$(database)/documents/directConversations/$(chatId))
+                .data.messageCounts[request.auth.uid] == request.resource.data.sequence))
           && (!('mentionUid' in request.resource.data)
             || request.resource.data.mentionUid == members().removeAll([request.auth.uid])[0])
           && (!('replyId' in request.resource.data)

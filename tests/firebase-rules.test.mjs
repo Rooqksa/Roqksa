@@ -834,3 +834,29 @@ test('enabled seat moves reserve one position without changing the approved micr
   await assertSucceeds(updateDoc(doc(host, room), {allowSeatMoves: false}));
   await assertFails(move(a, 'move-a', 4));
 });
+
+test('unread counts advance for an actual message and only the recipient can mark it read', async () => {
+  const path = 'directConversations/badge-a~badge-b';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, path), {memberIds: ['badge-a', 'badge-b']});
+    await setDoc(doc(db, 'friendships/badge-a/friends/badge-b'), {status: 'accepted'});
+    await setDoc(doc(db, 'friendships/badge-b/friends/badge-a'), {status: 'accepted'});
+  });
+  const sender = testEnv.authenticatedContext('badge-a').firestore();
+  const recipient = testEnv.authenticatedContext('badge-b').firestore();
+  const chat = doc(sender, path);
+  const summary = {lastMessage: 'مرحباً', lastMessageAt: serverTimestamp(),
+    lastMessageId: 'one', 'messageCounts.badge-a': 1};
+  await assertFails(updateDoc(chat, summary));
+
+  const send = writeBatch(sender);
+  send.update(chat, summary);
+  send.set(doc(sender, path + '/messages/one'), {
+    senderId: 'badge-a', text: 'مرحباً', sequence: 1, createdAt: serverTimestamp(),
+  });
+  await assertSucceeds(send.commit());
+  await assertFails(updateDoc(chat, {'readCounts.badge-b': 1}));
+  await assertFails(updateDoc(doc(recipient, path), {'readCounts.badge-b': 2}));
+  await assertSucceeds(updateDoc(doc(recipient, path), {'readCounts.badge-b': 1}));
+});

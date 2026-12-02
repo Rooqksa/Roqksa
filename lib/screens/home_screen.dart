@@ -124,6 +124,11 @@ class _HomeScreenState extends State<HomeScreen> {
                     onMinimize: _minimizeRoom,
                     onExit: _closeRoom,
                     onBrowse: _browseFromRoom,
+                    onMessages: () {
+                      _minimizeRoom();
+                      _browseNavigator.currentState?.popUntil((route) => route.isFirst);
+                      setState(() => selectedTab = 2);
+                    },
                     onCardChanged: _updateActiveRoomCard,
                   ),
                 ),
