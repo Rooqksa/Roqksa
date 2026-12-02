@@ -971,3 +971,37 @@ test('room moderation enforces rank, releases the seat, and only a manager can l
     joinedAt: serverTimestamp(), lastSeenAt: serverTimestamp(),
   }));
 });
+
+test('tribe army setup accepts all eight designs and only the current leader can edit', async () => {
+  const path = 'tribes/army-tribe/game/setup';
+  const leader = testEnv.authenticatedContext('army-leader').firestore();
+  const member = testEnv.authenticatedContext('army-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'tribes/army-tribe'), {
+      leaderUid: 'army-leader', memberUids: ['army-leader', 'army-member'],
+    });
+  });
+  assert.equal((await assertSucceeds(getDoc(doc(member, path)))).exists(), false);
+  await assertFails(setDoc(doc(member, path), {castle: 1, soldiers: [5]}));
+  for (const castle of [1, 2, 3, 4]) {
+    await assertSucceeds(setDoc(doc(leader, path), {castle, soldiers: [5, 6, 7, 8]}));
+  }
+  const setup = await assertSucceeds(getDoc(doc(member, path)));
+  assert.deepEqual(setup.data(), {castle: 4, soldiers: [5, 6, 7, 8]});
+  await assertFails(getDoc(doc(guest, path)));
+  for (const invalid of [
+    {castle: 5, soldiers: [5]},
+    {castle: 1, soldiers: []},
+    {castle: 1, soldiers: [5, 5]},
+    {castle: 1, soldiers: [4]},
+    {castle: 1, soldiers: [5], leaderUid: 'army-member'},
+  ]) {
+    await assertFails(setDoc(doc(leader, path), invalid));
+  }
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), 'tribes/army-tribe'), {leaderUid: 'army-member'});
+  });
+  await assertFails(setDoc(doc(leader, path), {castle: 2, soldiers: [7]}));
+  await assertSucceeds(setDoc(doc(member, path), {castle: 2, soldiers: [7]}));
+});

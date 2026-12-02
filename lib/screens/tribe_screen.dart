@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../services/friends_service.dart';
 import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
+import '../widgets/tribe_army_panel.dart';
 
 class TribeScreen extends StatefulWidget {
   const TribeScreen({super.key, required this.id});
@@ -95,6 +96,7 @@ class _TribeScreenState extends State<TribeScreen> {
                   ]),
                 ),
               ),
+              TribeArmyPanel(key: ValueKey(tribe.id), tribeId: tribe.id, isLeader: leader),
               Card(
                 child: ExpansionTile(
                   leading: const Icon(Icons.groups_outlined),

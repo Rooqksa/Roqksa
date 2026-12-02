@@ -813,6 +813,31 @@ service cloud.firestore {
       }
     }
 
+    match /tribes/{tribeId}/game/setup {
+      function tribe() {
+        return /databases/$(database)/documents/tribes/$(tribeId);
+      }
+
+      function validSetup() {
+        let data = request.resource.data;
+        return data.keys().hasOnly(['castle', 'soldiers'])
+          && data.castle is int && data.castle in [1, 2, 3, 4]
+          && data.soldiers is list && data.soldiers.size() >= 1
+          && data.soldiers.size() <= 4
+          && data.soldiers.toSet().size() == data.soldiers.size()
+          && data.soldiers.hasOnly([5, 6, 7, 8])
+          && data.soldiers[0] is int
+          && (data.soldiers.size() < 2 || data.soldiers[1] is int)
+          && (data.soldiers.size() < 3 || data.soldiers[2] is int)
+          && (data.soldiers.size() < 4 || data.soldiers[3] is int);
+      }
+
+      allow get: if signedIn() && exists(tribe());
+      allow create, update: if signedIn()
+        && get(tribe()).data.leaderUid == request.auth.uid
+        && validSetup();
+    }
+
     match /reports/{reportId} {
       allow create: if signedIn()
         && request.resource.data.reporterId == request.auth.uid;
