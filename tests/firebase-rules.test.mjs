@@ -1006,7 +1006,7 @@ test('tribe army setup accepts all eight designs and only the current leader can
   await assertSucceeds(setDoc(doc(member, path), {castle: 2, soldiers: [7]}));
 });
 
-test('tribe city validates creation, resource collection, building tiers and a 300-unit army', async () => {
+test('tribe city validates creation, resource collection, building tiers and army expansion beyond 300', async () => {
   const tribe = 'tribes/city-tribe';
   const path = tribe + '/game/city';
   const leader = testEnv.authenticatedContext('city-leader').firestore();
@@ -1066,4 +1066,14 @@ test('tribe city validates creation, resource collection, building tiers and a 3
     units: {...joinState.units, infantry: 280, archers: 20, catapults: 10},
     stock: {food: 712, wood: 714, stone: 736},
   }));
+  const cityAtFour = {...hall2, hall: 4, barracks: 3, workshop: 2};
+  await assertSucceeds(updateDoc(city, upgrade('hall', cityAtFour, 462, 516, 586)));
+  await assertSucceeds(updateDoc(city, upgrade('barracks',
+    {...cityAtFour, barracks: 4}, 192, 306, 436)));
+  await assertSucceeds(updateDoc(city, {
+    action: 'train', target: 'archers',
+    units: {...joinState.units, infantry: 280, archers: 20, catapults: 10},
+    stock: {food: 172, wood: 294, stone: 436},
+  }));
+
 });

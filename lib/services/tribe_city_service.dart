@@ -94,7 +94,6 @@ class TribeCity {
 
   static const harvestInterval = Duration(minutes: 1);
   static const trainingBatch = 10;
-  static const maxLevel = 3;
 
   final Map<String, int> levels;
   final Map<String, int> units;
@@ -128,8 +127,8 @@ class TribeCity {
 
   bool canUpgrade(CityBuilding building) {
     final current = level(building);
-    return current < maxLevel &&
-        (building == CityBuilding.hall || current < level(CityBuilding.hall)) &&
+    return (building == CityBuilding.hall ||
+            current < level(CityBuilding.hall)) &&
         stock.covers(building.upgradeCost(current));
   }
 
@@ -176,8 +175,12 @@ class TribeCityService {
     };
   });
 
-  Future<void> upgrade(String id, CityBuilding building) => _change(id, (city) {
-    if (!city.canUpgrade(building))
+  Future<void> upgrade(
+    String id,
+    CityBuilding building, {
+    required int fromLevel,
+  }) => _change(id, (city) {
+    if (city.level(building) != fromLevel || !city.canUpgrade(building))
       throw StateError('شروط الترقية غير مكتملة.');
     final level = city.level(building);
     return {

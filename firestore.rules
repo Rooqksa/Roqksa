@@ -884,7 +884,7 @@ service cloud.firestore {
         return after.diff(before).affectedKeys().hasOnly(['levels', 'stock', 'action', 'target'])
           && after.levels.diff(before.levels).affectedKeys().hasOnly([building])
           && after.levels[building] is int && after.levels[building] == level + 1
-          && level < 3 && (building == 'hall' || level < before.levels.hall)
+          && (building == 'hall' || level < before.levels.hall)
           && spends(90 * level, 70 * level, 50 * level);
       }
 
