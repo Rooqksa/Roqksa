@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -8,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
 import '../services/room_tracking_service.dart';
+import '../services/room_photo.dart';
+import '../widgets/room_thumbnail.dart';
 import '../widgets/tribe_profile_section.dart';
 import 'public_profile_screen.dart';
 import 'tribe_screen.dart';
@@ -649,6 +652,10 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget _roomHeader() {
     final host = _roomData?['hostId'];
     final name = (_roomData?['title'] as String?) ?? widget.roomName;
+    final photo = _roomData?['photoBytes'];
+    final level = _roomData?['level'];
+    final canEdit = host is String && host == _currentUser?.uid;
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
@@ -660,32 +667,60 @@ class _RoomScreenState extends State<RoomScreen> {
               _roomButton(Icons.keyboard_arrow_down_rounded, 'تصغير الروم', widget.onMinimize!),
             Expanded(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 4),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Row(children: [
-                      const Icon(Icons.graphic_eq_rounded, size: 18, color: aqua),
-                      const SizedBox(width: 6),
-                      Flexible(child: Text(
-                        name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17),
-                      )),
-                    ]),
-                    if (host is String && host.isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 5),
-                        child: TribeProfileSection(
-                          uid: host,
-                          compact: true,
-                          roomHeader: true,
-                          onOpenTribe: widget.onBrowse == null ? null :
-                            (id) => widget.onBrowse!(TribeScreen(id: id)),
+                    Material(
+                      color: const Color(0xDB211D36),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(13),
+                        side: const BorderSide(color: Color(0x667E86B3)),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: canEdit ? _showRoomSettings : null,
+                        child: Padding(
+                          padding: const EdgeInsets.all(5),
+                          child: Row(children: [
+                            RoomThumbnail(
+                              bytes: photo is Blob ? photo.bytes : null,
+                              url: _roomData?['photoUrl'] as String?,
+                              size: 42,
+                              color: const Color(0xFF315061),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+                            )),
+                            if (canEdit) const Padding(
+                              padding: EdgeInsets.symmetric(horizontal: 4),
+                              child: Icon(Icons.edit_outlined, size: 13, color: Colors.white70),
+                            ),
+                          ]),
                         ),
                       ),
+                    ),
+                    const SizedBox(height: 6),
+                    Row(children: [
+                      if (host is String && host.isNotEmpty)
+                        Flexible(
+                          child: Padding(
+                            padding: const EdgeInsetsDirectional.only(end: 6),
+                            child: TribeProfileSection(
+                              uid: host,
+                              compact: true,
+                              roomHeader: true,
+                              onOpenTribe: widget.onBrowse == null ? null :
+                                (id) => widget.onBrowse!(TribeScreen(id: id)),
+                            ),
+                          ),
+                        ),
+                      _roomLevelBadge(level is int && level > 0 ? level : 1),
+                    ]),
                   ],
                 ),
               ),
@@ -697,6 +732,23 @@ class _RoomScreenState extends State<RoomScreen> {
       ),
     );
   }
+
+  Widget _roomLevelBadge(int level) => Tooltip(
+    message: 'مستوى الروم',
+    child: Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: [Color(0xFF285691), Color(0xFF454B9B)]),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: const Color(0x6688B6FF)),
+      ),
+      child: Text(
+        'Lv. $level',
+        textDirection: TextDirection.ltr,
+        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+      ),
+    ),
+  );
 
   Widget _roomButton(IconData icon, String label, VoidCallback? onPressed, {Color color = Colors.white}) =>
       IconButton(
@@ -1264,6 +1316,11 @@ class _RoomScreenState extends State<RoomScreen> {
     final descriptionController = TextEditingController(
       text: (_roomData?['description'] as String?) ?? '',
     );
+    final savedPhoto = _roomData?['photoBytes'];
+    Uint8List? photo = savedPhoto is Blob ? savedPhoto.bytes : null;
+    var photoUrl = _roomData?['photoUrl'] as String?;
+    var photoChanged = false;
+    var pickingPhoto = false;
     var category = (_roomData?['category'] as String?) ?? 'عام';
     var visibility = (_roomData?['visibility'] as String?) ?? 'public';
     var micMode = (_roomData?['micMode'] as String?) ?? 'approval';
@@ -1283,6 +1340,48 @@ class _RoomScreenState extends State<RoomScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    Row(children: [
+                      RoomThumbnail(
+                        bytes: photo, url: photoUrl, size: 54,
+                        color: const Color(0xFF315061),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(child: OutlinedButton.icon(
+                        icon: const Icon(Icons.add_photo_alternate_outlined),
+                        label: Text(pickingPhoto ? 'جارٍ تجهيز الصورة…' : 'اختيار صورة الروم'),
+                        onPressed: saving || pickingPhoto ? null : () async {
+                          setDialogState(() => pickingPhoto = true);
+                          try {
+                            final picked = await pickRoomPhoto();
+                            if (picked == null || !dialogContext.mounted) return;
+                            setDialogState(() {
+                              photo = picked;
+                              photoUrl = null;
+                              photoChanged = true;
+                            });
+                          } catch (_) {
+                            if (dialogContext.mounted && mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                                content: Text('اختر صورة JPG أو PNG أو WebP بحجم أقل من 12 ميغابايت.'),
+                              ));
+                            }
+                          } finally {
+                            if (dialogContext.mounted) setDialogState(() => pickingPhoto = false);
+                          }
+                        },
+                      )),
+                      if (photo != null || photoUrl != null)
+                        IconButton(
+                          tooltip: 'إزالة صورة الروم',
+                          onPressed: saving || pickingPhoto ? null : () => setDialogState(() {
+                            photo = null;
+                            photoUrl = null;
+                            photoChanged = true;
+                          }),
+                          icon: const Icon(Icons.close),
+                        ),
+                    ]),
+                    const SizedBox(height: 12),
                     TextField(
                       controller: titleController,
                       maxLength: 40,
@@ -1347,7 +1446,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 child: const Text('إلغاء'),
               ),
               FilledButton(
-                onPressed: saving ? null : () async {
+                onPressed: saving || pickingPhoto ? null : () async {
                   final title = titleController.text.trim();
                   final description = descriptionController.text.trim();
                   if (title.length < 3 || title.length > 40) {
@@ -1386,6 +1485,10 @@ class _RoomScreenState extends State<RoomScreen> {
                       'visibility': visibility,
                       'micMode': micMode,
                       'seatCount': seatCount,
+                      if (photoChanged) ...{
+                        'photoBytes': photo == null ? FieldValue.delete() : Blob(photo!),
+                        'photoUrl': FieldValue.delete(),
+                      },
                       'updatedAt': FieldValue.serverTimestamp(),
                     });
                     if (!dialogContext.mounted) return;

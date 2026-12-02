@@ -7,8 +7,10 @@ import {
   initializeTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import {
+  Bytes,
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -488,6 +490,16 @@ test('room host can edit validated room settings but cannot transfer ownership',
     seatCount: 16,
     updatedAt: serverTimestamp(),
   }));
+  const photoBytes = Bytes.fromUint8Array(new Uint8Array([137, 80, 78, 71]));
+  const updateRoom = (db, fields) => updateDoc(doc(db, 'rooms/room-1'), {
+    ...fields, updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(updateRoom(alice, {photoBytes}));
+  await assertFails(updateRoom(alice, {photoBytes: 'bad value'}));
+  await assertFails(updateRoom(alice, {photoBytes: Bytes.fromUint8Array(new Uint8Array(65537))}));
+  await assertFails(updateRoom(bob, {photoBytes}));
+  await assertSucceeds(updateRoom(alice, {photoBytes: deleteField()}));
+  await assertFails(updateRoom(alice, {level: 12}));
   await assertFails(updateDoc(doc(alice, 'rooms/room-1'), { hostId: 'bob' }));
   await assertFails(updateDoc(doc(alice, 'rooms/room-1'), { participantCount: 99 }));
   await assertFails(updateDoc(doc(alice, 'rooms/room-1'), {
