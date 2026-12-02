@@ -47,6 +47,26 @@ class RoomTrackingService {
     });
   }
 
+  Future<void> allowFriend(String uid, String friendUid) async {
+    final profileRef = profile(uid);
+    await _db.runTransaction((transaction) async {
+      final data = (await transaction.get(profileRef)).data();
+      final enabled = data?['roomTrackingAllowed'] == true;
+      final consent = version(data) + (enabled ? 0 : 1);
+      if (!enabled) {
+        transaction.update(profileRef, {
+          'roomTrackingAllowed': true,
+          'roomTrackingConsentVersion': consent,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      }
+      transaction.set(grant(uid, friendUid), {
+        'status': 'approved',
+        'version': consent,
+      });
+    });
+  }
+
   Future<void> setVisibility(String uid, bool visible) async {
     await profile(uid).update({
       'roomTrackingAllowed': visible,

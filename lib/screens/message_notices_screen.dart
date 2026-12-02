@@ -206,7 +206,9 @@ class _NoticeFeedState extends State<_NoticeFeed> {
       return ListView(children: [
         for (final doc in docs)
           _noticeTile(
-            title: _rooms ? 'دعوة لدخول ${doc.data()['roomName']}'
+            title: _rooms ? doc.data()['sharedBy'] != null
+                ? 'شارك معك صديق روم ${doc.data()['roomName']}'
+                : 'دعوة لدخول ${doc.data()['roomName']}'
                 : doc.data()['title'] as String? ?? 'إشعار من روّقكسا',
             body: _rooms ? null : doc.data()['body'] as String?,
             date: (doc.data()['createdAt'] as Timestamp?)?.toDate(),

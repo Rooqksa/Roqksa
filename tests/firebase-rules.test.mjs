@@ -12,6 +12,7 @@ import {
   deleteDoc,
   deleteField,
   doc,
+  getCountFromServer,
   getDoc,
   getDocs,
   query,
@@ -655,6 +656,20 @@ test('room tracking respects approval, friendship, the public room, and revocati
     roomTrackingAllowed: true, roomTrackingConsentVersion: 3,
   }));
   await assertFails(getDoc(doc(b, location)));
+  await assertFails(setDoc(doc(a, 'roomTracking/' + owner + '/followers/tracking-x'),
+    {status: 'approved', version: 3}));
+  const consent = writeBatch(a);
+  consent.update(doc(a, 'publicProfiles/' + owner), {
+    roomTrackingAllowed: false, roomTrackingConsentVersion: 4,
+  });
+  await assertSucceeds(consent.commit());
+  const allow = writeBatch(a);
+  allow.update(doc(a, 'publicProfiles/' + owner), {
+    roomTrackingAllowed: true, roomTrackingConsentVersion: 5,
+  });
+  allow.set(doc(a, grant), {status: 'approved', version: 5});
+  await assertSucceeds(allow.commit());
+  await assertSucceeds(getDoc(doc(b, location)));
 });
 
 test('last seen is writable by the owner and visible only to accepted friends', async () => {
@@ -725,4 +740,48 @@ test('room invitations appear only for the invited member and require an actual 
   await assertFails(getDoc(doc(outsider, notice)));
   await assertFails(setDoc(doc(guest, notice), data));
   await assertFails(setDoc(doc(owner, 'systemNotices/fake'), {title: 'غير مسموح'}));
+});
+
+test('public room shares and support are bound to existing members and a single vote', async () => {
+  const room = 'rooms/popular-one';
+  const voter = 'popular-a';
+  const friend = 'popular-b';
+  const outsider = 'popular-x';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, room), {hostId: voter, title: 'روم شائع', visibility: 'public', active: true});
+    await setDoc(doc(db, room + '/participants/' + voter), {lastSeenAt: Timestamp.now()});
+    await setDoc(doc(db, 'friendships/' + voter + '/friends/' + friend), {status: 'accepted'});
+    await setDoc(doc(db, 'friendships/' + friend + '/friends/' + voter), {status: 'accepted'});
+  });
+  const a = testEnv.authenticatedContext(voter).firestore();
+  const b = testEnv.authenticatedContext(friend).firestore();
+  const x = testEnv.authenticatedContext(outsider).firestore();
+  const notice = 'users/' + friend + '/roomNotices/popular-one';
+  const payload = {roomName: 'روم شائع', sharedBy: voter, createdAt: serverTimestamp()};
+  await assertSucceeds(setDoc(doc(a, notice), payload));
+  await assertSucceeds(getDoc(doc(b, notice)));
+  await assertFails(getDoc(doc(x, notice)));
+  await assertFails(setDoc(doc(a, 'users/' + outsider + '/roomNotices/popular-one'), payload));
+  await assertFails(setDoc(doc(a, notice), {...payload, roomName: 'مزور'}));
+
+  const rooms = await assertSucceeds(getDocs(query(collection(b, 'rooms'), where('visibility', '==', 'public'))));
+  assert.ok(rooms.docs.some((entry) => entry.id === 'popular-one'));
+  const count = await assertSucceeds(getCountFromServer(query(collection(b, room + '/participants'),
+    where('lastSeenAt', '>=', Timestamp.fromMillis(Date.now() - 100000)))));
+  assert.equal(count.data().count, 1);
+
+  const vote = room + '/supporters/' + voter;
+  await assertFails(updateDoc(doc(a, room), {supportCount: 99}));
+  await assertFails(setDoc(doc(a, vote), {createdAt: serverTimestamp()}));
+  const support = writeBatch(a);
+  support.update(doc(a, room), {supportCount: 1});
+  support.set(doc(a, vote), {createdAt: serverTimestamp()});
+  await assertSucceeds(support.commit());
+  await assertFails(getDoc(doc(b, vote)));
+  await assertFails(updateDoc(doc(a, room), {supportCount: 2}));
+  const undo = writeBatch(a);
+  undo.update(doc(a, room), {supportCount: 0});
+  undo.delete(doc(a, vote));
+  await assertSucceeds(undo.commit());
 });

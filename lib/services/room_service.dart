@@ -55,6 +55,54 @@ class RoomService {
     }
   }
 
+  Future<void> shareWithFriend(String roomId, String friendUid) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) throw StateError('يجب تسجيل الدخول.');
+    final roomRef = _firestore.collection('rooms').doc(roomId);
+    final notice = _personalRooms(friendUid, 'roomNotices').doc(roomId);
+    await _firestore.runTransaction((transaction) async {
+      final room = (await transaction.get(roomRef)).data();
+      if (room == null || room['active'] != true) throw StateError('الغرفة غير متاحة.');
+      final isPrivate = room['visibility'] == 'private';
+      if (isPrivate) {
+        if (room['hostId'] != uid) throw StateError('صاحب الغرفة هو من يرسل الدعوات الخاصة.');
+        final members = room['memberIds'] as List<dynamic>? ?? [];
+        if (!members.contains(friendUid)) {
+          transaction.update(roomRef, {
+            'memberIds': FieldValue.arrayUnion([friendUid]),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }
+      transaction.set(notice, {
+        'roomName': room['title'],
+        'createdAt': FieldValue.serverTimestamp(),
+        if (!isPrivate) 'sharedBy': uid,
+      });
+    });
+  }
+
+  Stream<bool> watchSupport(String roomId, String uid) => _firestore.collection('rooms')
+      .doc(roomId).collection('supporters').doc(uid).snapshots()
+      .map((snapshot) => snapshot.exists);
+
+  Future<void> setSupport(String roomId, bool support) async {
+    final uid = _auth.currentUser?.uid;
+    if (uid == null) throw StateError('يجب تسجيل الدخول.');
+    final room = _firestore.collection('rooms').doc(roomId);
+    final vote = room.collection('supporters').doc(uid);
+    await _firestore.runTransaction((transaction) async {
+      final existing = await transaction.get(vote);
+      if (existing.exists == support) return;
+      transaction.update(room, {'supportCount': FieldValue.increment(support ? 1 : -1)});
+      if (support) {
+        transaction.set(vote, {'createdAt': FieldValue.serverTimestamp()});
+      } else {
+        transaction.delete(vote);
+      }
+    });
+  }
+
   static String roomIdForName(String name) {
     var hash = 0;
     for (final unit in name.codeUnits) {

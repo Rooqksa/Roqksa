@@ -34,6 +34,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   final _draft = TextEditingController();
   final _focus = FocusNode();
   late final _uid = FirebaseAuth.instance.currentUser!.uid;
+  final _tracking = RoomTrackingService();
+  late final _settings = _tracking.profile(_uid).snapshots();
+  bool _changingPrivacy = false;
   late Future<Stream<QuerySnapshot<Map<String, dynamic>>>> _messages = _open();
   late DocumentReference<Map<String, dynamic>> _chat;
   ChatDocument? _reply;
@@ -75,11 +78,58 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     }
   }
 
+  Future<void> _trackingAction(bool allow) async {
+    if (_changingPrivacy) return;
+    setState(() => _changingPrivacy = true);
+    try {
+      if (allow) {
+        await _tracking.allowFriend(_uid, widget.peer);
+      } else {
+        await _tracking.setVisibility(_uid, false);
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(allow ? 'سمحت لهذا الصديق برؤية رومك العام.' : 'تم إخفاء تتبّع رومك.'),
+      ));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تحديث إعداد التتبع.')),
+      );
+    } finally {
+      if (mounted) setState(() => _changingPrivacy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
       appBar: AppBar(
+        actions: [
+          StreamBuilder(
+            stream: _settings,
+            builder: (context, snapshot) {
+              final enabled = snapshot.data?.data()?['roomTrackingAllowed'] == true;
+              return PopupMenuButton<bool>(
+                tooltip: 'إعدادات المحادثة',
+                enabled: !_changingPrivacy && snapshot.hasData && !snapshot.hasError,
+                onSelected: _trackingAction,
+                itemBuilder: (_) => [
+                  const PopupMenuItem(value: true, child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.visibility_outlined),
+                    title: Text('السماح لهذا الصديق بالتتبّع'),
+                  )),
+                  PopupMenuItem(value: false, enabled: enabled, child: const ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.visibility_off_outlined),
+                    title: Text('إخفاء التتبّع'),
+                    subtitle: Text('عن جميع الأصدقاء'),
+                  )),
+                ],
+              );
+            },
+          ),
+        ],
         title: TextButton(
           onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
             builder: (_) => PublicProfileScreen(userId: widget.peer),
@@ -105,7 +155,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           }
           if (!opening.hasData) return const Center(child: CircularProgressIndicator());
           return Column(children: [
-            _TrackingPanel(uid: _uid, peer: widget.peer, onJoinRoom: widget.onJoinRoom),
+            _TrackingPanel(uid: _uid, peer: widget.peer, peerName: widget.name, onJoinRoom: widget.onJoinRoom),
             Expanded(child: StreamBuilder(
               stream: opening.data,
               builder: (context, snapshot) {
@@ -213,9 +263,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 }
 
 class _TrackingPanel extends StatefulWidget {
-  const _TrackingPanel({required this.uid, required this.peer, this.onJoinRoom});
+  const _TrackingPanel({required this.uid, required this.peer, required this.peerName, this.onJoinRoom});
   final String uid;
   final String peer;
+  final String peerName;
   final JoinTrackedRoom? onJoinRoom;
 
   @override
@@ -224,12 +275,12 @@ class _TrackingPanel extends StatefulWidget {
 
 class _TrackingPanelState extends State<_TrackingPanel> {
   final _service = RoomTrackingService();
-  late final _ownerSettings = _service.profile(widget.uid).snapshots();
-  late final _peerSettings = _service.profile(widget.peer).snapshots();
+  late final _ownerSettings = _service.profile(widget.uid).snapshots(includeMetadataChanges: true);
+  late final _peerSettings = _service.profile(widget.peer).snapshots(includeMetadataChanges: true);
   late final _incoming = _service.grant(widget.uid, widget.peer);
   late final _outgoing = _service.grant(widget.peer, widget.uid);
-  late final _incomingStream = _incoming.snapshots();
-  late final _outgoingStream = _outgoing.snapshots();
+  late final _incomingStream = _incoming.snapshots(includeMetadataChanges: true);
+  late final _outgoingStream = _outgoing.snapshots(includeMetadataChanges: true);
   bool _busy = false;
 
   Future<void> _change(Future<void> Function() action) async {
@@ -249,7 +300,7 @@ class _TrackingPanelState extends State<_TrackingPanel> {
   Widget _watch(Stream<ChatDocument> stream, Widget Function(Map<String, dynamic>?) builder) =>
       StreamBuilder<ChatDocument>(
         stream: stream,
-        builder: (context, snapshot) => snapshot.hasData
+        builder: (context, snapshot) => snapshot.hasData && snapshot.data?.metadata.isFromCache == false
           ? builder(snapshot.data!.data()) : const SizedBox.shrink(),
       );
 
@@ -264,6 +315,7 @@ class _TrackingPanelState extends State<_TrackingPanel> {
         final incomingStatus = incoming?['version'] == ownVersion ? (incoming?['status']) : null;
         final following = peer?['roomTrackingAllowed'] == true && outgoingStatus == 'approved';
         return Column(children: [
+          if (following) _TrackedRoom(peer: widget.peer, peerName: widget.peerName, onJoinRoom: widget.onJoinRoom),
           Wrap(spacing: 4, children: [
             if (peer?['roomTrackingAllowed'] == true)
               TextButton.icon(
@@ -276,12 +328,6 @@ class _TrackingPanelState extends State<_TrackingPanel> {
                   'pending' => 'إلغاء طلب التتبّع',
                   _ => 'طلب تتبّع الروم',
                 }),
-              ),
-            if (owner != null)
-              TextButton.icon(
-                onPressed: _busy ? null : () => _change(() => _service.setVisibility(widget.uid, !enabled)),
-                icon: Icon(enabled ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-                label: Text(enabled ? 'إخفاء تتبّع رومي' : 'السماح بطلب التتبّع'),
               ),
           ]),
           if (enabled && incomingStatus == 'pending')
@@ -296,15 +342,15 @@ class _TrackingPanelState extends State<_TrackingPanel> {
           if (enabled && incomingStatus == 'approved')
             TextButton(onPressed: _busy ? null : () => _change(_incoming.delete),
               child: const Text('سحب إذن هذا الصديق')),
-          if (following) _TrackedRoom(peer: widget.peer, onJoinRoom: widget.onJoinRoom),
         ]);
       }))));
 
 }
 
 class _TrackedRoom extends StatefulWidget {
-  const _TrackedRoom({required this.peer, this.onJoinRoom});
+  const _TrackedRoom({required this.peer, required this.peerName, this.onJoinRoom});
   final String peer;
+  final String peerName;
   final JoinTrackedRoom? onJoinRoom;
 
   @override
@@ -312,7 +358,7 @@ class _TrackedRoom extends StatefulWidget {
 }
 
 class _TrackedRoomState extends State<_TrackedRoom> {
-  late Stream<ChatDocument> _location = RoomTrackingService().location(widget.peer).snapshots();
+  late Stream<ChatDocument> _location = RoomTrackingService().location(widget.peer).snapshots(includeMetadataChanges: true);
   late final Timer _expiry;
   bool _joining = false;
 
@@ -347,26 +393,68 @@ class _TrackedRoomState extends State<_TrackedRoom> {
   Widget build(BuildContext context) => StreamBuilder<ChatDocument>(
     stream: _location,
     builder: (context, snapshot) {
-      final data = snapshot.data?.data();
+      final data = snapshot.data?.metadata.isFromCache == false ? snapshot.data?.data() : null;
       final updated = data?['updatedAt'] as Timestamp?;
       final room = data?['roomId'] as String?;
       if (snapshot.hasError) {
         return TextButton(
-          onPressed: () => setState(() => _location = RoomTrackingService().location(widget.peer).snapshots()),
+          onPressed: () => setState(() => _location = RoomTrackingService().location(widget.peer).snapshots(includeMetadataChanges: true)),
           child: const Text('تحديث حالة الروم'),
         );
       }
       if (room == null || updated == null ||
           DateTime.now().difference(updated.toDate()).inSeconds >= 100) {
-        return const Text('صديقك خارج الروم الآن');
+        return const SizedBox.shrink();
       }
-      return ListTile(
-        dense: true,
-        leading: const Icon(Icons.graphic_eq),
-        title: const Text('صديقك في روم صوتي الآن'),
-        trailing: TextButton(
-          onPressed: _joining || widget.onJoinRoom == null ? null : () => _join(room),
-          child: const Text('الذهاب للروم'),
+      return _RoomActivityBanner(
+        key: ValueKey(room),
+        roomId: room,
+        peerName: widget.peerName,
+        onTap: _joining || widget.onJoinRoom == null ? null : () => _join(room),
+      );
+    },
+  );
+}
+
+class _RoomActivityBanner extends StatefulWidget {
+  const _RoomActivityBanner({
+    super.key, required this.roomId, required this.peerName, this.onTap,
+  });
+
+  final String roomId;
+  final String peerName;
+  final VoidCallback? onTap;
+
+  @override
+  State<_RoomActivityBanner> createState() => _RoomActivityBannerState();
+}
+
+class _RoomActivityBannerState extends State<_RoomActivityBanner> {
+  late final _room = FirebaseFirestore.instance.collection('rooms')
+      .doc(widget.roomId).snapshots(includeMetadataChanges: true);
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: _room,
+    builder: (context, snapshot) {
+      final data = snapshot.data?.metadata.isFromCache == false ? snapshot.data?.data() : null;
+      final title = data?['title'];
+      if (data?['visibility'] != 'public' || data?['active'] != true || title is! String) {
+        return const SizedBox.shrink();
+      }
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+        child: Material(
+          color: const Color(0xFF124540),
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: ListTile(
+            dense: true,
+            leading: const Icon(Icons.graphic_eq_rounded, color: Color(0xFF72E8D8)),
+            title: Text('${widget.peerName} يدردش في $title', maxLines: 2, overflow: TextOverflow.ellipsis),
+            trailing: widget.onTap == null ? null : const Icon(Icons.chevron_left),
+            onTap: widget.onTap,
+          ),
         ),
       );
     },
