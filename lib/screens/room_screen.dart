@@ -50,6 +50,9 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   bool _voiceConnecting = false, _voiceJoined = false, _micMuted = false;
+  bool _noiseIsolation = false;
+  RoomVoiceEcho _voiceEcho = RoomVoiceEcho.off;
+  bool _changingVoiceEffects = false;
   late final _inboxUid = _currentUser?.uid;
   late final _inbox = _inboxUid == null ? null : DirectChatService().conversations(_inboxUid);
   final _speaking = <int, Timer>{};
@@ -454,6 +457,7 @@ class _RoomScreenState extends State<RoomScreen> {
     }
     final micMode = _roomData?['micMode'] as String? ?? 'open';
     final hostId = _roomData?['hostId'] as String?;
+    _voiceService.prepareMicrophoneEffects();
     try {
       final seatIndex = await _resolveSeatIndex();
       if (micMode == 'approval' && user.uid != hostId) {
@@ -665,7 +669,13 @@ class _RoomScreenState extends State<RoomScreen> {
         channelName: _roomDocumentId,
         roomAudioMuted: !speakerEnabled,
         onLocalJoin: () {
-          if (mounted) setState(() => _voiceJoined = true);
+          if (mounted) {
+            setState(() {
+              _voiceJoined = true;
+              _noiseIsolation = false;
+              _voiceEcho = RoomVoiceEcho.off;
+            });
+          }
         },
         onRemoteUserJoined: (uid) {
           if (mounted) setState(() => _remoteUsers++);
@@ -1594,6 +1604,90 @@ class _RoomScreenState extends State<RoomScreen> {
     )),
   );
 
+  Future<void> _showVoiceEffects() => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    backgroundColor: const Color(0xFF202236),
+    builder: (context) => StatefulBuilder(
+      builder: (context, updateSheet) {
+        Future<void> apply(Future<void> Function() change, VoidCallback commit) async {
+          if (_changingVoiceEffects || !_voiceService.isJoined) return;
+          updateSheet(() => _changingVoiceEffects = true);
+          try {
+            await change();
+            if (mounted) setState(commit);
+          } catch (error) {
+            debugPrint('Room voice effect failed: $error');
+            if (mounted) {
+              ScaffoldMessenger.of(this.context).showSnackBar(
+                const SnackBar(content: Text('تعذر تطبيق المؤثر الصوتي في جلسة المايك الحالية.')),
+              );
+            }
+          } finally {
+            _changingVoiceEffects = false;
+            if (context.mounted) updateSheet(() {});
+          }
+        }
+
+        final enabled = _voiceService.isJoined && !_changingVoiceEffects;
+        const labels = {
+          RoomVoiceEcho.off: 'طبيعي',
+          RoomVoiceEcho.artist: 'فنان',
+          RoomVoiceEcho.poet: 'شاعر',
+        };
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: ListView(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              children: [
+                const ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.graphic_eq_rounded, color: aqua),
+                  title: Text('مؤثرات الصوت', style: TextStyle(fontWeight: FontWeight.bold)),
+                ),
+                if (!_voiceService.isJoined)
+                  const Padding(
+                    padding: EdgeInsets.only(bottom: 8),
+                    child: Text('شغّل المايك لتعديل الصوت الذي يسمعه أهل الروم.'),
+                  ),
+                SwitchListTile.adaptive(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('عزل الضوضاء'),
+                  subtitle: const Text('يخفّف أصوات الخلفية من المايك'),
+                  value: _noiseIsolation,
+                  onChanged: enabled ? (value) => apply(
+                    () => _voiceService.setNoiseIsolation(value),
+                    () => _noiseIsolation = value,
+                  ) : null,
+                ),
+                const SizedBox(height: 12),
+                const Text('الصدى', style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  children: [
+                    for (final echo in RoomVoiceEcho.values)
+                      ChoiceChip(
+                        label: Text(labels[echo]!),
+                        selected: _voiceEcho == echo,
+                        onSelected: enabled && _voiceEcho != echo ? (_) => apply(
+                          () => _voiceService.setEcho(echo),
+                          () => _voiceEcho = echo,
+                        ) : null,
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    ),
+  );
+
   void _toolsSheet() => showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -1612,6 +1706,7 @@ class _RoomScreenState extends State<RoomScreen> {
           action: () => unawaited(sendMessage(quickText: '✨ رقم الحظ: ${1 + math.Random().nextInt(100)}'))),
         (name: 'الرموز', icon: Icons.emoji_emotions_outlined, color: const Color(0xFF8A5244), action: _emojiSheet),
         (name: 'خيارات الروم', icon: Icons.tune_rounded, color: const Color(0xFF3C617F), action: _roomMenu),
+        (name: 'مؤثرات الصوت', icon: Icons.graphic_eq_rounded, color: const Color(0xFF426C77), action: _showVoiceEffects),
       ];
       const games = ['كيرم', 'لودو', 'جاكارو مجنونة', 'جاكارو عادية', 'كاندي', 'من سيربح المليون؟'];
       const icons = [Icons.album_outlined, Icons.casino, Icons.bolt, Icons.style, Icons.icecream_outlined, Icons.emoji_events_outlined];
