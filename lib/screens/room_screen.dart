@@ -12,6 +12,8 @@ import '../services/room_tracking_service.dart';
 import '../services/room_photo.dart';
 import '../services/friends_service.dart';
 import '../services/room_service.dart';
+import '../services/tribe_service.dart';
+import '../widgets/tribe_controls.dart';
 import '../widgets/room_thumbnail.dart';
 import '../widgets/tribe_profile_section.dart';
 import 'public_profile_screen.dart';
@@ -41,6 +43,11 @@ class RoomScreen extends StatefulWidget {
 
 class _RoomScreenState extends State<RoomScreen> {
   bool _voiceConnecting = false, _voiceJoined = false, _micMuted = false;
+  final _speaking = <int, Timer>{};
+  final _rtcUids = <String, int>{};
+  final _chatMembers = <String, Future<({String? photo, int? vip, Tribe? tribe})>>{};
+  bool _movingSeat = false;
+  bool get _allowSeatMoves => _roomData?['allowSeatMoves'] == true;
   bool _voiceReconnecting = false;
   bool speakerEnabled = true;
   int _remoteUsers = 0;
@@ -215,6 +222,7 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void dispose() {
     _presenceHeartbeat?.cancel();
+    _clearSpeech();
     _trackingSettings?.cancel();
     final trackingSession = _trackingSession;
     final trackingUid = _presenceRef?.id;
@@ -271,50 +279,29 @@ class _RoomScreenState extends State<RoomScreen> {
       FirebaseFirestore.instance.collection('rooms')
           .doc(_roomDocumentId);
 
-  Future<int> _resolveSeatIndex() async {
+  Future<int> _resolveSeatIndex({int? preferred}) async {
     final user = _currentUser;
     if (user == null) throw StateError('سجّل الدخول أولاً.');
     final configuredCapacity = (_roomData?['seatCount'] as int?) ?? _seatCounts[seatLayout];
     final capacity = math.min(configuredCapacity, _seatCounts[seatLayout]);
     final snapshot = await _roomRef.collection('participants').get();
     final now = DateTime.now();
-    final others = snapshot.docs.where((doc) {
-      if (doc.id == user.uid) return false;
-      final lastSeen = doc.data()['lastSeenAt'];
-      return lastSeen is Timestamp &&
-          now.difference(lastSeen.toDate()).inSeconds <= 100;
-    }).toList()
-      ..sort((a, b) {
-        final at = a.data()['joinedAt'];
-        final bt = b.data()['joinedAt'];
-        if (at is! Timestamp || bt is! Timestamp) return 0;
-        return at.compareTo(bt);
-      });
-    final lockedSeats = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
-    final occupied = <int>{...lockedSeats};
-    final unassigned = <QueryDocumentSnapshot<Map<String, dynamic>>>[];
-    for (final doc in others) {
-      final rawSeat = doc.data()['seatIndex'];
-      if (rawSeat is int && rawSeat >= 0 && rawSeat < capacity &&
-          !occupied.contains(rawSeat)) {
-        occupied.add(rawSeat);
-      } else {
-        unassigned.add(doc);
+    final occupied = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
+    for (final doc in snapshot.docs) {
+      if (doc.id == user.uid) continue;
+      final data = doc.data();
+      final lastSeen = data['lastSeenAt'];
+      final seat = data['displaySeatIndex'] ?? data['seatIndex'];
+      if (lastSeen is Timestamp && now.difference(lastSeen.toDate()).inSeconds < 100 && seat is int) {
+        occupied.add(seat);
       }
     }
-    for (var index = 0; index < unassigned.length; index++) {
-      var next = 0;
-      while (next < capacity && occupied.contains(next)) {
-        next++;
+    final desired = preferred ?? requestedSeat;
+    if (desired >= 0) {
+      if (desired >= capacity || occupied.contains(desired)) {
+        throw StateError('المقعد ${desired + 1} لم يعد متاحاً.');
       }
-      if (next < capacity) occupied.add(next);
-    }
-
-    if (requestedSeat >= 0) {
-      if (requestedSeat >= capacity || occupied.contains(requestedSeat)) {
-        throw StateError('المقعد ${requestedSeat + 1} لم يعد متاحاً. اختر مقعداً آخر.');
-      }
-      return requestedSeat;
+      return desired;
     }
     for (var seat = 0; seat < capacity; seat++) {
       if (!occupied.contains(seat)) return seat;
@@ -325,11 +312,63 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _assignMySeat(int seatIndex) async {
     final user = _currentUser;
     if (user == null) throw StateError('انتهت جلسة تسجيل الدخول.');
-    await _joinRoomPresence();
-    await _roomRef.collection('participants').doc(user.uid).update({
-      'seatIndex': seatIndex,
-      'lastSeenAt': FieldValue.serverTimestamp(),
+    if (_presenceName == null) await _joinRoomPresence();
+    if (!mounted) return;
+    final presence = _roomRef.collection('participants').doc(user.uid);
+    if (_allowSeatMoves) {
+      await _claimSeatPosition(presence, seatIndex, authorizeSeat: true);
+    } else {
+      await presence.update({
+        'seatIndex': seatIndex,
+        'lastSeenAt': FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
+  Future<void> _claimSeatPosition(
+    DocumentReference<Map<String, dynamic>> presence, int index, {bool authorizeSeat = false}
+  ) async {
+    final seat = await _resolveSeatIndex(preferred: index);
+    final claim = _roomRef.collection('seatClaims').doc(seat.toString());
+    await FirebaseFirestore.instance.runTransaction((transaction) async {
+      final member = (await transaction.get(presence)).data();
+      final holderUid = (await transaction.get(claim)).data()?['uid'];
+      if (member == null || (!authorizeSeat && member['seatIndex'] is! int)) {
+        throw StateError('اصعد للمايك أولاً.');
+      }
+      if (holderUid is String && holderUid != presence.id) {
+        final holderRef = _roomRef.collection('participants').doc(holderUid);
+        final holder = (await transaction.get(holderRef)).data();
+        final seen = holder?['lastSeenAt'];
+        if (holder?['displaySeatIndex'] == seat && seen is Timestamp &&
+            DateTime.now().difference(seen.toDate()).inSeconds < 100) {
+          throw StateError('المقعد مشغول.');
+        }
+      }
+      if (!mounted) throw StateError('غادرت الغرفة.');
+      transaction.set(claim, {'uid': presence.id});
+      transaction.update(presence, {
+        if (authorizeSeat) 'seatIndex': seat,
+        // The original seat authorizes Agora. Moving only changes the displayed position.
+        'displaySeatIndex': seat,
+        'lastSeenAt': FieldValue.serverTimestamp(),
+      });
     });
+  }
+
+  Future<void> _moveToSeat(int seat) async {
+    final presence = _presenceRef;
+    if (_movingSeat || !_allowSeatMoves || !_voiceJoined || presence == null) return;
+    _movingSeat = true;
+    try {
+      await _claimSeatPosition(presence, seat);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر الانتقال. اختر مقعداً فارغاً ومفتوحاً.')),
+      );
+    } finally {
+      _movingSeat = false;
+    }
   }
 
   Future<void> _handleMicAction() async {
@@ -523,6 +562,26 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
+  void _onSpeechDetected(int uid) {
+    if (!mounted || !_voiceJoined) return;
+    final owner = _currentUser?.uid;
+    if (_micMuted && owner != null &&
+        uid == _rtcUids.putIfAbsent(owner, () => AgoraVoiceService.rtcUidFor(owner))) return;
+    final previous = _speaking[uid];
+    previous?.cancel();
+    _speaking[uid] = Timer(const Duration(milliseconds: 750), () {
+      if (mounted) setState(() => _speaking.remove(uid));
+    });
+    if (previous == null) setState(() {});
+  }
+
+  void _clearSpeech() {
+    for (final timer in _speaking.values) {
+      timer.cancel();
+    }
+    _speaking.clear();
+  }
+
   Future<void> _toggleVoice() async {
     if (_voiceConnecting) return;
     if (_voiceJoined) {
@@ -553,6 +612,7 @@ class _RoomScreenState extends State<RoomScreen> {
         onRemoteUserLeft: (uid) {
           if (mounted) setState(() => _remoteUsers = math.max(0, _remoteUsers - 1));
         },
+        onSpeechDetected: _onSpeechDetected,
         onConnectionStateChanged: (state) {
           if (!mounted) return;
           final wasReconnecting = _voiceReconnecting;
@@ -561,6 +621,7 @@ class _RoomScreenState extends State<RoomScreen> {
             if (state == ConnectionStateType.connectionStateFailed ||
                 state == ConnectionStateType.connectionStateDisconnected) {
               _voiceJoined = false;
+              _clearSpeech();
               _voiceConnecting = false;
             } else if (state == ConnectionStateType.connectionStateConnected) {
               _voiceJoined = true;
@@ -974,25 +1035,11 @@ class _RoomScreenState extends State<RoomScreen> {
             final configuredCapacity = (_roomData?['seatCount'] as int?) ?? points.length;
             final visiblePoints = points.take(math.min(points.length, configuredCapacity)).toList();
             final seatMembers = List<Map<String, dynamic>?>.filled(visiblePoints.length, null);
-            final unassignedMembers = <Map<String, dynamic>>[];
             for (final member in members) {
-              final rawSeat = member['seatIndex'];
+              final rawSeat = member['displaySeatIndex'] ?? member['seatIndex'];
               if (rawSeat is int && rawSeat >= 0 && rawSeat < seatMembers.length &&
                   seatMembers[rawSeat] == null) {
                 seatMembers[rawSeat] = member;
-              } else {
-                unassignedMembers.add(member);
-              }
-            }
-            var nextFreeSeat = 0;
-            for (final member in unassignedMembers) {
-              while (nextFreeSeat < seatMembers.length &&
-                  seatMembers[nextFreeSeat] != null) {
-                nextFreeSeat++;
-              }
-              if (nextFreeSeat < seatMembers.length) {
-                seatMembers[nextFreeSeat] = member;
-                nextFreeSeat++;
               }
             }
             return Column(children: [
@@ -1072,10 +1119,12 @@ class _RoomScreenState extends State<RoomScreen> {
     final photoUrl = member?['photoUrl'] as String? ?? '';
     final memberUid = member?['uid'];
     final isMe = memberUid != null && memberUid == _currentUser?.uid;
+    final speaking = memberUid is String && (!isMe || !_micMuted) &&
+        _speaking.containsKey(_rtcUids.putIfAbsent(memberUid, () => AgoraVoiceService.rtcUidFor(memberUid)));
     final lockedSeats = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
     final seatLocked = lockedSeats.contains(index);
     return Tooltip(
-      message: seatLocked ? 'مقعد مقفل' : occupied ? name : 'مقعد فارغ',
+      message: speaking ? '$name يتحدث' : seatLocked ? 'مقعد مقفل' : occupied ? name : 'مقعد فارغ',
       child: InkWell(
         borderRadius: BorderRadius.circular(50),
         onTap: () {
@@ -1086,6 +1135,16 @@ class _RoomScreenState extends State<RoomScreen> {
             return;
           }
           if (!occupied) {
+            if (_voiceJoined) {
+              if (_allowSeatMoves) {
+                unawaited(_moveToSeat(index));
+              } else {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('التنقّل بين المقاعد مغلق في هذا الروم.')),
+                );
+              }
+              return;
+            }
             setState(() => requestedSeat = index);
             final micMode = _roomData?['micMode'] as String? ?? 'open';
             final message = !_roomMetadataLoaded || _roomMetadataLoadFailed
@@ -1120,11 +1179,12 @@ class _RoomScreenState extends State<RoomScreen> {
                       shape: BoxShape.circle,
                       color: seatLocked ? const Color(0x266996AA) : const Color(0x42938AA5),
                       border: Border.all(
-                        color: occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
-                        width: occupied ? 2 : 1,
+                        color: speaking ? green : occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
+                        width: speaking ? 3 : occupied ? 2 : 1,
                       ),
                       boxShadow: occupied
-                          ? [BoxShadow(color: aqua.withOpacity(.18), blurRadius: 12)]
+                          ? [BoxShadow(color: speaking ? green.withOpacity(.55) : aqua.withOpacity(.18),
+                            blurRadius: speaking ? 16 : 12, spreadRadius: speaking ? 1 : 0)]
                           : null,
                     ),
                     child: ClipOval(
@@ -1137,6 +1197,15 @@ class _RoomScreenState extends State<RoomScreen> {
                                   color: Colors.white.withOpacity(seatLocked ? .85 : .55), size: d * .55),
                     ),
                   ),
+                  if (speaking)
+                    const PositionedDirectional(
+                      top: 0, end: 0,
+                      child: CircleAvatar(
+                        radius: 10,
+                        backgroundColor: Color(0xFF124637),
+                        child: Icon(Icons.graphic_eq_rounded, size: 15, color: green),
+                      ),
+                    ),
                   if (memberUid is String && memberUid.isNotEmpty)
                     Positioned(
                       left: 0,
@@ -1181,6 +1250,104 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
+  Future<({String? photo, int? vip, Tribe? tribe})> _loadChatMember(String uid) async {
+    final profile = FriendsService().loadPublicProfile(uid).catchError((Object _) => null);
+    final tribe = const TribeService().forMember(uid).catchError((Object _) => null);
+    final data = await profile;
+    final vip = data?['vipLevel'];
+    return (
+      photo: data?['photoUrl'] as String?,
+      vip: vip is int && vip > 0 ? vip : null,
+      tribe: await tribe,
+    );
+  }
+
+  Widget _roomMessage(Map<String, dynamic> data) {
+    final uid = data['senderId'];
+    final name = data['senderName'] as String?;
+    final text = data['text'] as String? ?? '';
+    if (uid is! String || name == null) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: _messageBubble(text),
+      );
+    }
+
+    return FutureBuilder(
+      future: _chatMembers.putIfAbsent(uid, () => _loadChatMember(uid)),
+      builder: (context, snapshot) {
+        final member = snapshot.data;
+        final photo = member?.photo;
+        final vip = member?.vip;
+        final tribe = member?.tribe;
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                CircleAvatar(
+                  radius: 16,
+                  foregroundImage: photo != null && photo.startsWith('https://') ? NetworkImage(photo) : null,
+                  backgroundColor: const Color(0xFF214745),
+                  child: const Icon(Icons.person_outline, size: 16),
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 3,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(name, style: const TextStyle(
+                          color: Color(0xFFB1EFE3), fontWeight: FontWeight.w800, fontSize: 13)),
+                        if (vip != null)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF5B4028),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                              child: Text('VIP $vip', textDirection: TextDirection.ltr,
+                                style: const TextStyle(color: Color(0xFFFFD083), fontSize: 10, fontWeight: FontWeight.bold)),
+                            ),
+                          ),
+                        if (tribe != null)
+                          TribeBadge(
+                            tribe: tribe,
+                            leader: tribe.leaderUid == uid,
+                            compact: true,
+                            onTap: widget.onBrowse == null ? null :
+                              () => unawaited(widget.onBrowse!(TribeScreen(id: tribe.id))),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    _messageBubble(text),
+                  ],
+                )),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _messageBubble(String text) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+    decoration: BoxDecoration(
+      color: const Color(0xA5211B2D),
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Text(text, textDirection: TextDirection.rtl,
+      style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.22)),
+  );
+
   Widget _chatArea() => StreamBuilder(
     stream: _roomMessages,
     builder: (context, snapshot) {
@@ -1192,35 +1359,13 @@ class _RoomScreenState extends State<RoomScreen> {
       }
       final docs = snapshot.data?.docs ?? const [];
       return ListView.builder(
-        padding: const EdgeInsets.fromLTRB(14, 5, 14, 10),
+        reverse: true,
+        padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
         keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         itemCount: _roomMessages == null ? _localMessages.length : docs.length,
-        itemBuilder: (context, index) {
-          final data = _roomMessages == null
-              ? {'text': _localMessages[_localMessages.length - 1 - index]}
-              : docs[index].data();
-          return Align(
-            alignment: Alignment.centerRight,
-            child: Container(
-              margin: const EdgeInsets.only(bottom: 6),
-              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
-              decoration: BoxDecoration(
-                color: const Color(0xA5211B2D),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text.rich(
-                TextSpan(children: [
-                  if (data['senderName'] != null)
-                    TextSpan(text: '${data['senderName']}  ',
-                      style: const TextStyle(color: Color(0xFF9DEADE), fontWeight: FontWeight.w800)),
-                  TextSpan(text: data['text'] as String? ?? ''),
-                ]),
-                textDirection: TextDirection.rtl,
-                style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.22),
-              ),
-            ),
-          );
-        },
+        itemBuilder: (context, index) => _roomMessage(_roomMessages == null
+            ? {'text': _localMessages[_localMessages.length - 1 - index]}
+            : docs[index].data()),
       );
     },
   );
@@ -1330,6 +1475,7 @@ class _RoomScreenState extends State<RoomScreen> {
     var category = (_roomData?['category'] as String?) ?? 'عام';
     var visibility = (_roomData?['visibility'] as String?) ?? 'public';
     var micMode = (_roomData?['micMode'] as String?) ?? 'approval';
+    var allowSeatMoves = _allowSeatMoves;
     var seatCount = (_roomData?['seatCount'] as int?) ?? 12;
     var saving = false;
 
@@ -1432,6 +1578,13 @@ class _RoomScreenState extends State<RoomScreen> {
                         if (value != null) setDialogState(() => micMode = value);
                       },
                     ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('السماح بالتنقّل بين مقاعد المايك'),
+                      subtitle: const Text('من صعد للمايك يستطيع الضغط على أي مقعد فارغ للانتقال إليه.'),
+                      value: allowSeatMoves,
+                      onChanged: saving ? null : (value) => setDialogState(() => allowSeatMoves = value),
+                    ),
                     DropdownButtonFormField<int>(
                       value: seatCount,
                       decoration: const InputDecoration(labelText: 'عدد المقاعد'),
@@ -1476,9 +1629,11 @@ class _RoomScreenState extends State<RoomScreen> {
                         final data = doc.data();
                         final lastSeen = data['lastSeenAt'];
                         final claimedSeat = data['seatIndex'];
+                        final displaySeat = data['displaySeatIndex'];
                         return lastSeen is Timestamp &&
                             now.difference(lastSeen.toDate()).inSeconds <= 100 &&
-                            claimedSeat is int && claimedSeat >= seatCount;
+                            ((claimedSeat is int && claimedSeat >= seatCount) ||
+                             (displaySeat is int && displaySeat >= seatCount));
                       });
                       if (seatsBeyondNewCapacity.isNotEmpty) {
                         throw StateError('لا يمكن تقليل المقاعد قبل إخلاء المقاعد الأعلى.');
@@ -1490,6 +1645,7 @@ class _RoomScreenState extends State<RoomScreen> {
                       'category': category,
                       'visibility': visibility,
                       'micMode': micMode,
+                      'allowSeatMoves': allowSeatMoves,
                       'seatCount': seatCount,
                       if (photoChanged) ...{
                         'photoBytes': photo == null ? FieldValue.delete() : Blob(photo!),
