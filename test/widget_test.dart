@@ -1,4 +1,7 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/main.dart';
@@ -6,8 +9,40 @@ import 'package:roqksa/screens/profile_screen.dart';
 import 'package:roqksa/screens/game_screen.dart';
 import 'package:roqksa/screens/room_screen.dart';
 import 'package:roqksa/screens/home_screen.dart';
+import 'package:roqksa/services/room_photo.dart';
 
 void main() {
+  test('a room photo larger than 12 MiB is resized for storage', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const width = 2200;
+    const height = 2000;
+    const rowBytes = width * 3;
+    final image = Uint8List(54 + rowBytes * height);
+    final header = ByteData.sublistView(image);
+    header.setUint16(0, 0x4D42, Endian.little);
+    header.setUint32(2, image.length, Endian.little);
+    header.setUint32(10, 54, Endian.little);
+    header.setUint32(14, 40, Endian.little);
+    header.setUint32(18, width, Endian.little);
+    header.setUint32(22, height, Endian.little);
+    header.setUint16(26, 1, Endian.little);
+    header.setUint16(28, 24, Endian.little);
+    header.setUint32(34, rowBytes * height, Endian.little);
+
+    expect(image.length, greaterThan(12 * 1024 * 1024));
+    final result = await prepareRoomPhoto(image);
+    expect(result.length, lessThanOrEqualTo(64 * 1024));
+    final codec = await ui.instantiateImageCodec(result);
+    final frame = await codec.getNextFrame();
+    try {
+      expect(frame.image.width, 112);
+      expect(frame.image.height, 102);
+    } finally {
+      frame.image.dispose();
+      codec.dispose();
+    }
+  });
+
   testWidgets('minimizing a room keeps its screen alive while browsing the account', (tester) async {
     tester.view.physicalSize = const Size(390, 1000);
     tester.view.devicePixelRatio = 1;
@@ -33,9 +68,12 @@ void main() {
     await tester.tap(find.text('حسابي'));
     await tester.pumpAndSettle();
     expect(find.byType(ProfileScreen), findsOneWidget);
-    expect(find.byIcon(Icons.open_in_full_rounded), findsOneWidget);
+    final miniRoom = find.byTooltip('فتح الروم: $room');
+    expect(miniRoom, findsOneWidget);
+    final size = tester.getSize(miniRoom);
+    expect(size.width, size.height);
 
-    await tester.tap(find.byIcon(Icons.open_in_full_rounded));
+    await tester.tap(miniRoom);
     await tester.pumpAndSettle();
     expect(tester.state(roomFinder), same(roomState));
     expect(find.text('رسالة قبل التصغير'), findsOneWidget);

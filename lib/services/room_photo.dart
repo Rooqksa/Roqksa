@@ -7,43 +7,39 @@ import 'package:file_selector/file_selector.dart';
 Future<Uint8List?> pickRoomPhoto() async {
   final file = await openFile(acceptedTypeGroups: const [
     XTypeGroup(
-      label: 'صور',
-      extensions: ['jpg', 'jpeg', 'png', 'webp'],
-      mimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
-      uniformTypeIdentifiers: ['public.jpeg', 'public.png', 'org.webmproject.webp'],
+      label: 'الصور',
+      mimeTypes: ['image/*'],
+      uniformTypeIdentifiers: ['public.image'],
     ),
   ]);
   if (file == null) return null;
-  if (await file.length() > 12 * 1024 * 1024) {
-    throw StateError('اختر صورة حجمها أقل من 12 ميغابايت.');
-  }
-  final buffer = await ui.ImmutableBuffer.fromUint8List(await file.readAsBytes());
-  try {
-    final descriptor = await ui.ImageDescriptor.encoded(buffer);
-    try {
-      final scale = math.min(1.0, 112 / math.max(descriptor.width, descriptor.height));
-      final codec = await descriptor.instantiateCodec(
-        targetWidth: math.max(1, (descriptor.width * scale).round()),
-        targetHeight: math.max(1, (descriptor.height * scale).round()),
+  return prepareRoomPhoto(await file.readAsBytes());
+}
+
+Future<Uint8List> prepareRoomPhoto(Uint8List bytes) async {
+  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
+  final codec = await ui.instantiateImageCodecWithSize(
+    buffer,
+    getTargetSize: (width, height) {
+      final scale = math.min(1.0, 112 / math.max(width, height));
+      return ui.TargetImageSize(
+        width: math.max(1, (width * scale).round()),
+        height: math.max(1, (height * scale).round()),
       );
-      try {
-        final frame = await codec.getNextFrame();
-        try {
-          final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-          if (data == null || data.lengthInBytes > 64 * 1024) {
-            throw StateError('تعذّر تجهيز الصورة.');
-          }
-          return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-        } finally {
-          frame.image.dispose();
-        }
-      } finally {
-        codec.dispose();
+    },
+  );
+  try {
+    final frame = await codec.getNextFrame();
+    try {
+      final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
+      if (data == null || data.lengthInBytes > 64 * 1024) {
+        throw StateError('تعذّر تجهيز الصورة.');
       }
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
     } finally {
-      descriptor.dispose();
+      frame.image.dispose();
     }
   } finally {
-    buffer.dispose();
+    codec.dispose();
   }
 }

@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import '../services/room_service.dart';
 import '../services/member_presence_service.dart';
 import '../widgets/room_card.dart';
+import '../widgets/room_thumbnail.dart';
 import 'room_screen.dart';
 import 'profile_screen.dart';
 import 'messages_screen.dart';
@@ -24,6 +25,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _browseNavigator = GlobalKey<NavigatorState>();
   ({String name, int? seats, String? id})? _activeRoom;
   bool _roomExpanded = false;
+  ({String? name, Blob? image, String? url})? _activeRoomCard;
   int selectedTab = 1;
   int selectedCategory = 0;
   final List<String> myMoments = [];
@@ -116,6 +118,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     onMinimize: _minimizeRoom,
                     onExit: _closeRoom,
                     onBrowse: _browseFromRoom,
+                    onCardChanged: _updateActiveRoomCard,
                   ),
                 ),
               ),
@@ -770,6 +773,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _closeRoom() => setState(() {
     _roomExpanded = false;
     _activeRoom = null;
+    _activeRoomCard = null;
   });
 
   Future<void> _browseFromRoom(Widget page) async {
@@ -779,37 +783,86 @@ class _HomeScreenState extends State<HomeScreen> {
     ));
   }
 
-  Widget _minimizedRoom(String name) => PositionedDirectional(
-    start: 12,
-    bottom: 70,
-    child: SafeArea(
-      top: false,
-      child: Directionality(
-        textDirection: TextDirection.rtl,
-        child: Material(
-          color: const Color(0xFF24565C),
-          elevation: 5,
-          borderRadius: BorderRadius.circular(20),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            TextButton.icon(
-              onPressed: () => setState(() => _roomExpanded = true),
-              style: TextButton.styleFrom(foregroundColor: Colors.white),
-              icon: const Icon(Icons.open_in_full_rounded, size: 16),
-              label: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 146),
-                child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+  void _updateActiveRoomCard(Map<String, dynamic>? data) {
+    final bytes = data?['photoBytes'];
+    final next = (
+      name: data?['title'] as String?,
+      image: bytes is Blob ? bytes : null,
+      url: data?['photoUrl'] as String?,
+    );
+    if (_activeRoomCard != next) setState(() => _activeRoomCard = next);
+  }
+
+  Widget _minimizedRoom(String fallbackName) {
+    const size = 90.0;
+    final card = _activeRoomCard;
+    final name = card?.name ?? fallbackName;
+    return Positioned(
+      left: 12,
+      bottom: 77,
+      child: SafeArea(
+        top: false,
+        child: SizedBox.square(
+          dimension: size,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: Material(
+                  elevation: 5,
+                  borderRadius: BorderRadius.circular(15),
+                  clipBehavior: Clip.antiAlias,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      RoomThumbnail(
+                        bytes: card?.image?.bytes,
+                        url: card?.url,
+                        size: size,
+                        color: const Color(0xFF24565C),
+                        radius: 0,
+                      ),
+                      Align(
+                        alignment: Alignment.bottomRight,
+                        child: Container(
+                          margin: const EdgeInsets.all(6),
+                          padding: const EdgeInsets.all(3),
+                          decoration: const BoxDecoration(
+                            color: Color(0xAA0A2428),
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(Icons.graphic_eq_rounded, color: purple, size: 17),
+                        ),
+                      ),
+                      Tooltip(
+                        message: 'فتح الروم: $name',
+                        child: InkWell(onTap: () => setState(() => _roomExpanded = true)),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
-            IconButton(
-              tooltip: 'مغادرة الروم',
-              onPressed: _closeRoom,
-              icon: const Icon(Icons.close, color: Colors.white),
-            ),
-          ]),
+              Positioned(
+                left: 0,
+                top: 0,
+                child: Material(
+                  color: const Color(0xCB121C25),
+                  shape: const CircleBorder(),
+                  child: IconButton(
+                    tooltip: 'مغادرة الروم',
+                    onPressed: _closeRoom,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                    icon: const Icon(Icons.close_rounded, size: 19, color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 
   void _showSearch(BuildContext context) {
     showSearch(
