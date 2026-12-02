@@ -12,6 +12,8 @@ import '../services/direct_chat_service.dart';
 import '../services/room_tracking_service.dart';
 import '../services/room_photo.dart';
 import '../services/friends_service.dart';
+import '../services/mic_style_service.dart';
+import '../widgets/mic_seat_style.dart';
 import '../services/room_service.dart';
 import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
@@ -19,6 +21,7 @@ import '../widgets/room_thumbnail.dart';
 import '../widgets/tribe_profile_section.dart';
 import 'public_profile_screen.dart';
 import 'game_screen.dart';
+import 'mic_subscription_screen.dart';
 import 'tribe_screen.dart';
 
 class RoomScreen extends StatefulWidget {
@@ -50,6 +53,8 @@ class _RoomScreenState extends State<RoomScreen> {
   late final _inboxUid = _currentUser?.uid;
   late final _inbox = _inboxUid == null ? null : DirectChatService().conversations(_inboxUid);
   final _speaking = <int, Timer>{};
+  final _micStyles = <String, Stream<({int design, int? rgb})?>>{};
+  late final _subscriptionVisible = const MicStyleService().visibility();
   final _rtcUids = <String, int>{};
   final _chatMembers = <String, Future<({String? photo, int? vip, Tribe? tribe})>>{};
   bool _movingSeat = false;
@@ -63,6 +68,10 @@ class _RoomScreenState extends State<RoomScreen> {
   final messageController = TextEditingController();
   final _messageFocus = FocusNode();
   Stream<QuerySnapshot<Map<String, dynamic>>>? _roomMessages;
+  late final bool _hasSharedChat =
+      Firebase.apps.isNotEmpty && widget.roomId != null && _currentUser != null;
+  late final _entry = _roomRef.collection('messages').doc();
+  Future<void>? _presenceStart;
   final _localMessages = <String>[];
   String? _presenceName;
   bool _sendingRoomMessage = false;
@@ -121,10 +130,6 @@ class _RoomScreenState extends State<RoomScreen> {
     // Load room permissions before enabling the microphone. A failed read
     // must never silently fall back to the open-microphone mode.
     if (Firebase.apps.isNotEmpty) {
-      if (widget.roomId != null && _currentUser != null) {
-        _roomMessages = _roomRef.collection('messages').orderBy('createdAt', descending: true)
-            .limit(50).snapshots();
-      }
       _roomSubscription = FirebaseFirestore.instance
           .collection('rooms').doc(_roomDocumentId)
           .snapshots().listen(
@@ -158,7 +163,16 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  Future<void> _joinRoomPresence() async {
+  Future<void> _joinRoomPresence() {
+    if (_presenceName != null && (!_hasSharedChat || _roomMessages != null)) {
+      return Future<void>.value();
+    }
+    return _presenceStart ??= _startRoomPresence().whenComplete(() {
+      _presenceStart = null;
+    });
+  }
+
+  Future<void> _startRoomPresence() async {
     if (Firebase.apps.isEmpty) return;
     final user = _currentUser;
     if (user == null) return;
@@ -178,25 +192,58 @@ class _RoomScreenState extends State<RoomScreen> {
     } catch (_) {}
     displayName = (displayName == null || displayName.isEmpty) ? 'عضو' : displayName;
     try {
-      final existingPresence = await ref.get();
-      if (!mounted) return;
-      if (existingPresence.exists) {
-        await ref.update({
-          'displayName': displayName,
-          'photoUrl': photoUrl ?? '',
-          'lastSeenAt': FieldValue.serverTimestamp(),
+      Timestamp? joinedAt;
+      if (_hasSharedChat) {
+        await FirebaseFirestore.instance.runTransaction((transaction) async {
+          final previous = await transaction.get(ref);
+          if (!mounted) return;
+          if (previous.data()?['entryId'] == _entry.id) return;
+          final now = FieldValue.serverTimestamp();
+          transaction.set(ref, {
+            'uid': user.uid,
+            'displayName': displayName,
+            'photoUrl': photoUrl ?? '',
+            'joinedAt': now,
+            'lastSeenAt': now,
+            'entryId': _entry.id,
+            if (previous.exists) ...{
+              'seatIndex': FieldValue.delete(),
+              'displaySeatIndex': FieldValue.delete(),
+            },
+          }, SetOptions(merge: true));
+          transaction.set(_entry, {
+            'senderId': user.uid,
+            'senderName': displayName,
+            'kind': 'entry',
+            'createdAt': now,
+          });
         });
+        if (!mounted) return;
+        final entry = await _entry.get(const GetOptions(source: Source.server));
+        final savedTime = entry.data()?['createdAt'];
+        if (savedTime is! Timestamp) throw StateError('تعذر تحديد وقت الدخول.');
+        joinedAt = savedTime;
       } else {
+        final existing = await ref.get();
+        if (!mounted) return;
+        final now = FieldValue.serverTimestamp();
         await ref.set({
           'uid': user.uid,
           'displayName': displayName,
           'photoUrl': photoUrl ?? '',
-          'joinedAt': FieldValue.serverTimestamp(),
-          'lastSeenAt': FieldValue.serverTimestamp(),
-        });
+          'lastSeenAt': now,
+          if (!existing.exists) 'joinedAt': now,
+        }, SetOptions(merge: true));
       }
       if (!mounted) return;
-      setState(() => _presenceName = displayName);
+      setState(() {
+        _presenceName = displayName;
+        if (joinedAt != null) {
+          _roomMessages = _roomRef.collection('messages')
+              .where('createdAt', isGreaterThanOrEqualTo: joinedAt)
+              .orderBy('createdAt', descending: true).limit(50).snapshots();
+        }
+      });
       if (widget.roomId != null) {
         final tracking = RoomTrackingService();
         _trackingSession = FirebaseFirestore.instance.collection('roomLocations').doc().id;
@@ -240,10 +287,17 @@ class _RoomScreenState extends State<RoomScreen> {
     _myMicRequestSubscription?.cancel();
     final presence = _presenceRef;
     if (presence != null) {
-      unawaited(presence.delete().catchError((_) {}));
+      unawaited((_hasSharedChat
+          ? FirebaseFirestore.instance.runTransaction<void>((transaction) async {
+              final state = await transaction.get(presence);
+              if (state.data()?['entryId'] != _entry.id) return;
+              transaction.delete(presence);
+              transaction.delete(_roomRef.collection('micGrants').doc(presence.id));
+            })
+          : presence.delete()).catchError((_) {}));
     }
     final user = _currentUser;
-    if (Firebase.apps.isNotEmpty && user != null) {
+    if (!_hasSharedChat && Firebase.apps.isNotEmpty && user != null) {
       unawaited(_roomRef.collection('micGrants').doc(user.uid)
           .delete().catchError((_) {}));
     }
@@ -674,13 +728,13 @@ class _RoomScreenState extends State<RoomScreen> {
     final name = _presenceName;
     final value = quickText ?? messageController.text.trim();
     if (value.isEmpty || value.length > 500 || _sendingRoomMessage) return;
-    if (_roomMessages == null) {
+    if (!_hasSharedChat) {
       setState(() => _localMessages.add(value));
       if (quickText == null) messageController.clear();
       FocusScope.of(context).unfocus();
       return;
     }
-    if (user == null || name == null) return;
+    if (user == null || name == null || _roomMessages == null) return;
     setState(() => _sendingRoomMessage = true);
     try {
       await _roomRef.collection('messages').add({
@@ -1180,28 +1234,32 @@ class _RoomScreenState extends State<RoomScreen> {
               child: Stack(
                 alignment: Alignment.bottomCenter,
                 children: [
-                  Container(
-                    width: d, height: d,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: seatLocked ? const Color(0x266996AA) : const Color(0x42938AA5),
-                      border: Border.all(
-                        color: speaking ? green : occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
-                        width: speaking ? 3 : occupied ? 2 : 1,
+                  _styledMicSeat(
+                    uid: memberUid is String ? memberUid : null,
+                    size: d,
+                    child: Container(
+                      width: d, height: d,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: seatLocked ? const Color(0x266996AA) : const Color(0x42938AA5),
+                        border: Border.all(
+                          color: speaking ? green : occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
+                          width: speaking ? 3 : occupied ? 2 : 1,
+                        ),
+                        boxShadow: occupied
+                            ? [BoxShadow(color: speaking ? green.withOpacity(.55) : aqua.withOpacity(.18),
+                              blurRadius: speaking ? 16 : 12, spreadRadius: speaking ? 1 : 0)]
+                            : null,
                       ),
-                      boxShadow: occupied
-                          ? [BoxShadow(color: speaking ? green.withOpacity(.55) : aqua.withOpacity(.18),
-                            blurRadius: speaking ? 16 : 12, spreadRadius: speaking ? 1 : 0)]
-                          : null,
-                    ),
-                    child: ClipOval(
-                      child: occupied && hasPhoto
-                          ? Image.network(photoUrl, fit: BoxFit.cover,
-                              errorBuilder: (_, __, ___) => _memberFallback(name, d))
-                          : occupied
-                              ? _memberFallback(name, d)
-                              : Icon(seatLocked ? Icons.lock : Icons.add,
-                                  color: Colors.white.withOpacity(seatLocked ? .85 : .55), size: d * .55),
+                      child: ClipOval(
+                        child: occupied && hasPhoto
+                            ? Image.network(photoUrl, fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => _memberFallback(name, d))
+                            : occupied
+                                ? _memberFallback(name, d)
+                                : Icon(seatLocked ? Icons.lock : Icons.add,
+                                    color: Colors.white.withOpacity(seatLocked ? .85 : .55), size: d * .55),
+                      ),
                     ),
                   ),
                   if (speaking)
@@ -1232,6 +1290,21 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
+  Widget _styledMicSeat({required String? uid, required double size, required Widget child}) {
+    if (uid == null || Firebase.apps.isEmpty) return child;
+    return StreamBuilder<({int design, int? rgb})?>(
+      stream: _micStyles.putIfAbsent(uid, () => const MicStyleService().watch(uid)),
+      builder: (context, snapshot) {
+        final style = snapshot.data;
+        if (style == null || style.design == 0) return child;
+        return SizedBox.square(
+          dimension: size,
+          child: MicSeatStyle(design: style.design, rgb: style.rgb, child: child),
+        );
+      },
+    );
+  }
+
   Widget _memberFallback(String name, double size) {
     final initial = name.trim().isEmpty ? 'ع' : name.trim().substring(0, 1);
     return Container(
@@ -1258,6 +1331,33 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget _roomMessage(Map<String, dynamic> data) {
     final uid = data['senderId'];
     final name = data['senderName'] as String?;
+    if (data['kind'] == 'entry' && name != null) {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Align(
+          alignment: Alignment.centerRight,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: const Color(0xD81B373A),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: const Color(0x7063C9BB)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                const Icon(Icons.login_rounded, size: 16, color: aqua),
+                const SizedBox(width: 7),
+                Flexible(child: Text(
+                  'دخل $name الروم',
+                  textDirection: TextDirection.rtl,
+                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                )),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
     final text = data['text'] as String? ?? '';
     if (uid is! String || name == null) {
       return Align(
@@ -1341,7 +1441,9 @@ class _RoomScreenState extends State<RoomScreen> {
       style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.34)),
   );
 
-  Widget _chatArea() => StreamBuilder(
+  Widget _chatArea() => _hasSharedChat && _roomMessages == null
+      ? Center(child: TextButton(onPressed: _joinRoomPresence, child: const Text('تحميل محادثة الروم')))
+      : StreamBuilder(
     stream: _roomMessages,
     builder: (context, snapshot) {
       if (snapshot.hasError) {
@@ -1423,7 +1525,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 style: const TextStyle(color: Colors.white, fontSize: 16),
                 decoration: InputDecoration(
                   counterText: '',
-                  hintText: _roomMessages == null ? 'دردشة محلية…' : 'اكتب في الروم…',
+                  hintText: !_hasSharedChat ? 'دردشة محلية…' : 'اكتب في الروم…',
                   hintStyle: const TextStyle(color: Colors.white70, fontSize: 14),
                   filled: true,
                   fillColor: const Color(0x432C2637),
@@ -1438,7 +1540,7 @@ class _RoomScreenState extends State<RoomScreen> {
               if (_messageFocus.hasFocus || messageController.text.trim().isNotEmpty)
                 _roomButton(
                   Icons.send_rounded, 'إرسال إلى الروم',
-                  _sendingRoomMessage || (_roomMessages != null && _presenceName == null) ? null : sendMessage,
+                  _sendingRoomMessage || (_hasSharedChat && _roomMessages == null) ? null : sendMessage,
                   color: const Color(0xFFACEEE1),
                 )
               else ...[
@@ -1524,6 +1626,24 @@ class _RoomScreenState extends State<RoomScreen> {
               const ListTile(title: Text('الأدوات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
               Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 10, children: [
                 for (final item in actions) _toolTile(item.name, item.icon, item.color, () => run(item.action)),
+                if (_currentUser case final user?)
+                  StreamBuilder<bool>(
+                    stream: _subscriptionVisible,
+                    builder: (context, snapshot) => snapshot.data == true
+                        ? _toolTile('الاشتراك', Icons.workspace_premium_outlined,
+                            const Color(0xFF76542F), () => run(() {
+                              final page = MicSubscriptionScreen(uid: user.uid);
+                              final browse = widget.onBrowse;
+                              if (browse != null) {
+                                unawaited(browse(page));
+                              } else {
+                                unawaited(Navigator.of(this.context).push<void>(
+                                  MaterialPageRoute(builder: (_) => page),
+                                ));
+                              }
+                            }))
+                        : const SizedBox.shrink(),
+                  ),
               ]),
               const ListTile(title: Text('الألعاب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
               Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 10, children: [

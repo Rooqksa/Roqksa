@@ -860,3 +860,57 @@ test('unread counts advance for an actual message and only the recipient can mar
   await assertFails(updateDoc(doc(recipient, path), {'readCounts.badge-b': 2}));
   await assertSucceeds(updateDoc(doc(recipient, path), {'readCounts.badge-b': 1}));
 });
+
+test('room entry records are atomic and a new entry has a fresh chat cutoff', async () => {
+  const uid = 'room-entry-user';
+  const room = 'rooms/entry-session-test';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, room), {active: true, visibility: 'public', hostId: 'host'});
+    await setDoc(doc(db, room + '/messages/history'), {
+      senderId: 'host', senderName: 'Host', text: 'Old chat', createdAt: Timestamp.fromMillis(1000),
+    });
+  });
+  const db = testEnv.authenticatedContext(uid).firestore();
+  const participant = doc(db, room + '/participants/' + uid);
+  const messages = collection(db, room + '/messages');
+
+  function entryData() {
+    return {kind: 'entry', senderId: uid, senderName: 'Member', createdAt: serverTimestamp()};
+  }
+
+  async function enter(id) {
+    const entry = doc(messages, id);
+    const batch = writeBatch(db);
+    batch.set(participant, {
+      uid, displayName: 'Member', photoUrl: '', entryId: id,
+      joinedAt: serverTimestamp(), lastSeenAt: serverTimestamp(),
+    }, {merge: true});
+    batch.set(entry, entryData());
+    await assertSucceeds(batch.commit());
+    return (await getDoc(entry)).data().createdAt;
+  }
+
+  await assertFails(setDoc(doc(messages, 'spoofed-entry'), entryData()));
+  const first = await enter('first-entry');
+  assert.deepEqual((await getDocs(query(messages, where('createdAt', '>=', first)))).docs.map((item) => item.id), ['first-entry']);
+  await assertFails(updateDoc(participant, {joinedAt: serverTimestamp(), lastSeenAt: serverTimestamp()}));
+  const second = await enter('second-entry');
+  assert.deepEqual((await getDocs(query(messages, where('createdAt', '>=', second)))).docs.map((item) => item.id), ['second-entry']);
+  assert.equal((await getDoc(doc(messages, 'history'))).exists(), true);
+});
+
+test('the owner controls subscription visibility and users can only save their own valid mic style', async () => {
+  const owner = testEnv.authenticatedContext('app-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('mic-style-member').firestore();
+  const configPath = 'appConfig/micSubscription';
+  const style = doc(member, 'micStyles/mic-style-member');
+  await assertFails(setDoc(doc(member, configPath), {visible: false}));
+  await assertSucceeds(setDoc(style, {design: 4}));
+  await assertFails(setDoc(style, {design: 7, rgb: 16777216}));
+  await assertFails(setDoc(doc(member, 'micStyles/another-user'), {design: 2}));
+  await assertSucceeds(setDoc(doc(owner, configPath), {visible: false}));
+  await assertFails(setDoc(style, {design: 2}));
+  await assertSucceeds(setDoc(doc(owner, configPath), {visible: true}));
+  await assertSucceeds(setDoc(style, {design: 7, rgb: 0x20cfff}));
+});

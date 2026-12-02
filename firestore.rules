@@ -133,6 +133,30 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function micSubscriptionVisible() {
+      let config = /databases/$(database)/documents/appConfig/micSubscription;
+      return !exists(config) || get(config).data.visible == true;
+    }
+
+    match /appConfig/micSubscription {
+      allow get: if signedIn();
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['visible'])
+        && request.resource.data.visible is bool;
+    }
+
+    match /micStyles/{uid} {
+      function validStyle() {
+        let style = request.resource.data;
+        return style.keys().hasOnly(['design', 'rgb'])
+          && style.design is int
+          && ((style.design >= 0 && style.design <= 6 && !('rgb' in style))
+            || (style.design == 7 && style.rgb is int && style.rgb >= 0 && style.rgb <= 16777215));
+      }
+      allow get: if signedIn();
+      allow create, update: if isSelf(uid) && micSubscriptionVisible() && validStyle();
+    }
+
     // Ownership, provenance, prices and balances are server-managed.
     // Premium aliases are distinct from permanent numeric membership IDs.
     // Only a trusted backend may reserve, grant, transfer or revoke an alias.
@@ -540,6 +564,17 @@ service cloud.firestore {
             && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true
             && canReadRoom(roomId);
         }
+        function entryPresence() {
+          return getAfter(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid)).data;
+        }
+        allow create: if activeChatRoom()
+          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'kind', 'createdAt'])
+          && request.resource.data.kind == 'entry'
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName == entryPresence().displayName
+          && entryPresence().entryId == messageId
+          && entryPresence().joinedAt == request.time
+          && request.resource.data.createdAt == request.time;
         allow read: if activeChatRoom();
         allow create: if activeChatRoom()
           && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])
@@ -579,6 +614,15 @@ service cloud.firestore {
             .data.displaySeatIndex == int(index);
       }
 
+      function validEntry(uid) {
+        let id = request.resource.data.entryId;
+        let event = /databases/$(database)/documents/rooms/$(roomId)/messages/$(id);
+        return id is string && id.size() > 0
+          && request.resource.data.joinedAt == request.time
+          && !exists(event) && existsAfter(event)
+          && getAfter(event).data.kind == 'entry' && getAfter(event).data.senderId == uid;
+      }
+
       // Live room presence: only people allowed into the room can read it.
       // Each participant may manage only their own presence document.
       match /participants/{participantUid} {
@@ -586,7 +630,7 @@ service cloud.firestore {
         allow create: if canReadRoom(roomId)
           && request.auth.uid == participantUid
           && request.resource.data.keys().hasOnly([
-            'uid', 'displayName', 'photoUrl', 'joinedAt', 'lastSeenAt', 'seatIndex'
+            'uid', 'displayName', 'photoUrl', 'joinedAt', 'lastSeenAt', 'seatIndex', 'entryId'
           ])
           && request.resource.data.uid == request.auth.uid
           && request.resource.data.displayName is string
@@ -594,6 +638,7 @@ service cloud.firestore {
           && request.resource.data.displayName.size() <= 60
           && request.resource.data.photoUrl is string
           && request.resource.data.joinedAt == request.time
+          && (!('entryId' in request.resource.data) || validEntry(participantUid))
           && request.resource.data.lastSeenAt == request.time
           && (
             !('seatIndex' in request.resource.data)
@@ -614,7 +659,7 @@ service cloud.firestore {
           && resource.data.uid == request.auth.uid
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'displayName', 'photoUrl', 'lastSeenAt', 'seatIndex', 'displaySeatIndex'
+            'displayName', 'photoUrl', 'lastSeenAt', 'seatIndex', 'displaySeatIndex', 'joinedAt', 'entryId'
           ])
           && request.resource.data.displayName is string
           && request.resource.data.displayName.size() > 0
@@ -628,7 +673,10 @@ service cloud.firestore {
               && request.resource.data.seatIndex >= 0
               && request.resource.data.seatIndex < 24)
           )
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['joinedAt', 'entryId'])
+            || validEntry(participantUid))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['displaySeatIndex'])
+            || (!('displaySeatIndex' in request.resource.data) && validEntry(participantUid))
             || (request.resource.data.seatIndex is int
               && validSeatMove(request.resource.data.displaySeatIndex)
               && getAfter(seatClaim(request.resource.data.displaySeatIndex)).data.uid == request.auth.uid))

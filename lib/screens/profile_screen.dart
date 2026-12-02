@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'profile_visitors_screen.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
+import 'mic_subscription_screen.dart';
 import '../services/friends_service.dart';
 import '../widgets/tribe_profile_section.dart';
 
@@ -429,6 +430,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),
                 menuRow(Icons.article_outlined, 'منشوراتي', () => _showInfo('منشوراتي', 'ستظهر منشوراتك هنا بعد تفعيل خدمة المنشورات.')),
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),
+                if (_currentUser case final user?)
+                  SubscriptionMenu(key: ValueKey(user.uid), uid: user.uid),
                 menuRow(Icons.settings_outlined, 'الإعدادات', _openSettings),
               ]),
             ),
