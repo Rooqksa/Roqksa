@@ -250,7 +250,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                               left: 8,
                               child: IgnorePointer(
                                 child: Chip(
-                                  contentPadding: EdgeInsets.zero,
+                                  padding: EdgeInsets.zero,
                                   label: Text('تعذر تحميل الهجمات المشتركة'),
                                 ),
                               ),
