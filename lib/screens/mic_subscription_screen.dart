@@ -1,0 +1,296 @@
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
+
+import '../services/mic_style_service.dart';
+import '../widgets/mic_seat_style.dart';
+
+class MicSubscriptionScreen extends StatefulWidget {
+  const MicSubscriptionScreen({super.key, required this.uid});
+
+  final String uid;
+
+  @override
+  State<MicSubscriptionScreen> createState() => _MicSubscriptionScreenState();
+}
+
+class _MicSubscriptionScreenState extends State<MicSubscriptionScreen> {
+  final _service = const MicStyleService();
+  late final _visibility = _service.visibility();
+  late final _selection = _service.watch(widget.uid);
+  bool _saving = false;
+
+  Future<void> _save(int design, {int? rgb}) async {
+    setState(() => _saving = true);
+    try {
+      await _service.save(widget.uid, design, rgb: rgb);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر حفظ شكل المايك. حاول مرة أخرى.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _chooseColor(int? rgb) async {
+    var color = Color(0xFF000000 | (rgb ?? 0x31E4D4));
+    final result = await showDialog<Color>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          final hsv = HSVColor.fromColor(color);
+          return AlertDialog(
+            title: const Text('لون المايك'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircleAvatar(
+                  backgroundColor: color,
+                  child: const Icon(Icons.mic_rounded, color: Colors.white),
+                ),
+                Slider(
+                  activeColor: color,
+                  value: hsv.hue,
+                  max: 360,
+                  onChanged: (value) => setDialogState(
+                    () => color = hsv.withHue(value).toColor(),
+                  ),
+                ),
+                Slider(
+                  activeColor: color,
+                  value: hsv.saturation,
+                  label: 'التشبّع',
+                  onChanged: (value) => setDialogState(
+                    () => color = hsv.withSaturation(value).toColor(),
+                  ),
+                ),
+                Slider(
+                  activeColor: color,
+                  value: hsv.value,
+                  label: 'السطوع',
+                  onChanged: (value) => setDialogState(
+                    () => color = hsv.withValue(value).toColor(),
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, color),
+                child: const Text('حفظ'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (mounted && result != null) {
+      await _save(7, rgb: result.toARGB32() & 0xFFFFFF);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('الاشتراك')),
+      body: StreamBuilder<bool>(
+        stream: _visibility,
+        builder: (context, visibility) {
+          if (!visibility.hasData && !visibility.hasError) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (visibility.data != true) {
+            return const Center(
+              child: Text('خيارات الاشتراك غير متاحة حالياً.'),
+            );
+          }
+          return StreamBuilder<({int design, int? rgb})?>(
+            stream: _selection,
+            builder: (context, snapshot) {
+              final selected = snapshot.data;
+              return ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  const Text(
+                    'مظهر المايك',
+                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'اختر تصميماً ليظهر حول صورتك عند جلوسك على المايك. الخيارات متاحة مجاناً حالياً.',
+                  ),
+                  const SizedBox(height: 16),
+                  GridView.count(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    crossAxisCount: 2,
+                    mainAxisSpacing: 8,
+                    crossAxisSpacing: 8,
+                    childAspectRatio: 1.05,
+                    children: [
+                      for (var i = 0; i < micSeatStyles.length; i++)
+                        OutlinedButton(
+                          onPressed: _saving ? null : () => _save(i + 1),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.all(8),
+                            side: selected?.design == i + 1
+                                ? BorderSide(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary,
+                                    width: 2,
+                                  )
+                                : null,
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              SizedBox.square(
+                                dimension: 52,
+                                child: MicSeatStyle(
+                                  design: i + 1,
+                                  child: const CircleAvatar(
+                                    child: Icon(Icons.mic_rounded),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                '${i + 1} · ${micSeatStyles[i].name}',
+                                textAlign: TextAlign.center,
+                              ),
+                              if (selected?.design == i + 1)
+                                const Icon(Icons.check_rounded, size: 16),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  ListTile(
+                    leading: const Icon(Icons.palette_outlined),
+                    title: const Text('لون مخصص'),
+                    trailing: selected?.design == 7
+                        ? const Icon(Icons.check_rounded)
+                        : null,
+                    onTap: _saving ? null : () => _chooseColor(selected?.rgb),
+                  ),
+                  ListTile(
+                    leading: const Icon(Icons.restart_alt_rounded),
+                    title: const Text('المظهر الافتراضي'),
+                    onTap: _saving ? null : () => _save(0),
+                  ),
+                ],
+              );
+            },
+          );
+        },
+      ),
+    ),
+  );
+}
+
+class SubscriptionControl extends StatefulWidget {
+  const SubscriptionControl({super.key});
+
+  @override
+  State<SubscriptionControl> createState() => _SubscriptionControlState();
+}
+
+class _SubscriptionControlState extends State<SubscriptionControl> {
+  final _service = const MicStyleService();
+  late final _visibility = _service.visibility();
+  bool _saving = false;
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('لوحة التحكم')),
+      body: StreamBuilder<bool>(
+        stream: _visibility,
+        builder: (context, snapshot) => SwitchListTile(
+          title: const Text('إظهار خيار الاشتراك'),
+          subtitle: const Text('في الحساب وأدوات الروم'),
+          value: snapshot.data ?? false,
+          onChanged: _saving || !snapshot.hasData
+              ? null
+              : (value) async {
+                  setState(() => _saving = true);
+                  try {
+                    await _service.setVisible(value);
+                  } catch (_) {
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('تعذر حفظ إعداد الاشتراك.'),
+                        ),
+                      );
+                    }
+                  } finally {
+                    if (mounted) setState(() => _saving = false);
+                  }
+                },
+        ),
+      ),
+    ),
+  );
+}
+
+class SubscriptionMenu extends StatefulWidget {
+  const SubscriptionMenu({super.key, required this.uid});
+
+  final String uid;
+
+  @override
+  State<SubscriptionMenu> createState() => _SubscriptionMenuState();
+}
+
+class _SubscriptionMenuState extends State<SubscriptionMenu> {
+  late final _visibility = const MicStyleService().visibility();
+  late final _owner = FirebaseAuth.instance.currentUser?.getIdTokenResult();
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      StreamBuilder<bool>(
+        stream: _visibility,
+        builder: (context, snapshot) => snapshot.data == true
+            ? ListTile(
+                leading: const Icon(Icons.workspace_premium_outlined),
+                title: const Text('الاشتراك'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => MicSubscriptionScreen(uid: widget.uid),
+                  ),
+                ),
+              )
+            : const SizedBox.shrink(),
+      ),
+      FutureBuilder<IdTokenResult>(
+        future: _owner,
+        builder: (context, snapshot) =>
+            snapshot.data?.claims?['roqksaOwner'] == true
+            ? ListTile(
+                leading: const Icon(Icons.admin_panel_settings_outlined),
+                title: const Text('لوحة التحكم'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(
+                    builder: (_) => const SubscriptionControl(),
+                  ),
+                ),
+              )
+            : const SizedBox.shrink(),
+      ),
+    ],
+  );
+}
