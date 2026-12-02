@@ -390,6 +390,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _personalRoomCard(String id, Map<String, dynamic> data, bool followed) {
     final title = data['title'] as String? ?? 'غرفة';
+    final photo = data['photoBytes'];
     final uid = FirebaseAuth.instance.currentUser?.uid;
     return Column(children: [
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -403,6 +404,7 @@ class _HomeScreenState extends State<HomeScreen> {
           }).length;
           return RoomCard(title: title, subtitle: data['description'] as String? ?? '',
             imageUrl: data['photoUrl'] is String ? data['photoUrl'] as String : null,
+            imageBytes: photo is Blob ? photo.bytes : null,
             level: data['level'] is int ? data['level'] as int : null,
             listeners: snapshot.hasError ? -1 : (count ?? -1), color: const Color(0xFF267C78),
             onTap: () => _openRoom(title, roomId: id, seatCount: data['seatCount'] as int?));

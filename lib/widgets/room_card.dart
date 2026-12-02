@@ -1,21 +1,22 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'room_thumbnail.dart';
 
 class RoomCard extends StatelessWidget {
   const RoomCard({super.key, required this.title, required this.subtitle,
     required this.listeners, required this.color, required this.onTap,
-    this.imageUrl, this.level});
+    this.imageUrl, this.imageBytes, this.level});
   final String title, subtitle;
   final int listeners;
   final Color color;
   final VoidCallback onTap;
   final String? imageUrl;
+  final Uint8List? imageBytes;
   final int? level;
 
   @override
   Widget build(BuildContext context) {
-    final placeholder = ColoredBox(color: color, child: const Center(
-      child: Icon(Icons.graphic_eq_rounded, color: Colors.white, size: 32)));
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Material(
@@ -25,11 +26,7 @@ class RoomCard extends StatelessWidget {
         child: InkWell(onTap: onTap, child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(children: [
-            ClipRRect(borderRadius: BorderRadius.circular(18), child: SizedBox(
-              width: 72, height: 72,
-              child: imageUrl == null || imageUrl!.isEmpty ? placeholder :
-                Image.network(imageUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => placeholder),
-            )),
+            RoomThumbnail(bytes: imageBytes, url: imageUrl, size: 72, color: color),
             const SizedBox(width: 12),
             Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
