@@ -123,12 +123,19 @@ enum _Sprite {
 }
 
 class _Troop {
-  const _Troop(this.sprite, this.along, this.across, this.phase);
+  const _Troop(
+    this.sprite,
+    this.along,
+    this.across,
+    this.phase, {
+    this.standard = false,
+  });
 
   final _Sprite sprite;
   final double along;
   final double across;
   final double phase;
+  final bool standard;
 }
 
 class _MarchFormationPainter extends CustomPainter {
@@ -157,17 +164,75 @@ class _MarchFormationPainter extends CustomPainter {
   static List<_Troop> _formation(TribeMarch march) {
     if (!march.isAttack) return const [_Troop(_Sprite.horse, 0, 0, 0)];
 
-    int count(ArmyUnit unit, int max) =>
-        (march.units[unit.name] ?? 0).clamp(0, max).toInt();
+    Iterable<_Troop> ranks(
+      ArmyUnit unit,
+      _Sprite sprite, {
+      required double lead,
+      required double lane,
+      required int columns,
+      required double spacing,
+      required int maximum,
+    }) sync* {
+      final count = march.units[unit.name] ?? 0;
+      if (count <= 0) return;
+      // An army can contain many more units than a phone can draw individually.
+      final visible = math.min(
+        maximum,
+        count <= 8 ? count : (8 + 5 * math.log(count / 8)).round(),
+      );
+      final width = math.min(columns, visible);
+      for (var i = 0; i < visible; i++) {
+        yield _Troop(
+          sprite,
+          lead - (i ~/ width) * spacing,
+          lane + (i % width - (width - 1) / 2) * spacing,
+          i * .21 + unit.index * .14,
+          standard:
+              i == width ~/ 2 &&
+              visible >= 5 &&
+              sprite != _Sprite.horse &&
+              sprite != _Sprite.catapult,
+        );
+      }
+    }
+
     return [
-      for (var i = 0; i < count(ArmyUnit.cavalry, 2); i++)
-        _Troop(_Sprite.horse, 27 - i * 10.0, i * 14.0 - 6, i * .41),
-      for (var i = 0; i < count(ArmyUnit.catapults, 2); i++)
-        _Troop(_Sprite.catapult, 4 - i * 21.0, 2 - i * 3.0, i * .32),
-      for (var i = 0; i < count(ArmyUnit.archers, 4); i++)
-        _Troop(_Sprite.archer, 14 - i * 14.0, -13 - (i % 2) * 3.0, i * .24),
-      for (var i = 0; i < count(ArmyUnit.infantry, 4); i++)
-        _Troop(_Sprite.infantry, 12 - i * 14.0, 14 + (i % 2) * 3.0, i * .29),
+      ...ranks(
+        ArmyUnit.cavalry,
+        _Sprite.horse,
+        lead: 46,
+        lane: 0,
+        columns: 4,
+        spacing: 15,
+        maximum: 12,
+      ),
+      ...ranks(
+        ArmyUnit.infantry,
+        _Sprite.infantry,
+        lead: 16,
+        lane: -25,
+        columns: 5,
+        spacing: 10,
+        maximum: 25,
+      ),
+      ...ranks(
+        ArmyUnit.archers,
+        _Sprite.archer,
+        lead: 12,
+        lane: 25,
+        columns: 5,
+        spacing: 10,
+        maximum: 25,
+      ),
+      ...ranks(
+        ArmyUnit.catapults,
+        _Sprite.catapult,
+        lead: -42,
+        lane: 0,
+        columns: 3,
+        spacing: 21,
+        maximum: 6,
+      ),
     ];
   }
 
@@ -184,9 +249,10 @@ class _MarchFormationPainter extends CustomPainter {
     final direction = delta / distance;
     final across = Offset(-direction.dy, direction.dx);
     final center = from + delta * progress;
+    if (!canvas.getLocalClipBounds().inflate(140).contains(center)) return;
     final edge = math.min(progress, 1 - progress) * distance;
     // Compress the convoy at the gates without sending units beyond the route.
-    final spread = math.min(1.0, edge / 30);
+    final spread = math.min(1.0, edge / 85);
     final opacity = math.min(1.0, edge / 9);
     final flip = delta.dx < 0;
     final phaseTime = frames == null ? 0.0 : elapsed;
@@ -239,6 +305,11 @@ class _MarchFormationPainter extends CustomPainter {
     final paint = Paint()
       ..color = Colors.white.withValues(alpha: opacity)
       ..filterQuality = FilterQuality.low;
+    final cloth = Paint()
+      ..color = const Color(0xFF16716C).withValues(alpha: opacity);
+    final trim = Paint()
+      ..color = const Color(0xFFDDC083).withValues(alpha: opacity)
+      ..strokeWidth = 1.3;
     for (final item in positions) {
       final troop = item.troop;
       final sprite = troop.sprite;
@@ -264,6 +335,22 @@ class _MarchFormationPainter extends CustomPainter {
         ),
         paint,
       );
+      if (troop.standard) {
+        final height = -sprite.size - 13;
+        final end = height + 6 + math.sin(phaseTime * 7 + troop.phase) * 1.5;
+        canvas.drawLine(Offset(-4, height), Offset(-4, -9), trim);
+        canvas.drawPath(
+          Path()
+            ..moveTo(-4, height)
+            ..quadraticBezierTo(-12, height - 2, -20, end - 4)
+            ..lineTo(-17, end + 1)
+            ..lineTo(-20, end + 4)
+            ..quadraticBezierTo(-10, height + 6, -4, height + 8)
+            ..close(),
+          cloth,
+        );
+        canvas.drawCircle(Offset(-8, height + 4), 1.4, trim);
+      }
       canvas.restore();
     }
   }

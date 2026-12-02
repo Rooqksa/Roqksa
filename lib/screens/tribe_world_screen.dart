@@ -40,17 +40,31 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   final _transform = TransformationController();
   final _clock = ValueNotifier(DateTime.now());
   late final Timer _ticker;
-  static const _sceneSize = 980.0;
-  static final _slots =
-      [
-        for (var y = -3; y <= 3; y++)
-          for (var x = -3; x <= 3; x++) Offset(x.toDouble(), y.toDouble()),
-      ]..sort((a, b) {
-        final distance = a.distanceSquared.compareTo(b.distanceSquared);
-        if (distance != 0) return distance;
-        final row = a.dy.compareTo(b.dy);
-        return row != 0 ? row : a.dx.compareTo(b.dx);
-      });
+  static const _terrainRepeat = 980.0;
+  static const _citySpacing = 340.0;
+  late final _attacks = _service.worldAttacks();
+  final _slots = <Offset>[Offset.zero];
+  int _slotRadius = 0;
+  double get _sceneSize => (_slotRadius * 2 + 2) * _citySpacing;
+
+  void _ensureSlots(int count) {
+    while (_slots.length < count) {
+      final radius = ++_slotRadius;
+      final ring =
+          [
+            for (var y = -radius; y <= radius; y++)
+              for (var x = -radius; x <= radius; x++)
+                if (x.abs() == radius || y.abs() == radius)
+                  Offset(x.toDouble(), y.toDouble()),
+          ]..sort((a, b) {
+            final distance = a.distanceSquared.compareTo(b.distanceSquared);
+            if (distance != 0) return distance;
+            final row = a.dy.compareTo(b.dy);
+            return row != 0 ? row : a.dx.compareTo(b.dx);
+          });
+      _slots.addAll(ring);
+    }
+  }
 
   Map<String, Offset> _locations = {};
   Size? _viewport;
@@ -68,7 +82,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   }
 
   void _focusHome() => _focus(
-    _locations[widget.tribeId] ?? const Offset(_sceneSize / 2, _sceneSize / 2),
+    _locations[widget.tribeId] ?? Offset(_sceneSize / 2, _sceneSize / 2),
   );
 
   void _select(WorldCastle castle, {bool focus = false}) {
@@ -223,7 +237,28 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                     ),
                   if (march.hasError)
                     const ListTile(title: Text('تعذر تحميل الحملة الحالية.')),
-                  Expanded(child: _map(castles, march.data)),
+                  Expanded(
+                    child: StreamBuilder<Map<String, TribeMarch>>(
+                      stream: _attacks,
+                      builder: (context, attacks) => Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          _map(castles, march.data, attacks.data ?? const {}),
+                          if (attacks.hasError)
+                            const Positioned(
+                              bottom: 8,
+                              left: 8,
+                              child: IgnorePointer(
+                                child: Chip(
+                                  padding: EdgeInsets.zero,
+                                  label: Text('تعذر تحميل الهجمات المشتركة'),
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
                   if (selected != null)
                     ValueListenableBuilder(
                       valueListenable: _clock,
@@ -459,21 +494,29 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     );
   }
 
-  Widget _map(List<WorldCastle> castles, TribeMarch? march) => LayoutBuilder(
+  Widget _map(
+    List<WorldCastle> castles,
+    TribeMarch? march,
+    Map<String, TribeMarch> attacks,
+  ) => LayoutBuilder(
     builder: (context, bounds) {
       final viewport = Size(bounds.maxWidth, bounds.maxHeight);
       if (viewport.isEmpty) return const SizedBox.shrink();
+      final previousHome = _locations[widget.tribeId];
+      _ensureSlots(castles.length);
       _locations = {
         for (var i = 0; i < castles.length; i++)
           castles[i].id:
-              const Offset(_sceneSize / 2, _sceneSize / 2) +
+              Offset(_sceneSize / 2, _sceneSize / 2) +
               Offset(
-                _slots[i].dx * 128 + _slots[i].dy * 14,
-                _slots[i].dy * 116,
+                _slots[i].dx * _citySpacing +
+                    (_slots[i].dy.toInt().isOdd ? _citySpacing / 4 : 0),
+                _slots[i].dy * _citySpacing,
               ),
       };
       final previousViewport = _viewport;
-      if (previousViewport != viewport) {
+      final origin = _locations[widget.tribeId];
+      if (previousViewport != viewport || previousHome != origin) {
         _viewport = viewport;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || _viewport != viewport) return;
@@ -481,10 +524,12 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
             _focusHome();
             return;
           }
+          final matrix = _transform.value.clone();
+          final scale = matrix.getMaxScaleOnAxis();
           final shift =
               viewport.center(Offset.zero) -
-              previousViewport.center(Offset.zero);
-          final matrix = _transform.value.clone();
+              previousViewport.center(Offset.zero) -
+              ((origin ?? Offset.zero) - (previousHome ?? Offset.zero)) * scale;
           matrix.setTranslationRaw(
             matrix.entry(0, 3) + shift.dx,
             matrix.entry(1, 3) + shift.dy,
@@ -493,8 +538,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
           _transform.value = matrix;
         });
       }
-      final origin = _locations[widget.tribeId];
-      final destination = _locations[march?.target];
+      final routes = {...attacks, if (march != null) widget.tribeId: march};
       final nearby = [...castles]
         ..sort((a, b) {
           final center = origin ?? Offset.zero;
@@ -507,11 +551,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       return Stack(
         fit: StackFit.expand,
         children: [
-          _WorldTerrain(transform: _transform, tileSize: _sceneSize),
+          _WorldTerrain(transform: _transform, tileSize: _terrainRepeat),
           InteractiveViewer(
             transformationController: _transform,
             boundaryMargin: const EdgeInsets.all(double.infinity),
-            minScale: .55,
+            minScale: .32,
             maxScale: 3,
             constrained: false,
             child: SizedBox.square(
@@ -520,20 +564,32 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                 children: [
                   for (final castle in castles)
                     _marker(castle, _locations[castle.id]!),
-                  if (march != null && origin != null && destination != null)
-                    Positioned.fill(
-                      child: IgnorePointer(
-                        child: ValueListenableBuilder(
-                          valueListenable: _clock,
-                          builder: (_, now, child) => _MarchOverlay(
-                            from: origin,
-                            to: destination,
-                            march: march,
-                            now: now,
-                          ),
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: ValueListenableBuilder(
+                        valueListenable: _clock,
+                        builder: (_, now, child) => Stack(
+                          children: [
+                            for (final route in routes.entries)
+                              if (_locations[route.key] != null &&
+                                  _locations[route.value.target] != null &&
+                                  route.value.elapsed(now) <
+                                      route.value.travelSeconds +
+                                          TribeMarch.impactSeconds)
+                                Positioned.fill(
+                                  key: ValueKey(route.key),
+                                  child: _MarchOverlay(
+                                    from: _locations[route.key]!,
+                                    to: _locations[route.value.target]!,
+                                    march: route.value,
+                                    now: now,
+                                  ),
+                                ),
+                          ],
                         ),
                       ),
                     ),
+                  ),
                 ],
               ),
             ),
@@ -791,7 +847,8 @@ class _MarchOverlay extends StatelessWidget {
     final ageMs = now.difference(march.sentAt).inMilliseconds;
     final finishMs = march.travelSeconds * 1000;
     if (ageMs >= finishMs) {
-      if (!march.isAttack || ageMs >= finishMs + 20000)
+      if (!march.isAttack ||
+          ageMs >= finishMs + TribeMarch.impactSeconds * 1000)
         return const SizedBox.shrink();
       final size = 24 + 5 * math.sin(ageMs / 170);
       return Stack(
@@ -812,6 +869,7 @@ class _MarchOverlay extends StatelessWidget {
     }
     final progress = (ageMs / finishMs).clamp(0.0, 1.0);
     final color = march.isAttack ? Colors.amberAccent : Colors.tealAccent;
+    final center = Offset.lerp(from, to, progress)!;
     return Stack(
       children: [
         Positioned.fill(
@@ -838,6 +896,36 @@ class _MarchOverlay extends StatelessWidget {
             ),
           ),
         ),
+        if (march.isAttack)
+          Positioned(
+            left: center.dx - 70,
+            top: center.dy - 80,
+            width: 140,
+            child: Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xE6282119),
+                  border: Border.all(color: const Color(0xFFAD8953)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  child: Text(
+                    '${MaterialLocalizations.of(context).formatDecimal(march.totalUnits)} وحدة',
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: Color(0xFFFFE6B3),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }

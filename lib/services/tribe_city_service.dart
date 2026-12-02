@@ -52,6 +52,12 @@ enum ArmyUnit {
   final CityBuilding building;
   final int requiredLevel;
   final CityStock cost;
+
+  CityStock trainingCost(int quantity) => CityStock(
+    food: (cost.food * quantity + 9) ~/ 10,
+    wood: (cost.wood * quantity + 9) ~/ 10,
+    stone: (cost.stone * quantity + 9) ~/ 10,
+  );
 }
 
 class CityStock {
@@ -93,7 +99,6 @@ class TribeCity {
       lastHarvestAt = (data['lastHarvestAt'] as Timestamp?)?.toDate();
 
   static const harvestInterval = Duration(minutes: 1);
-  static const trainingBatch = 10;
 
   final Map<String, int> levels;
   final Map<String, int> units;
@@ -103,7 +108,6 @@ class TribeCity {
   int level(CityBuilding building) => levels[building.name]!;
   int unitCount(ArmyUnit unit) => units[unit.name]!;
   int get totalUnits => units.values.fold(0, (sum, count) => sum + count);
-  int get armyCapacity => level(CityBuilding.barracks) * 100;
   int get storageCapacity => level(CityBuilding.warehouse) * 750;
 
   Duration harvestWait(DateTime now) {
@@ -132,10 +136,17 @@ class TribeCity {
         stock.covers(building.upgradeCost(current));
   }
 
-  bool canTrain(ArmyUnit unit) =>
-      level(unit.building) >= unit.requiredLevel &&
-      totalUnits + trainingBatch <= armyCapacity &&
-      stock.covers(unit.cost);
+  int maxTraining(ArmyUnit unit) {
+    if (level(unit.building) < unit.requiredLevel) return 0;
+    var available = stock.food * 10 ~/ unit.cost.food;
+    if (unit.cost.wood > 0) {
+      available = math.min(available, stock.wood * 10 ~/ unit.cost.wood);
+    }
+    if (unit.cost.stone > 0) {
+      available = math.min(available, stock.stone * 10 ~/ unit.cost.stone);
+    }
+    return available;
+  }
 }
 
 class TribeCityService {
@@ -191,18 +202,18 @@ class TribeCityService {
     };
   });
 
-  Future<void> train(String id, ArmyUnit unit) => _change(id, (city) {
-    if (!city.canTrain(unit)) throw StateError('شروط التدريب غير مكتملة.');
-    return {
-      'units': {
-        ...city.units,
-        unit.name: city.unitCount(unit) + TribeCity.trainingBatch,
-      },
-      'stock': city.stock.spend(unit.cost).toData(),
-      'action': 'train',
-      'target': unit.name,
-    };
-  });
+  Future<void> train(String id, ArmyUnit unit, int quantity) =>
+      _change(id, (city) {
+        if (quantity <= 0 || quantity > city.maxTraining(unit)) {
+          throw StateError('الموارد الحالية لا تكفي لتدريب هذا العدد.');
+        }
+        return {
+          'units': {...city.units, unit.name: city.unitCount(unit) + quantity},
+          'stock': city.stock.spend(unit.trainingCost(quantity)).toData(),
+          'action': 'train',
+          'target': unit.name,
+        };
+      });
 
   Future<void> _change(
     String id,
