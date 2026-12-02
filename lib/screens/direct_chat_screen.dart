@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -28,7 +30,6 @@ class DirectChatScreen extends StatefulWidget {
 
 class _DirectChatScreenState extends State<DirectChatScreen> {
   final _service = DirectChatService();
-  final _tracking = RoomTrackingService();
   final _draft = TextEditingController();
   final _focus = FocusNode();
   late final _uid = FirebaseAuth.instance.currentUser!.uid;
@@ -251,8 +252,8 @@ class _TrackingPanelState extends State<_TrackingPanel> {
         final enabled = owner?['roomTrackingAllowed'] == true;
         final ownVersion = _service.version(owner);
         final peerVersion = _service.version(peer);
-        final outgoingStatus = outgoing?['version'] == peerVersion ? outgoing?['status'] : null;
-        final incomingStatus = incoming?['version'] == ownVersion ? incoming?['status'] : null;
+        final outgoingStatus = outgoing?['version'] == peerVersion ? (outgoing?['status']) : null;
+        final incomingStatus = incoming?['version'] == ownVersion ? (incoming?['status']) : null;
         final following = peer?['roomTrackingAllowed'] == true && outgoingStatus == 'approved';
         return Column(children: [
           Wrap(spacing: 4, children: [
