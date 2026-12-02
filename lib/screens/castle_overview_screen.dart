@@ -369,10 +369,12 @@ class _CitySummary extends StatelessWidget {
             const SizedBox(width: 10),
             Expanded(
               child: _DashboardCard(
-                title: 'سعة الجيش',
+                title: 'التدريب المتاح',
                 icon: Icons.shield_outlined,
                 iconColor: const Color(0xFF7FD7FF),
-                child: Text(format(city.armyCapacity), style: _totalStyle),
+                child: Text(
+                  '${format(city.maxTraining(ArmyUnit.infantry))} مشاة',
+                ),
               ),
             ),
           ],

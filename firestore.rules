@@ -859,6 +859,14 @@ service cloud.firestore {
       return /databases/$(database)/documents/worldCastles/$(id);
     }
 
+    function worldMarch(id) {
+      return /databases/$(database)/documents/worldMarches/$(id);
+    }
+
+    function publicAttack(mission) {
+      return {'target': mission.target, 'units': mission.units, 'sentAt': mission.sentAt};
+    }
+
     function armyCount(units) {
       return units.infantry + units.archers + units.cavalry + units.catapults;
     }
@@ -897,8 +905,22 @@ service cloud.firestore {
       }
 
       allow get: if signedIn();
-      allow list: if signedIn() && request.query.limit <= 40;
+      allow list: if signedIn();
       allow create, update: if tribeLeader(id) && validMarker();
+    }
+
+    match /worldMarches/{origin} {
+      function matchesDispatch() {
+        let mission = getAfter(tribeGame(origin, 'mission')).data;
+        return mission.mode == 'attack' && mission.state == 'marching'
+          && mission.sentAt == request.time
+          && request.resource.data == publicAttack(mission);
+      }
+
+      allow read: if signedIn();
+      allow create, update: if tribeLeader(origin) && matchesDispatch();
+      allow delete: if tribeLeader(origin)
+        && getAfter(tribeGame(origin, 'mission')).data.state == 'resolved';
     }
 
     match /tribes/{origin}/game/mission {
@@ -912,6 +934,7 @@ service cloud.firestore {
           && ((data.mode == 'scout' && data.units == {})
             || (data.mode == 'attack' && data.units == city.units
               && armyCount(city.units) > 0
+              && getAfter(worldMarch(origin)).data == publicAttack(data)
               && getAfter(tribeGame(origin, 'city')).data.action == 'march'
               && getAfter(tribeGame(origin, 'city')).data.target == data.target
               && getAfter(tribeGame(origin, 'city')).data.stock.food == city.stock.food - 15));
@@ -995,19 +1018,32 @@ service cloud.firestore {
           && spends(90 * level, 70 * level, 50 * level);
       }
 
+      function validTrainingCharge(before, after, quantity, price) {
+        let paid = (before - after) * 10;
+        return after is int && after >= 0
+          && paid >= quantity * price && paid < quantity * price + 10;
+      }
+
+      function paysForTraining(quantity, food, wood, stone) {
+        let before = resource.data.stock;
+        let after = request.resource.data.stock;
+        return after.keys().hasOnly(['food', 'wood', 'stone'])
+          && validTrainingCharge(before.food, after.food, quantity, food)
+          && validTrainingCharge(before.wood, after.wood, quantity, wood)
+          && validTrainingCharge(before.stone, after.stone, quantity, stone);
+      }
+
       function validTraining(unit) {
         let before = resource.data;
         let after = request.resource.data;
-        let units = before.units;
-        let total = units.infantry + units.archers + units.cavalry + units.catapults;
+        let quantity = after.units[unit] - before.units[unit];
         return after.diff(before).affectedKeys().hasOnly(['units', 'stock', 'action', 'target'])
-          && after.units.diff(units).affectedKeys().hasOnly([unit])
-          && after.units[unit] is int && after.units[unit] == units[unit] + 10
-          && total + 10 <= before.levels.barracks * 100
-          && ((unit == 'infantry' && spends(20, 5, 0))
-            || (unit == 'archers' && spends(20, 12, 0))
-            || (unit == 'cavalry' && before.levels.stable >= 2 && spends(32, 12, 0))
-            || (unit == 'catapults' && before.levels.workshop >= 2 && spends(18, 24, 14)));
+          && after.units.diff(before.units).affectedKeys().hasOnly([unit])
+          && after.units[unit] is int && quantity > 0
+          && ((unit == 'infantry' && paysForTraining(quantity, 20, 5, 0))
+            || (unit == 'archers' && paysForTraining(quantity, 20, 12, 0))
+            || (unit == 'cavalry' && before.levels.stable >= 2 && paysForTraining(quantity, 32, 12, 0))
+            || (unit == 'catapults' && before.levels.workshop >= 2 && paysForTraining(quantity, 18, 24, 14)));
       }
 
       function validMarch() {

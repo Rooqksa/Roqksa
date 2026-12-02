@@ -31,6 +31,15 @@ class TribeMarch {
       victory = doc.data()!['victory'] as bool?,
       resolved = doc.data()!['state'] == 'resolved';
 
+  TribeMarch.fromWorldAttack(Map<String, dynamic> data)
+    : target = data['target'] as String,
+      mode = MarchMode.attack,
+      sentAt = (data['sentAt'] as Timestamp).toDate(),
+      units = Map<String, int>.from(data['units'] as Map),
+      report = null,
+      victory = null,
+      resolved = false;
+
   final String target;
   final MarchMode mode;
   final DateTime sentAt;
@@ -39,8 +48,12 @@ class TribeMarch {
   final bool? victory;
   final bool resolved;
 
+  static const attackTravelSeconds = 60;
+  static const impactSeconds = 20;
+
   bool get isAttack => mode == MarchMode.attack;
-  int get travelSeconds => isAttack ? 60 : 20;
+  int get travelSeconds => isAttack ? attackTravelSeconds : 20;
+  int get totalUnits => units.values.fold(0, (total, count) => total + count);
   int elapsed(DateTime now) => now.difference(sentAt).inSeconds;
   bool canReplace(DateTime now) => isAttack
       ? resolved && elapsed(now) >= 90
@@ -53,15 +66,16 @@ class TribeWorldService {
   FirebaseFirestore get _db => FirebaseFirestore.instance;
   CollectionReference<Map<String, dynamic>> get _castles =>
       _db.collection('worldCastles');
+  CollectionReference<Map<String, dynamic>> get _worldMarches =>
+      _db.collection('worldMarches');
   DocumentReference<Map<String, dynamic>> _mission(String id) =>
       _db.doc('tribes/$id/game/mission');
   DocumentReference<Map<String, dynamic>> _city(String id) =>
       _db.doc('tribes/$id/game/city');
 
-  Stream<List<WorldCastle>> castles() => _castles
-      .limit(40)
-      .snapshots()
-      .map((event) => event.docs.map(WorldCastle.fromDoc).toList());
+  Stream<List<WorldCastle>> castles() => _castles.snapshots().map(
+    (event) => event.docs.map(WorldCastle.fromDoc).toList(),
+  );
 
   Stream<WorldCastle?> castle(String id) => _castles
       .doc(id)
@@ -73,6 +87,27 @@ class TribeWorldService {
         ? TribeMarch.fromDoc(event)
         : null,
   );
+
+  Stream<Map<String, TribeMarch>> worldAttacks() => _worldMarches
+      .where(
+        'sentAt',
+        isGreaterThan: Timestamp.fromDate(
+          DateTime.now().subtract(
+            const Duration(
+              seconds:
+                  TribeMarch.attackTravelSeconds + TribeMarch.impactSeconds,
+            ),
+          ),
+        ),
+      )
+      .snapshots()
+      .map(
+        (event) => {
+          for (final doc in event.docs)
+            if (doc.data()['sentAt'] is Timestamp)
+              doc.id: TribeMarch.fromWorldAttack(doc.data()),
+        },
+      );
 
   Future<void> register(String id, String name, int castle) =>
       _castles.doc(id).set({'name': name, 'castle': castle});
@@ -91,6 +126,11 @@ class TribeWorldService {
           throw StateError('الهجوم يتطلب جيشاً مدرّباً و١٥ غذاء.');
         }
         units = city.units;
+        transaction.set(_worldMarches.doc(origin), {
+          'target': target,
+          'units': units,
+          'sentAt': FieldValue.serverTimestamp(),
+        });
         transaction.update(cityRef, {
           'stock': city.stock.spend(cost).toData(),
           'action': 'march',
@@ -125,20 +165,22 @@ class TribeWorldService {
       return;
     }
     try {
-      await _recordResult(mission, expected, victory: true);
+      await _recordResult(origin, mission, expected, victory: true);
     } on FirebaseException catch (error) {
       if (error.code != 'permission-denied') rethrow;
-      await _recordResult(mission, expected, victory: false);
+      await _recordResult(origin, mission, expected, victory: false);
     }
   }
 
   Future<void> _recordResult(
+    String origin,
     DocumentReference<Map<String, dynamic>> mission,
     TribeMarch expected, {
     required bool victory,
   }) => _db.runTransaction<void>((transaction) async {
     await _checkMission(transaction, mission, expected);
     transaction.update(mission, {'state': 'resolved', 'victory': victory});
+    transaction.delete(_worldMarches.doc(origin));
   });
 
   Future<void> _checkMission(

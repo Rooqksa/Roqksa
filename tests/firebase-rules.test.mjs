@@ -1006,7 +1006,7 @@ test('tribe army setup accepts all eight designs and only the current leader can
   await assertSucceeds(setDoc(doc(member, path), {castle: 2, soldiers: [7]}));
 });
 
-test('tribe city validates creation, resource collection, building tiers and army expansion beyond 300', async () => {
+test('tribe city validates creation, resource collection, building tiers and resource-backed training of 100000 troops', async () => {
   const tribe = 'tribes/city-tribe';
   const path = tribe + '/game/city';
   const leader = testEnv.authenticatedContext('city-leader').firestore();
@@ -1061,20 +1061,31 @@ test('tribe city validates creation, resource collection, building tiers and arm
     units: {...joinState.units, infantry: 280, archers: 10, catapults: 10},
     stock: {food: 732, wood: 726, stone: 736},
   }));
-  await assertFails(updateDoc(city, {
+  await assertSucceeds(updateDoc(city, {
     action: 'train', target: 'archers',
     units: {...joinState.units, infantry: 280, archers: 20, catapults: 10},
     stock: {food: 712, wood: 714, stone: 736},
   }));
-  const cityAtFour = {...hall2, hall: 4, barracks: 3, workshop: 2};
-  await assertSucceeds(updateDoc(city, upgrade('hall', cityAtFour, 462, 516, 586)));
-  await assertSucceeds(updateDoc(city, upgrade('barracks',
-    {...cityAtFour, barracks: 4}, 192, 306, 436)));
-  await assertSucceeds(updateDoc(city, {
-    action: 'train', target: 'archers',
-    units: {...joinState.units, infantry: 280, archers: 20, catapults: 10},
-    stock: {food: 172, wood: 294, stone: 436},
-  }));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), path), {
+      stock: {food: 200002, wood: 50001, stone: 100},
+    });
+  });
+  const bulk = {
+    action: 'train', target: 'infantry',
+    units: {...joinState.units, infantry: 100280, archers: 20, catapults: 10},
+    stock: {food: 2, wood: 1, stone: 100},
+  };
+  await assertFails(updateDoc(city, {...bulk, stock: {...bulk.stock, food: 3}}));
+  await assertFails(updateDoc(city, {...bulk,
+    units: {...bulk.units, infantry: 100282}}));
+  await assertFails(updateDoc(doc(member, path), bulk));
+  await assertSucceeds(updateDoc(city, bulk));
+  await assertFails(updateDoc(city, {...bulk, units: {...bulk.units, infantry: 100281},
+    stock: {food: 0, wood: 1, stone: 100}}));
+  await assertSucceeds(updateDoc(city, {...bulk, units: {...bulk.units, infantry: 100281},
+    stock: {food: 0, wood: 0, stone: 100}}));
 
 });
 
@@ -1107,8 +1118,11 @@ test('tribe world registers real castles and enforces private timed scouts and v
   await assertSucceeds(setDoc(doc(leader, marker(origin)), {name: origin, castle: 2}));
   await assertFails(getDoc(doc(leader, cityPath(target))));
   const mission = doc(leader, missionPath);
+  const projection = doc(leader, 'worldMarches/' + origin);
+  const guestProjection = doc(guest, projection.path);
   const scout = {target, sentAt: serverTimestamp(), mode: 'scout', state: 'marching', units: {}};
   await assertSucceeds(setDoc(mission, scout));
+  assert.equal((await assertSucceeds(getDoc(guestProjection))).exists(), false);
   await assertFails(getDoc(doc(leader, cityPath(target))));
   const report = {state: 'resolved', report: {units: 10, stock}};
   await assertFails(updateDoc(mission, report));
@@ -1122,16 +1136,37 @@ test('tribe world registers real castles and enforces private timed scouts and v
 
   const attack = {...scout, mode: 'attack', units: army};
   await assertFails(setDoc(mission, attack));
-  const dispatch = writeBatch(leader);
-  dispatch.set(mission, attack);
-  dispatch.update(doc(leader, cityPath(origin)), {
-    action: 'march', target, stock: {...stock, food: 285},
-  });
-  await assertSucceeds(dispatch.commit());
+  const publicAttack = {target, units: army, sentAt: serverTimestamp()};
+  await assertFails(setDoc(guestProjection, publicAttack));
+  await assertFails(setDoc(projection, publicAttack));
+  const dispatch = (data) => {
+    const batch = writeBatch(leader);
+    batch.set(mission, attack);
+    batch.update(doc(leader, cityPath(origin)), {
+      action: 'march', target, stock: {...stock, food: 285},
+    });
+    if (data) batch.set(projection, data);
+    return batch.commit();
+  };
+  await assertFails(dispatch());
+  await assertFails(dispatch({...publicAttack, units: {...army, catapults: 100}}));
+  await assertFails(dispatch({...publicAttack, report: {stock}}));
+  await assertSucceeds(dispatch(publicAttack));
+  const visible = await assertSucceeds(getDocs(query(collection(guest, 'worldMarches'),
+    where('sentAt', '>', new Date(Date.now() - 80000)))));
+  assert.equal(visible.size, 1);
+  assert.deepEqual(visible.docs[0].data().units, army);
+  assert.deepEqual(Object.keys(visible.docs[0].data()).sort(), ['sentAt', 'target', 'units']);
+  await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), projection.path)));
+  await assertFails(deleteDoc(projection));
   await assertFails(updateDoc(mission, {state: 'resolved', victory: true}));
   await seed((db) => updateDoc(doc(db, missionPath), {sentAt: new Date(Date.now() - 61000)}));
   await assertFails(updateDoc(mission, {state: 'resolved', victory: false}));
-  await assertSucceeds(updateDoc(mission, {state: 'resolved', victory: true}));
+  const result = writeBatch(leader);
+  result.update(mission, {state: 'resolved', victory: true});
+  result.delete(projection);
+  await assertSucceeds(result.commit());
+  assert.equal((await assertSucceeds(getDoc(guestProjection))).exists(), false);
   await assertFails(setDoc(mission, scout));
   await seed((db) => updateDoc(doc(db, missionPath), {sentAt: new Date(Date.now() - 91000)}));
   await assertSucceeds(setDoc(mission, scout));

@@ -193,12 +193,10 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       const SizedBox(height: 12),
       Text(
         'مستوى الجيش ${city.level(CityBuilding.barracks)} · '
-        '${city.totalUnits} من ${city.armyCapacity} وحدة',
+        '${city.totalUnits} وحدة',
       ),
-      const SizedBox(height: 6),
-      LinearProgressIndicator(value: city.totalUnits / city.armyCapacity),
       const SizedBox(height: 8),
-      const Text('كل ترقية للثكنة تزيد سعة الجيش ١٠٠ وحدة.'),
+      const Text('عدد الوحدات التي يمكنك تدريبها يعتمد على مخزون الموارد.'),
       _buildBuilding(city, CityBuilding.barracks),
       for (final unit in ArmyUnit.values) _buildUnit(city, unit),
     ],
@@ -267,7 +265,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     final title = '${building.index + 1}. ${building.label}';
     final description = switch (building) {
       CityBuilding.hall => 'تفتح مستويات المباني',
-      CityBuilding.barracks => 'تدرّب المشاة والرماة وتوسّع الجيش',
+      CityBuilding.barracks => 'تدرّب المشاة والرماة',
       CityBuilding.warehouse => 'يزيد سعة تخزين الموارد',
       CityBuilding.farm => 'تنتج الغذاء',
       CityBuilding.lumberyard => 'تنتج الخشب',
@@ -298,6 +296,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
 
   Widget _buildUnit(TribeCity city, ArmyUnit unit) {
     final locked = city.level(unit.building) < unit.requiredLevel;
+    final maximum = city.maxTraining(unit);
     return Card(
       child: ListTile(
         title: Text(
@@ -306,22 +305,29 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
         subtitle: Text(
           locked
               ? 'يتطلب ${unit.building.label} بالمستوى ${unit.requiredLevel}'
-              : _stockLabel(unit.cost),
+              : 'المتاح للتدريب $maximum · تكلفة ١٠ وحدات\n'
+                    '${_stockLabel(unit.cost)}',
         ),
         trailing: widget.isLeader
             ? OutlinedButton(
-                onPressed: _busy || !city.canTrain(unit)
+                onPressed: _busy || maximum == 0
                     ? null
-                    : () => _confirm(
-                        'تدريب ${TribeCity.trainingBatch} · ${unit.label}',
-                        unit.cost,
-                        () => _service.train(widget.tribeId, unit),
-                      ),
-                child: Text('تدريب ${TribeCity.trainingBatch}'),
+                    : () => _chooseTraining(unit, maximum),
+                child: const Text('تدريب'),
               )
             : null,
       ),
     );
+  }
+
+  Future<void> _chooseTraining(ArmyUnit unit, int maximum) async {
+    final quantity = await showDialog<int>(
+      context: context,
+      builder: (_) => _TrainingDialog(unit: unit, maximum: maximum),
+    );
+    if (mounted && quantity != null) {
+      await _perform(() => _service.train(widget.tribeId, unit, quantity));
+    }
   }
 
   Future<void> _confirm(
@@ -472,6 +478,85 @@ class _CityIllustration extends StatelessWidget {
       semanticLabel: label,
     ),
   );
+}
+
+class _TrainingDialog extends StatefulWidget {
+  const _TrainingDialog({required this.unit, required this.maximum});
+
+  final ArmyUnit unit;
+  final int maximum;
+
+  @override
+  State<_TrainingDialog> createState() => _TrainingDialogState();
+}
+
+class _TrainingDialogState extends State<_TrainingDialog> {
+  late final _amount = TextEditingController(
+    text: (widget.maximum < 10 ? widget.maximum : 10).toString(),
+  );
+
+  int? get _quantity {
+    final text = _amount.text.trim().replaceAllMapped(
+      RegExp('[٠-٩۰-۹]'),
+      (match) => ((match[0]!.codeUnitAt(0) - 0x660) % 16).toString(),
+    );
+    final count = int.tryParse(text);
+    return count != null && count > 0 && count <= widget.maximum ? count : null;
+  }
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final quantity = _quantity;
+    final cost = quantity == null ? null : widget.unit.trainingCost(quantity);
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: AlertDialog(
+        title: Text('تدريب ${widget.unit.label}'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _amount,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'عدد الوحدات',
+                  helperText: 'المتاح ${widget.maximum}',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              TextButton(
+                onPressed: () =>
+                    setState(() => _amount.text = widget.maximum.toString()),
+                child: const Text('أقصى عدد'),
+              ),
+              if (cost != null)
+                Text('قمح ${cost.food} · خشب ${cost.wood} · حجر ${cost.stone}'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: quantity == null
+                ? null
+                : () => Navigator.pop(context, quantity),
+            child: const Text('درّب'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _HarvestButton extends StatefulWidget {
