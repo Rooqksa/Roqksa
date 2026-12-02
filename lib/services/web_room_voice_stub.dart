@@ -1,5 +1,7 @@
 class WebRoomVoice {
-  WebRoomVoice() => throw UnsupportedError('Web voice requires a browser.');
+  WebRoomVoice() {
+    throw UnsupportedError('Web voice requires a browser.');
+  }
 
   void resume() {}
 
