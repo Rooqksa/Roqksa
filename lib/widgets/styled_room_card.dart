@@ -1,0 +1,317 @@
+// ignore_for_file: deprecated_member_use
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+
+import 'room_thumbnail.dart';
+
+enum RoomStyle {
+  terrain('٦ · تضاريس مضيئة', 'terrain'),
+  film('٧ · شريط سينمائي', 'film');
+
+  const RoomStyle(this.label, this.assetName);
+
+  final String label;
+  final String assetName;
+}
+
+class RoomStylePicker extends StatelessWidget {
+  const RoomStylePicker({super.key, required this.style});
+
+  final ValueNotifier<RoomStyle> style;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<RoomStyle>(
+    valueListenable: style,
+    builder: (context, current, child) => Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: PopupMenuButton<RoomStyle>(
+          tooltip: 'تغيير الشكل',
+          initialValue: current,
+          onSelected: (next) => style.value = next,
+          itemBuilder: (_) => [
+            for (final option in RoomStyle.values)
+              CheckedPopupMenuItem(
+                value: option,
+                checked: option == current,
+                child: Text(option.label),
+              ),
+          ],
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  Icons.palette_outlined,
+                  size: 18,
+                  color: Color(0xFFFFC86B),
+                ),
+                SizedBox(width: 7),
+                Text('تغيير الشكل'),
+                Icon(Icons.expand_more, size: 18),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class StyledRoomCard extends StatelessWidget {
+  const StyledRoomCard({
+    super.key,
+    required this.style,
+    required this.palette,
+    required this.room,
+    required this.listeners,
+    required this.support,
+    required this.title,
+    required this.onOpen,
+  });
+
+  static const _accents = [
+    Color(0xFFFFCC80),
+    Color(0xFFD5A9FF),
+    Color(0xFF80E2DE),
+  ];
+
+  final ValueListenable<RoomStyle> style;
+  final int palette;
+  final Map<String, dynamic> room;
+  final int? listeners;
+  final int? support;
+  final String title;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<RoomStyle>(
+    valueListenable: style,
+    builder: (context, current, child) => _buildCard(current),
+  );
+
+  Widget _buildCard(RoomStyle current) {
+    final cinematic = current == RoomStyle.film;
+    final accent = cinematic ? _accents.first : _accents[palette];
+    final photo = room['photoBytes'];
+    final url = room['photoUrl'];
+    final cover = 'assets/rooms/popular/${current.assetName}-$palette.webp';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: const Color(0xFF191727),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: accent.withValues(alpha: .36)),
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: Image.asset(
+                cover,
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+              ),
+            ),
+            if (cinematic)
+              Positioned.fill(
+                child: _roomPhoto(photo, url is String ? url : null),
+              ),
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: cinematic
+                        ? Alignment.topCenter
+                        : Alignment.centerLeft,
+                    end: cinematic
+                        ? Alignment.bottomCenter
+                        : Alignment.centerRight,
+                    colors: cinematic
+                        ? const [Color(0x30201524), Color(0xEF110D17)]
+                        : const [
+                            Color(0xE6100D18),
+                            Color(0xCF100D18),
+                            Color(0x14100D18),
+                          ],
+                    stops: cinematic ? null : const [0, .54, 1],
+                  ),
+                ),
+              ),
+            ),
+            if (cinematic)
+              PositionedDirectional(
+                start: 0,
+                top: 0,
+                bottom: 0,
+                child: _FilmEdge(color: accent),
+              ),
+            IgnorePointer(
+              child: Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  cinematic ? 28 : 14,
+                  cinematic ? 54 : 14,
+                  14,
+                  14,
+                ),
+                child: Row(
+                  children: [
+                    if (!cinematic) ...[
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: accent,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.all(2),
+                          child: RoomThumbnail(
+                            bytes: photo is Blob ? photo.bytes : null,
+                            url: url is String ? url : null,
+                            size: 65,
+                            radius: 34,
+                            color: const Color(0xFF272032),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                    ],
+                    Expanded(child: _details(room, accent, cinematic)),
+                  ],
+                ),
+              ),
+            ),
+            Positioned.fill(
+              child: Semantics(
+                button: true,
+                label: 'دخول غرفة $title',
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(onTap: onOpen),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _roomPhoto(Object? photo, String? url) {
+    final uri = Uri.tryParse(url ?? '');
+    final ImageProvider? provider = switch (photo) {
+      Blob value => MemoryImage(value.bytes),
+      _
+          when uri != null &&
+              uri.host.isNotEmpty &&
+              const ['https', 'http'].contains(uri.scheme) =>
+        NetworkImage(uri.toString()),
+      _ => null,
+    };
+    return provider == null
+        ? const SizedBox.shrink()
+        : Image(
+            image: provider,
+            fit: BoxFit.cover,
+            alignment: Alignment.centerRight,
+            excludeFromSemantics: true,
+            errorBuilder: (_, error, stack) => const SizedBox.shrink(),
+          );
+  }
+
+  Widget _details(Map<String, dynamic> room, Color accent, bool cinematic) {
+    final description = room['description'] as String? ?? '';
+    final level = room['level'];
+    return Column(
+      crossAxisAlignment: cinematic
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 19,
+            fontWeight: FontWeight.w900,
+          ),
+        ),
+        if (description.trim().isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            description,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Color(0xFFDED6E5), fontSize: 12),
+          ),
+        ],
+        const SizedBox(height: 9),
+        Wrap(
+          alignment: cinematic ? WrapAlignment.end : WrapAlignment.start,
+          spacing: 8,
+          runSpacing: 5,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            if ((listeners ?? 0) > 0 && room['active'] != false)
+              Text(
+                '● مباشر',
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            Text(
+              listeners == null ? '— مستمع' : '$listeners مستمع',
+              style: const TextStyle(color: Colors.white, fontSize: 12),
+            ),
+            if (support != null)
+              Text(
+                '$support دعم',
+                style: const TextStyle(color: Color(0xFFDED6E5), fontSize: 11),
+              ),
+            if (level is int)
+              Text(
+                'مستوى $level',
+                style: TextStyle(color: accent, fontSize: 11),
+              ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+class _FilmEdge extends StatelessWidget {
+  const _FilmEdge({required this.color});
+
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 14,
+    child: ColoredBox(
+      color: color.withValues(alpha: .65),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          for (var i = 0; i < 6; i++)
+            Container(
+              width: 7,
+              height: 6,
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A1121),
+                borderRadius: BorderRadius.circular(1.5),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+}

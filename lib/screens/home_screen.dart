@@ -7,7 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import '../services/room_service.dart';
 import '../services/member_presence_service.dart';
-import '../widgets/room_card.dart';
+import '../widgets/styled_room_card.dart';
 import '../widgets/room_thumbnail.dart';
 import 'room_screen.dart';
 import 'profile_screen.dart';
@@ -30,6 +30,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _roomExpanded = false;
   final _miniRoomOffset = ValueNotifier<Offset?>(null);
   ({String? name, Blob? image, String? url})? _activeRoomCard;
+  final _roomStyle = ValueNotifier(RoomStyle.terrain);
   int selectedTab = 1;
   int _lastStandardTab = 1;
   static const _castleTab = 5;
@@ -84,6 +85,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _miniRoomOffset.dispose();
+    _roomStyle.dispose();
     _presence?.dispose();
     super.dispose();
   }
@@ -376,8 +378,9 @@ class _HomeScreenState extends State<HomeScreen> {
     final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
     if (user == null) return const Center(child: Text('سجّل الدخول لعرض غرفك.'));
     final service = RoomService();
+    final joinedRooms = service.watchJoinedRooms(user.uid);
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
@@ -402,13 +405,21 @@ class _HomeScreenState extends State<HomeScreen> {
             labelColor: Colors.black, unselectedLabelColor: Colors.white70,
             labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             dividerColor: Colors.transparent,
-            tabs: const [Tab(height: 36, text: 'الشائع'), Tab(height: 36, text: 'أتابع'), Tab(height: 36, text: 'انضممت'), Tab(height: 36, text: 'مؤخرًا')],
+            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+            tabs: const [
+              Tab(height: 36, text: 'الشائع'),
+              Tab(height: 36, text: 'أتابع'),
+              Tab(height: 36, text: 'انضممت'),
+              Tab(height: 36, text: 'مؤخرًا'),
+              Tab(height: 36, text: 'غرفتي'),
+            ],
           ),
         ),
+        RoomStylePicker(style: _roomStyle),
         Expanded(child: TabBarView(children: [
-          PopularRooms(onOpen: _openRoom),
+          PopularRooms(onOpen: _openRoom, style: _roomStyle),
           _personalRoomList(service.watchFollowedRooms(user.uid), references: true, followed: true),
-          _personalRoomList(service.watchJoinedRooms(user.uid)),
+          _personalRoomList(joinedRooms),
           Column(children: [
             Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
               onPressed: () async {
@@ -417,39 +428,46 @@ class _HomeScreenState extends State<HomeScreen> {
               }, child: const Text('مسح السجل'))),
             Expanded(child: _personalRoomList(service.watchRecentRooms(user.uid), references: true)),
           ]),
+          _personalRoomList(joinedRooms, ownerUid: user.uid),
         ])),
       ]),
     );
   }
 
   Widget _personalRoomList(Stream<QuerySnapshot<Map<String, dynamic>>> stream,
-      {bool references = false, bool followed = false}) {
+      {bool references = false, bool followed = false, String? ownerUid}) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) return const Center(child: Text('تعذر تحميل الغرف.'));
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final docs = snapshot.data!.docs;
-        if (docs.isEmpty) return const Center(child: Text('لا توجد غرف في هذه القائمة.'));
-        return ListView.builder(padding: const EdgeInsets.all(16), itemCount: docs.length,
+        final rooms = snapshot.data!.docs;
+        final docs = ownerUid == null ? rooms
+            : rooms.where((doc) => doc.data()['hostId'] == ownerUid).toList();
+        if (docs.isEmpty) return Center(child: Text(ownerUid == null
+            ? 'لا توجد غرف في هذه القائمة.'
+            : 'ما أنشأت أي غرفة حتى الآن.'));
+        return ListView.builder(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 88),
+          itemCount: docs.length,
           itemBuilder: (context, index) {
             final doc = docs[index];
-            if (!references) return _personalRoomCard(doc.id, doc.data(), followed);
+            if (!references) return _personalRoomCard(doc.id, doc.data(), followed, index % 3);
             return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: FirebaseFirestore.instance.collection('rooms').doc(doc.id).snapshots(),
               builder: (context, room) {
                 if (room.hasError || (room.hasData && !room.data!.exists)) return const SizedBox.shrink();
                 final data = room.data?.data();
                 if (data == null) return const SizedBox.shrink();
-                return _personalRoomCard(doc.id, data, followed);
+                return _personalRoomCard(doc.id, data, followed, index % 3);
               });
           });
       });
   }
 
-  Widget _personalRoomCard(String id, Map<String, dynamic> data, bool followed) {
+  Widget _personalRoomCard(String id, Map<String, dynamic> data, bool followed, int palette) {
     final title = data['title'] as String? ?? 'غرفة';
-    final photo = data['photoBytes'];
+    final support = data['supportCount'];
     final uid = FirebaseAuth.instance.currentUser?.uid;
     return Column(children: [
       StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
@@ -461,12 +479,15 @@ class _HomeScreenState extends State<HomeScreen> {
             final seen = doc.data()['lastSeenAt'];
             return seen is Timestamp && now.difference(seen.toDate()).inSeconds <= 100;
           }).length;
-          return RoomCard(title: title, subtitle: data['description'] as String? ?? '',
-            imageUrl: data['photoUrl'] is String ? data['photoUrl'] as String : null,
-            imageBytes: photo is Blob ? photo.bytes : null,
-            level: data['level'] is int ? data['level'] as int : null,
-            listeners: snapshot.hasError ? -1 : (count ?? -1), color: const Color(0xFF267C78),
-            onTap: () => _openRoom(title, roomId: id, seatCount: data['seatCount'] as int?));
+          return StyledRoomCard(
+            style: _roomStyle,
+            palette: palette,
+            room: data,
+            title: title,
+            listeners: snapshot.hasError ? null : count,
+            support: support is int ? support : null,
+            onOpen: () => _openRoom(title, roomId: id, seatCount: data['seatCount'] as int?),
+          );
         }),
       if (uid != null) StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
         stream: FirebaseFirestore.instance.collection('users').doc(uid)
@@ -759,7 +780,10 @@ class _HomeScreenState extends State<HomeScreen> {
             );
           }
           return Column(
-            children: docs.map((doc) => _personalRoomCard(doc.id, doc.data(), false)).toList(),
+            children: [
+              for (final (index, doc) in docs.indexed)
+                _personalRoomCard(doc.id, doc.data(), false, index % 3),
+            ],
           );
         },
       );
@@ -781,6 +805,7 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: EdgeInsets.only(top: 18, bottom: 8),
           child: Text('غرفي الخاصة والدعوات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
         ),
+        RoomStylePicker(style: _roomStyle),
         roomList(
           FirebaseFirestore.instance.collection('rooms')
               .where('visibility', isEqualTo: 'private')
