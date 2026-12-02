@@ -4,12 +4,14 @@ import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'profile_visitors_screen.dart';
+import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
 import '../services/friends_service.dart';
 import '../widgets/tribe_profile_section.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({super.key, this.onJoinRoom});
+  final JoinTrackedRoom? onJoinRoom;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -419,7 +421,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Column(children: [
                 menuRow(Icons.card_giftcard_rounded, 'تفاصيل الهدايا', () => _showInfo('تفاصيل الهدايا', 'سجل الهدايا سيظهر هنا بعد ربط خدمة الهدايا.')),
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),
-                menuRow(Icons.people_alt_outlined, 'الأصدقاء', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const FriendsScreen()))),
+                menuRow(Icons.people_alt_outlined, 'الأصدقاء', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FriendsScreen(onJoinRoom: widget.onJoinRoom)))),
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),
                 menuRow(Icons.person_add_alt_1_rounded, 'دعوة الصديق', () => _showInfo('دعوة الصديق', 'سيتم إضافة رابط دعوة خاص بك ومتابعة الدعوات هنا.')),
                 const Divider(height: 1, indent: 18, endIndent: 18, color: Color(0xFF303B4B)),

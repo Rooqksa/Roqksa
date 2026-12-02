@@ -7,6 +7,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
+import '../services/room_tracking_service.dart';
 import '../widgets/tribe_profile_section.dart';
 import 'public_profile_screen.dart';
 import 'tribe_screen.dart';
@@ -43,6 +44,25 @@ class _RoomScreenState extends State<RoomScreen> {
   final List<String> messages = <String>[];
   DocumentReference<Map<String, dynamic>>? _presenceRef;
   Timer? _presenceHeartbeat;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _trackingSettings;
+  Future<void> _trackingWrite = Future<void>.value();
+  String? _trackingSession;
+  bool _trackingEnabled = false;
+
+  void _publishTracking(String uid, {required bool claim}) {
+    final session = _trackingSession;
+    if (session == null) return;
+    _trackingWrite = _trackingWrite.then<void>((_) async {
+      if (!mounted) return;
+      final tracking = RoomTrackingService();
+      if (_trackingEnabled) {
+        await tracking.publish(uid, _roomDocumentId, session, claim: claim);
+      } else {
+        await tracking.clear(uid, session);
+      }
+    }).catchError((Object _) {});
+  }
+
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _roomSubscription;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _myMicRequestSubscription;
   Map<String, dynamic>? _roomData;
@@ -144,10 +164,21 @@ class _RoomScreenState extends State<RoomScreen> {
         });
       }
       if (!mounted) return;
+      if (widget.roomId != null) {
+        final tracking = RoomTrackingService();
+        _trackingSession = FirebaseFirestore.instance.collection('roomLocations').doc().id;
+        _trackingSettings = tracking.profile(user.uid).snapshots().listen((snapshot) {
+          final enabled = snapshot.data()?['roomTrackingAllowed'] == true;
+          if (!mounted || enabled == _trackingEnabled) return;
+          _trackingEnabled = enabled;
+          _publishTracking(user.uid, claim: enabled);
+        }, onError: (Object _) {});
+      }
       _presenceHeartbeat?.cancel();
       _presenceHeartbeat = Timer.periodic(const Duration(seconds: 40), (_) async {
         try {
           await ref.update({'lastSeenAt': FieldValue.serverTimestamp()});
+          if (_trackingEnabled) _publishTracking(user.uid, claim: false);
         } catch (_) {}
       });
     } catch (error) {
@@ -164,6 +195,13 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void dispose() {
     _presenceHeartbeat?.cancel();
+    _trackingSettings?.cancel();
+    final trackingSession = _trackingSession;
+    final trackingUid = _presenceRef?.id;
+    if (trackingSession != null && trackingUid != null) {
+      unawaited(_trackingWrite.then((_) =>
+          RoomTrackingService().clear(trackingUid, trackingSession)).catchError((Object _) {}));
+    }
     _roomSubscription?.cancel();
     _myMicRequestSubscription?.cancel();
     final presence = _presenceRef;

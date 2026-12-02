@@ -1,6 +1,11 @@
 name: Deploy Firebase rules and indexes (Spark)
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - firestore.rules
+      - firestore.indexes.json
   workflow_dispatch:
 
 permissions:

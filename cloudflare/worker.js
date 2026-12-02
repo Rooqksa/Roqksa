@@ -364,6 +364,30 @@ async function listPendingFriendRequests(actor, env) {
   return {incoming, outgoing};
 }
 
+async function cancelFriendRequest(actor, body, env) {
+  const id = body?.requestId;
+  if (typeof id !== 'string' || !id || id.length > 300 || id.includes('/') || id === '.' || id === '..') {
+    throw httpError('بيانات الطلب غير صحيحة.', 400);
+  }
+  const prefix = `projects/${PROJECT_ID}/databases/(default)/documents`;
+  const root = 'https://firestore.googleapis.com/v1/' + prefix;
+  const headers = {authorization: 'Bearer ' + await firestoreAccessToken(env), 'content-type': 'application/json'};
+  const name = prefix + '/friendRequests/' + id;
+  const read = await fetch(root + '/friendRequests/' + encodeURIComponent(id), {headers});
+  if (read.status === 404) return {success: true};
+  if (!read.ok) throw httpError('تعذر قراءة الطلب.', 503);
+  const doc = await read.json();
+  if (doc.fields?.senderUid?.stringValue !== actor.sub) throw httpError('يمكن للمرسل فقط سحب الطلب.', 403);
+  if (doc.fields?.status?.stringValue !== 'pending') throw httpError('تم التعامل مع الطلب مسبقاً.', 409);
+  const response = await fetch(root + ':commit', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({writes: [{delete: name, currentDocument: {updateTime: doc.updateTime}}]}),
+  });
+  if (!response.ok) throw httpError('تعذر سحب الطلب. أعد المحاولة.', 409);
+  return {success: true};
+}
+
 async function changeFriendship(actor, body, env, remove=false) {
   const valid=v=>typeof v==="string" && v.length>0 && v.length<=300 && !v.includes("/") && v!=="." && v!=="..";
   const uid=actor.sub;
@@ -456,6 +480,9 @@ export default { async fetch(request,env) {
     const path = new URL(request.url).pathname;
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
+    }
+    if (path === '/friends/cancel') {
+      return reply(await cancelFriendRequest(user, body, env), 200, origin);
     }
     if (path === '/friends/requests') {
       return reply(await listPendingFriendRequests(user, env), 200, origin);

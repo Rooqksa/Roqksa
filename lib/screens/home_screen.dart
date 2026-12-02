@@ -188,9 +188,9 @@ class _HomeScreenState extends State<HomeScreen> {
       case 1:
         return _buildRoomsPage();
       case 2:
-        return const MessagesScreen();
+        return MessagesScreen(onJoinRoom: _joinTrackedRoom);
       case 3:
-        return const ProfileScreen();
+        return ProfileScreen(onJoinRoom: _joinTrackedRoom);
       case 4:
         return const FeaturesScreen();
       default:
@@ -710,6 +710,17 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _joinTrackedRoom(String roomId) async {
+    final room = await FirebaseFirestore.instance.collection('rooms')
+        .doc(roomId).get(const GetOptions(source: Source.server));
+    final data = room.data();
+    if (data?['visibility'] != 'public' || data?['active'] != true) {
+      throw StateError('الغرفة غير متاحة الآن.');
+    }
+    if (!mounted) return;
+    _openRoom(data!['title'] as String, roomId: roomId, seatCount: data['seatCount'] as int?);
   }
 
   void _openRoom(String roomName, {int? seatCount, String? roomId}) {

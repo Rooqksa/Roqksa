@@ -70,6 +70,11 @@ class FriendsService {
     if (result['status'] != (accept ? 'accepted' : 'rejected')) throw StateError('تعذر تحديث الطلب.');
   }
 
+  Future<void> cancelRequest(String requestId) async {
+    final data = await _memberCall('friends/cancel', {'requestId': requestId});
+    if (data['success'] != true) throw StateError('تعذر سحب الطلب.');
+  }
+
   Future<void> removeFriend(String friendUid) async {
     final result = await _memberCall('friends/remove', {'friendUid': friendUid});
     if (result['success'] != true) throw StateError('تعذر حذف الصديق.');
