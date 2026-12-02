@@ -463,6 +463,60 @@ service cloud.firestore {
     }
 
     match /rooms/{roomId} {
+      function moderationPath(uid) {
+        return /databases/$(database)/documents/rooms/$(roomId)/moderation/$(uid);
+      }
+      function controls(uid) {
+        let path = moderationPath(uid);
+        return exists(path) ? get(path).data : {};
+      }
+      function roomRank(uid) {
+        let room = get(/databases/$(database)/documents/rooms/$(roomId)).data;
+        let role = controls(uid).get('role', 'member');
+        return uid == room.get('hostId', '') ? 3 : role == 'super' ? 2 : role == 'moderator' ? 1 : 0;
+      }
+      function notKicked() {
+        return !controls(request.auth.uid).get('kicked', false);
+      }
+      function mayManage(uid) {
+        return exists(/databases/$(database)/documents/rooms/$(roomId))
+          && canReadRoom(roomId) && notKicked() && uid != request.auth.uid
+          && roomRank(request.auth.uid) >= 1 && roomRank(request.auth.uid) > roomRank(uid);
+      }
+      function voiceAllowed(uid) {
+        let control = controls(uid);
+        return !control.get('kicked', false) && !control.get('muted', false);
+      }
+
+      match /moderation/{uid} {
+        allow get: if isSelf(uid) || (canReadRoom(roomId) && notKicked());
+        allow list: if canReadRoom(roomId) && notKicked();
+        allow create, update: if mayManage(uid)
+          && request.resource.data.keys().hasOnly(['role', 'muted', 'kicked', 'updatedAt'])
+          && request.resource.data.role in ['member', 'moderator', 'super']
+          && request.resource.data.muted is bool
+          && request.resource.data.kicked is bool
+          && request.resource.data.updatedAt == request.time
+          && (roomRank(request.auth.uid) == 3
+            || request.resource.data.role == controls(uid).get('role', 'member'))
+          && (!request.resource.data.kicked
+            || !existsAfter(/databases/$(database)/documents/rooms/$(roomId)/participants/$(uid)))
+          && (!request.resource.data.muted
+            || !existsAfter(/databases/$(database)/documents/rooms/$(roomId)/participants/$(uid))
+            || getAfter(/databases/$(database)/documents/rooms/$(roomId)/participants/$(uid))
+              .data.get('seatIndex', null) == null);
+      }
+
+      allow update: if signedIn() && notKicked()
+        && resource.data.visibility == 'public' && resource.data.active == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+        && request.resource.data.memberIds is list
+        && request.resource.data.memberIds.size() <= 100
+        && !(request.auth.uid in resource.data.memberIds)
+        && request.resource.data.memberIds.toSet() ==
+          resource.data.memberIds.toSet().union([request.auth.uid].toSet());
+
+
       allow list: if signedIn() && resource.data.visibility == 'public';
       allow read: if canReadRoom(roomId);
       allow create: if signedIn()
@@ -562,7 +616,7 @@ service cloud.firestore {
         function activeChatRoom() {
           return exists(/databases/$(database)/documents/rooms/$(roomId))
             && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true
-            && canReadRoom(roomId);
+            && canReadRoom(roomId) && notKicked();
         }
         function entryPresence() {
           return getAfter(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid)).data;
@@ -626,8 +680,9 @@ service cloud.firestore {
       // Live room presence: only people allowed into the room can read it.
       // Each participant may manage only their own presence document.
       match /participants/{participantUid} {
-        allow read: if canReadRoom(roomId);
-        allow create: if canReadRoom(roomId)
+        allow read: if canReadRoom(roomId) && notKicked();
+        allow create: if canReadRoom(roomId) && notKicked()
+          && (request.resource.data.get('seatIndex', null) == null || voiceAllowed(participantUid))
           && request.auth.uid == participantUid
           && request.resource.data.keys().hasOnly([
             'uid', 'displayName', 'photoUrl', 'joinedAt', 'lastSeenAt', 'seatIndex', 'entryId'
@@ -654,7 +709,12 @@ service cloud.firestore {
             || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
             || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats)
           );
-        allow update: if canReadRoom(roomId)
+        allow update: if mayManage(participantUid)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatIndex', 'displaySeatIndex'])
+          && request.resource.data.get('seatIndex', null) == null
+          && request.resource.data.get('displaySeatIndex', null) == null;
+        allow update: if canReadRoom(roomId) && notKicked()
+          && (request.resource.data.get('seatIndex', null) == null || voiceAllowed(participantUid))
           && request.auth.uid == participantUid
           && resource.data.uid == request.auth.uid
           && request.resource.data.uid == resource.data.uid
@@ -687,19 +747,19 @@ service cloud.firestore {
             || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
             || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats)
           );
-        allow delete: if canReadRoom(roomId)
+        allow delete: if mayManage(participantUid) || (canReadRoom(roomId)
           && request.auth.uid == participantUid
-          && resource.data.uid == request.auth.uid;
+          && resource.data.uid == request.auth.uid);
       }
 
       match /micGrants/{memberUid} {
         allow read: if signedIn()
           && (
-            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+            (canReadRoom(roomId) && notKicked() && roomRank(request.auth.uid) >= 1)
             || memberUid == request.auth.uid
           );
         allow create, update: if signedIn()
-          && get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          && mayManage(memberUid) && voiceAllowed(memberUid)
           && request.resource.data.keys().hasOnly([
             'uid', 'seatIndex', 'active', 'grantedAt'
           ])
@@ -711,14 +771,14 @@ service cloud.firestore {
           && request.resource.data.grantedAt == request.time;
         allow delete: if signedIn()
           && (
-            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+            mayManage(memberUid)
             || memberUid == request.auth.uid
           );
       }
 
       match /micRequests/{requestId} {
         allow create: if signedIn()
-          && canReadRoom(roomId)
+          && canReadRoom(roomId) && voiceAllowed(request.auth.uid)
           && exists(/databases/$(database)/documents/rooms/$(roomId))
           && get(/databases/$(database)/documents/rooms/$(roomId)).data.micMode == 'approval'
           && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true
@@ -736,11 +796,11 @@ service cloud.firestore {
           && request.resource.data.requestedAt == request.time;
         allow read: if signedIn()
           && (
-            get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+            (canReadRoom(roomId) && notKicked() && roomRank(request.auth.uid) >= 1)
             || resource.data.uid == request.auth.uid
           );
         allow update: if signedIn()
-          && get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+          && mayManage(resource.data.uid)
           && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
           && request.resource.data.status in ['accepted', 'rejected']

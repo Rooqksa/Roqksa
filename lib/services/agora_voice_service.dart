@@ -22,6 +22,8 @@ class AgoraVoiceService {
   WebRoomVoice? _webVoice;
   WebRoomVoice? _preparedWebVoice;
   bool _joined = false;
+  bool _roomAudioMuted = false;
+  Set<int> _moderatedUids = {};
   bool _renewingToken = false;
   bool get isJoined => _joined;
 
@@ -109,6 +111,7 @@ class AgoraVoiceService {
     required ValueChanged<int> onSpeechDetected,
   }) async {
     if (_joined) return;
+    _roomAudioMuted = roomAudioMuted;
     if (channelName.isEmpty || channelName.length > 64) {
       throw ArgumentError.value(channelName, 'channelName', 'Invalid Agora channel name');
     }
@@ -180,10 +183,20 @@ class AgoraVoiceService {
           for (final speaker in speakers) {
             final speakerUid = speaker.uid;
             if (speakerUid == null || (speaker.volume ?? 0) < 10) continue;
-            onSpeechDetected(speakerUid == 0 ? uid : speakerUid);
+            final reportingUid = speakerUid == 0 ? uid : speakerUid;
+            if (!_moderatedUids.contains(reportingUid)) onSpeechDetected(reportingUid);
           }
         },
-        onUserJoined: (connection, remoteUid, elapsed) => onRemoteUserJoined(remoteUid),
+        onUserJoined: (connection, remoteUid, elapsed) async {
+          onRemoteUserJoined(remoteUid);
+          if (_moderatedUids.contains(remoteUid)) {
+            try {
+              await engine.muteRemoteAudioStream(uid: remoteUid, mute: true);
+            } catch (error) {
+              debugPrint('Agora could not mute a moderated speaker: $error');
+            }
+          }
+        },
         onUserOffline: (connection, remoteUid, reason) => onRemoteUserLeft(remoteUid),
         onTokenPrivilegeWillExpire: (connection, token) async {
           try {
@@ -237,6 +250,7 @@ class AgoraVoiceService {
     var firstConnection = true;
     try {
       final data = await _requestRtcToken(channelName);
+      await session.setModeratedSpeakers(_moderatedUids);
       await session.connect(
         appId: data['appId'] as String,
         channel: channelName,
@@ -245,7 +259,9 @@ class AgoraVoiceService {
         roomAudioMuted: roomAudioMuted,
         onRemoteJoined: onRemoteUserJoined,
         onRemoteLeft: onRemoteUserLeft,
-        onSpeech: onSpeechDetected,
+        onSpeech: (uid) {
+          if (!_moderatedUids.contains(uid)) onSpeechDetected(uid);
+        },
         onState: (state) {
           if (!identical(_webVoice, session)) return;
           switch (state) {
@@ -271,6 +287,7 @@ class AgoraVoiceService {
           }
         },
       );
+      await session.setModeratedSpeakers(_moderatedUids);
     } catch (_) {
       _webVoice = null;
       _joined = false;
@@ -320,7 +337,24 @@ class AgoraVoiceService {
     if (engine == null || !_joined) return;
     await engine.muteLocalAudioStream(muted);
   }
+  Future<void> setModeratedSpeakers(Set<int> uids) async {
+    final previous = _moderatedUids;
+    _moderatedUids = uids;
+    if (!_joined) return;
+    final web = _webVoice;
+    if (web != null) {
+      await web.setModeratedSpeakers(uids);
+      return;
+    }
+    final engine = _engine;
+    if (engine == null || _roomAudioMuted) return;
+    for (final uid in {...uids, ...previous}) {
+      await engine.muteRemoteAudioStream(uid: uid, mute: uids.contains(uid));
+    }
+  }
+
   Future<void> setRoomAudioMuted(bool muted) async {
+    _roomAudioMuted = muted;
     final web = _webVoice;
     if (web != null && _joined) {
       await web.setRoomAudioMuted(muted);
@@ -329,6 +363,7 @@ class AgoraVoiceService {
     final engine = _engine;
     if (engine == null || !_joined) return;
     await engine.muteAllRemoteAudioStreams(muted);
+    if (!muted) await setModeratedSpeakers(_moderatedUids);
   }
   Future<void> leave() async {
     final engine = _engine;

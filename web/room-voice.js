@@ -8,6 +8,7 @@
 
   class RoomVoice {
     constructor() {
+      this.moderatedUids = new Set();
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       this.onAutoplayFailed = () => {
         window.addEventListener("pointerup", this.retryPlayback, { once: true });
@@ -44,7 +45,7 @@
         if (type !== "audio") return;
         try {
           const track = await client.subscribe(user, type);
-          if (!this.closed && !this.roomMuted && user.hasAudio && user.audioTrack === track) {
+          if (!this.closed && !this.roomMuted && !this.moderatedUids.has(Number(user.uid)) && user.hasAudio && user.audioTrack === track) {
             track.play();
           }
         } catch (error) {
@@ -170,17 +171,20 @@
       this.microphoneMuted = muted;
     }
 
+    setModeratedSpeakers(uids) {
+      this.moderatedUids = new Set(uids);
+      this.playRemoteAudio();
+    }
+
     async setRoomAudioMuted(muted) {
       this.roomMuted = muted;
-      for (const user of this.client.remoteUsers) {
-        if (muted) user.audioTrack?.stop();
-        else user.audioTrack?.play();
-      }
+      this.playRemoteAudio();
     }
 
     playRemoteAudio() {
-      if (!this.roomMuted) {
-        for (const user of this.client?.remoteUsers ?? []) user.audioTrack?.play();
+      for (const user of this.client?.remoteUsers ?? []) {
+        if (this.roomMuted || this.moderatedUids.has(Number(user.uid))) user.audioTrack?.stop();
+        else if (user.audioTrack && !user.audioTrack.isPlaying) user.audioTrack.play();
       }
     }
 
