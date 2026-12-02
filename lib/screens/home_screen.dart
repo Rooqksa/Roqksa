@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import '../services/room_service.dart';
+import '../services/member_presence_service.dart';
 import '../widgets/room_card.dart';
 import 'room_screen.dart';
 import 'profile_screen.dart';
@@ -60,6 +61,21 @@ class _HomeScreenState extends State<HomeScreen> {
       'category': 1,
     },
   ];
+
+  MemberPresenceService? _presence;
+
+  @override
+  void initState() {
+    super.initState();
+    final uid = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser?.uid;
+    if (uid != null) _presence = MemberPresenceService(uid);
+  }
+
+  @override
+  void dispose() {
+    _presence?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {

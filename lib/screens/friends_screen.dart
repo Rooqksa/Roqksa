@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import '../services/friends_service.dart';
+import '../widgets/friend_presence.dart';
 import 'public_profile_screen.dart';
 import 'direct_chat_screen.dart';
 
@@ -226,7 +227,13 @@ class _FriendsScreenState extends State<FriendsScreen>
                     child: photo == null || photo.isEmpty ? const Icon(Icons.person) : null,
                   ),
                   title: Text(name),
-                  subtitle: id == null ? null : Text('ID: $id'),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (id != null) Text('ID: $id'),
+                      FriendPresence(uid: friend),
+                    ],
+                  ),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                     IconButton(
                       tooltip: 'راسل $name',

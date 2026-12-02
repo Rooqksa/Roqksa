@@ -644,3 +644,46 @@ test('room tracking respects approval, friendship, the public room, and revocati
   }));
   await assertFails(getDoc(doc(b, location)));
 });
+
+test('last seen is writable by the owner and visible only to accepted friends', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'friendships/presence-a/friends/presence-b'), {status: 'accepted'});
+    await setDoc(doc(db, 'friendships/presence-b/friends/presence-a'), {status: 'accepted'});
+    await setDoc(doc(db, 'friendships/presence-a/friends/presence-c'), {status: 'accepted'});
+  });
+  const owner = testEnv.authenticatedContext('presence-a').firestore();
+  const friend = testEnv.authenticatedContext('presence-b').firestore();
+  const oneWay = testEnv.authenticatedContext('presence-c').firestore();
+  const path = 'memberPresence/presence-a';
+  await assertSucceeds(setDoc(doc(owner, path), {
+    sessionId: 'tab', online: true, lastSeenAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDoc(doc(friend, path)));
+  await assertFails(getDoc(doc(oneWay, path)));
+  await assertFails(getDocs(collection(friend, 'memberPresence')));
+  await assertFails(updateDoc(doc(friend, path), {online: false, lastSeenAt: serverTimestamp()}));
+  await assertFails(updateDoc(doc(owner, path), {online: false, lastSeenAt: Timestamp.fromMillis(0)}));
+  await assertSucceeds(updateDoc(doc(owner, path), {online: false, lastSeenAt: serverTimestamp()}));
+});
+
+test('room chat applies room access and verifies the participant name and sender', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'rooms/chat-private'), {
+      active: true, visibility: 'private', hostId: 'chat-room-host', memberIds: ['chat-room-host', 'chat-room-friend'],
+    });
+    await setDoc(doc(db, 'rooms/chat-private/participants/chat-room-host'), {displayName: 'عضو'});
+  });
+  const host = testEnv.authenticatedContext('chat-room-host').firestore();
+  const friend = testEnv.authenticatedContext('chat-room-friend').firestore();
+  const outsider = testEnv.authenticatedContext('chat-room-x').firestore();
+  const path = 'rooms/chat-private/messages/';
+  const data = {text: 'حياكم', senderId: 'chat-room-host', senderName: 'عضو', createdAt: serverTimestamp()};
+  await assertSucceeds(setDoc(doc(host, path + 'real'), data));
+  await assertSucceeds(getDocs(collection(friend, 'rooms/chat-private/messages')));
+  await assertFails(getDoc(doc(outsider, path + 'real')));
+  await assertFails(setDoc(doc(friend, path + 'spoof-id'), data));
+  await assertFails(setDoc(doc(host, path + 'spoof-name'), {...data, senderName: 'صديق'}));
+  await assertFails(setDoc(doc(host, 'rooms/nonexistent/messages/fake'), data));
+});

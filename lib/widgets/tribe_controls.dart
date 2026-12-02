@@ -6,12 +6,13 @@ import 'package:flutter/material.dart';
 import '../services/tribe_service.dart';
 
 class TribeBadge extends StatelessWidget {
-  const TribeBadge({super.key, required this.tribe, this.leader = false, this.onTap, this.compact = false});
+  const TribeBadge({super.key, required this.tribe, this.leader = false, this.onTap, this.compact = false, this.roomHeader = false});
 
   final Tribe tribe;
   final bool leader;
   final VoidCallback? onTap;
   final bool compact;
+  final bool roomHeader;
 
   static const _colors = [
     Color(0xFF64748B), Color(0xFF147D75), Color(0xFF2D7C48),
@@ -38,19 +39,25 @@ class TribeBadge extends StatelessWidget {
             borderRadius: radius,
             onTap: onTap,
             child: Padding(
-              padding: compact
-                  ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2)
-                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              padding: roomHeader
+                  ? const EdgeInsets.symmetric(horizontal: 7, vertical: 3)
+                  : compact
+                    ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2)
+                    : const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (roomHeader) ...[
+                    const Icon(Icons.shield_outlined, size: 12, color: Colors.white),
+                    const SizedBox(width: 4),
+                  ],
                   Container(
                     padding: compact ? const EdgeInsets.symmetric(horizontal: 3) : const EdgeInsets.all(8),
                     decoration: BoxDecoration(
                       color: const Color(0x33FFFFFF),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Text('${tribe.level}', maxLines: 1,
+                    child: Text(roomHeader ? 'Lv. ${tribe.level}' : '${tribe.level}', maxLines: 1,
                         style: TextStyle(color: Colors.white, fontSize: compact ? 9 : null, fontWeight: FontWeight.bold)),
                   ),
                   SizedBox(width: compact ? 3 : 10),
@@ -61,7 +68,7 @@ class TribeBadge extends StatelessWidget {
                       children: [
                         if (!compact) Text(title, style: const TextStyle(color: Colors.white, fontSize: 11)),
                         Text(tribe.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: Colors.white, fontSize: compact ? 9 : null, fontWeight: FontWeight.w800)),
+                            style: TextStyle(color: Colors.white, fontSize: roomHeader ? 11 : (compact ? 9 : null), fontWeight: FontWeight.w800)),
                       ],
                     ),
                   ),

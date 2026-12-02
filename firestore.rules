@@ -216,6 +216,16 @@ service cloud.firestore {
       return data.text is string && data.text.size() > 0 && data.text.size() <= 2000;
     }
 
+    match /memberPresence/{uid} {
+      allow get: if isSelf(uid) || areAcceptedFriends(uid);
+      allow create, update: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['sessionId', 'online', 'lastSeenAt'])
+        && request.resource.data.sessionId is string
+        && request.resource.data.sessionId.size() <= 64
+        && request.resource.data.online is bool
+        && request.resource.data.lastSeenAt == request.time;
+    }
+
     match /directConversations/{chatId} {
       allow get: if signedIn() && (resource == null
         ? request.auth.uid in chatId.split('~')
@@ -416,6 +426,24 @@ service cloud.firestore {
           || request.resource.data.updatedAt == request.time);
       allow delete: if signedIn()
         && resource.data.hostId == request.auth.uid;
+
+      match /messages/{messageId} {
+        function activeChatRoom() {
+          return exists(/databases/$(database)/documents/rooms/$(roomId))
+            && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true
+            && canReadRoom(roomId);
+        }
+        allow read: if activeChatRoom();
+        allow create: if activeChatRoom()
+          && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName is string
+          && request.resource.data.senderName ==
+            get(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid)).data.displayName
+          && request.resource.data.text is string
+          && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
+          && request.resource.data.createdAt == request.time;
+      }
 
       // Live room presence: only people allowed into the room can read it.
       // Each participant may manage only their own presence document.

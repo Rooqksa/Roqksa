@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../services/direct_chat_service.dart';
 import '../services/friends_service.dart';
+import '../widgets/friend_presence.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
 
@@ -34,6 +35,7 @@ class _Inbox extends StatefulWidget {
 
 class _InboxState extends State<_Inbox> {
   final _friends = FriendsService();
+  late final _friendsList = _friends.watchFriends();
   late final _conversations = DirectChatService().conversations(widget.uid);
   final _profiles = <String, Future<Map<String, dynamic>?>>{};
   String _query = '';
@@ -62,6 +64,7 @@ class _InboxState extends State<_Inbox> {
           onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
         ),
       ),
+      if (_query.isEmpty) _friendShortcuts(),
       Expanded(child: StreamBuilder(
         stream: _conversations,
         builder: (context, snapshot) {
@@ -94,7 +97,10 @@ class _InboxState extends State<_Inbox> {
                     ),
                     title: Text(name),
                     subtitle: Text(message, maxLines: 1, overflow: TextOverflow.ellipsis),
-                    trailing: const Icon(Icons.chevron_left),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      FriendPresence(uid: peer, showText: false),
+                      const Icon(Icons.chevron_left),
+                    ]),
                     onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
                       builder: (_) => DirectChatScreen(peer: peer, name: name, onJoinRoom: widget.onJoinRoom),
                     )),
@@ -107,4 +113,70 @@ class _InboxState extends State<_Inbox> {
       )),
     ]),
   );
+
+  Widget _friendShortcuts() => StreamBuilder(
+    stream: _friendsList,
+    builder: (context, snapshot) {
+      final friends = snapshot.data?.docs.take(12).toList();
+      if (snapshot.hasError || friends == null || friends.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('الأصدقاء', style: Theme.of(context).textTheme.titleSmall),
+            const SizedBox(height: 8),
+            SizedBox(
+              height: 75,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: friends.length,
+                separatorBuilder: (context, index) => const SizedBox(width: 6),
+                itemBuilder: (context, index) {
+                  final uid = friends[index].id;
+                  return FutureBuilder(
+                    future: _profiles.putIfAbsent(uid, () => _friends.loadPublicProfile(uid)),
+                    builder: (context, profile) {
+                      final name = profile.data?['displayName'] as String? ?? 'صديق';
+                      final photo = profile.data?['photoUrl'] as String?;
+                      return SizedBox(
+                        width: 65,
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(10),
+                          onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                            builder: (_) => DirectChatScreen(peer: uid, name: name, onJoinRoom: widget.onJoinRoom),
+                          )),
+                          child: Column(children: [
+                            Stack(clipBehavior: Clip.none, children: [
+                              CircleAvatar(
+                                radius: 22,
+                                backgroundImage: photo != null && photo.isNotEmpty ? NetworkImage(photo) : null,
+                                child: photo == null || photo.isEmpty ? const Icon(Icons.person_outline) : null,
+                              ),
+                              PositionedDirectional(
+                                end: 0,
+                                bottom: 0,
+                                child: FriendPresence(uid: uid, showText: false),
+                              ),
+                            ]),
+                            const SizedBox(height: 5),
+                            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.labelSmall),
+                          ]),
+                        ),
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+            const Divider(height: 1),
+          ],
+        ),
+      );
+    },
+  );
+
 }
