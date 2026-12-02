@@ -7,11 +7,12 @@ import '../services/tribe_service.dart';
 import 'tribe_controls.dart';
 
 class TribeProfileSection extends StatefulWidget {
-  const TribeProfileSection({super.key, required this.uid, this.canCreate = false, this.compact = false, this.onOpenTribe});
+  const TribeProfileSection({super.key, required this.uid, this.canCreate = false, this.compact = false, this.roomHeader = false, this.onOpenTribe});
 
   final String uid;
   final bool canCreate;
   final bool compact;
+  final bool roomHeader;
   final Future<void> Function(String id)? onOpenTribe;
 
   @override
@@ -62,6 +63,7 @@ class _TribeProfileSectionState extends State<TribeProfileSection> {
             tribe: tribe,
             leader: tribe.leaderUid == widget.uid,
             compact: widget.compact,
+            roomHeader: widget.roomHeader,
             onTap: () async {
               final open = widget.onOpenTribe;
               if (open != null) {

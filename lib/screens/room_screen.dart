@@ -41,7 +41,10 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void>? _voiceJoin;
   int requestedSeat = -1;
   final messageController = TextEditingController();
-  final List<String> messages = <String>[];
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _roomMessages;
+  final _localMessages = <String>[];
+  String? _presenceName;
+  bool _sendingRoomMessage = false;
   DocumentReference<Map<String, dynamic>>? _presenceRef;
   Timer? _presenceHeartbeat;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _trackingSettings;
@@ -95,6 +98,10 @@ class _RoomScreenState extends State<RoomScreen> {
     // Load room permissions before enabling the microphone. A failed read
     // must never silently fall back to the open-microphone mode.
     if (Firebase.apps.isNotEmpty) {
+      if (widget.roomId != null && _currentUser != null) {
+        _roomMessages = _roomRef.collection('messages').orderBy('createdAt', descending: true)
+            .limit(50).snapshots();
+      }
       _roomSubscription = FirebaseFirestore.instance
           .collection('rooms').doc(_roomDocumentId)
           .snapshots().listen(
@@ -164,6 +171,7 @@ class _RoomScreenState extends State<RoomScreen> {
         });
       }
       if (!mounted) return;
+      setState(() => _presenceName = displayName);
       if (widget.roomId != null) {
         final tracking = RoomTrackingService();
         _trackingSession = FirebaseFirestore.instance.collection('roomLocations').doc().id;
@@ -580,12 +588,35 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  void sendMessage() {
+  Future<void> sendMessage() async {
+    final user = _currentUser;
+    final name = _presenceName;
     final value = messageController.text.trim();
-    if (value.isEmpty) return;
-    setState(() => messages.add(value));
-    messageController.clear();
-    FocusScope.of(context).unfocus();
+    if (value.isEmpty || value.length > 500 || _sendingRoomMessage) return;
+    if (_roomMessages == null) {
+      setState(() => _localMessages.add(value));
+      messageController.clear();
+      FocusScope.of(context).unfocus();
+      return;
+    }
+    if (user == null || name == null) return;
+    setState(() => _sendingRoomMessage = true);
+    try {
+      await _roomRef.collection('messages').add({
+        'senderId': user.uid,
+        'senderName': name,
+        'text': value,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      if (messageController.text.trim() == value) messageController.clear();
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر إرسال الرسالة إلى الروم.')),
+      );
+    } finally {
+      if (mounted) setState(() => _sendingRoomMessage = false);
+    }
   }
 
   @override
@@ -627,29 +658,58 @@ class _RoomScreenState extends State<RoomScreen> {
       child: SizedBox(width: 38, height: 38, child: Icon(icon, color: Colors.white, size: 21))),
   );
 
-  Widget _roomBanner() => Container(
-    margin: const EdgeInsets.fromLTRB(15, 3, 15, 7),
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(colors: [Color(0xFF158CEB), Color(0xFF7B19DD), Color(0xFF3A22C6)]),
-      borderRadius: BorderRadius.circular(30),
-      border: Border.all(color: const Color(0xFFB9E8FF), width: 1.3),
-      boxShadow: [BoxShadow(color: Colors.blue.withOpacity(.35), blurRadius: 15)],
-    ),
-    child: Row(children: [
-      const Text('🎁', style: TextStyle(fontSize: 28)), const SizedBox(width: 9),
-      Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text((_roomData?['title'] as String?) ?? widget.roomName, maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
-        const Text('💎 53   🟢 VIP   •   أهلاً بكم في الغرفة',
-          maxLines: 1, overflow: TextOverflow.ellipsis,
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 10)),
-      ])),
-      Container(padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-        decoration: BoxDecoration(color: const Color(0xFF20D54B), borderRadius: BorderRadius.circular(20)),
-        child: const Text('Lv.1', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
-    ]),
-  );
+  Widget _roomBanner() {
+    final host = _roomData?['hostId'];
+    final category = _roomData?['category'] as String?;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(14, 3, 14, 8),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: const Color(0xD51D1C38),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: const Color(0x426C78A5)),
+        ),
+        child: Row(children: [
+          Container(
+            width: 35,
+            height: 35,
+            decoration: BoxDecoration(
+              color: const Color(0x3334D8C8),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: const Icon(Icons.graphic_eq, color: Color(0xFF69E9D8), size: 20),
+          ),
+          const SizedBox(width: 9),
+          Expanded(child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text((_roomData?['title'] as String?) ?? widget.roomName,
+                maxLines: 1, overflow: TextOverflow.ellipsis,
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+              if (host is String && host.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: TribeProfileSection(
+                    uid: host,
+                    compact: true,
+                    roomHeader: true,
+                    onOpenTribe: widget.onBrowse == null ? null :
+                      (id) => widget.onBrowse!(TribeScreen(id: id)),
+                  ),
+                ),
+            ],
+          )),
+          if (category != null) ...[
+            const SizedBox(width: 8),
+            Text(category, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+          ],
+        ]),
+      ),
+    );
+  }
 
   int seatLayout = 0;
 
@@ -1034,21 +1094,63 @@ class _RoomScreenState extends State<RoomScreen> {
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
           colors: [Colors.transparent, const Color(0xFF001B28).withOpacity(.72)]))))),
       Column(children: [
-        Expanded(child: ListView.builder(reverse: true, padding: const EdgeInsets.fromLTRB(13, 5, 13, 4),
-          itemCount: messages.length > 5 ? 5 : messages.length,
-          itemBuilder: (context, index) => Align(alignment: Alignment.centerRight, child: Container(
-            margin: const EdgeInsets.only(bottom: 7), padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(color: Colors.black.withOpacity(.36), borderRadius: BorderRadius.circular(14)),
-            child: Text(messages[messages.length - 1 - index], textDirection: TextDirection.rtl,
-              style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
-          )))),
+        Expanded(child: StreamBuilder(
+          stream: _roomMessages,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Align(
+                alignment: Alignment.bottomRight,
+                child: Padding(padding: EdgeInsets.all(8), child: Text('تعذر تحميل دردشة الروم.')),
+              );
+            }
+            final docs = snapshot.data?.docs ?? const [];
+            return ListView.builder(
+              reverse: true,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              itemCount: _roomMessages == null ? _localMessages.length : docs.length,
+              itemBuilder: (context, index) {
+                final data = _roomMessages == null
+                    ? {'text': _localMessages[_localMessages.length - 1 - index]}
+                    : docs[index].data();
+                return Align(
+                  alignment: Alignment.centerRight,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 5),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(
+                      color: const Color(0xC3212035),
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: Text.rich(
+                      TextSpan(children: [
+                        if (data['senderName'] != null)
+                          TextSpan(text: '${data['senderName']}  ',
+                            style: const TextStyle(color: Color(0xFF7FEBDC), fontWeight: FontWeight.w800)),
+                        TextSpan(text: data['text'] as String? ?? ''),
+                      ]),
+                      textDirection: TextDirection.rtl,
+                      style: const TextStyle(color: Colors.white, fontSize: 12),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        )),
         Padding(padding: const EdgeInsets.fromLTRB(10, 2, 10, 5), child: Row(children: [
-          _chatIcon(Icons.chat_bubble_outline, () {}), _chatIcon(Icons.card_giftcard, _giftSheet),
+          IconButton(
+            tooltip: 'إرسال إلى الروم',
+            onPressed: _sendingRoomMessage || (_roomMessages != null && _presenceName == null) ? null : sendMessage,
+            icon: const Icon(Icons.send_rounded, size: 19),
+          ),
+          _chatIcon(Icons.card_giftcard, _giftSheet),
           const SizedBox(width: 6),
           Expanded(child: TextField(controller: messageController, textDirection: TextDirection.rtl,
+            maxLength: 500,
             textInputAction: TextInputAction.send, onSubmitted: (_) => sendMessage(),
             style: const TextStyle(color: Colors.white, fontSize: 13),
-            decoration: InputDecoration(hintText: 'قل شيئاً...', hintStyle: const TextStyle(color: Colors.white60),
+            decoration: InputDecoration(counterText: '',
+              hintText: _roomMessages == null ? 'دردشة محلية…' : 'اكتب في الروم…', hintStyle: const TextStyle(color: Colors.white60),
               filled: true, fillColor: Colors.black.withOpacity(.25), isDense: true,
               contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 12),
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(25), borderSide: BorderSide.none)))),
@@ -1467,7 +1569,7 @@ class _RoomBackdropPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     canvas.drawRect(rect, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [Color(0xFF063B4A), Color(0xFF087083), Color(0xFF064252), Color(0xFF001C2A)]).createShader(rect));
+      colors: [Color(0xFF211D3D), Color(0xFF453557), Color(0xFF64455B), Color(0xFF0C2430)]).createShader(rect));
     final star = Paint()..color = const Color(0xFFB8F8F4).withOpacity(.42);
     for (int i = 0; i < 220; i++) {
       final x = ((i * 73) % 997) / 997 * size.width;
@@ -1480,7 +1582,7 @@ class _RoomBackdropPainter extends CustomPainter {
       ..lineTo(size.width * .84, size.height * .70)..lineTo(size.width, size.height * .76)
       ..lineTo(size.width, size.height)..lineTo(0, size.height)..close();
     canvas.drawPath(mountain, Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-      colors: [Color(0xFF073343), Color(0xFF001723)]).createShader(rect));
+      colors: [Color(0xFF302642), Color(0xFF111B2C)]).createShader(rect));
     final peak = Path()..moveTo(size.width * .35, size.height)..lineTo(size.width * .50, size.height * .72)
       ..lineTo(size.width * .66, size.height)..close();
     canvas.drawPath(peak, Paint()..color = const Color(0xFF001B2A).withOpacity(.9));

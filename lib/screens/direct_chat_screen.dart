@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../services/direct_chat_service.dart';
 import '../services/room_tracking_service.dart';
+import '../widgets/friend_presence.dart';
 import 'public_profile_screen.dart';
 
 typedef JoinTrackedRoom = Future<void> Function(String roomId);
@@ -83,7 +84,14 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
             builder: (_) => PublicProfileScreen(userId: widget.peer),
           )),
-          child: Text(widget.name, overflow: TextOverflow.ellipsis),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              FriendPresence(uid: widget.peer),
+            ],
+          ),
         ),
       ),
       body: FutureBuilder(
