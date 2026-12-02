@@ -20,6 +20,7 @@ class WebRoomVoice {
 
   Future<void> renewToken(String token) async {}
   Future<void> setMicrophoneMuted(bool muted) async {}
+  Future<void> setModeratedSpeakers(Set<int> uids) async {}
   Future<void> setRoomAudioMuted(bool muted) async {}
   Future<void> setNoiseIsolation(bool enabled) async {}
   Future<void> setEcho(String preset) async {}

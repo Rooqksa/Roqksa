@@ -15,6 +15,8 @@ import '../services/friends_service.dart';
 import '../services/mic_style_service.dart';
 import '../widgets/mic_seat_style.dart';
 import '../services/room_service.dart';
+import '../services/room_moderation_service.dart';
+import '../widgets/room_member_avatar.dart';
 import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
 import '../widgets/room_thumbnail.dart';
@@ -113,6 +115,18 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
+  late final _moderation = RoomModerationService(_roomRef);
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _moderationSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _ownModerationSubscription;
+  Map<String, Map<String, dynamic>> _roomControlsByUid = {};
+  bool _moderatorMuted = false;
+  bool _kicked = false;
+
+  RoomRole _role(String uid) => _moderation.roleFor(uid, _roomData, _roomControlsByUid[uid]);
+  RoomRole get _myRole => _role(_currentUser?.uid ?? '');
+  bool _canManageMember(String uid) => _myRole.index >= RoomRole.moderator.index &&
+      _myRole.index > _role(uid).index;
+
   late final _participantsStream = _watchParticipants();
 
   Stream<QuerySnapshot<Map<String, dynamic>>>? _watchParticipants() {
@@ -159,6 +173,32 @@ class _RoomScreenState extends State<RoomScreen> {
           }
         },
       );
+      if (_currentUser case final User user when widget.roomId != null) {
+        _ownModerationSubscription = _moderation.controls.doc(user.uid).snapshots().listen((snapshot) {
+          if (!mounted || _kicked || snapshot.metadata.hasPendingWrites) return;
+          final controls = snapshot.data();
+          if (controls?['kicked'] == true) {
+            _kicked = true;
+            _notifyRoom('تم إخراجك من الروم.');
+            _exitRoom();
+            return;
+          }
+          final muted = controls?['muted'] == true;
+          if (_moderatorMuted == muted) return;
+          setState(() => _moderatorMuted = muted);
+          if (muted) {
+            _notifyRoom('كتمك مشرف الروم.');
+            unawaited(_stopModeratedMicrophone());
+          }
+        }, onError: (Object _) {});
+        _moderationSubscription = _moderation.controls.snapshots().listen((snapshot) {
+          if (!mounted) return;
+          setState(() => _roomControlsByUid = {
+            for (final doc in snapshot.docs) doc.id: doc.data(),
+          });
+          unawaited(_syncModeratedAudio());
+        }, onError: (Object _) {});
+      }
       _joinRoomPresence();
     } else {
       _roomMetadataLoaded = true;
@@ -193,7 +233,8 @@ class _RoomScreenState extends State<RoomScreen> {
       if (savedName is String && savedName.trim().isNotEmpty) displayName = savedName.trim();
       if (savedPhoto is String && savedPhoto.trim().isNotEmpty) photoUrl = savedPhoto.trim();
     } catch (_) {}
-    displayName = (displayName == null || displayName.isEmpty) ? 'عضو' : displayName;
+    displayName = (displayName == null || displayName.isEmpty)
+        ? 'عضو' : String.fromCharCodes(displayName.runes.take(60));
     try {
       Timestamp? joinedAt;
       if (_hasSharedChat) {
@@ -287,6 +328,8 @@ class _RoomScreenState extends State<RoomScreen> {
           RoomTrackingService().clear(trackingUid, trackingSession)).catchError((Object _) {}));
     }
     _roomSubscription?.cancel();
+    _ownModerationSubscription?.cancel();
+    _moderationSubscription?.cancel();
     _myMicRequestSubscription?.cancel();
     final presence = _presenceRef;
     if (presence != null) {
@@ -317,6 +360,32 @@ class _RoomScreenState extends State<RoomScreen> {
     try {
       await _voiceService.leave();
     } catch (_) {}
+  }
+
+  Future<void> _stopModeratedMicrophone() async {
+    await _leaveVoice();
+    if (!mounted) return;
+    setState(() {
+      _voiceJoined = false;
+      _micMuted = false;
+      _clearSpeech();
+    });
+  }
+
+  Future<void> _syncModeratedAudio() async {
+    try {
+      await _voiceService.setModeratedSpeakers({
+        for (final entry in _roomControlsByUid.entries)
+          if (entry.value['muted'] == true || entry.value['kicked'] == true)
+            AgoraVoiceService.rtcUidFor(entry.key),
+      });
+    } catch (error) {
+      debugPrint('Room moderation audio update failed: $error');
+    }
+  }
+
+  void _notifyRoom(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _exitRoom() {
@@ -435,6 +504,10 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _handleMicAction() async {
+    if (_moderatorMuted || _kicked) {
+      _notifyRoom('المايك غير متاح لك حالياً.');
+      return;
+    }
     if (_voiceReconnecting) return;
     if (_voiceJoined) {
       await _toggleVoice();
@@ -586,7 +659,12 @@ class _RoomScreenState extends State<RoomScreen> {
                     if (!snapshot.hasData) {
                       return const Center(child: CircularProgressIndicator());
                     }
-                    final requests = snapshot.data!.docs;
+                    final requests = snapshot.data!.docs.where((request) {
+                      final uid = request.data()['uid'];
+                      return uid is String && _canManageMember(uid) &&
+                          _roomControlsByUid[uid]?['muted'] != true &&
+                          _roomControlsByUid[uid]?['kicked'] != true;
+                    }).toList();
                     if (requests.isEmpty) {
                       return const Center(child: Text('لا توجد طلبات معلّقة', style: TextStyle(color: Colors.white70)));
                     }
@@ -647,7 +725,7 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _toggleVoice() async {
-    if (_voiceConnecting) return;
+    if (_voiceConnecting || _moderatorMuted || _kicked || !mounted) return;
     if (_voiceJoined) {
       final nextMuted = !_micMuted;
       try {
@@ -716,7 +794,8 @@ class _RoomScreenState extends State<RoomScreen> {
       );
       _voiceJoin = join;
       await join;
-      if (mounted) {
+      await _syncModeratedAudio();
+      if (mounted && !_moderatorMuted) {
         setState(() => _voiceJoined = true);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('تم الاتصال بالغرفة الصوتية.')),
@@ -1089,20 +1168,7 @@ class _RoomScreenState extends State<RoomScreen> {
         Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
           stream: _participantsStream,
           builder: (context, snapshot) {
-            final now = DateTime.now();
-            final members = (snapshot.data?.docs ?? [])
-                .map((doc) => doc.data())
-                .where((member) {
-                  final lastSeen = member['lastSeenAt'];
-                  return lastSeen is Timestamp &&
-                      now.difference(lastSeen.toDate()).inSeconds <= 100;
-                }).toList()
-              ..sort((a, b) {
-                final at = a['joinedAt'];
-                final bt = b['joinedAt'];
-                if (at is! Timestamp || bt is! Timestamp) return 0;
-                return at.compareTo(bt);
-              });
+            final members = _activeRoomMembers(snapshot.data);
             final configuredCapacity = (_roomData?['seatCount'] as int?) ?? points.length;
             final visiblePoints = points.take(math.min(points.length, configuredCapacity)).toList();
             final seatMembers = List<Map<String, dynamic>?>.filled(visiblePoints.length, null);
@@ -1155,33 +1221,239 @@ class _RoomScreenState extends State<RoomScreen> {
                 ]);
               })),
               if (_participantsStream != null && !snapshot.hasError && snapshot.hasData)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Semantics(
-                    label: 'الحاضرون في الروم: ${members.length}',
-                    child: ExcludeSemantics(
-                      child: DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: const Color(0x73201B2E),
-                          borderRadius: BorderRadius.circular(11),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                          child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            const Icon(Icons.people_outline_rounded, color: Colors.white, size: 14),
-                            const SizedBox(width: 5),
-                            Text('${members.length}', style: const TextStyle(color: Colors.white, fontSize: 11)),
-                          ]),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+                _membersBar(members),
             ]);
           }),
         ),
       ]),
     );
+  }
+
+  List<Map<String, dynamic>> _activeRoomMembers(QuerySnapshot<Map<String, dynamic>>? snapshot) {
+    final now = DateTime.now();
+    return (snapshot?.docs ?? []).map((doc) => {...doc.data(), 'uid': doc.id})
+        .where((member) {
+          final lastSeen = member['lastSeenAt'];
+          return lastSeen is Timestamp && now.difference(lastSeen.toDate()).inSeconds <= 100;
+        }).toList()
+      ..sort((first, second) {
+        final a = first['joinedAt'];
+        final b = second['joinedAt'];
+        return a is Timestamp && b is Timestamp ? a.compareTo(b) : 0;
+      });
+  }
+
+  Widget _membersBar(List<Map<String, dynamic>> members) => Align(
+    alignment: Alignment.centerLeft,
+    child: Material(
+      color: const Color(0xCC211D31),
+      borderRadius: BorderRadius.circular(16),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: _showRoomMembers,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+          child: Row(mainAxisSize: MainAxisSize.min, textDirection: TextDirection.ltr, children: [
+            const Icon(Icons.people_outline_rounded, color: Colors.white, size: 16),
+            const SizedBox(width: 5),
+            Text('${members.length}', style: const TextStyle(color: Colors.white, fontSize: 12)),
+            if (members.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              for (final member in members.reversed.take(3))
+                Padding(
+                  padding: const EdgeInsets.only(right: 3),
+                  child: RoomMemberAvatar(url: member['photoUrl'] as String?, radius: 10),
+                ),
+              SizedBox(
+                width: 100,
+                child: Text(members.last['displayName'] as String? ?? 'عضو',
+                  maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 12)),
+              ),
+            ],
+          ]),
+        ),
+      ),
+    ),
+  );
+
+  void _openRoomMember(String uid, String name, String? photo) {
+    final page = PublicProfileScreen(
+      userId: uid,
+      fallbackName: name,
+      fallbackPhoto: photo,
+      roomName: _roomData?['title'] as String? ?? widget.roomName,
+      roomRole: _role(uid).label,
+    );
+    final browse = widget.onBrowse;
+    if (browse != null) {
+      unawaited(browse(page));
+    } else {
+      unawaited(Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page)));
+    }
+  }
+
+  Future<void> _joinAsRoomMember() async {
+    final uid = _currentUser?.uid;
+    if (uid == null) return;
+    try {
+      await _moderation.join(uid);
+      if (mounted) _notifyRoom('انضممت إلى الروم كعضو.');
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذر الانضمام إلى عضوية الروم.');
+    }
+  }
+
+  void _showRoomMembers() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      backgroundColor: const Color(0xFF192738),
+      builder: (sheet) {
+        final cancellation = Navigator.of(sheet);
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(child: SizedBox(
+            height: MediaQuery.sizeOf(sheet).height * .62,
+            child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: widget.roomId == null ? null : _roomRef.snapshots(),
+              builder: (context, roomSnapshot) {
+                final room = roomSnapshot.data?.data() ?? _roomData;
+                final uid = _currentUser?.uid;
+                return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                  stream: _participantsStream,
+                  builder: (context, presence) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: widget.roomId == null ? null : _moderation.controls.snapshots(),
+                    builder: (context, controlsSnapshot) {
+                      final controls = controlsSnapshot.data == null ? _roomControlsByUid : {
+                        for (final doc in controlsSnapshot.data!.docs) doc.id: doc.data(),
+                      };
+                      final present = _activeRoomMembers(presence.data);
+                      final presentIds = present.map((m) => m['uid']).toSet();
+                      final canModerate = uid != null && _moderation.roleFor(uid, room, controls[uid]).index >= RoomRole.moderator.index;
+                      final enrolled = (room?['memberIds'] as List?)?.whereType<String>() ?? const <String>[];
+                      final managed = {
+                        ...enrolled,
+                        for (final item in controls.entries)
+                          if (((item.value['kicked'] == true || item.value['muted'] == true) && canModerate) ||
+                              item.value['role'] == 'super' || item.value['role'] == 'moderator')
+                            item.key,
+                      }..removeAll(presentIds);
+                      return ListView(
+                        padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
+                        children: [
+                          ListTile(
+                            title: Text('الحاضرون في الروم · ${present.length}',
+                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                          ),
+                          if (uid != null && room?['visibility'] == 'public' && room?['active'] == true &&
+                              (room?['memberIds'] as List?)?.contains(uid) != true)
+                            Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              child: FilledButton.icon(
+                                onPressed: () { cancellation.pop(); unawaited(_joinAsRoomMember()); },
+                                icon: const Icon(Icons.group_add_outlined),
+                                label: const Text('انضمام إلى الروم كعضو'),
+                              ),
+                            ),
+                          if (presence.hasError)
+                            const ListTile(title: Text('تعذر تحديث الحاضرين.')),
+                          for (final member in present)
+                            _roomMemberRow(member['uid'] as String, member, controls, cancellation),
+                          if (managed.isNotEmpty)
+                            const ListTile(title: Text('إدارة الأعضاء والمشرفين')),
+                          for (final uid in managed)
+                            if (controls[uid]?['kicked'] != true || canModerate)
+                              _roomMemberRow(uid, null, controls, cancellation),
+                        ],
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          )),
+        );
+      },
+    );
+  }
+
+  final _rosterProfiles = <String, Future<Map<String, dynamic>?>>{};
+
+  Widget _roomMemberRow(String uid, Map<String, dynamic>? presence,
+      Map<String, Map<String, dynamic>> controls, NavigatorState navigator) {
+    return FutureBuilder<Map<String, dynamic>?>(
+      future: presence == null ? _rosterProfiles.putIfAbsent(uid,
+        () => FriendsService().loadPublicProfile(uid).catchError((Object _) => null)) : null,
+      builder: (context, snapshot) {
+        final member = presence ?? snapshot.data;
+        final name = member?['displayName'] as String? ?? 'عضو روقكسا';
+        final photo = member?['photoUrl'] as String?;
+        final control = controls[uid];
+        final role = _moderation.roleFor(uid, _roomData, control);
+        return ListTile(
+          leading: RoomMemberAvatar(url: photo),
+          title: Text(name),
+          subtitle: Text([
+            role.label,
+            if (control?['kicked'] == true) 'مطرود',
+            if (control?['muted'] == true) 'مكتوم',
+          ].join(' · ')),
+          onTap: () { navigator.pop(); _openRoomMember(uid, name, photo); },
+          trailing: !_canManageMember(uid) ? null : PopupMenuButton<String>(
+            tooltip: 'إدارة العضو',
+            onSelected: (action) => unawaited(_moderateMember(uid, name, action)),
+            itemBuilder: (_) => [
+              if (_myRole == RoomRole.host) ...[
+                if (role != RoomRole.moderator) const PopupMenuItem(value: 'moderator', child: Text('تعيين مشرف')),
+                if (role != RoomRole.superModerator) const PopupMenuItem(value: 'super', child: Text('تعيين سوبر')),
+                if (role.index >= RoomRole.moderator.index)
+                  const PopupMenuItem(value: 'member', child: Text('إزالة صلاحيات الإشراف')),
+              ],
+              if (control?['muted'] == true)
+                const PopupMenuItem(value: 'unmute', child: Text('رفع كتم المايك'))
+              else
+                const PopupMenuItem(value: 'mute', child: Text('كتم المايك')),
+              if (control?['kicked'] == true)
+                const PopupMenuItem(value: 'unkick', child: Text('رفع الطرد'))
+              else
+                const PopupMenuItem(value: 'kick', child: Text('طرد من الروم')),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _moderateMember(String uid, String name, String action) async {
+    if (!_canManageMember(uid)) return;
+    if (action == 'kick') {
+      final confirm = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: Text('طرد $name من الروم'),
+          content: const Text('سيغادر العضو فوراً، ويمكنك رفع الطرد من قائمة الأعضاء.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('طرد')),
+          ],
+        ),
+      );
+      if (confirm != true || !mounted) return;
+    }
+    try {
+      await switch (action) {
+        'mute' => _moderation.update(uid, muted: true),
+        'unmute' => _moderation.update(uid, muted: false),
+        'kick' => _moderation.update(uid, kicked: true),
+        'unkick' => _moderation.update(uid, kicked: false),
+        _ => _moderation.update(uid, role: action),
+      };
+      if (mounted) _notifyRoom('تم تحديث صلاحيات $name.');
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذر تحديث صلاحيات العضو.');
+    }
   }
 
   Widget _seat(int index, Map<String, dynamic>? member) {
@@ -1226,12 +1498,8 @@ class _RoomScreenState extends State<RoomScreen> {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(content: Text(message)),
             );
-          } else if (!isMe && memberUid is String && memberUid.isNotEmpty && widget.onBrowse != null) {
-            unawaited(widget.onBrowse!(PublicProfileScreen(userId: memberUid)));
-          } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(isMe ? 'هذا مقعدك' : 'عضو الغرفة: $name')),
-            );
+          } else if (memberUid is String && memberUid.isNotEmpty) {
+            _openRoomMember(memberUid, name, photoUrl);
           }
         },
         child: LayoutBuilder(builder: (context, box) {
@@ -1390,11 +1658,10 @@ class _RoomScreenState extends State<RoomScreen> {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CircleAvatar(
-                  radius: 16,
-                  foregroundImage: photo != null && photo.startsWith('https://') ? NetworkImage(photo) : null,
-                  backgroundColor: const Color(0xFF214745),
-                  child: const Icon(Icons.person_outline, size: 16),
+                InkWell(
+                  onTap: () => _openRoomMember(uid, name, photo),
+                  customBorder: const CircleBorder(),
+                  child: RoomMemberAvatar(radius: 16, url: photo),
                 ),
                 const SizedBox(width: 8),
                 Expanded(child: Column(
@@ -2267,9 +2534,9 @@ class _RoomScreenState extends State<RoomScreen> {
         ListTile(leading: const Icon(Icons.person_add_alt_1, color: aqua), title: const Text('دعوة عضو إلى الغرفة الخاصة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showInviteMemberDialog(); }),
       if (_roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.settings, color: aqua), title: const Text('إعدادات الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomSettings(); }),
-      if (_roomData?['hostId'] == _currentUser?.uid)
+      if (_myRole.index >= RoomRole.moderator.index)
         ListTile(leading: const Icon(Icons.mic, color: aqua), title: const Text('طلبات الصعود للمايك', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showMicRequests(); }),
-      ListTile(leading: const Icon(Icons.people, color: aqua), title: const Text('أعضاء الغرفة', style: TextStyle(color: Colors.white)), onTap: () => Navigator.pop(ctx)),
+      ListTile(leading: const Icon(Icons.people, color: aqua), title: const Text('أعضاء الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomMembers(); }),
       if (_roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.lock, color: aqua), title: const Text('المقاعد والأقفال', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showSeatLocks(); }),
     ])));

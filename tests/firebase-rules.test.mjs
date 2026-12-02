@@ -914,3 +914,60 @@ test('the owner controls subscription visibility and users can only save their o
   await assertSucceeds(setDoc(doc(owner, configPath), {visible: true}));
   await assertSucceeds(setDoc(style, {design: 7, rgb: 0x20cfff}));
 });
+
+test('room moderation enforces rank, releases the seat, and only a manager can lift a kick', async () => {
+  const room = 'rooms/moderation-test';
+  const participant = room + '/participants/guest-mod';
+  const control = room + '/moderation/guest-mod';
+  const db = (uid) => testEnv.authenticatedContext(uid).firestore();
+  const host = db('host-mod');
+  const mod = db('staff-mod');
+  const superMod = db('super-mod');
+  const guest = db('guest-mod');
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const seed = context.firestore();
+    await setDoc(doc(seed, room), {
+      active: true, visibility: 'public', hostId: 'host-mod',
+      memberIds: ['host-mod'], seatCount: 12, micMode: 'open',
+    });
+    await setDoc(doc(seed, participant), {
+      uid: 'guest-mod', displayName: 'Guest', photoUrl: '',
+      joinedAt: serverTimestamp(), lastSeenAt: serverTimestamp(), seatIndex: 1,
+    });
+  });
+  const roomControl = (role, muted = false, kicked = false) => ({
+    role, muted, kicked, updatedAt: serverTimestamp(),
+  });
+  await assertSucceeds(updateDoc(doc(guest, room), {memberIds: ['host-mod', 'guest-mod']}));
+  await assertFails(updateDoc(doc(mod, room), {memberIds: ['staff-mod', 'guest-mod']}));
+  await assertSucceeds(setDoc(doc(host, room + '/moderation/staff-mod'), roomControl('moderator')));
+  await assertSucceeds(setDoc(doc(host, room + '/moderation/super-mod'), roomControl('super')));
+  await assertFails(setDoc(doc(mod, room + '/moderation/super-mod'), roomControl('member')));
+  await assertFails(setDoc(doc(mod, control), roomControl('super')));
+  await assertFails(setDoc(doc(mod, control), roomControl('member', true)));
+  const mute = writeBatch(mod);
+  mute.set(doc(mod, control), roomControl('member', true));
+  mute.update(doc(mod, participant), {seatIndex: deleteField()});
+  await assertSucceeds(mute.commit());
+  await assertFails(updateDoc(doc(guest, participant), {
+    seatIndex: 2, lastSeenAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(guest, participant), {lastSeenAt: serverTimestamp()}));
+
+  const kick = writeBatch(superMod);
+  kick.set(doc(superMod, control), roomControl('member', true, true));
+  kick.delete(doc(superMod, participant));
+  await assertSucceeds(kick.commit());
+  await assertSucceeds(getDoc(doc(guest, control)));
+  await assertFails(getDocs(collection(guest, room + '/messages')));
+  await assertFails(setDoc(doc(guest, participant), {
+    uid: 'guest-mod', displayName: 'Guest', photoUrl: '',
+    joinedAt: serverTimestamp(), lastSeenAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(guest, control), roomControl('member')));
+  await assertSucceeds(setDoc(doc(mod, control), roomControl('member')));
+  await assertSucceeds(setDoc(doc(guest, participant), {
+    uid: 'guest-mod', displayName: 'Guest', photoUrl: '',
+    joinedAt: serverTimestamp(), lastSeenAt: serverTimestamp(),
+  }));
+});
