@@ -73,6 +73,21 @@ void main() {
     final size = tester.getSize(miniRoom);
     expect(size.width, size.height);
 
+    final initial = tester.getTopLeft(miniRoom);
+    await tester.drag(miniRoom, const Offset(100, -200));
+    await tester.pumpAndSettle();
+    final moved = tester.getTopLeft(miniRoom);
+    expect(moved.dx, greaterThan(initial.dx));
+    expect(moved.dy, lessThan(initial.dy));
+    expect(find.byType(RoomScreen), findsNothing);
+
+    await tester.drag(miniRoom, const Offset(-150, 600));
+    await tester.pumpAndSettle();
+    final clamped = tester.getTopLeft(miniRoom);
+    expect(clamped.dx, initial.dx);
+    expect(clamped.dy, greaterThan(moved.dy));
+    expect(tester.getBottomRight(miniRoom).dy, lessThan(1000 - 58));
+
     await tester.tap(miniRoom);
     await tester.pumpAndSettle();
     expect(tester.state(roomFinder), same(roomState));
