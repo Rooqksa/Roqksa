@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -25,10 +26,13 @@ class _HomeScreenState extends State<HomeScreen> {
   final _browseNavigator = GlobalKey<NavigatorState>();
   ({String name, int? seats, String? id})? _activeRoom;
   bool _roomExpanded = false;
+  final _miniRoomOffset = ValueNotifier<Offset?>(null);
   ({String? name, Blob? image, String? url})? _activeRoomCard;
   int selectedTab = 1;
   int selectedCategory = 0;
   final List<String> myMoments = [];
+
+  static const _navigationHeight = 58.0;
 
   static const Color gold = Color(0xFFFFC86B);
   static const Color purple = Color(0xFF27D7D0);
@@ -75,6 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _miniRoomOffset.dispose();
     _presence?.dispose();
     super.dispose();
   }
@@ -185,7 +190,7 @@ class _HomeScreenState extends State<HomeScreen> {
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: NavigationBar(
           backgroundColor: const Color(0xE6141D2B),
-          height: 58,
+          height: _navigationHeight,
           labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 10)),
           indicatorColor: const Color(0xFF24565C),
           selectedIndex: selectedTab,
@@ -794,71 +799,104 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _minimizedRoom(String fallbackName) {
-    const size = 90.0;
+
     final card = _activeRoomCard;
     final name = card?.name ?? fallbackName;
-    return Positioned(
-      left: 12,
-      bottom: 77,
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    final safeBottom = MediaQuery.paddingOf(context).bottom;
+    return Positioned.fill(
       child: SafeArea(
-        top: false,
-        child: SizedBox.square(
-          dimension: size,
-          child: Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: Material(
-                  elevation: 5,
-                  borderRadius: BorderRadius.circular(15),
-                  clipBehavior: Clip.antiAlias,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      RoomThumbnail(
-                        bytes: card?.image?.bytes,
-                        url: card?.url,
-                        size: size,
-                        color: const Color(0xFF24565C),
-                        radius: 0,
-                      ),
-                      Align(
-                        alignment: Alignment.bottomRight,
-                        child: Container(
-                          margin: const EdgeInsets.all(6),
-                          padding: const EdgeInsets.all(3),
-                          decoration: const BoxDecoration(
-                            color: Color(0xAA0A2428),
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(Icons.graphic_eq_rounded, color: purple, size: 17),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(12, 12, 12,
+            math.max(_navigationHeight, keyboard - safeBottom) + 12),
+          child: LayoutBuilder(builder: (context, viewport) {
+            final size = math.min(90.0, viewport.biggest.shortestSide);
+            if (size <= 0) return const SizedBox.shrink();
+            final maxX = viewport.maxWidth - size;
+            final maxY = viewport.maxHeight - size;
+            final initial = Offset(0, math.max(0.0, maxY - 7));
+            Offset clamp(Offset position) => Offset(
+              position.dx.clamp(0.0, maxX).toDouble(),
+              position.dy.clamp(0.0, maxY).toDouble(),
+            );
+
+            return ValueListenableBuilder<Offset?>(
+              valueListenable: _miniRoomOffset,
+              builder: (context, offset, tile) {
+                final position = clamp(offset ?? initial);
+                return Stack(children: [
+                  Positioned(
+                    left: position.dx,
+                    top: position.dy,
+                    width: size,
+                    height: size,
+                    child: tile!,
+                  ),
+                ]);
+              },
+              child: GestureDetector(
+                onPanUpdate: (details) {
+                  final current = clamp(_miniRoomOffset.value ?? initial);
+                  _miniRoomOffset.value = clamp(current + details.delta);
+                },
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Positioned.fill(
+                      child: Material(
+                        elevation: 5,
+                        borderRadius: BorderRadius.circular(15),
+                        clipBehavior: Clip.antiAlias,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            RoomThumbnail(
+                              bytes: card?.image?.bytes,
+                              url: card?.url,
+                              size: size,
+                              color: const Color(0xFF24565C),
+                              radius: 0,
+                            ),
+                            Align(
+                              alignment: Alignment.bottomRight,
+                              child: Container(
+                                margin: const EdgeInsets.all(6),
+                                padding: const EdgeInsets.all(3),
+                                decoration: const BoxDecoration(
+                                  color: Color(0xAA0A2428),
+                                  shape: BoxShape.circle,
+                                ),
+                                child: const Icon(Icons.graphic_eq_rounded, color: purple, size: 17),
+                              ),
+                            ),
+                            Tooltip(
+                              message: 'فتح الروم: $name',
+                              child: InkWell(onTap: () => setState(() => _roomExpanded = true)),
+                            ),
+                          ],
                         ),
                       ),
-                      Tooltip(
-                        message: 'فتح الروم: $name',
-                        child: InkWell(onTap: () => setState(() => _roomExpanded = true)),
+                    ),
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      child: Material(
+                        color: const Color(0xCB121C25),
+                        shape: const CircleBorder(),
+                        child: IconButton(
+                          tooltip: 'مغادرة الروم',
+                          onPressed: _closeRoom,
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+                          icon: const Icon(Icons.close_rounded, size: 19, color: Colors.white),
+                        ),
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-              Positioned(
-                left: 0,
-                top: 0,
-                child: Material(
-                  color: const Color(0xCB121C25),
-                  shape: const CircleBorder(),
-                  child: IconButton(
-                    tooltip: 'مغادرة الروم',
-                    onPressed: _closeRoom,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-                    icon: const Icon(Icons.close_rounded, size: 19, color: Colors.white),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            );
+          }),
         ),
       ),
     );
