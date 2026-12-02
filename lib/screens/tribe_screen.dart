@@ -96,7 +96,7 @@ class _TribeScreenState extends State<TribeScreen> {
                   ]),
                 ),
               ),
-              TribeArmyPanel(key: ValueKey(tribe.id), tribeId: tribe.id, isLeader: leader),
+              TribeArmyPanel(key: ValueKey(tribe.id), tribeId: tribe.id, isLeader: leader, tribeName: tribe.name, canEnterCity: leader || details.isMember),
               Card(
                 child: ExpansionTile(
                   leading: const Icon(Icons.groups_outlined),

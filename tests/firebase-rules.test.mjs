@@ -1020,7 +1020,7 @@ test('tribe city validates creation, resource collection, building tiers and arm
     action: 'found', target: '',
   };
   await testEnv.withSecurityRulesDisabled(async (context) => {
-    await setDoc(doc(context.firestore(), tribe), {leaderUid: 'city-leader'});
+    await setDoc(doc(context.firestore(), tribe), {leaderUid: 'city-leader', memberUids: ['city-member']});
   });
   await assertFails(setDoc(city, joinState));
   await testEnv.withSecurityRulesDisabled(async (context) => {
@@ -1076,4 +1076,63 @@ test('tribe city validates creation, resource collection, building tiers and arm
     stock: {food: 172, wood: 294, stone: 436},
   }));
 
+});
+
+test('tribe world registers real castles and enforces private timed scouts and verified attacks', async () => {
+  const origin = 'world-origin';
+  const target = 'world-target';
+  const leader = testEnv.authenticatedContext('world-leader').firestore();
+  const guest = testEnv.authenticatedContext('world-guest').firestore();
+  const missionPath = 'tribes/' + origin + '/game/mission';
+  const cityPath = (id) => 'tribes/' + id + '/game/city';
+  const setup = (id) => 'tribes/' + id + '/game/setup';
+  const marker = (id) => 'worldCastles/' + id;
+  const army = {infantry: 0, archers: 20, cavalry: 10, catapults: 10};
+  const defense = {infantry: 10, archers: 0, cavalry: 0, catapults: 0};
+  const stock = {food: 300, wood: 200, stone: 100};
+  const seed = async (callback) => testEnv.withSecurityRulesDisabled(
+    async (context) => callback(context.firestore()),
+  );
+  await seed(async (db) => {
+    await setDoc(doc(db, 'tribeMemberships/world-leader'), {tribeId: origin});
+    for (const [id, uid, units] of [[origin, 'world-leader', army], [target, 'world-rival', defense]]) {
+      await setDoc(doc(db, 'tribes/' + id), {name: id, leaderUid: uid, memberUids: [uid]});
+      await setDoc(doc(db, setup(id)), {castle: 2});
+      await setDoc(doc(db, cityPath(id)), {stock, units, levels: {hall: 2}});
+    }
+    await setDoc(doc(db, marker(target)), {name: target, castle: 2});
+  });
+  await assertFails(setDoc(doc(guest, marker(origin)), {name: origin, castle: 2}));
+  await assertFails(setDoc(doc(leader, marker(origin)), {name: origin, castle: 1}));
+  await assertSucceeds(setDoc(doc(leader, marker(origin)), {name: origin, castle: 2}));
+  await assertFails(getDoc(doc(leader, cityPath(target))));
+  const mission = doc(leader, missionPath);
+  const scout = {target, sentAt: serverTimestamp(), mode: 'scout', state: 'marching', units: {}};
+  await assertSucceeds(setDoc(mission, scout));
+  await assertFails(getDoc(doc(leader, cityPath(target))));
+  const report = {state: 'resolved', report: {units: 10, stock}};
+  await assertFails(updateDoc(mission, report));
+  await seed((db) => updateDoc(doc(db, missionPath), {sentAt: new Date(Date.now() - 25000)}));
+  await assertSucceeds(getDoc(doc(leader, cityPath(target))));
+  await assertFails(getDoc(doc(guest, cityPath(target))));
+  await assertFails(updateDoc(mission, {state: 'resolved', report: {units: 5, stock}}));
+  await assertSucceeds(updateDoc(mission, report));
+  await assertFails(getDoc(doc(leader, cityPath(target))));
+  await assertFails(getDoc(doc(guest, missionPath)));
+
+  const attack = {...scout, mode: 'attack', units: army};
+  await assertFails(setDoc(mission, attack));
+  const dispatch = writeBatch(leader);
+  dispatch.set(mission, attack);
+  dispatch.update(doc(leader, cityPath(origin)), {
+    action: 'march', target, stock: {...stock, food: 285},
+  });
+  await assertSucceeds(dispatch.commit());
+  await assertFails(updateDoc(mission, {state: 'resolved', victory: true}));
+  await seed((db) => updateDoc(doc(db, missionPath), {sentAt: new Date(Date.now() - 61000)}));
+  await assertFails(updateDoc(mission, {state: 'resolved', victory: false}));
+  await assertSucceeds(updateDoc(mission, {state: 'resolved', victory: true}));
+  await assertFails(setDoc(mission, scout));
+  await seed((db) => updateDoc(doc(db, missionPath), {sentAt: new Date(Date.now() - 91000)}));
+  await assertSucceeds(setDoc(mission, scout));
 });
