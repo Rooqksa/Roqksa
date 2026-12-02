@@ -429,7 +429,7 @@ service cloud.firestore {
         && request.resource.data.hostId == resource.data.hostId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'title', 'description', 'category', 'visibility',
-          'micMode', 'seatCount', 'memberIds', 'lockedSeats', 'photoBytes', 'photoUrl', 'updatedAt'
+          'micMode', 'seatCount', 'memberIds', 'lockedSeats', 'photoBytes', 'photoUrl', 'allowSeatMoves', 'updatedAt'
         ])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoUrl'])
           || !('photoUrl' in request.resource.data))
@@ -453,6 +453,8 @@ service cloud.firestore {
           || request.resource.data.micMode in ['approval', 'open'])
         && (!('seatCount' in request.resource.data)
           || request.resource.data.seatCount in [8, 10, 12, 14, 16, 20, 24])
+        && (!('allowSeatMoves' in request.resource.data)
+          || request.resource.data.allowSeatMoves is bool)
         && (!('lockedSeats' in request.resource.data)
           || (request.resource.data.lockedSeats is list
             && request.resource.data.lockedSeats.size() <= 24))
@@ -510,6 +512,33 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time;
       }
 
+      function seatClaim(index) {
+        return /databases/$(database)/documents/rooms/$(roomId)/seatClaims/$(string(index));
+      }
+      function validSeatMove(index) {
+        let room = get(/databases/$(database)/documents/rooms/$(roomId)).data;
+        return room.get('allowSeatMoves', false) == true && room.active == true
+          && index is int && index >= 0 && index < room.seatCount
+          && !(index in room.get('lockedSeats', []));
+      }
+
+      match /seatClaims/{index} {
+        function holderStillActive() {
+          let holder = /databases/$(database)/documents/rooms/$(roomId)/participants/$(resource.data.uid);
+          return exists(holder) && get(holder).data.get('displaySeatIndex', -1) == int(index)
+            && get(holder).data.lastSeenAt > request.time - duration.value(100, 's');
+        }
+        allow get: if canReadRoom(roomId);
+        allow create, update: if canReadRoom(roomId)
+          && request.resource.data.keys().hasOnly(['uid'])
+          && request.resource.data.uid == request.auth.uid
+          && index.matches('^(0|[1-9][0-9]?)$')
+          && validSeatMove(int(index))
+          && (resource == null || resource.data.uid == request.auth.uid || !holderStillActive())
+          && getAfter(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid))
+            .data.displaySeatIndex == int(index);
+      }
+
       // Live room presence: only people allowed into the room can read it.
       // Each participant may manage only their own presence document.
       match /participants/{participantUid} {
@@ -545,7 +574,7 @@ service cloud.firestore {
           && resource.data.uid == request.auth.uid
           && request.resource.data.uid == resource.data.uid
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-            'displayName', 'photoUrl', 'lastSeenAt', 'seatIndex'
+            'displayName', 'photoUrl', 'lastSeenAt', 'seatIndex', 'displaySeatIndex'
           ])
           && request.resource.data.displayName is string
           && request.resource.data.displayName.size() > 0
@@ -559,6 +588,10 @@ service cloud.firestore {
               && request.resource.data.seatIndex >= 0
               && request.resource.data.seatIndex < 24)
           )
+          && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['displaySeatIndex'])
+            || (request.resource.data.seatIndex is int
+              && validSeatMove(request.resource.data.displaySeatIndex)
+              && getAfter(seatClaim(request.resource.data.displaySeatIndex)).data.uid == request.auth.uid))
           && (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['seatIndex'])
             || request.resource.data.seatIndex == null

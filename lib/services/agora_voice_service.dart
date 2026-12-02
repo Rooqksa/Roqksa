@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:crypto/crypto.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -13,6 +14,12 @@ class AgoraVoiceService {
   bool _joined = false;
   bool _renewingToken = false;
   bool get isJoined => _joined;
+
+  static int rtcUidFor(String firebaseUid) {
+    final digest = sha256.convert(utf8.encode(firebaseUid));
+    final uid = ByteData.sublistView(Uint8List.fromList(digest.bytes)).getUint32(0) & 0x7fffffff;
+    return uid == 0 ? 1 : uid;
+  }
 
   Future<Map<String, dynamic>> _requestRtcToken(String channelName) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -70,6 +77,7 @@ class AgoraVoiceService {
     required ValueChanged<int> onRemoteUserLeft,
     required VoidCallback onLocalJoin,
     required ValueChanged<ConnectionStateType> onConnectionStateChanged,
+    required ValueChanged<int> onSpeechDetected,
   }) async {
     if (_joined) return;
     if (_engine != null) await leave();
@@ -111,6 +119,14 @@ class AgoraVoiceService {
           _joined = true;
           onConnectionStateChanged(ConnectionStateType.connectionStateConnected);
         },
+        onAudioVolumeIndication: (connection, speakers, speakerNumber, totalVolume) {
+          if (!identical(_engine, engine) || !_joined) return;
+          for (final speaker in speakers) {
+            final speakerUid = speaker.uid;
+            if (speakerUid == null || (speaker.volume ?? 0) < 10) continue;
+            onSpeechDetected(speakerUid == 0 ? uid : speakerUid);
+          }
+        },
         onUserJoined: (connection, remoteUid, elapsed) => onRemoteUserJoined(remoteUid),
         onUserOffline: (connection, remoteUid, reason) => onRemoteUserLeft(remoteUid),
         onTokenPrivilegeWillExpire: (connection, token) async {
@@ -138,6 +154,11 @@ class AgoraVoiceService {
           clientRoleType: ClientRoleType.clientRoleBroadcaster,
         ),
       );
+      try {
+        await engine.enableAudioVolumeIndication(interval: 200, smooth: 3, reportVad: false);
+      } catch (error) {
+        debugPrint('Agora volume indication unavailable: $error');
+      }
     } catch (_) {
       await engine.release();
       _engine = null;

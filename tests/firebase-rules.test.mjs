@@ -785,3 +785,52 @@ test('public room shares and support are bound to existing members and a single 
   undo.delete(doc(a, vote));
   await assertSucceeds(undo.commit());
 });
+
+test('enabled seat moves reserve one position without changing the approved microphone seat', async () => {
+  const room = 'rooms/seat-move-room';
+  const host = testEnv.authenticatedContext('move-host').firestore();
+  const a = testEnv.authenticatedContext('move-a').firestore();
+  const b = testEnv.authenticatedContext('move-b').firestore();
+  const member = (uid) => room + '/participants/' + uid;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, room), {
+      hostId: 'move-host', visibility: 'public', active: true,
+      micMode: 'approval', seatCount: 8, lockedSeats: [7],
+    });
+    for (const [uid, seatIndex] of [['move-a', 0], ['move-b', 1]]) {
+      await setDoc(doc(db, member(uid)), {
+        uid, displayName: uid, photoUrl: '', seatIndex,
+        joinedAt: Timestamp.now(), lastSeenAt: Timestamp.now(),
+      });
+    }
+    await setDoc(doc(db, room + '/micGrants/move-a'), {uid: 'move-a', active: true, seatIndex: 0});
+  });
+
+  function move(db, uid, index) {
+    const batch = writeBatch(db);
+    batch.set(doc(db, room + '/seatClaims/' + index), {uid});
+    batch.update(doc(db, member(uid)), {displaySeatIndex: index, lastSeenAt: serverTimestamp()});
+    return batch.commit();
+  }
+
+  await assertFails(move(a, 'move-a', 3));
+  await assertFails(updateDoc(doc(a, room), {allowSeatMoves: true}));
+  await assertSucceeds(updateDoc(doc(host, room), {allowSeatMoves: true}));
+  await assertFails(updateDoc(doc(a, member('move-a')), {
+    displaySeatIndex: 3, lastSeenAt: serverTimestamp(),
+  }));
+  await assertFails(move(a, 'move-a', 7));
+  await assertFails(move(a, 'move-a', 8));
+  await assertSucceeds(move(a, 'move-a', 3));
+  await assertFails(move(b, 'move-b', 3));
+  await assertSucceeds(move(a, 'move-a', 4));
+  await assertSucceeds(move(b, 'move-b', 3));
+  assert.equal((await assertSucceeds(getDoc(doc(a, member('move-a'))))).data().seatIndex, 0);
+  assert.equal((await assertSucceeds(getDoc(doc(a, room + '/micGrants/move-a')))).data().seatIndex, 0);
+
+  await assertSucceeds(deleteDoc(doc(b, member('move-b'))));
+  await assertSucceeds(move(a, 'move-a', 3));
+  await assertSucceeds(updateDoc(doc(host, room), {allowSeatMoves: false}));
+  await assertFails(move(a, 'move-a', 4));
+});
