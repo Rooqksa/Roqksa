@@ -91,6 +91,7 @@ class _TribeArmyPanelState extends State<TribeArmyPanel> {
                     onPressed: () => Navigator.of(context).push<void>(
                       MaterialPageRoute(builder: (_) => TribeCityScreen(
                         tribeId: widget.tribeId, isLeader: widget.isLeader,
+                        castle: setup.castle,
                       )),
                     ),
                   ),

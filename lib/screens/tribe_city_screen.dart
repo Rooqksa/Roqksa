@@ -11,19 +11,24 @@ class TribeCityScreen extends StatefulWidget {
     super.key,
     required this.tribeId,
     required this.isLeader,
+    required this.castle,
   });
 
   final String tribeId;
   final bool isLeader;
+  final int castle;
 
   @override
   State<TribeCityScreen> createState() => _TribeCityScreenState();
 }
 
+enum _CityTab { map, buildings, army }
+
 class _TribeCityScreenState extends State<TribeCityScreen> {
   final _service = const TribeCityService();
   late final _city = _service.watch(widget.tribeId);
   bool _busy = false;
+  _CityTab _tab = _CityTab.map;
 
   Future<void> _perform(Future<void> Function() action) async {
     if (_busy) return;
@@ -46,80 +51,164 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('المدينة داخل القلعة')),
-      body: StreamBuilder<TribeCity?>(
-        stream: _city,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Center(child: Text('تعذر تحميل مدينة القبيلة.'));
-          }
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final city = snapshot.data;
-          return Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 720),
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  const _CityIllustration(
-                    'city-plan',
-                    'المدينة والمباني داخل القلعة',
-                  ),
-                  const SizedBox(height: 14),
-                  if (city == null)
-                    if (widget.isLeader)
-                      FilledButton(
-                        onPressed: _busy
-                            ? null
-                            : () => _perform(
-                                () => _service.found(widget.tribeId),
-                              ),
-                        child: Text(_busy ? 'جارٍ التأسيس…' : 'تأسيس المدينة'),
-                      )
-                    else
-                      const Text('لم يؤسس قائد القبيلة المدينة بعد.')
-                  else ...[
-                    _buildStock(city),
-                    const SizedBox(height: 14),
-                    Text(
-                      'مباني المدينة',
-                      style: Theme.of(context).textTheme.titleLarge,
+    child: StreamBuilder<TribeCity?>(
+      stream: _city,
+      builder: (context, snapshot) {
+        final city = snapshot.data;
+        return Scaffold(
+          appBar: AppBar(title: Text(_castleNames[widget.castle - 1])),
+          body: snapshot.hasError
+              ? const Center(child: Text('تعذر تحميل مدينة القبيلة.'))
+              : snapshot.connectionState == ConnectionState.waiting
+              ? const Center(child: CircularProgressIndicator())
+              : city == null
+              ? _beforeFounding()
+              : switch (_tab) {
+                  _CityTab.map => _mapView(city),
+                  _CityTab.buildings => _buildingsView(city),
+                  _CityTab.army => _armyView(city),
+                },
+          bottomNavigationBar: city == null
+              ? null
+              : NavigationBar(
+                  selectedIndex: _tab.index,
+                  onDestinationSelected: (index) =>
+                      setState(() => _tab = _CityTab.values[index]),
+                  destinations: const [
+                    NavigationDestination(
+                      icon: Icon(Icons.map_outlined),
+                      label: 'خريطة المدينة',
                     ),
-                    const SizedBox(height: 8),
-                    for (final building in CityBuilding.values)
-                      _buildBuilding(city, building),
-                    const SizedBox(height: 16),
-                    Text(
-                      'الجيش',
-                      style: Theme.of(context).textTheme.titleLarge,
+                    NavigationDestination(
+                      icon: Icon(Icons.cottage_outlined),
+                      label: 'المباني',
                     ),
-                    const SizedBox(height: 8),
-                    const _CityIllustration(
-                      'army-lineup',
-                      'المشاة والرماة والفرسان والمجانيق',
+                    NavigationDestination(
+                      icon: Icon(Icons.shield_outlined),
+                      label: 'الجيش',
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'مستوى الجيش ${city.level(CityBuilding.barracks)} · '
-                      '${city.totalUnits} من ${city.armyCapacity} وحدة',
-                    ),
-                    const SizedBox(height: 5),
-                    LinearProgressIndicator(
-                      value: city.totalUnits / city.armyCapacity,
-                    ),
-                    const SizedBox(height: 8),
-                    const Text('ترقية الثكنة ترفع سعة الجيش إلى ٣٠٠ وحدة.'),
-                    for (final unit in ArmyUnit.values) _buildUnit(city, unit),
                   ],
-                ],
-              ),
-            ),
-          );
-        },
+                ),
+        );
+      },
+    ),
+  );
+
+  static const _castleNames = [
+    'القلعة النجدية',
+    'الحصن الجبلي',
+    'القلعة الساحلية',
+    'القلعة الملكية البنفسجية',
+  ];
+
+  Widget _beforeFounding() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(child: _CityMap(castle: widget.castle)),
+      SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: widget.isLeader
+              ? FilledButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _perform(() => _service.found(widget.tribeId)),
+                  child: Text(_busy ? 'جارٍ التأسيس…' : 'تأسيس المدينة'),
+                )
+              : const Text('لم يؤسس قائد القبيلة المدينة بعد.'),
+        ),
       ),
+    ],
+  );
+
+  Widget _mapView(TribeCity city) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Material(
+        color: Theme.of(context).colorScheme.surfaceContainer,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          child: Text(_stockLabel(city.stock), textAlign: TextAlign.center),
+        ),
+      ),
+      Expanded(
+        child: _CityMap(
+          castle: widget.castle,
+          city: city,
+          onBuilding: (building) => _openBuilding(city, building),
+        ),
+      ),
+      if (widget.isLeader)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
+          child: _HarvestButton(
+            city: city,
+            enabled: !_busy,
+            onPressed: () => _perform(() => _service.harvest(widget.tribeId)),
+          ),
+        ),
+    ],
+  );
+
+  Widget _buildingsView(TribeCity city) => ListView(
+    padding: const EdgeInsets.all(14),
+    children: [
+      _buildStock(city),
+      for (final building in CityBuilding.values)
+        _buildBuilding(city, building),
+    ],
+  );
+
+  Widget _armyView(TribeCity city) => ListView(
+    padding: const EdgeInsets.all(14),
+    children: [
+      const _CityIllustration(
+        'army-lineup',
+        'المشاة والرماة والفرسان والمجانيق',
+      ),
+      const SizedBox(height: 12),
+      Text(
+        'مستوى الجيش ${city.level(CityBuilding.barracks)} · '
+        '${city.totalUnits} من ${city.armyCapacity} وحدة',
+      ),
+      const SizedBox(height: 6),
+      LinearProgressIndicator(value: city.totalUnits / city.armyCapacity),
+      const SizedBox(height: 8),
+      const Text('كل ترقية للثكنة تزيد سعة الجيش ١٠٠ وحدة.'),
+      _buildBuilding(city, CityBuilding.barracks),
+      for (final unit in ArmyUnit.values) _buildUnit(city, unit),
+    ],
+  );
+
+  Future<void> _openBuilding(TribeCity city, CityBuilding building) async {
+    final upgrade = await showModalBottomSheet<bool>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: _buildBuilding(
+              city,
+              building,
+              onUpgrade: () => Navigator.pop(sheet, true),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted && upgrade == true) await _upgrade(city, building);
+  }
+
+  Future<void> _upgrade(TribeCity city, CityBuilding building) => _confirm(
+    'ترقية ${building.label}',
+    building.upgradeCost(city.level(building)),
+    () => _service.upgrade(
+      widget.tribeId,
+      building,
+      fromLevel: city.level(building),
     ),
   );
 
@@ -146,7 +235,11 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     ),
   );
 
-  Widget _buildBuilding(TribeCity city, CityBuilding building) {
+  Widget _buildBuilding(
+    TribeCity city,
+    CityBuilding building, {
+    VoidCallback? onUpgrade,
+  }) {
     final level = city.level(building);
     final title = '${building.index + 1}. ${building.label}';
     final description = switch (building) {
@@ -160,9 +253,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       CityBuilding.workshop => 'تجهّز المجانيق من المستوى ٢',
     };
     final upgradeLocked =
-        building != CityBuilding.hall &&
-        level < TribeCity.maxLevel &&
-        city.level(CityBuilding.hall) <= level;
+        building != CityBuilding.hall && city.level(CityBuilding.hall) <= level;
     return Card(
       child: ListTile(
         title: Text(title),
@@ -170,15 +261,11 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
           'المستوى $level · $description'
           '${widget.isLeader && upgradeLocked ? '\nالترقية تتطلب قاعة المدينة بالمستوى ${level + 1}' : ''}',
         ),
-        trailing: widget.isLeader && level < TribeCity.maxLevel
+        trailing: widget.isLeader
             ? OutlinedButton(
                 onPressed: _busy || !city.canUpgrade(building)
                     ? null
-                    : () => _confirm(
-                        'ترقية ${building.label}',
-                        building.upgradeCost(level),
-                        () => _service.upgrade(widget.tribeId, building),
-                      ),
+                    : onUpgrade ?? () => _upgrade(city, building),
                 child: const Text('ترقية'),
               )
             : null,
@@ -244,6 +331,94 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
 
   String _stockLabel(CityStock stock) =>
       '${stock.food} غذاء · ${stock.wood} خشب · ${stock.stone} حجر';
+}
+
+class _CityMap extends StatelessWidget {
+  const _CityMap({required this.castle, this.city, this.onBuilding});
+
+  final int castle;
+  final TribeCity? city;
+  final ValueChanged<CityBuilding>? onBuilding;
+
+  static const _locations = [
+    Offset(.50, .25),
+    Offset(.19, .25),
+    Offset(.80, .25),
+    Offset(.19, .65),
+    Offset(.20, .44),
+    Offset(.50, .72),
+    Offset(.79, .44),
+    Offset(.81, .65),
+  ];
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: const Color(0xFF20192D),
+    child: LayoutBuilder(
+      builder: (context, bounds) {
+        final width = bounds.maxWidth > 680 ? 680.0 : bounds.maxWidth;
+        final size = bounds.maxHeight < width ? bounds.maxHeight : width;
+        return InteractiveViewer(
+          minScale: 1,
+          maxScale: 3,
+          boundaryMargin: const EdgeInsets.all(30),
+          child: Center(
+            child: SizedBox.square(
+              dimension: size,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: Image.asset(
+                        'assets/tribes/city-theme-$castle.webp',
+                        fit: BoxFit.fill,
+                        semanticLabel: 'خريطة القلعة',
+                      ),
+                    ),
+                  ),
+                  if (onBuilding != null)
+                    for (final building in CityBuilding.values)
+                      Align(
+                        alignment: Alignment(
+                          _locations[building.index].dx * 2 - 1,
+                          _locations[building.index].dy * 2 - 1,
+                        ),
+                        child: Tooltip(
+                          message:
+                              '${building.label} · مستوى ${city!.level(building)}',
+                          child: Material(
+                            color: const Color(0xEF352741),
+                            shape: const CircleBorder(
+                              side: BorderSide(color: Color(0xFFFFD080)),
+                            ),
+                            child: InkWell(
+                              customBorder: const CircleBorder(),
+                              onTap: () => onBuilding!(building),
+                              child: SizedBox.square(
+                                dimension: 44,
+                                child: Center(
+                                  child: Text(
+                                    '${building.index + 1}',
+                                    style: const TextStyle(
+                                      color: Color(0xFFFFD080),
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
 }
 
 class _CityIllustration extends StatelessWidget {
