@@ -838,6 +838,94 @@ service cloud.firestore {
         && validSetup();
     }
 
+    match /tribes/{tribeId}/game/city {
+      function tribePath() {
+        return /databases/$(database)/documents/tribes/$(tribeId);
+      }
+
+      function leader() {
+        return signedIn() && get(tribePath()).data.leaderUid == request.auth.uid;
+      }
+
+      function stock(food, wood, stone) {
+        return {'food': food, 'wood': wood, 'stone': stone};
+      }
+
+      function spends(food, wood, stone) {
+        let current = resource.data.stock;
+        return current.food >= food && current.wood >= wood && current.stone >= stone
+          && request.resource.data.stock ==
+            stock(current.food - food, current.wood - wood, current.stone - stone);
+      }
+
+      function cap(amount, limit) {
+        return amount > limit ? limit : amount;
+      }
+
+      function validHarvest() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let level = before.levels;
+        let limit = level.warehouse * 750;
+        return after.diff(before).affectedKeys().hasOnly(['stock', 'lastHarvestAt', 'action', 'target'])
+          && after.target == ''
+          && request.time >= before.lastHarvestAt + duration.value(60, 's')
+          && after.lastHarvestAt == request.time
+          && after.stock == stock(
+            cap(before.stock.food + 65 * level.farm, limit),
+            cap(before.stock.wood + 55 * level.lumberyard, limit),
+            cap(before.stock.stone + 45 * level.quarry, limit));
+      }
+
+      function validUpgrade(building) {
+        let before = resource.data;
+        let after = request.resource.data;
+        let level = before.levels[building];
+        return after.diff(before).affectedKeys().hasOnly(['levels', 'stock', 'action', 'target'])
+          && after.levels.diff(before.levels).affectedKeys().hasOnly([building])
+          && after.levels[building] is int && after.levels[building] == level + 1
+          && level < 3 && (building == 'hall' || level < before.levels.hall)
+          && spends(90 * level, 70 * level, 50 * level);
+      }
+
+      function validTraining(unit) {
+        let before = resource.data;
+        let after = request.resource.data;
+        let units = before.units;
+        let total = units.infantry + units.archers + units.cavalry + units.catapults;
+        return after.diff(before).affectedKeys().hasOnly(['units', 'stock', 'action', 'target'])
+          && after.units.diff(units).affectedKeys().hasOnly([unit])
+          && after.units[unit] is int && after.units[unit] == units[unit] + 10
+          && total + 10 <= before.levels.barracks * 100
+          && ((unit == 'infantry' && spends(20, 5, 0))
+            || (unit == 'archers' && spends(20, 12, 0))
+            || (unit == 'cavalry' && before.levels.stable >= 2 && spends(32, 12, 0))
+            || (unit == 'catapults' && before.levels.workshop >= 2 && spends(18, 24, 14)));
+      }
+
+      allow get: if signedIn() && exists(tribePath());
+      allow create: if leader()
+        && exists(/databases/$(database)/documents/tribes/$(tribeId)/game/setup)
+        && request.resource.data == {
+        'levels': {'hall': 1, 'barracks': 1, 'warehouse': 1, 'farm': 1,
+          'lumberyard': 1, 'quarry': 1, 'stable': 1, 'workshop': 1},
+        'units': {'infantry': 0, 'archers': 0, 'cavalry': 0, 'catapults': 0},
+        'stock': stock(300, 300, 300),
+        'lastHarvestAt': request.time,
+        'action': 'found',
+        'target': '',
+      };
+      allow update: if leader() && (
+        (request.resource.data.action == 'harvest' && validHarvest())
+        || (request.resource.data.action == 'upgrade'
+          && request.resource.data.target in ['hall', 'barracks', 'warehouse', 'farm',
+            'lumberyard', 'quarry', 'stable', 'workshop']
+          && validUpgrade(request.resource.data.target))
+        || (request.resource.data.action == 'train'
+          && request.resource.data.target in ['infantry', 'archers', 'cavalry', 'catapults']
+          && validTraining(request.resource.data.target)));
+    }
+
     match /reports/{reportId} {
       allow create: if signedIn()
         && request.resource.data.reporterId == request.auth.uid;

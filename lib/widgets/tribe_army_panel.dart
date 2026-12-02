@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/tribe_army_service.dart';
+import '../screens/tribe_city_screen.dart';
 
 const _designNames = {
   1: 'قلعة نجدية',
@@ -83,6 +84,16 @@ class _TribeArmyPanelState extends State<TribeArmyPanel> {
                   ),
                 ],
                 const SizedBox(height: 12),
+                if (setup != null)
+                  FilledButton.icon(
+                    icon: const Icon(Icons.castle_outlined),
+                    label: const Text('ادخل المدينة داخل القلعة'),
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(builder: (_) => TribeCityScreen(
+                        tribeId: widget.tribeId, isLeader: widget.isLeader,
+                      )),
+                    ),
+                  ),
                 OutlinedButton.icon(
                   icon: Icon(widget.isLeader ? Icons.tune_rounded : Icons.collections_outlined),
                   label: Text(widget.isLeader ? 'اختيار القلعة والجيش' : 'عرض التصاميم'),

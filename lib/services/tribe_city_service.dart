@@ -1,0 +1,215 @@
+import 'dart:math' as math;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+enum CityBuilding {
+  hall('قاعة المدينة'),
+  barracks('الثكنة'),
+  warehouse('المخزون'),
+  farm('المزرعة'),
+  lumberyard('منشرة الخشب'),
+  quarry('محجر الحجر'),
+  stable('الإسطبل'),
+  workshop('ورشة المجانيق');
+
+  const CityBuilding(this.label);
+
+  final String label;
+
+  CityStock upgradeCost(int level) =>
+      CityStock(food: 90 * level, wood: 70 * level, stone: 50 * level);
+}
+
+enum ArmyUnit {
+  infantry(
+    'مشاة',
+    CityBuilding.barracks,
+    1,
+    CityStock(food: 20, wood: 5, stone: 0),
+  ),
+  archers(
+    'رماة',
+    CityBuilding.barracks,
+    1,
+    CityStock(food: 20, wood: 12, stone: 0),
+  ),
+  cavalry(
+    'فرسان',
+    CityBuilding.stable,
+    2,
+    CityStock(food: 32, wood: 12, stone: 0),
+  ),
+  catapults(
+    'مجانيق',
+    CityBuilding.workshop,
+    2,
+    CityStock(food: 18, wood: 24, stone: 14),
+  );
+
+  const ArmyUnit(this.label, this.building, this.requiredLevel, this.cost);
+
+  final String label;
+  final CityBuilding building;
+  final int requiredLevel;
+  final CityStock cost;
+}
+
+class CityStock {
+  const CityStock({
+    required this.food,
+    required this.wood,
+    required this.stone,
+  });
+
+  factory CityStock.fromData(Map<String, dynamic> data) => CityStock(
+    food: data['food'] as int,
+    wood: data['wood'] as int,
+    stone: data['stone'] as int,
+  );
+
+  final int food;
+  final int wood;
+  final int stone;
+
+  bool covers(CityStock cost) =>
+      food >= cost.food && wood >= cost.wood && stone >= cost.stone;
+
+  Map<String, int> toData() => {'food': food, 'wood': wood, 'stone': stone};
+
+  CityStock spend(CityStock cost) => CityStock(
+    food: food - cost.food,
+    wood: wood - cost.wood,
+    stone: stone - cost.stone,
+  );
+}
+
+class TribeCity {
+  TribeCity.fromData(Map<String, dynamic> data)
+    : levels = Map<String, int>.from(data['levels'] as Map),
+      units = Map<String, int>.from(data['units'] as Map),
+      stock = CityStock.fromData(
+        Map<String, dynamic>.from(data['stock'] as Map),
+      ),
+      lastHarvestAt = (data['lastHarvestAt'] as Timestamp?)?.toDate();
+
+  static const harvestInterval = Duration(minutes: 1);
+  static const trainingBatch = 10;
+  static const maxLevel = 3;
+
+  final Map<String, int> levels;
+  final Map<String, int> units;
+  final CityStock stock;
+  final DateTime? lastHarvestAt;
+
+  int level(CityBuilding building) => levels[building.name]!;
+  int unitCount(ArmyUnit unit) => units[unit.name]!;
+  int get totalUnits => units.values.fold(0, (sum, count) => sum + count);
+  int get armyCapacity => level(CityBuilding.barracks) * 100;
+  int get storageCapacity => level(CityBuilding.warehouse) * 750;
+
+  Duration harvestWait(DateTime now) {
+    final last = lastHarvestAt;
+    if (last == null) return harvestInterval;
+    final left = last.add(harvestInterval).difference(now);
+    return left.isNegative ? Duration.zero : left;
+  }
+
+  CityStock get harvest => CityStock(
+    food: math.min(storageCapacity, stock.food + 65 * level(CityBuilding.farm)),
+    wood: math.min(
+      storageCapacity,
+      stock.wood + 55 * level(CityBuilding.lumberyard),
+    ),
+    stone: math.min(
+      storageCapacity,
+      stock.stone + 45 * level(CityBuilding.quarry),
+    ),
+  );
+
+  bool canUpgrade(CityBuilding building) {
+    final current = level(building);
+    return current < maxLevel &&
+        (building == CityBuilding.hall || current < level(CityBuilding.hall)) &&
+        stock.covers(building.upgradeCost(current));
+  }
+
+  bool canTrain(ArmyUnit unit) =>
+      level(unit.building) >= unit.requiredLevel &&
+      totalUnits + trainingBatch <= armyCapacity &&
+      stock.covers(unit.cost);
+}
+
+class TribeCityService {
+  const TribeCityService();
+
+  DocumentReference<Map<String, dynamic>> _city(String id) =>
+      FirebaseFirestore.instance.doc('tribes/$id/game/city');
+
+  Stream<TribeCity?> watch(String id) => _city(id).snapshots().map((snapshot) {
+    final data = snapshot.data();
+    return data == null ? null : TribeCity.fromData(data);
+  });
+
+  Future<void> found(String id) async {
+    final ref = _city(id);
+    await ref.firestore.runTransaction<void>((transaction) async {
+      if ((await transaction.get(ref)).exists) return;
+      transaction.set(ref, {
+        'levels': {
+          for (final building in CityBuilding.values) building.name: 1,
+        },
+        'units': {for (final unit in ArmyUnit.values) unit.name: 0},
+        'stock': const CityStock(food: 300, wood: 300, stone: 300).toData(),
+        'lastHarvestAt': FieldValue.serverTimestamp(),
+        'action': 'found',
+        'target': '',
+      });
+    });
+  }
+
+  Future<void> harvest(String id) => _change(id, (city) {
+    return {
+      'stock': city.harvest.toData(),
+      'lastHarvestAt': FieldValue.serverTimestamp(),
+      'action': 'harvest',
+      'target': '',
+    };
+  });
+
+  Future<void> upgrade(String id, CityBuilding building) => _change(id, (city) {
+    if (!city.canUpgrade(building))
+      throw StateError('شروط الترقية غير مكتملة.');
+    final level = city.level(building);
+    return {
+      'levels': {...city.levels, building.name: level + 1},
+      'stock': city.stock.spend(building.upgradeCost(level)).toData(),
+      'action': 'upgrade',
+      'target': building.name,
+    };
+  });
+
+  Future<void> train(String id, ArmyUnit unit) => _change(id, (city) {
+    if (!city.canTrain(unit)) throw StateError('شروط التدريب غير مكتملة.');
+    return {
+      'units': {
+        ...city.units,
+        unit.name: city.unitCount(unit) + TribeCity.trainingBatch,
+      },
+      'stock': city.stock.spend(unit.cost).toData(),
+      'action': 'train',
+      'target': unit.name,
+    };
+  });
+
+  Future<void> _change(
+    String id,
+    Map<String, Object> Function(TribeCity) change,
+  ) async {
+    final ref = _city(id);
+    await ref.firestore.runTransaction<void>((transaction) async {
+      final data = (await transaction.get(ref)).data();
+      if (data == null) throw StateError('أسّس المدينة أولاً.');
+      transaction.update(ref, change(TribeCity.fromData(data)));
+    });
+  }
+}
