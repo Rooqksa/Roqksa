@@ -106,6 +106,36 @@ class FriendsService {
   }
 
   Future<List<FriendRequestEvent>> requestHistory() async {
+    final uid = currentUid;
+    if (uid == null) throw StateError('يجب تسجيل الدخول أولاً.');
+    try {
+      final requests = _firestore.collection('friendRequests');
+      final directions = await Future.wait([
+        requests.where('recipientUid', isEqualTo: uid).get(const GetOptions(source: Source.server)),
+        requests.where('senderUid', isEqualTo: uid).get(const GetOptions(source: Source.server)),
+      ]);
+      if (currentUid != uid) throw StateError('تغير الحساب.');
+      return [
+        for (var direction = 0; direction < directions.length; direction++)
+          for (final doc in directions[direction].docs)
+            if (doc.data()['status'] == 'pending' || doc.data()['status'] == 'accepted' ||
+                doc.data()['status'] == 'rejected')
+              (
+                id: doc.id,
+                uid: doc.data()[direction == 0 ? 'senderUid' : 'recipientUid'] as String,
+                incoming: direction == 0,
+                status: doc.data()['status'] as String,
+                createdAt: (doc.data()['createdAt'] as Timestamp?)?.toDate(),
+                updatedAt: (doc.data()['updatedAt'] as Timestamp?)?.toDate(),
+              ),
+      ];
+    } on FirebaseException {
+      if (currentUid != uid) throw StateError('تغير الحساب.');
+      return _requestHistoryFromWorker();
+    }
+  }
+
+  Future<List<FriendRequestEvent>> _requestHistoryFromWorker() async {
     final data = await _memberCall('friends/requests', {'includeHistory': true});
     return [
       for (final key in ['incoming', 'outgoing'])
