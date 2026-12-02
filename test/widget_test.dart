@@ -39,7 +39,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.state(roomFinder), same(roomState));
     expect(find.text('رسالة قبل التصغير'), findsOneWidget);
-    await tester.tap(find.text('خروج'));
+    await tester.tap(find.byTooltip('خروج'));
     await tester.pumpAndSettle();
     expect(roomFinder, findsNothing);
   });
@@ -178,7 +178,8 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('8'), findsOneWidget);
+    expect(find.descendant(of: find.byTooltip('تخطيط المقاعد'), matching: find.text('8')),
+        findsOneWidget);
   });
 
   testWidgets('room controls show voice action and update seat request', (tester) async {
@@ -193,7 +194,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('غرفة الاختبار'), findsOneWidget);
-    expect(find.text('المايك غير متاح'), findsOneWidget);
+    expect(find.byTooltip('المايك غير متاح'), findsOneWidget);
 
     await tester.tap(find.byIcon(Icons.add).first);
     await tester.pumpAndSettle();
