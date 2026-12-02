@@ -364,14 +364,14 @@ class _CityMap extends StatelessWidget {
   final ValueChanged<CityBuilding>? onBuilding;
 
   static const _locations = [
-    Offset(.50, .25),
-    Offset(.19, .25),
-    Offset(.80, .25),
-    Offset(.19, .65),
-    Offset(.20, .44),
-    Offset(.50, .72),
-    Offset(.79, .44),
-    Offset(.81, .65),
+    Offset(.50, .32),
+    Offset(.18, .28),
+    Offset(.80, .28),
+    Offset(.18, .70),
+    Offset(.18, .49),
+    Offset(.50, .80),
+    Offset(.80, .52),
+    Offset(.80, .73),
   ];
 
   @override
@@ -395,45 +395,15 @@ class _CityMap extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       child: Image.asset(
                         'assets/tribes/city-theme-$castle.webp',
-                        fit: BoxFit.fill,
+                        fit: BoxFit.cover,
+                        filterQuality: FilterQuality.medium,
                         semanticLabel: 'خريطة القلعة',
                       ),
                     ),
                   ),
                   if (onBuilding != null)
                     for (final building in CityBuilding.values)
-                      Align(
-                        alignment: Alignment(
-                          _locations[building.index].dx * 2 - 1,
-                          _locations[building.index].dy * 2 - 1,
-                        ),
-                        child: Tooltip(
-                          message:
-                              '${building.label} · مستوى ${city!.level(building)}',
-                          child: Material(
-                            color: const Color(0xEF352741),
-                            shape: const CircleBorder(
-                              side: BorderSide(color: Color(0xFFFFD080)),
-                            ),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: () => onBuilding!(building),
-                              child: SizedBox.square(
-                                dimension: 44,
-                                child: Center(
-                                  child: Text(
-                                    '${building.index + 1}',
-                                    style: const TextStyle(
-                                      color: Color(0xFFFFD080),
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
+                      _buildingLabel(building, size),
                 ],
               ),
             ),
@@ -442,6 +412,49 @@ class _CityMap extends StatelessWidget {
       },
     ),
   );
+
+  Widget _buildingLabel(CityBuilding building, double size) {
+    final point = _locations[building.index];
+    final width = size * .31;
+    final level = city!.level(building);
+    return Positioned(
+      left: point.dx * size - width / 2,
+      top: point.dy * size - 22,
+      width: width,
+      height: 44,
+      child: Semantics(
+        button: true,
+        label: '${building.label}، مستوى $level',
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => onBuilding!(building),
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xF0242119),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(color: const Color(0xFFCFA862)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                child: Text(
+                  '${building.label} · $level',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFFFFEAC5),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _CityIllustration extends StatelessWidget {

@@ -5,6 +5,12 @@ import 'tribe_city_service.dart';
 enum MarchMode { scout, attack }
 
 class WorldCastle {
+  const WorldCastle({
+    required this.id,
+    required this.name,
+    required this.style,
+  });
+
   WorldCastle.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc)
     : id = doc.id,
       name = doc.data()!['name'] as String,
