@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -39,8 +41,8 @@ class _TribeMarchFormationState extends State<TribeMarchFormation>
   late final ImageStreamListener _listener = ImageStreamListener(
     _onImage,
     onError: (
-      _,
-      _,
+      error,
+      stackTrace,
     ) {}, // Leave the existing map markers visible if decoding fails.
   );
 
