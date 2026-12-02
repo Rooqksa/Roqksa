@@ -1593,7 +1593,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 onPressed: saving ? null : () async {
                   final uid = uidController.text.trim();
                   final ownerId = _currentUser?.uid;
-                  if (uid.isEmpty || uid.length > 128 || ownerId == null) {
+                  if (uid.isEmpty || uid.length > 128 || uid.contains('/') || uid == '.' || uid == '..' || ownerId == null) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(content: Text('أدخل معرّف UID صالحاً.')),
                     );
@@ -1607,9 +1607,22 @@ class _RoomScreenState extends State<RoomScreen> {
                   }
                   setDialogState(() => saving = true);
                   try {
-                    await _roomRef.update({
-                      'memberIds': FieldValue.arrayUnion([uid]),
-                      'updatedAt': FieldValue.serverTimestamp(),
+                    final firestore = FirebaseFirestore.instance;
+                    final notice = firestore.collection('users').doc(uid)
+                        .collection('roomNotices').doc(_roomDocumentId);
+                    await firestore.runTransaction((transaction) async {
+                      final room = (await transaction.get(_roomRef)).data();
+                      if (room == null) throw StateError('الغرفة غير متاحة.');
+                      final members = room['memberIds'] as List<dynamic>? ?? [];
+                      if (members.contains(uid)) return;
+                      transaction.update(_roomRef, {
+                        'memberIds': FieldValue.arrayUnion([uid]),
+                        'updatedAt': FieldValue.serverTimestamp(),
+                      });
+                      transaction.set(notice, {
+                        'roomName': room['title'],
+                        'createdAt': FieldValue.serverTimestamp(),
+                      });
                     });
                     if (!dialogContext.mounted) return;
                     Navigator.pop(dialogContext);

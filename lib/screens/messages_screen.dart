@@ -10,24 +10,27 @@ import '../services/friends_service.dart';
 import '../widgets/friend_presence.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
+import 'message_notices_screen.dart';
 
 class MessagesScreen extends StatelessWidget {
-  const MessagesScreen({super.key, this.onJoinRoom});
+  const MessagesScreen({super.key, this.onJoinRoom, this.onJoinInvitedRoom});
 
   final JoinTrackedRoom? onJoinRoom;
+  final JoinTrackedRoom? onJoinInvitedRoom;
 
   @override
   Widget build(BuildContext context) {
     final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
     if (user == null) return const Center(child: Text('سجّل الدخول لفتح رسائلك.'));
-    return _Inbox(key: ValueKey(user.uid), uid: user.uid, onJoinRoom: onJoinRoom);
+    return _Inbox(key: ValueKey(user.uid), uid: user.uid, onJoinRoom: onJoinRoom, onJoinInvitedRoom: onJoinInvitedRoom);
   }
 }
 
 class _Inbox extends StatefulWidget {
-  const _Inbox({super.key, required this.uid, this.onJoinRoom});
+  const _Inbox({super.key, required this.uid, this.onJoinRoom, this.onJoinInvitedRoom});
   final String uid;
   final JoinTrackedRoom? onJoinRoom;
+  final JoinTrackedRoom? onJoinInvitedRoom;
 
   @override
   State<_Inbox> createState() => _InboxState();
@@ -64,18 +67,31 @@ class _InboxState extends State<_Inbox> {
           onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
         ),
       ),
-      if (_query.isEmpty) _friendShortcuts(),
       Expanded(child: StreamBuilder(
         stream: _conversations,
         builder: (context, snapshot) {
-          if (snapshot.hasError) return const Center(child: Text('تعذر تحميل المحادثات.'));
-          if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-          final docs = snapshot.data!.docs.where((doc) => doc.data()['lastMessageAt'] is Timestamp).toList()
+          final docs = (snapshot.data?.docs ?? const []).where((doc) => doc.data()['lastMessageAt'] is Timestamp).toList()
             ..sort((a, b) => (b.data()['lastMessageAt'] as Timestamp).compareTo(a.data()['lastMessageAt'] as Timestamp));
-          if (docs.isEmpty) return const Center(child: Text('ابدأ محادثة من قائمة الأصدقاء.'));
+          final showLinks = _query.isEmpty;
           return ListView.builder(
-            itemCount: docs.length,
+            itemCount: docs.length + (showLinks ? 1 : 0) + (docs.isEmpty ? 1 : 0),
             itemBuilder: (context, index) {
+              if (showLinks) {
+                if (index == 0) return Column(children: [
+                  _friendShortcuts(),
+                  _noticeLinks(),
+                ]);
+                index--;
+              }
+              if (docs.isEmpty) {
+                return Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Center(child: snapshot.hasError
+                    ? const Text('تعذر تحميل المحادثات.')
+                    : snapshot.hasData ? const Text('ابدأ محادثة من قائمة الأصدقاء.')
+                    : const CircularProgressIndicator()),
+                );
+              }
               final data = docs[index].data();
               final members = data['memberIds'] as List<dynamic>;
               final peer = members.firstWhere((uid) => uid != widget.uid) as String;
@@ -111,6 +127,28 @@ class _InboxState extends State<_Inbox> {
           );
         },
       )),
+    ]),
+  );
+
+  Widget _noticeLinks() => Card(
+    margin: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+    clipBehavior: Clip.antiAlias,
+    child: Column(children: [
+      for (final kind in MessageNoticeKind.values) ...[
+        if (kind != MessageNoticeKind.rooms) const Divider(height: 1, indent: 62, endIndent: 16),
+        ListTile(
+          leading: CircleAvatar(
+            backgroundColor: const Color(0x3027D7D0),
+            foregroundColor: const Color(0xFF70E4DB),
+            child: Icon(kind.icon),
+          ),
+          title: Text(kind.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => MessageNoticesScreen(kind: kind, onJoinRoom: widget.onJoinInvitedRoom),
+          )),
+        ),
+      ],
     ]),
   );
 

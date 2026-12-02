@@ -10,6 +10,15 @@ typedef PendingFriendRequests = ({
   List<PendingFriendRequest> outgoing,
 });
 
+typedef FriendRequestEvent = ({
+  String id,
+  String uid,
+  bool incoming,
+  String status,
+  DateTime? createdAt,
+  DateTime? updatedAt,
+});
+
 class FriendsService {
   FriendsService({FirebaseFirestore? firestore, FirebaseFunctions? functions, FirebaseAuth? auth})
       : _firestore = firestore ?? FirebaseFirestore.instance,
@@ -94,6 +103,22 @@ class FriendsService {
           return (id: request['id'] as String, uid: request['uid'] as String);
         }).toList();
     return (incoming: parseList('incoming'), outgoing: parseList('outgoing'));
+  }
+
+  Future<List<FriendRequestEvent>> requestHistory() async {
+    final data = await _memberCall('friends/requests', {'includeHistory': true});
+    return [
+      for (final key in ['incoming', 'outgoing'])
+        for (final raw in data[key] as List<dynamic>)
+          (
+            id: raw['id'] as String,
+            uid: raw['uid'] as String,
+            incoming: key == 'incoming',
+            status: raw['status'] as String? ?? 'pending',
+            createdAt: DateTime.tryParse(raw['createdAt'] as String? ?? ''),
+            updatedAt: DateTime.tryParse(raw['updatedAt'] as String? ?? ''),
+          ),
+    ];
   }
 
   Future<Map<String, dynamic>?> loadPublicProfile(String uid) async {

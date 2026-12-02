@@ -320,7 +320,7 @@ async function sendFriendRequest(actor, body, env) {
   if(!res.ok)throw httpError("تعذر إرسال الطلب. أعد المحاولة.",409);
   return {status:"pending",requestId};
 }
-async function listPendingFriendRequests(actor, env) {
+async function listFriendRequests(actor, env, includeHistory) {
   const uid = actor.sub;
   const token = await firestoreAccessToken(env);
   const root = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
@@ -347,14 +347,17 @@ async function listPendingFriendRequests(actor, env) {
       const fields = document?.fields;
       const peerUid = fields?.[peerField]?.stringValue;
       const id = document?.name?.split('/').at(-1);
-      if (fields?.[ownerField]?.stringValue === uid && fields?.status?.stringValue === 'pending' &&
+      const status = fields?.status?.stringValue;
+      if (fields?.[ownerField]?.stringValue === uid &&
+          (status === 'pending' || (includeHistory && ['accepted', 'rejected'].includes(status))) &&
           id && peerUid && peerUid !== uid && !peerUid.includes('/')) {
-        requests.push({id, uid: peerUid, updatedAt: fields.updatedAt?.timestampValue ?? ''});
+        const updatedAt = fields.updatedAt?.timestampValue ?? '';
+        requests.push({id, uid: peerUid, status, updatedAt, createdAt: fields.createdAt?.timestampValue ?? updatedAt});
       }
     }
     requests.sort((first, second) => Date.parse(second.updatedAt) - Date.parse(first.updatedAt) ||
       second.updatedAt.localeCompare(first.updatedAt));
-    return requests.map(({id, uid}) => ({id, uid}));
+    return includeHistory ? requests : requests.map(({id, uid}) => ({id, uid}));
   }
 
   const [incoming, outgoing] = await Promise.all([
@@ -485,7 +488,7 @@ export default { async fetch(request,env) {
       return reply(await cancelFriendRequest(user, body, env), 200, origin);
     }
     if (path === '/friends/requests') {
-      return reply(await listPendingFriendRequests(user, env), 200, origin);
+      return reply(await listFriendRequests(user, env, body?.includeHistory === true), 200, origin);
     }
     if(new URL(request.url).pathname === "/friends/respond") {
       return reply(await changeFriendship(user,body,env),200,origin);

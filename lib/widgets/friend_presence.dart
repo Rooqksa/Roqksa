@@ -77,7 +77,9 @@ class _FriendPresenceState extends State<FriendPresence> {
   );
 }
 
-String formatLastSeen(Duration elapsed) {
+String formatLastSeen(Duration elapsed) => 'آخر ظهور ${formatElapsed(elapsed)}';
+
+String formatElapsed(Duration elapsed) {
   String unit(int count, String single, String dual, String plural, String singular) =>
       switch (count) {
         1 => single,
@@ -92,5 +94,5 @@ String formatLastSeen(Duration elapsed) {
     < 1440 => unit(elapsed.inHours, 'ساعة', 'ساعتين', 'ساعات', 'ساعة'),
     _ => unit(elapsed.inDays, 'يوم', 'يومين', 'أيام', 'يومًا'),
   };
-  return 'آخر ظهور قبل $time';
+  return 'قبل $time';
 }

@@ -184,7 +184,7 @@ test('signed-in members without profile documents get a stable public ID', async
   assert.equal(fetchMock.mock.calls.filter(({ arguments: [url] }) => url.endsWith(':commit')).length, 1);
 });
 
-test('friend request lists use the authenticated member and return only pending requests', async (t) => {
+test('friend request lists use the authenticated member and optionally include history', async (t) => {
   const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
   const now = Math.floor(Date.now() / 1000);
   const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
@@ -239,8 +239,8 @@ test('friend request lists use the authenticated member and return only pending 
     return Response.json([row('member', 'recipient'), row('outsider', 'recipient')]);
   });
 
-  const request = (headers = {}) => new Request('https://worker.invalid/friends/requests', {
-    method: 'POST', headers, body: JSON.stringify({ uid: 'outsider' }),
+  const request = (headers = {}, includeHistory = false) => new Request('https://worker.invalid/friends/requests', {
+    method: 'POST', headers, body: JSON.stringify({ uid: 'outsider', includeHistory }),
   });
   assert.equal((await worker.fetch(request(), env)).status, 401);
   assert.equal(queried.size, 0);
@@ -254,6 +254,16 @@ test('friend request lists use the authenticated member and return only pending 
     outgoing: [{ id: 'member_recipient', uid: 'recipient' }],
   });
   assert.deepEqual(queried, new Set(['recipientUid', 'senderUid']));
+  const history = await worker.fetch(request({ authorization: 'Bearer ' + token }, true), env);
+  assert.equal(history.status, 200);
+  const records = await history.json();
+  assert.deepEqual(records.incoming.map(({uid}) => uid).sort(),
+    ['handled', 'newer-sender', 'sender']);
+  assert.deepEqual(records.outgoing.map(({uid}) => uid), ['recipient']);
+  assert.deepEqual(records.incoming.find(({uid}) => uid === 'handled'), {
+    id: 'handled_member', uid: 'handled', status: 'accepted',
+    updatedAt: '2026-12-01T10:00:00Z', createdAt: '2026-12-01T10:00:00Z',
+  });
 });
 
 test('tribe membership appears on profiles only after leader approval', async () => {

@@ -168,6 +168,24 @@ service cloud.firestore {
       allow write: if false;
     }
 
+    match /users/{uid}/roomNotices/{roomId} {
+      allow read: if isSelf(uid);
+      allow create, update: if signedIn() && request.auth.uid != uid
+        && request.resource.data.keys().hasOnly(['roomName', 'createdAt'])
+        && request.resource.data.roomName is string
+        && request.resource.data.createdAt == request.time
+        && get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
+        && !(uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds)
+        && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.visibility == 'private'
+        && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.title == request.resource.data.roomName
+        && uid in getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds;
+    }
+
+    match /systemNotices/{noticeId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
     match /memberIds/{memberId} {
       allow read, write: if false;
     }
