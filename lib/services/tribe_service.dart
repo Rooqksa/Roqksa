@@ -9,7 +9,7 @@ class Tribe {
         name = data['name'] as String,
         description = data['description'] as String,
         leaderUid = data['leaderUid'] as String,
-        level = (data['level'] as int).clamp(1, 15).toInt(),
+        level = (data['level'] as int).clamp(0, 15).toInt(),
         createdAt = DateTime.tryParse(data['createdAt'] as String? ?? ''),
         memberUids = List<String>.from(data['memberUids'] as List);
 

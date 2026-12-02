@@ -936,7 +936,7 @@ class _RoomScreenState extends State<RoomScreen> {
                             ),
                           ),
                         ),
-                      _roomLevelBadge(level is int && level > 0 ? level : 1),
+                      _roomLevelBadge(level is int && level >= 0 ? level : 1),
                     ]),
                   ],
                 ),
