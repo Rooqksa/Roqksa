@@ -73,6 +73,7 @@ class AgoraVoiceService {
 
   Future<void> join({
     required String channelName,
+    bool roomAudioMuted = false,
     required ValueChanged<int> onRemoteUserJoined,
     required ValueChanged<int> onRemoteUserLeft,
     required VoidCallback onLocalJoin,
@@ -154,6 +155,7 @@ class AgoraVoiceService {
           clientRoleType: ClientRoleType.clientRoleBroadcaster,
         ),
       );
+      if (roomAudioMuted) await engine.muteAllRemoteAudioStreams(true);
       try {
         await engine.enableAudioVolumeIndication(interval: 200, smooth: 3, reportVad: false);
       } catch (error) {
@@ -171,10 +173,10 @@ class AgoraVoiceService {
     if (engine == null || !_joined) return;
     await engine.muteLocalAudioStream(muted);
   }
-  Future<void> setSpeakerEnabled(bool enabled) async {
+  Future<void> setRoomAudioMuted(bool muted) async {
     final engine = _engine;
     if (engine == null || !_joined) return;
-    await engine.setEnableSpeakerphone(enabled);
+    await engine.muteAllRemoteAudioStreams(muted);
   }
   Future<void> leave() async {
     final engine = _engine;

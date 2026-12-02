@@ -106,6 +106,7 @@ class _InboxState extends State<_Inbox> {
                       !(profile.data?['memberId'] as String? ?? '').contains(_query)) {
                     return const SizedBox.shrink();
                   }
+                  final unread = DirectChatService.unreadFor(data, widget.uid);
                   return ListTile(
                     leading: CircleAvatar(
                       backgroundImage: photo != null && photo.isNotEmpty ? NetworkImage(photo) : null,
@@ -115,6 +116,9 @@ class _InboxState extends State<_Inbox> {
                     subtitle: Text(message, maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       FriendPresence(uid: peer, showText: false),
+                      if (unread > 0)
+                        Badge(backgroundColor: const Color(0xFFE3224E),
+                          label: Text(unread > 99 ? '99+' : '$unread')),
                       const Icon(Icons.chevron_left),
                     ]),
                     onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(

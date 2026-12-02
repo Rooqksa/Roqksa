@@ -21,6 +21,27 @@ class DirectChatService {
     });
   }
 
+  static int unreadFor(Map<String, dynamic> data, String uid) {
+    final counts = data['messageCounts'] as Map?;
+    final reads = data['readCounts'] as Map?;
+    final received = (counts?.entries.where((entry) => entry.key != uid) ?? [])
+        .fold<int>(0, (sum, entry) => sum + (entry.value as int));
+    final unread = received - (reads?[uid] as int? ?? 0);
+    return unread > 0 ? unread : 0;
+  }
+
+  Future<void> markRead(
+    DocumentReference<Map<String, dynamic>> chat, String uid, int sequence,
+  ) async {
+    await _db.runTransaction((transaction) async {
+      final data = (await transaction.get(chat)).data();
+      if (data == null) return;
+      final reads = data['readCounts'] as Map?;
+      if (sequence <= (reads?[uid] as int? ?? 0)) return;
+      transaction.update(chat, {'readCounts.$uid': sequence});
+    });
+  }
+
   Future<void> send(
     DocumentReference<Map<String, dynamic>> chat,
     String sender,
@@ -28,18 +49,25 @@ class DirectChatService {
     String? mentionUid,
     String? replyId,
   }) async {
-    final batch = _db.batch();
-    batch.set(chat.collection('messages').doc(), {
-      'senderId': sender,
-      'text': text,
-      'createdAt': FieldValue.serverTimestamp(),
-      if (mentionUid != null) 'mentionUid': mentionUid,
-      if (replyId != null) 'replyId': replyId,
+    final message = chat.collection('messages').doc();
+    await _db.runTransaction((transaction) async {
+      final data = (await transaction.get(chat)).data();
+      final counts = data?['messageCounts'] as Map?;
+      final sequence = (counts?[sender] as int? ?? 0) + 1;
+      transaction.set(message, {
+        'senderId': sender,
+        'text': text,
+        'createdAt': FieldValue.serverTimestamp(),
+        'sequence': sequence,
+        if (mentionUid != null) 'mentionUid': mentionUid,
+        if (replyId != null) 'replyId': replyId,
+      });
+      transaction.update(chat, {
+        'lastMessage': text,
+        'lastMessageAt': FieldValue.serverTimestamp(),
+        'lastMessageId': message.id,
+        'messageCounts.$sender': sequence,
+      });
     });
-    batch.update(chat, {
-      'lastMessage': text,
-      'lastMessageAt': FieldValue.serverTimestamp(),
-    });
-    await batch.commit();
   }
 }

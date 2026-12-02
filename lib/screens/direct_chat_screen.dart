@@ -42,6 +42,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   ChatDocument? _reply;
   bool _mention = false;
   bool _sending = false;
+  bool _markingRead = false;
+  int _readThrough = 0;
 
   Future<Stream<QuerySnapshot<Map<String, dynamic>>>> _open() async {
     _chat = await _service.open(_uid, widget.peer);
@@ -54,6 +56,32 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
     _draft.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  void _markVisibleMessages(List<QueryDocumentSnapshot<Map<String, dynamic>>> docs) {
+    if (_markingRead || ModalRoute.isCurrentOf(context) != true) return;
+    var latest = _readThrough;
+    for (final doc in docs) {
+      final data = doc.data();
+      final sequence = data['sequence'];
+      if (data['senderId'] == widget.peer && sequence is int && sequence > latest) latest = sequence;
+    }
+    if (latest == _readThrough) return;
+    _markingRead = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      try {
+        if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+        await _service.markRead(_chat, _uid, latest);
+        _readThrough = latest;
+      } catch (_) {
+        // A later snapshot can retry.
+      } finally {
+        if (mounted) {
+          _markingRead = false;
+          if (_readThrough == latest) setState(() {});
+        }
+      }
+    });
   }
 
   Future<void> _send() async {
@@ -163,6 +191,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 final docs = snapshot.data?.docs;
                 if (docs == null) return const Center(child: CircularProgressIndicator());
                 if (docs.isEmpty) return const Center(child: Text('ابدأ المحادثة برسالة.'));
+                _markVisibleMessages(docs);
                 final byId = {for (final doc in docs) doc.id: doc.data()};
                 return ListView.builder(
                   reverse: true,

@@ -251,6 +251,14 @@ void main() {
     expect(find.text('Lv. 1'), findsOneWidget);
     expect(find.byTooltip('المايك غير متاح'), findsOneWidget);
 
+    await tester.tap(find.byTooltip('الأدوات والألعاب'));
+    await tester.pumpAndSettle();
+    expect(find.text('رقم الحظ'), findsOneWidget);
+    expect(find.text('الألعاب'), findsOneWidget);
+    await tester.tap(find.text('النرد'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('نتيجة النرد'), findsOneWidget);
+
     await tester.tap(find.byIcon(Icons.add).first);
     await tester.pumpAndSettle();
     expect(find.text('تعذر التحقق من إعدادات الغرفة.'), findsOneWidget);
