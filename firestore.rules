@@ -175,10 +175,20 @@ service cloud.firestore {
         && request.resource.data.roomName is string
         && request.resource.data.createdAt == request.time
         && get(/databases/$(database)/documents/rooms/$(roomId)).data.hostId == request.auth.uid
-        && !(uid in get(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds)
         && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.visibility == 'private'
         && getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.title == request.resource.data.roomName
         && uid in getAfter(/databases/$(database)/documents/rooms/$(roomId)).data.memberIds;
+    }
+
+    match /users/{uid}/roomNotices/{roomId} {
+      allow create, update: if signedIn() && request.auth.uid != uid
+        && areAcceptedFriends(uid) && publicTrackingRoom(roomId)
+        && exists(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid))
+        && request.resource.data.keys().hasOnly(['roomName', 'createdAt', 'sharedBy'])
+        && request.resource.data.sharedBy == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.roomName ==
+          get(/databases/$(database)/documents/rooms/$(roomId)).data.title;
     }
 
     match /systemNotices/{noticeId} {
@@ -309,10 +319,13 @@ service cloud.firestore {
         && areAcceptedFriends(ownerUid) && roomTrackingEnabled(ownerUid)
         && trackingData(ownerUid) && request.resource.data.status == 'pending'
         && (resource == null || resource.data.version != roomTrackingVersion(ownerUid));
-      allow update: if isSelf(ownerUid) && areAcceptedFriends(viewerUid)
-        && roomTrackingEnabled(ownerUid) && trackingData(ownerUid)
-        && resource.data.version == roomTrackingVersion(ownerUid)
-        && resource.data.status == 'pending' && request.resource.data.status == 'approved';
+      allow create, update: if isSelf(ownerUid) && ownerUid != viewerUid
+        && areAcceptedFriends(viewerUid)
+        && getAfter(/databases/$(database)/documents/publicProfiles/$(ownerUid)).data.roomTrackingAllowed == true
+        && request.resource.data.keys().hasOnly(['status', 'version'])
+        && request.resource.data.version ==
+          getAfter(/databases/$(database)/documents/publicProfiles/$(ownerUid)).data.get('roomTrackingConsentVersion', 0)
+        && request.resource.data.status == 'approved';
     }
 
     function publicTrackingRoom(roomId) {
@@ -386,6 +399,7 @@ service cloud.firestore {
     }
 
     match /rooms/{roomId} {
+      allow list: if signedIn() && resource.data.visibility == 'public';
       allow read: if canReadRoom(roomId);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
@@ -449,6 +463,32 @@ service cloud.firestore {
             && request.auth.uid in request.resource.data.memberIds))
         && (!('updatedAt' in request.resource.data)
           || request.resource.data.updatedAt == request.time);
+      function supportPath(uid) {
+        return /databases/$(database)/documents/rooms/$(roomId)/supporters/$(uid);
+      }
+      function supportDelta() {
+        return request.resource.data.supportCount - resource.data.get('supportCount', 0);
+      }
+      allow update: if signedIn() && resource.data.visibility == 'public' && resource.data.active == true
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['supportCount'])
+        && request.resource.data.supportCount is int
+        && request.resource.data.supportCount >= 0
+        && ((!exists(supportPath(request.auth.uid)) && existsAfter(supportPath(request.auth.uid)) && supportDelta() == 1)
+          || (exists(supportPath(request.auth.uid)) && !existsAfter(supportPath(request.auth.uid)) && supportDelta() == -1));
+
+      match /supporters/{uid} {
+        function validVoteChange(delta) {
+          let room = /databases/$(database)/documents/rooms/$(roomId);
+          return isSelf(uid) && publicTrackingRoom(roomId)
+            && getAfter(room).data.supportCount - get(room).data.get('supportCount', 0) == delta;
+        }
+        allow get: if isSelf(uid);
+        allow create: if validVoteChange(1)
+          && request.resource.data.keys().hasOnly(['createdAt'])
+          && request.resource.data.createdAt == request.time;
+        allow delete: if validVoteChange(-1);
+      }
+
       allow delete: if signedIn()
         && resource.data.hostId == request.auth.uid;
 

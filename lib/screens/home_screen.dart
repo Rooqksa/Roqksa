@@ -12,6 +12,7 @@ import '../widgets/room_thumbnail.dart';
 import 'room_screen.dart';
 import 'profile_screen.dart';
 import 'messages_screen.dart';
+import 'popular_rooms.dart';
 import 'features_screen.dart';
 import 'game_screen.dart';
 
@@ -337,11 +338,11 @@ class _HomeScreenState extends State<HomeScreen> {
     if (user == null) return const Center(child: Text('سجّل الدخول لعرض غرفك.'));
     final service = RoomService();
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Column(children: [
         const Padding(padding: EdgeInsets.fromLTRB(18, 12, 18, 10),
           child: Align(alignment: AlignmentDirectional.centerStart,
-            child: Text('غرفي', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)))),
+            child: Text('الغرف', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900)))),
         Container(
           margin: const EdgeInsets.symmetric(horizontal: 16),
           decoration: BoxDecoration(color: const Color(0xFF20212B), borderRadius: BorderRadius.circular(28)),
@@ -351,10 +352,11 @@ class _HomeScreenState extends State<HomeScreen> {
             labelColor: Colors.black, unselectedLabelColor: Colors.white70,
             labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
             dividerColor: Colors.transparent,
-            tabs: const [Tab(height: 36, text: 'أتابع'), Tab(height: 36, text: 'انضممت'), Tab(height: 36, text: 'مؤخرًا')],
+            tabs: const [Tab(height: 36, text: 'الشائع'), Tab(height: 36, text: 'أتابع'), Tab(height: 36, text: 'انضممت'), Tab(height: 36, text: 'مؤخرًا')],
           ),
         ),
         Expanded(child: TabBarView(children: [
+          PopularRooms(onOpen: _openRoom),
           _personalRoomList(service.watchFollowedRooms(user.uid), references: true, followed: true),
           _personalRoomList(service.watchJoinedRooms(user.uid)),
           Column(children: [
@@ -744,8 +746,8 @@ class _HomeScreenState extends State<HomeScreen> {
         .doc(roomId).get(const GetOptions(source: Source.server));
     final data = room.data();
     final members = data?['memberIds'];
-    if (user == null || data?['active'] != true || members is! List ||
-        !members.contains(user.uid)) {
+    if (user == null || data?['active'] != true ||
+        (data?['visibility'] != 'public' && (members is! List || !members.contains(user.uid)))) {
       throw StateError('الغرفة غير متاحة الآن.');
     }
     if (!mounted) return;

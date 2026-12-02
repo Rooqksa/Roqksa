@@ -10,6 +10,8 @@ import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
 import '../services/room_tracking_service.dart';
 import '../services/room_photo.dart';
+import '../services/friends_service.dart';
+import '../services/room_service.dart';
 import '../widgets/room_thumbnail.dart';
 import '../widgets/tribe_profile_section.dart';
 import 'public_profile_screen.dart';
@@ -1607,23 +1609,7 @@ class _RoomScreenState extends State<RoomScreen> {
                   }
                   setDialogState(() => saving = true);
                   try {
-                    final firestore = FirebaseFirestore.instance;
-                    final notice = firestore.collection('users').doc(uid)
-                        .collection('roomNotices').doc(_roomDocumentId);
-                    await firestore.runTransaction((transaction) async {
-                      final room = (await transaction.get(_roomRef)).data();
-                      if (room == null) throw StateError('الغرفة غير متاحة.');
-                      final members = room['memberIds'] as List<dynamic>? ?? [];
-                      if (members.contains(uid)) return;
-                      transaction.update(_roomRef, {
-                        'memberIds': FieldValue.arrayUnion([uid]),
-                        'updatedAt': FieldValue.serverTimestamp(),
-                      });
-                      transaction.set(notice, {
-                        'roomName': room['title'],
-                        'createdAt': FieldValue.serverTimestamp(),
-                      });
-                    });
+                    await RoomService().shareWithFriend(_roomDocumentId, uid);
                     if (!dialogContext.mounted) return;
                     Navigator.pop(dialogContext);
                     if (mounted) {
@@ -1697,8 +1683,101 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
+  Future<void> _shareRoom() async {
+    final friends = FriendsService();
+    final profiles = <String, Future<Map<String, dynamic>?>>{};
+    final stream = friends.watchFriends();
+    final peer = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(child: Column(children: [
+          const ListTile(title: Text('مشاركة الروم مع الأصدقاء')),
+          Expanded(child: StreamBuilder(
+            stream: stream,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return const Center(child: Text('تعذر تحميل الأصدقاء.'));
+              final docs = snapshot.data?.docs;
+              if (docs == null) return const Center(child: CircularProgressIndicator());
+              if (docs.isEmpty) return const Center(child: Text('لا يوجد أصدقاء للمشاركة معهم.'));
+              return ListView.builder(
+                itemCount: docs.length,
+                itemBuilder: (context, index) {
+                  final uid = docs[index].id;
+                  return FutureBuilder(
+                    future: profiles.putIfAbsent(uid, () => friends.loadPublicProfile(uid)),
+                    builder: (context, profile) {
+                      final name = profile.data?['displayName'] as String? ?? 'صديق';
+                      final photo = profile.data?['photoUrl'] as String?;
+                      return ListTile(
+                        leading: CircleAvatar(
+                          foregroundImage: photo != null && photo.isNotEmpty ? NetworkImage(photo) : null,
+                          child: const Icon(Icons.person_outline),
+                        ),
+                        title: Text(name),
+                        trailing: const Icon(Icons.send_rounded),
+                        onTap: () => Navigator.pop(sheet, uid),
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          )),
+        ])),
+      ),
+    );
+    if (!mounted || peer == null) return;
+    try {
+      await RoomService().shareWithFriend(_roomDocumentId, peer);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('وصلت مشاركة الروم إلى إشعارات الغرف عند صديقك.')),
+      );
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر إرسال مشاركة الروم.')),
+      );
+    }
+  }
+
+  Future<void> _supportRoom(bool support) async {
+    try {
+      await RoomService().setSupport(_roomDocumentId, support);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(support ? 'تم دعم الروم' : 'تم إلغاء دعم الروم')),
+      );
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تحديث دعم الروم.')),
+      );
+    }
+  }
+
   void _roomMenu() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_currentUser != null && _roomData?['active'] == true &&
+          (_roomData?['visibility'] == 'public' || _roomData?['hostId'] == _currentUser?.uid))
+        ListTile(
+          leading: const Icon(Icons.ios_share_rounded, color: aqua),
+          title: const Text('مشاركة الروم مع الأصدقاء'),
+          onTap: () { Navigator.pop(ctx); _shareRoom(); },
+        ),
+      if (_currentUser case final User user)
+        if (_roomData?['visibility'] == 'public' && _roomData?['active'] == true)
+          StreamBuilder<bool>(
+            stream: RoomService().watchSupport(_roomDocumentId, user.uid),
+            builder: (context, snapshot) {
+              final supported = snapshot.data == true;
+              return ListTile(
+                leading: Icon(supported ? Icons.favorite : Icons.favorite_border, color: aqua),
+                title: Text(supported ? 'إلغاء دعم الروم' : 'دعم الروم'),
+                onTap: !snapshot.hasData || snapshot.hasError ? null : () {
+                  Navigator.pop(ctx);
+                  _supportRoom(!supported);
+                },
+              );
+            },
+          ),
       if (_roomData?['hostId'] == _currentUser?.uid && _roomData?['visibility'] == 'private')
         ListTile(leading: const Icon(Icons.person_add_alt_1, color: aqua), title: const Text('دعوة عضو إلى الغرفة الخاصة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showInviteMemberDialog(); }),
       if (_roomData?['hostId'] == _currentUser?.uid)
