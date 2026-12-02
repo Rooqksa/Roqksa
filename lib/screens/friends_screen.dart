@@ -2,13 +2,14 @@
 
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../services/friends_service.dart';
 import 'public_profile_screen.dart';
+import 'direct_chat_screen.dart';
 
 class FriendsScreen extends StatefulWidget {
-  const FriendsScreen({super.key});
+  const FriendsScreen({super.key, this.onJoinRoom});
+  final JoinTrackedRoom? onJoinRoom;
   @override
   State<FriendsScreen> createState() => _FriendsScreenState();
 }
@@ -23,6 +24,9 @@ class _FriendsScreenState extends State<FriendsScreen>
   bool _loadingRequests = false;
   final _requestProfiles = <String, Future<Map<String, dynamic>?>>{};
   final _responding = <String>{};
+  final _friendProfiles = <String, Future<Map<String, dynamic>?>>{};
+  late final _friends = _service.watchFriends();
+  String _friendFilter = '';
   Future<Map<String, dynamic>>? _search;
   bool _working = false;
   @override
@@ -120,6 +124,21 @@ class _FriendsScreenState extends State<FriendsScreen>
     }
   }
 
+  Future<void> _cancel(String id) async {
+    if (_responding.contains(id)) return;
+    setState(() => _responding.add(id));
+    try {
+      await _service.cancelRequest(id);
+      if (mounted) await _refreshRequests(afterResponse: true);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر سحب الطلب.')),
+      );
+    } finally {
+      if (mounted) setState(() => _responding.remove(id));
+    }
+  }
+
   void _openProfile(String uid) {
     Navigator.of(context).push(MaterialPageRoute<void>(
       builder: (_) => PublicProfileScreen(userId: uid),
@@ -169,36 +188,78 @@ class _FriendsScreenState extends State<FriendsScreen>
       ));
     }),
   ]);
-  Widget _friendsList() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(stream: _service.watchFriends(), builder: (context, snapshot) {
-    if (snapshot.hasError) return const Center(child: Text('تعذر تحميل الأصدقاء.'));
-    if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-    final docs = snapshot.data!.docs;
-    if (docs.isEmpty) return const Center(child: Text('لم تضف أصدقاء بعد. ابحث بالأيدي الأصلي أو المميز.'));
-    return ListView.builder(padding: const EdgeInsets.all(12), itemCount: docs.length, itemBuilder: (context, index) {
-      final friendUid = docs[index].id;
-      return FutureBuilder<Map<String, dynamic>?>(future: _service.loadPublicProfile(friendUid), builder: (context, profile) {
-        final data = profile.data;
-        return Card(child: ListTile(
-          onTap: () => _openProfile(friendUid),
-          leading: const CircleAvatar(child: Icon(Icons.person)),
-          title: Text(data?['displayName'] as String? ?? 'عضو'),
-          subtitle: Text('ID: ${data?['memberId'] ?? '—'}'),
-          trailing: PopupMenuButton<String>(
-            onSelected: (value) async {
-              if (value != 'remove') return;
-              try {
-                await _service.removeFriend(friendUid);
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حذف الصديق.')));
-              } catch (error) {
-                if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_message(error))));
-              }
-            },
-            itemBuilder: (_) => const [PopupMenuItem(value: 'remove', child: Text('حذف الصديق'))],
-          ),
-        ));
-      });
-    });
-  });
+  Widget _friendsList() => Column(children: [
+    Padding(
+      padding: const EdgeInsets.all(12),
+      child: TextField(
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.search),
+          hintText: 'ابحث عن صديق بالاسم أو المعرّف',
+        ),
+        onChanged: (value) => setState(() => _friendFilter = value.trim().toLowerCase()),
+      ),
+    ),
+    Expanded(child: StreamBuilder(
+      stream: _friends,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Center(child: Text('تعذر تحميل الأصدقاء.'));
+        if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+        final docs = snapshot.data!.docs;
+        if (docs.isEmpty) return const Center(child: Text('لم تضف أصدقاء بعد.'));
+        return ListView.builder(
+          padding: const EdgeInsets.all(12),
+          itemCount: docs.length,
+          itemBuilder: (context, index) {
+            final friend = docs[index].id;
+            return FutureBuilder(
+              future: _friendProfiles.putIfAbsent(friend, () => _service.loadPublicProfile(friend)),
+              builder: (context, profile) {
+                final name = profile.data?['displayName'] as String? ?? 'عضو';
+                final id = profile.data?['memberId'] as String?;
+                final photo = profile.data?['photoUrl'] as String?;
+                if (!name.toLowerCase().contains(_friendFilter) &&
+                    !(id ?? '').toLowerCase().contains(_friendFilter)) return const SizedBox.shrink();
+                return Card(child: ListTile(
+                  onTap: () => _openProfile(friend),
+                  leading: CircleAvatar(
+                    backgroundImage: photo != null && photo.isNotEmpty ? NetworkImage(photo) : null,
+                    child: photo == null || photo.isEmpty ? const Icon(Icons.person) : null,
+                  ),
+                  title: Text(name),
+                  subtitle: id == null ? null : Text('ID: $id'),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      tooltip: 'راسل $name',
+                      icon: const Icon(Icons.chat_bubble_outline),
+                      onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                        builder: (_) => DirectChatScreen(peer: friend, name: name, onJoinRoom: widget.onJoinRoom),
+                      )),
+                    ),
+                    PopupMenuButton<String>(
+                      onSelected: (_) async {
+                        try {
+                          await _service.removeFriend(friend);
+                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('تم حذف الصديق.')),
+                          );
+                        } catch (error) {
+                          if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(content: Text(_message(error))),
+                          );
+                        }
+                      },
+                      itemBuilder: (_) => const [PopupMenuItem(value: 'remove', child: Text('حذف الصديق'))],
+                    ),
+                  ]),
+                ));
+              },
+            );
+          },
+        );
+      },
+    )),
+  ]);
+
   Widget _requestsList() => FutureBuilder<PendingFriendRequests>(
     future: _requests,
     builder: (context, snapshot) {
@@ -272,7 +333,10 @@ class _FriendsScreenState extends State<FriendsScreen>
                 icon: const Icon(Icons.cancel, color: Colors.redAccent),
               ),
             ])
-          : const Icon(Icons.hourglass_top),
+          : TextButton(
+              onPressed: busy ? null : () => _cancel(request.id),
+              child: const Text('سحب الطلب'),
+            ),
     ));
   }
 }

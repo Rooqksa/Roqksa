@@ -18,6 +18,7 @@ import {
   Timestamp,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import { getBytes, ref, uploadBytes } from 'firebase/storage';
 
@@ -572,4 +573,74 @@ test('member ID registry and friend requests are readable only by signed-in part
     recipientUid: 'mallory',
     status: 'accepted',
   }));
+});
+
+test('direct messages, mentions and replies are private to accepted friends', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'friendships/chat-a/friends/chat-b'), {status: 'accepted'});
+    await setDoc(doc(db, 'friendships/chat-b/friends/chat-a'), {status: 'accepted'});
+  });
+  const alice = testEnv.authenticatedContext('chat-a').firestore();
+  const bob = testEnv.authenticatedContext('chat-b').firestore();
+  const other = testEnv.authenticatedContext('chat-x').firestore();
+  const path = 'directConversations/chat-a~chat-b';
+  await assertSucceeds(getDoc(doc(alice, path)));
+  await assertFails(getDoc(doc(other, path)));
+  await assertSucceeds(setDoc(doc(alice, path), {memberIds: ['chat-a', 'chat-b']}));
+  await assertFails(setDoc(doc(other, 'directConversations/chat-a~chat-x'), {memberIds: ['chat-a', 'chat-x']}));
+  await assertSucceeds(setDoc(doc(alice, path + '/messages/m1'), {
+    text: 'hello', senderId: 'chat-a', mentionUid: 'chat-b', createdAt: serverTimestamp(),
+  }));
+  const reply = writeBatch(bob);
+  reply.set(doc(bob, path + '/messages/m2'), {
+    text: 'reply', senderId: 'chat-b', replyId: 'm1', createdAt: serverTimestamp(),
+  });
+  reply.update(doc(bob, path), {lastMessage: 'reply', lastMessageAt: serverTimestamp()});
+  await assertSucceeds(reply.commit());
+  await assertFails(setDoc(doc(bob, path + '/messages/m3'), {
+    text: 'wrong mention', senderId: 'chat-b', mentionUid: 'chat-x', createdAt: serverTimestamp(),
+  }));
+  await assertSucceeds(getDocs(query(collection(bob, 'directConversations'), where('memberIds', 'array-contains', 'chat-b'))));
+  await assertFails(getDoc(doc(other, path)));
+  await assertFails(getDoc(doc(other, path + '/messages/m1')));
+});
+
+test('room tracking respects approval, friendship, the public room, and revocation', async () => {
+  const owner = 'tracking-a';
+  const viewer = 'tracking-b';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'friendships/' + owner + '/friends/' + viewer), {status: 'accepted'});
+    await setDoc(doc(db, 'friendships/' + viewer + '/friends/' + owner), {status: 'accepted'});
+    await setDoc(doc(db, 'publicProfiles/' + owner), {
+      uid: owner, roomTrackingAllowed: true, roomTrackingConsentVersion: 1,
+    });
+    await setDoc(doc(db, 'rooms/tracking-public'), {visibility: 'public', active: true});
+    await setDoc(doc(db, 'rooms/tracking-private'), {visibility: 'private', active: true});
+    await setDoc(doc(db, 'rooms/tracking-public/participants/' + owner), {uid: owner});
+    await setDoc(doc(db, 'rooms/tracking-private/participants/' + owner), {uid: owner});
+  });
+  const a = testEnv.authenticatedContext(owner).firestore();
+  const b = testEnv.authenticatedContext(viewer).firestore();
+  const outsider = testEnv.authenticatedContext('tracking-x').firestore();
+  const grant = 'roomTracking/' + owner + '/followers/' + viewer;
+  const location = 'roomLocations/' + owner;
+  const signal = (roomId) => ({roomId, sessionId: 'session', updatedAt: serverTimestamp()});
+  await assertSucceeds(setDoc(doc(a, location), signal('tracking-public')));
+  await assertFails(setDoc(doc(a, location), signal('tracking-private')));
+  await assertFails(setDoc(doc(b, grant), {status: 'approved', version: 1}));
+  await assertSucceeds(setDoc(doc(b, grant), {status: 'pending', version: 1}));
+  await assertFails(getDoc(doc(b, location)));
+  await assertSucceeds(updateDoc(doc(a, grant), {status: 'approved'}));
+  await assertSucceeds(getDoc(doc(b, location)));
+  await assertFails(getDoc(doc(outsider, location)));
+  await assertSucceeds(updateDoc(doc(a, 'publicProfiles/' + owner), {
+    roomTrackingAllowed: false, roomTrackingConsentVersion: 2,
+  }));
+  await assertFails(getDoc(doc(b, location)));
+  await assertSucceeds(updateDoc(doc(a, 'publicProfiles/' + owner), {
+    roomTrackingAllowed: true, roomTrackingConsentVersion: 3,
+  }));
+  await assertFails(getDoc(doc(b, location)));
 });
