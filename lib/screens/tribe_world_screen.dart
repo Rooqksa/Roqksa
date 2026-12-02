@@ -178,7 +178,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                     if (castles.any((entry) => entry.id == castle.id))
                       ValueListenableBuilder(
                         valueListenable: _clock,
-                        builder: (_, now, _) => _actions(
+                        builder: (_, now, child) => _actions(
                           castle,
                           march: march.data,
                           canUse:
@@ -205,7 +205,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       scrollDirection: Axis.horizontal,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       itemCount: castles.length,
-      separatorBuilder: (_, _) => const SizedBox(width: 8),
+      separatorBuilder: (_, index) => const SizedBox(width: 8),
       itemBuilder: (_, index) {
         final entry = castles[index];
         return ChoiceChip(
@@ -417,7 +417,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                   child: IgnorePointer(
                     child: ValueListenableBuilder(
                       valueListenable: _clock,
-                      builder: (_, now, _) => _MarchOverlay(
+                      builder: (_, now, child) => _MarchOverlay(
                         from: origin,
                         to: destination,
                         march: march,
