@@ -212,7 +212,7 @@ class _HomeScreenState extends State<HomeScreen> {
       case 1:
         return _buildRoomsPage();
       case 2:
-        return MessagesScreen(onJoinRoom: _joinTrackedRoom);
+        return MessagesScreen(onJoinRoom: _joinTrackedRoom, onJoinInvitedRoom: _joinInvitedRoom);
       case 3:
         return ProfileScreen(onJoinRoom: _joinTrackedRoom);
       case 4:
@@ -736,6 +736,20 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _joinInvitedRoom(String roomId) async {
+    final user = FirebaseAuth.instance.currentUser;
+    final room = await FirebaseFirestore.instance.collection('rooms')
+        .doc(roomId).get(const GetOptions(source: Source.server));
+    final data = room.data();
+    final members = data?['memberIds'];
+    if (user == null || data?['active'] != true || members is! List ||
+        !members.contains(user.uid)) {
+      throw StateError('الغرفة غير متاحة الآن.');
+    }
+    if (!mounted) return;
+    _openRoom(data!['title'] as String, roomId: roomId, seatCount: data['seatCount'] as int?);
   }
 
   Future<void> _joinTrackedRoom(String roomId) async {

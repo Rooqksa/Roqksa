@@ -699,3 +699,30 @@ test('room chat applies room access and verifies the participant name and sender
   await assertFails(setDoc(doc(host, path + 'spoof-name'), {...data, senderName: 'صديق'}));
   await assertFails(setDoc(doc(host, 'rooms/nonexistent/messages/fake'), data));
 });
+
+test('room invitations appear only for the invited member and require an actual private room grant', async () => {
+  const room = 'notice-room';
+  const owner = testEnv.authenticatedContext('notice-owner').firestore();
+  const guest = testEnv.authenticatedContext('notice-guest').firestore();
+  const outsider = testEnv.authenticatedContext('notice-outsider').firestore();
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'rooms/' + room), {
+      hostId: 'notice-owner', visibility: 'private', title: 'روم الدعوات', memberIds: ['notice-owner'],
+    });
+  });
+
+  const notice = 'users/notice-guest/roomNotices/' + room;
+  const data = {roomName: 'روم الدعوات', createdAt: serverTimestamp()};
+  await assertFails(setDoc(doc(owner, notice), data));
+  const invite = writeBatch(owner);
+  invite.update(doc(owner, 'rooms/' + room), {
+    memberIds: ['notice-owner', 'notice-guest'],
+    updatedAt: serverTimestamp(),
+  });
+  invite.set(doc(owner, notice), data);
+  await assertSucceeds(invite.commit());
+  await assertSucceeds(getDocs(collection(guest, 'users/notice-guest/roomNotices')));
+  await assertFails(getDoc(doc(outsider, notice)));
+  await assertFails(setDoc(doc(guest, notice), data));
+  await assertFails(setDoc(doc(owner, 'systemNotices/fake'), {title: 'غير مسموح'}));
+});
