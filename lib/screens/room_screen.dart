@@ -48,7 +48,7 @@ class RoomScreen extends StatefulWidget {
 class _RoomScreenState extends State<RoomScreen> {
   bool _voiceConnecting = false, _voiceJoined = false, _micMuted = false;
   late final _inboxUid = _currentUser?.uid;
-  late final _inbox = _inboxUid == null ? null : DirectChatService().conversations(_inboxUid!);
+  late final _inbox = _inboxUid == null ? null : DirectChatService().conversations(_inboxUid);
   final _speaking = <int, Timer>{};
   final _rtcUids = <String, int>{};
   final _chatMembers = <String, Future<({String? photo, int? vip, Tribe? tribe})>>{};

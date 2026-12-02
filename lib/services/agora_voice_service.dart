@@ -155,7 +155,7 @@ class AgoraVoiceService {
           clientRoleType: ClientRoleType.clientRoleBroadcaster,
         ),
       );
-      if (roomAudioMuted) await engine.muteAllRemoteAudioStreams(mute: true);
+      if (roomAudioMuted) await engine.muteAllRemoteAudioStreams(true);
       try {
         await engine.enableAudioVolumeIndication(interval: 200, smooth: 3, reportVad: false);
       } catch (error) {
@@ -176,7 +176,7 @@ class AgoraVoiceService {
   Future<void> setRoomAudioMuted(bool muted) async {
     final engine = _engine;
     if (engine == null || !_joined) return;
-    await engine.muteAllRemoteAudioStreams(mute: muted);
+    await engine.muteAllRemoteAudioStreams(muted);
   }
   Future<void> leave() async {
     final engine = _engine;
