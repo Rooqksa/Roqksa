@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -505,44 +506,34 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       return Stack(
         fit: StackFit.expand,
         children: [
-          ColoredBox(
-            color: const Color(0xFF3E492B),
-            child: InteractiveViewer(
-              transformationController: _transform,
-              boundaryMargin: const EdgeInsets.all(_sceneSize),
-              minScale: .55,
-              maxScale: 3,
-              constrained: false,
-              child: SizedBox.square(
-                dimension: _sceneSize,
-                child: Stack(
-                  children: [
+          _WorldTerrain(transform: _transform, tileSize: _sceneSize),
+          InteractiveViewer(
+            transformationController: _transform,
+            boundaryMargin: const EdgeInsets.all(double.infinity),
+            minScale: .55,
+            maxScale: 3,
+            constrained: false,
+            child: SizedBox.square(
+              dimension: _sceneSize,
+              child: Stack(
+                children: [
+                  for (final castle in castles)
+                    _marker(castle, _locations[castle.id]!),
+                  if (march != null && origin != null && destination != null)
                     Positioned.fill(
-                      child: Image.asset(
-                        'assets/tribes/world-steppe.webp',
-                        fit: BoxFit.cover,
-                        filterQuality: FilterQuality.medium,
-                        semanticLabel: 'تضاريس خريطة العالم',
-                      ),
-                    ),
-                    for (final castle in castles)
-                      _marker(castle, _locations[castle.id]!),
-                    if (march != null && origin != null && destination != null)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: ValueListenableBuilder(
-                            valueListenable: _clock,
-                            builder: (_, now, child) => _MarchOverlay(
-                              from: origin,
-                              to: destination,
-                              march: march,
-                              now: now,
-                            ),
+                      child: IgnorePointer(
+                        child: ValueListenableBuilder(
+                          valueListenable: _clock,
+                          builder: (_, now, child) => _MarchOverlay(
+                            from: origin,
+                            to: destination,
+                            march: march,
+                            now: now,
                           ),
                         ),
                       ),
-                  ],
-                ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -670,6 +661,115 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       ),
     );
   }
+}
+
+class _WorldTerrain extends StatefulWidget {
+  const _WorldTerrain({required this.transform, required this.tileSize});
+
+  final TransformationController transform;
+  final double tileSize;
+
+  @override
+  State<_WorldTerrain> createState() => _WorldTerrainState();
+}
+
+class _WorldTerrainState extends State<_WorldTerrain> {
+  static const _asset = AssetImage('assets/tribes/world-steppe.webp');
+
+  ImageStream? _stream;
+  ImageInfo? _image;
+  late final ImageStreamListener _listener = ImageStreamListener(_onImage);
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final stream = _asset.resolve(createLocalImageConfiguration(context));
+    if (_stream?.key == stream.key) return;
+    _stream?.removeListener(_listener);
+    _stream = stream..addListener(_listener);
+  }
+
+  void _onImage(ImageInfo image, bool synchronousCall) {
+    setState(() {
+      final previous = _image;
+      _image = image;
+      if (previous != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _stream?.removeListener(_listener);
+    _image?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => IgnorePointer(
+    child: ColoredBox(
+      color: const Color(0xFF3E492B),
+      child: CustomPaint(
+        painter: _TerrainPainter(
+          widget.transform,
+          widget.tileSize,
+          _image?.image,
+        ),
+      ),
+    ),
+  );
+}
+
+class _TerrainPainter extends CustomPainter {
+  _TerrainPainter(this.transform, this.tileSize, ui.Image? image)
+    : _shader = image == null
+          ? null
+          : ui.ImageShader(
+              image,
+              TileMode.mirror,
+              TileMode.mirror,
+              Matrix4.diagonal3Values(
+                tileSize / image.width,
+                tileSize / image.height,
+                1,
+              ).storage,
+            ),
+      _image = image,
+      super(repaint: transform);
+
+  final TransformationController transform;
+  final double tileSize;
+  final ui.Image? _image;
+  final ui.ImageShader? _shader;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shader = _shader;
+    if (shader == null) return;
+    final viewport = Offset.zero & size;
+    // Paint only the visible terrain. Mirroring matches the shared tile edges.
+    final visible = Rect.fromPoints(
+      transform.toScene(viewport.topLeft),
+      transform.toScene(viewport.bottomRight),
+    );
+    canvas.save();
+    canvas.clipRect(viewport);
+    canvas.transform(transform.value.storage);
+    canvas.drawRect(
+      visible.inflate(1),
+      Paint()
+        ..shader = shader
+        ..filterQuality = FilterQuality.medium,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_TerrainPainter oldDelegate) =>
+      transform != oldDelegate.transform ||
+      tileSize != oldDelegate.tileSize ||
+      _image != oldDelegate._image;
 }
 
 class _MarchOverlay extends StatelessWidget {
