@@ -184,6 +184,78 @@ test('signed-in members without profile documents get a stable public ID', async
   assert.equal(fetchMock.mock.calls.filter(({ arguments: [url] }) => url.endsWith(':commit')).length, 1);
 });
 
+test('friend request lists use the authenticated member and return only pending requests', async (t) => {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const now = Math.floor(Date.now() / 1000);
+  const encode = (value) => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const jwt = [
+    encode({ alg: 'RS256', kid: 'friend-list-test' }),
+    encode({ sub: 'member', aud: 'roqksa',
+      iss: 'https://securetoken.google.com/roqksa', iat: now, exp: now + 600 }),
+  ].join('.');
+  const token = jwt + '.' + sign('RSA-SHA256', Buffer.from(jwt), privateKey).toString('base64url');
+  const env = {
+    FIRESTORE_CLIENT_EMAIL: 'worker@example.invalid',
+    FIRESTORE_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+  };
+  const row = (senderUid, recipientUid, status = 'pending', updatedAt = '2026-12-01T10:00:00Z') => ({
+    document: {
+      name: `projects/roqksa/databases/(default)/documents/friendRequests/${senderUid}_${recipientUid}`,
+      fields: {
+        senderUid: { stringValue: senderUid },
+        recipientUid: { stringValue: recipientUid },
+        status: { stringValue: status },
+        updatedAt: { timestampValue: updatedAt },
+      },
+    },
+  });
+  const queried = new Set();
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url.includes('/jwk/')) {
+      return Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid: 'friend-list-test' }] });
+    }
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return Response.json({ access_token: 'friend-list-firestore-token' });
+    }
+    assert.match(url, /\/documents:runQuery$/);
+    assert.equal(options.headers.authorization, 'Bearer friend-list-firestore-token');
+    const { structuredQuery } = JSON.parse(options.body);
+    assert.deepEqual(structuredQuery.from, [{ collectionId: 'friendRequests' }]);
+    const { field, op, value } = structuredQuery.where.fieldFilter;
+    assert.equal(op, 'EQUAL');
+    assert.deepEqual(value, { stringValue: 'member' });
+    queried.add(field.fieldPath);
+
+    if (field.fieldPath === 'recipientUid') {
+      return Response.json([
+        row('sender', 'member'),
+        row('newer-sender', 'member', 'pending', '2026-12-01T11:00:00Z'),
+        row('handled', 'member', 'accepted'),
+        row('sender', 'outsider'),
+        { readTime: '2026-12-01T12:00:00Z' },
+      ]);
+    }
+    assert.equal(field.fieldPath, 'senderUid');
+    return Response.json([row('member', 'recipient'), row('outsider', 'recipient')]);
+  });
+
+  const request = (headers = {}) => new Request('https://worker.invalid/friends/requests', {
+    method: 'POST', headers, body: JSON.stringify({ uid: 'outsider' }),
+  });
+  assert.equal((await worker.fetch(request(), env)).status, 401);
+  assert.equal(queried.size, 0);
+  const response = await worker.fetch(request({ authorization: 'Bearer ' + token }), env);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    incoming: [
+      { id: 'newer-sender_member', uid: 'newer-sender' },
+      { id: 'sender_member', uid: 'sender' },
+    ],
+    outgoing: [{ id: 'member_recipient', uid: 'recipient' }],
+  });
+  assert.deepEqual(queried, new Set(['recipientUid', 'senderUid']));
+});
+
 test('tribe membership appears on profiles only after leader approval', async () => {
   const { handleTribe } = await import('../cloudflare/tribes.js');
   const docs = new Map();

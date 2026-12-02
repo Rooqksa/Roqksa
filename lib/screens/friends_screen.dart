@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../services/friends_service.dart';
@@ -10,17 +12,71 @@ class FriendsScreen extends StatefulWidget {
   @override
   State<FriendsScreen> createState() => _FriendsScreenState();
 }
-class _FriendsScreenState extends State<FriendsScreen> {
+class _FriendsScreenState extends State<FriendsScreen>
+    with SingleTickerProviderStateMixin {
   final FriendsService _service = FriendsService();
   final TextEditingController _idController = TextEditingController();
-  late final _incoming = _service.watchIncoming();
-  late final _outgoing = _service.watchOutgoing();
+  static const _requestsTab = 1;
+  late final TabController _tabs;
+  Timer? _requestsTimer;
+  Future<PendingFriendRequests>? _requests;
+  bool _loadingRequests = false;
   final _requestProfiles = <String, Future<Map<String, dynamic>?>>{};
   final _responding = <String>{};
   Future<Map<String, dynamic>>? _search;
   bool _working = false;
   @override
-  void dispose() { _idController.dispose(); super.dispose(); }
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 3, vsync: this)..addListener(_onTabChanged);
+  }
+
+  @override
+  void dispose() {
+    _requestsTimer?.cancel();
+    _tabs.dispose();
+    _idController.dispose();
+    super.dispose();
+  }
+
+  void _onTabChanged() {
+    if (_tabs.index != _requestsTab) {
+      _requestsTimer?.cancel();
+      _requestsTimer = null;
+      return;
+    }
+    if (_requestsTimer != null) return;
+    unawaited(_refreshRequests());
+    _requestsTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (ModalRoute.of(context)?.isCurrent == true) {
+        unawaited(_refreshRequests());
+      }
+    });
+  }
+
+  Future<void> _refreshRequests({bool afterResponse = false}) async {
+    final previous = _requests;
+    if (_loadingRequests && !afterResponse) {
+      if (previous != null) await _waitForRequests(previous);
+      return;
+    }
+    final next = _service.pendingRequests();
+    setState(() {
+      _requests = next;
+      _loadingRequests = true;
+    });
+    await _waitForRequests(next);
+    if (identical(_requests, next)) _loadingRequests = false;
+  }
+
+  Future<void> _waitForRequests(Future<PendingFriendRequests> requests) async {
+    try {
+      await requests;
+    } catch (_) {
+      // FutureBuilder shows the error and lets the user retry.
+    }
+  }
+
   void _searchMember() {
     FocusScope.of(context).unfocus();
     setState(() => _search = _service.findByMemberId(_idController.text));
@@ -48,6 +104,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     try {
       await _service.respond(id, accept: accept);
       if (mounted) {
+        unawaited(_refreshRequests(afterResponse: true));
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text(accept ? 'تم قبول طلب الصداقة.' : 'تم رفض طلب الصداقة.'),
         ));
@@ -71,11 +128,21 @@ class _FriendsScreenState extends State<FriendsScreen> {
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
-    child: DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        appBar: AppBar(title: const Text('الأصدقاء'), bottom: const TabBar(tabs: [Tab(text: 'أصدقائي'), Tab(text: 'الطلبات'), Tab(text: 'إضافة صديق')])),
-        body: TabBarView(children: [_friendsList(), _requestsList(), _searchPanel()]),
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('الأصدقاء'),
+        bottom: TabBar(
+          controller: _tabs,
+          tabs: const [
+            Tab(text: 'أصدقائي'),
+            Tab(text: 'الطلبات'),
+            Tab(text: 'إضافة صديق'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        controller: _tabs,
+        children: [_friendsList(), _requestsList(), _searchPanel()],
       ),
     ),
   );
@@ -132,29 +199,39 @@ class _FriendsScreenState extends State<FriendsScreen> {
       });
     });
   });
-  Widget _requestsList() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-    stream: _incoming,
-    builder: (context, incoming) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: _outgoing,
-      builder: (context, outgoing) => ListView(
-        padding: const EdgeInsets.all(12),
-        children: [
-          _requestSection(incoming, incoming: true),
-          _requestSection(outgoing, incoming: false),
-        ],
-      ),
-    ),
+  Widget _requestsList() => FutureBuilder<PendingFriendRequests>(
+    future: _requests,
+    builder: (context, snapshot) {
+      final requests = snapshot.data;
+      return RefreshIndicator(
+        onRefresh: _refreshRequests,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(12),
+          children: [
+            if (requests != null) ...[
+              _requestSection(requests.incoming, incoming: true),
+              _requestSection(requests.outgoing, incoming: false),
+            ] else if (snapshot.connectionState == ConnectionState.done)
+              ListTile(
+                title: const Text('تعذر تحميل طلبات الصداقة.'),
+                trailing: TextButton(
+                  onPressed: _refreshRequests,
+                  child: const Text('إعادة المحاولة'),
+                ),
+              )
+            else
+              const Padding(
+                padding: EdgeInsets.all(12),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+          ],
+        ),
+      );
+    },
   );
 
-  Widget _requestSection(
-    AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot,
-    {required bool incoming}
-  ) {
-    final docs = (snapshot.data?.docs ?? []).where((doc) {
-      final data = doc.data();
-      final uid = data[incoming ? 'senderUid' : 'recipientUid'];
-      return data['status'] == 'pending' && uid is String && uid.isNotEmpty;
-    });
+  Widget _requestSection(List<PendingFriendRequest> requests, {required bool incoming}) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -163,25 +240,18 @@ class _FriendsScreenState extends State<FriendsScreen> {
           child: Text(incoming ? 'طلبات واردة' : 'طلبات مرسلة',
               style: const TextStyle(fontWeight: FontWeight.bold)),
         ),
-        if (snapshot.hasError)
-          const ListTile(title: Text('تعذر تحميل هذه الطلبات.'))
-        else if (!snapshot.hasData && snapshot.connectionState != ConnectionState.done)
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Center(child: CircularProgressIndicator()),
-          )
-        else if (docs.isEmpty)
+        if (requests.isEmpty)
           ListTile(title: Text(incoming ? 'لا توجد طلبات واردة.' : 'لا توجد طلبات مرسلة.'))
         else
-          for (final doc in docs)
-            _requestTile(doc, incoming: incoming),
+          for (final request in requests)
+            _requestTile(request, incoming: incoming),
       ],
     );
   }
 
-  Widget _requestTile(QueryDocumentSnapshot<Map<String, dynamic>> doc, {required bool incoming}) {
-    final uid = doc.data()[incoming ? 'senderUid' : 'recipientUid'] as String;
-    final busy = _responding.contains(doc.id);
+  Widget _requestTile(PendingFriendRequest request, {required bool incoming}) {
+    final uid = request.uid;
+    final busy = _responding.contains(request.id);
     return Card(child: ListTile(
       onTap: () => _openProfile(uid),
       title: FutureBuilder<Map<String, dynamic>?>(
@@ -193,12 +263,12 @@ class _FriendsScreenState extends State<FriendsScreen> {
           ? Wrap(spacing: 4, children: [
               IconButton(
                 tooltip: 'قبول',
-                onPressed: busy ? null : () => _respond(doc.id, accept: true),
+                onPressed: busy ? null : () => _respond(request.id, accept: true),
                 icon: const Icon(Icons.check_circle, color: Colors.green),
               ),
               IconButton(
                 tooltip: 'رفض',
-                onPressed: busy ? null : () => _respond(doc.id, accept: false),
+                onPressed: busy ? null : () => _respond(request.id, accept: false),
                 icon: const Icon(Icons.cancel, color: Colors.redAccent),
               ),
             ])

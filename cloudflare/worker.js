@@ -320,6 +320,50 @@ async function sendFriendRequest(actor, body, env) {
   if(!res.ok)throw httpError("تعذر إرسال الطلب. أعد المحاولة.",409);
   return {status:"pending",requestId};
 }
+async function listPendingFriendRequests(actor, env) {
+  const uid = actor.sub;
+  const token = await firestoreAccessToken(env);
+  const root = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
+  const headers = {authorization: 'Bearer ' + token, 'content-type': 'application/json'};
+
+  async function query(ownerField, peerField) {
+    const response = await fetch(root + ':runQuery', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{collectionId: 'friendRequests'}],
+          where: {fieldFilter: {
+            field: {fieldPath: ownerField},
+            op: 'EQUAL',
+            value: {stringValue: uid},
+          }},
+        },
+      }),
+    });
+    if (!response.ok) throw httpError('تعذر تحميل طلبات الصداقة.', 503);
+    const requests = [];
+    for (const {document} of await response.json()) {
+      const fields = document?.fields;
+      const peerUid = fields?.[peerField]?.stringValue;
+      const id = document?.name?.split('/').at(-1);
+      if (fields?.[ownerField]?.stringValue === uid && fields?.status?.stringValue === 'pending' &&
+          id && peerUid && peerUid !== uid && !peerUid.includes('/')) {
+        requests.push({id, uid: peerUid, updatedAt: fields.updatedAt?.timestampValue ?? ''});
+      }
+    }
+    requests.sort((first, second) => Date.parse(second.updatedAt) - Date.parse(first.updatedAt) ||
+      second.updatedAt.localeCompare(first.updatedAt));
+    return requests.map(({id, uid}) => ({id, uid}));
+  }
+
+  const [incoming, outgoing] = await Promise.all([
+    query('recipientUid', 'senderUid'),
+    query('senderUid', 'recipientUid'),
+  ]);
+  return {incoming, outgoing};
+}
+
 async function changeFriendship(actor, body, env, remove=false) {
   const valid=v=>typeof v==="string" && v.length>0 && v.length<=300 && !v.includes("/") && v!=="." && v!=="..";
   const uid=actor.sub;
@@ -412,6 +456,9 @@ export default { async fetch(request,env) {
     const path = new URL(request.url).pathname;
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
+    }
+    if (path === '/friends/requests') {
+      return reply(await listPendingFriendRequests(user, env), 200, origin);
     }
     if(new URL(request.url).pathname === "/friends/respond") {
       return reply(await changeFriendship(user,body,env),200,origin);

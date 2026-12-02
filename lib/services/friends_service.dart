@@ -4,6 +4,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+typedef PendingFriendRequest = ({String id, String uid});
+typedef PendingFriendRequests = ({
+  List<PendingFriendRequest> incoming,
+  List<PendingFriendRequest> outgoing,
+});
+
 class FriendsService {
   FriendsService({FirebaseFirestore? firestore, FirebaseFunctions? functions, FirebaseAuth? auth})
       : _firestore = firestore ?? FirebaseFirestore.instance,
@@ -75,16 +81,14 @@ class FriendsService {
     return _firestore.collection('friendships').doc(uid).collection('friends').orderBy('createdAt', descending: true).snapshots();
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> watchIncoming() {
-    final uid = currentUid;
-    if (uid == null) return const Stream.empty();
-    return _firestore.collection('friendRequests').where('recipientUid', isEqualTo: uid).snapshots();
-  }
-
-  Stream<QuerySnapshot<Map<String, dynamic>>> watchOutgoing() {
-    final uid = currentUid;
-    if (uid == null) return const Stream.empty();
-    return _firestore.collection('friendRequests').where('senderUid', isEqualTo: uid).snapshots();
+  Future<PendingFriendRequests> pendingRequests() async {
+    final data = await _memberCall('friends/requests', {});
+    List<PendingFriendRequest> parseList(String key) =>
+        (data[key] as List<dynamic>).map((entry) {
+          final request = entry as Map<String, dynamic>;
+          return (id: request['id'] as String, uid: request['uid'] as String);
+        }).toList();
+    return (incoming: parseList('incoming'), outgoing: parseList('outgoing'));
   }
 
   Future<Map<String, dynamic>?> loadPublicProfile(String uid) async {
