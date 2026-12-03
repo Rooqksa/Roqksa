@@ -39,9 +39,9 @@ class TribeBadge extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = _colors[tribe.level - 1];
     const gold = Color(0xFFF7D590);
-    final radius = BorderRadius.circular(compact ? 6 : 9);
-    final shieldSize = compact ? 18.0 : 24.0;
-    final shieldColor = Color.lerp(color, const Color(0xFF401026), .58)!;
+    final radius = BorderRadius.circular(24);
+    final shieldSize = compact ? 16.0 : 24.0;
+    final shieldColor = Color.lerp(color, const Color(0xFF731A19), .8)!;
     return Semantics(
       button: onTap != null,
       onTap: onTap,
@@ -61,9 +61,9 @@ class TribeBadge extends StatelessWidget {
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
                   colors: [
-                    Color(0xFF682039),
-                    Color(0xFF270D20),
-                    Color(0xFF170C17),
+                    Color(0xFF9D3721),
+                    Color(0xFF6B1713),
+                    Color(0xFF410D0E),
                   ],
                 ),
               ),
@@ -74,22 +74,6 @@ class TribeBadge extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Stack(
-                    alignment: Alignment.center,
-                    children: [
-                      Icon(Icons.shield, color: shieldColor, size: shieldSize),
-                      Icon(Icons.shield_outlined, color: gold, size: shieldSize),
-                      Text(
-                        '${tribe.level}',
-                        style: TextStyle(
-                          color: gold,
-                          fontSize: compact ? 8 : 10,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(width: 4),
                   Flexible(
                     child: Text(
                       tribe.name,
@@ -102,10 +86,11 @@ class TribeBadge extends StatelessWidget {
                       ),
                     ),
                   ),
-                  if (!compact && onTap != null) ...[
-                    const SizedBox(width: 3),
-                    const Icon(Icons.chevron_left, color: gold, size: 14),
-                  ],
+                  const SizedBox(width: 5),
+                  SizedBox.square(
+                    dimension: shieldSize,
+                    child: CustomPaint(painter: _TribeCrest(shieldColor)),
+                  ),
                 ],
               ),
             ),
@@ -114,6 +99,53 @@ class TribeBadge extends StatelessWidget {
       ),
     );
   }
+}
+
+class _TribeCrest extends CustomPainter {
+  const _TribeCrest(this.fill);
+
+  final Color fill;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    final shield = Path()
+      ..moveTo(12, 1)
+      ..lineTo(22, 4)
+      ..lineTo(21, 12)
+      ..quadraticBezierTo(20, 18, 12, 23)
+      ..quadraticBezierTo(4, 18, 3, 12)
+      ..lineTo(2, 4)
+      ..close();
+    canvas.drawPath(shield, Paint()..color = fill);
+    final gold = Paint()
+      ..color = const Color(0xFFFFD36C)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.2
+      ..strokeCap = StrokeCap.round;
+    canvas.drawPath(shield, gold);
+    final emblem = Path()
+      ..moveTo(12, 14)
+      ..quadraticBezierTo(11.5, 9, 12, 5)
+      ..moveTo(12, 6)
+      ..quadraticBezierTo(9, 4.5, 6, 8)
+      ..moveTo(12, 6)
+      ..quadraticBezierTo(15, 4.5, 18, 8)
+      ..moveTo(12, 6)
+      ..quadraticBezierTo(9.5, 6, 8, 10)
+      ..moveTo(12, 6)
+      ..quadraticBezierTo(14.5, 6, 16, 10)
+      ..moveTo(6, 14)
+      ..quadraticBezierTo(10, 14, 16, 19)
+      ..moveTo(18, 14)
+      ..quadraticBezierTo(14, 14, 8, 19);
+    canvas.drawPath(emblem, gold);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_TribeCrest oldDelegate) => oldDelegate.fill != fill;
 }
 
 Future<bool> showTribeEditor(BuildContext context, {Tribe? tribe}) async {
