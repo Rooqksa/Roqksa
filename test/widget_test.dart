@@ -175,6 +175,31 @@ void main() {
     expect(find.text('تعديل الملف الشخصي'), findsNothing);
   });
 
+  testWidgets('the burgundy account fits a narrow screen and keeps its shortcuts', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: ProfileScreen()),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('حسابي'), findsOneWidget);
+    expect(find.text('الهدايا'), findsOneWidget);
+    await tester.tap(find.text('الزوار'));
+    await tester.pumpAndSettle();
+    expect(find.text('سجّل الدخول لعرض زوار ملفك.'), findsOneWidget);
+    await tester.tap(find.text('حسناً'));
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.text('محفظتي'));
+    await tester.tap(find.text('محفظتي'));
+    await tester.pumpAndSettle();
+    expect(find.text('خدمة الرصيد والعمليات غير متاحة حالياً.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('million quiz ends after the final question and can restart', (tester) async {
     await tester.pumpWidget(const MaterialApp(
       home: GameScreen(gameName: 'من سيربح المليون؟', gameIndex: 5),
