@@ -15,6 +15,8 @@ import '../services/friends_service.dart';
 import '../services/mic_style_service.dart';
 import '../widgets/mic_seat_style.dart';
 import '../services/room_service.dart';
+import '../services/room_gift_service.dart';
+import '../widgets/room_gift_ranking.dart';
 import '../services/room_moderation_service.dart';
 import '../widgets/room_member_avatar.dart';
 import '../services/tribe_service.dart';
@@ -145,6 +147,8 @@ class _RoomScreenState extends State<RoomScreen> {
       _myRole.index > _role(uid).index;
 
   late final _participantsStream = _watchParticipants();
+  late final _roomGifts = _hasSharedChat ? RoomGiftService(_roomRef) : null;
+  bool _sendingGift = false;
 
   Stream<QuerySnapshot<Map<String, dynamic>>>? _watchParticipants() {
     try {
@@ -1348,29 +1352,47 @@ class _RoomScreenState extends State<RoomScreen> {
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      backgroundColor: const Color(0xFF192738),
+      backgroundColor: const Color(0xFF241B17),
       builder: (sheet) {
+        String nameQuery = '';
         final cancellation = Navigator.of(sheet);
         return Directionality(
           textDirection: TextDirection.rtl,
           child: SafeArea(child: SizedBox(
-            height: MediaQuery.sizeOf(sheet).height * .62,
-            child: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-              stream: widget.roomId == null ? null : _roomRef.snapshots(),
+            height: MediaQuery.sizeOf(sheet).height * .72,
+            child: DefaultTabController(
+              length: 3,
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
+                    child: Row(children: [
+                      const Expanded(child: Text('في الروم', style: TextStyle(fontSize: 20, color: _cream, fontWeight: FontWeight.w800))),
+                      TextButton(onPressed: cancellation.pop, child: const Text('تم')),
+                    ]),
+                  ),
+                  const TabBar(
+                    labelColor: _cream,
+                    indicatorColor: _copper,
+                    tabs: [Tab(text: 'المتواجدون'), Tab(text: 'الزعيم'), Tab(text: 'النجم')],
+                  ),
+                  Expanded(child: TabBarView(children: [
+                    StatefulBuilder(builder: (context, updateSearch) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: !_hasSharedChat ? null : _roomRef.snapshots(),
               builder: (context, roomSnapshot) {
                 final room = roomSnapshot.data?.data() ?? _roomData;
                 final uid = _currentUser?.uid;
                 return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                   stream: _participantsStream,
                   builder: (context, presence) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-                    stream: widget.roomId == null ? null : _moderation.controls.snapshots(),
+                    stream: !_hasSharedChat ? null : _moderation.controls.snapshots(),
                     builder: (context, controlsSnapshot) {
                       final controls = controlsSnapshot.data == null ? _roomControlsByUid : {
                         for (final doc in controlsSnapshot.data!.docs) doc.id: doc.data(),
                       };
                       final present = _activeRoomMembers(presence.data);
                       final presentIds = present.map((m) => m['uid']).toSet();
-                      final canModerate = uid != null && _moderation.roleFor(uid, room, controls[uid]).index >= RoomRole.moderator.index;
+                      final canModerate = _hasSharedChat && uid != null && _moderation.roleFor(uid, room, controls[uid]).index >= RoomRole.moderator.index;
                       final enrolled = (room?['memberIds'] as List?)?.whereType<String>() ?? const <String>[];
                       final managed = {
                         ...enrolled,
@@ -1386,6 +1408,16 @@ class _RoomScreenState extends State<RoomScreen> {
                             title: Text('الحاضرون في الروم · ${present.length}',
                               style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                           ),
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 8),
+                            child: TextField(
+                              onChanged: (text) => updateSearch(() => nameQuery = text.trim().toLowerCase()),
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.search_rounded),
+                                hintText: 'ابحث باسم العضو',
+                              ),
+                            ),
+                          ),
                           if (uid != null && room?['visibility'] == 'public' && room?['active'] == true &&
                               (room?['memberIds'] as List?)?.contains(uid) != true)
                             Padding(
@@ -1399,10 +1431,13 @@ class _RoomScreenState extends State<RoomScreen> {
                           if (presence.hasError)
                             const ListTile(title: Text('تعذر تحديث الحاضرين.')),
                           for (final member in present)
-                            _roomMemberRow(member['uid'] as String, member, controls, cancellation),
-                          if (managed.isNotEmpty)
+                            if (nameQuery.isEmpty ||
+                                ((member['displayName'] as String?) ?? '').toLowerCase().contains(nameQuery))
+                              _roomMemberRow(member['uid'] as String, member, controls, cancellation),
+                          if (managed.isNotEmpty && nameQuery.isEmpty)
                             const ListTile(title: Text('إدارة الأعضاء والمشرفين')),
                           for (final uid in managed)
+                            if (nameQuery.isEmpty)
                             if (controls[uid]?['kicked'] != true || canModerate)
                               _roomMemberRow(uid, null, controls, cancellation),
                         ],
@@ -1411,6 +1446,19 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 );
               },
+                    )),
+                    for (final received in [false, true])
+                      RoomGiftRanking(
+                        service: _roomGifts,
+                        received: received,
+                        onOpenMember: (uid, name, photo) {
+                          cancellation.pop();
+                          _openRoomMember(uid, name, photo);
+                        },
+                      ),
+                  ])),
+                ],
+              ),
             ),
           )),
         );
@@ -1949,27 +1997,88 @@ class _RoomScreenState extends State<RoomScreen> {
     },
   );
 
-  void _giftSheet() => showModalBottomSheet<void>(
-    context: context,
-    backgroundColor: _darkCopper,
-    builder: (ctx) => SafeArea(child: Padding(
-      padding: const EdgeInsets.all(20),
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        const Text('هدايا رمزية مجانية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        Wrap(spacing: 14, runSpacing: 8, children: [
-          for (final gift in ['🌹', '❤️', '🎁', '💎', '👑', '🦋', '⭐', '🎉'])
-            TextButton(
-              onPressed: () {
-                Navigator.pop(ctx);
-                unawaited(sendMessage(quickText: gift));
+  Future<void> _sendRoomGift(String gift, String recipientUid) async {
+    final sender = _currentUser;
+    final name = _presenceName;
+    final service = _roomGifts;
+    if (_sendingGift || sender == null || name == null || service == null) return;
+    _sendingGift = true;
+    try {
+      await service.send(
+        senderUid: sender.uid,
+        senderName: name,
+        recipientUid: recipientUid,
+        gift: gift,
+      );
+      if (mounted) _notifyRoom('تم إرسال الهدية.');
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذر إرسال الهدية. تأكد أن العضو حاضر في الروم.');
+    } finally {
+      _sendingGift = false;
+    }
+  }
+
+  void _giftSheet() {
+    if (_sendingGift) return;
+    String? selectedRecipient;
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _darkCopper,
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: StatefulBuilder(
+            builder: (context, updateSelection) => StreamBuilder(
+              stream: _roomGifts == null ? null : _participantsStream,
+              builder: (context, snapshot) {
+                final recipients = _activeRoomMembers(snapshot.data)
+                    .where((member) => member['uid'] != _currentUser?.uid).toList();
+                final activeRecipient = recipients.any((member) => member['uid'] == selectedRecipient)
+                    ? selectedRecipient : null;
+                return SingleChildScrollView(child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('هدايا رمزية مجانية', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 12),
+                    if (recipients.isNotEmpty)
+                      DropdownButton<String>(
+                        isExpanded: true,
+                        hint: const Text('اختر المستلِم لحساب الهدية في الترتيب'),
+                        value: activeRecipient,
+                        items: [
+                          for (final recipient in recipients)
+                            DropdownMenuItem(
+                              value: recipient['uid'] as String,
+                              child: Text(recipient['displayName'] as String? ?? 'عضو روقكسا',
+                                overflow: TextOverflow.ellipsis),
+                            ),
+                        ],
+                        onChanged: (value) => updateSelection(() => selectedRecipient = value),
+                      ),
+                    Wrap(spacing: 14, runSpacing: 8, children: [
+                      for (final gift in roomGiftSymbols)
+                        TextButton(
+                          onPressed: selectedRecipient != null && activeRecipient == null ? null : () {
+                            Navigator.pop(sheet);
+                            if (activeRecipient == null) {
+                              unawaited(sendMessage(quickText: gift));
+                            } else {
+                              unawaited(_sendRoomGift(gift, activeRecipient));
+                            }
+                          },
+                          child: Text(gift, style: const TextStyle(fontSize: 30)),
+                        ),
+                    ]),
+                  ],
+                ));
               },
-              child: Text(gift, style: const TextStyle(fontSize: 30)),
             ),
-        ]),
-      ]),
-    )),
-  );
+          ),
+        )),
+      ),
+    );
+  }
 
   Future<void> _showVoiceEffects() => showModalBottomSheet<void>(
     context: context,

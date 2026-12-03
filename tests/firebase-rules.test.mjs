@@ -15,6 +15,7 @@ import {
   getCountFromServer,
   getDoc,
   getDocs,
+  limit,
   query,
   setDoc,
   serverTimestamp,
@@ -1261,4 +1262,39 @@ test('room appearance designs require an active 30-day entitlement and owner vis
   await assertFails(updateDoc(selection, {design: 7}));
   await assertSucceeds(updateDoc(doc(owner, subscription), {activatedAt: serverTimestamp()}));
   await assertSucceeds(updateDoc(selection, {design: 7}));
+});
+
+test('room rankings accept only valid current-member symbolic gifts', async () => {
+  const path = 'rooms/gift-ranking-test';
+  const sender = testEnv.authenticatedContext('ranking-sender').firestore();
+  const outsider = testEnv.authenticatedContext('ranking-outsider').firestore();
+  const gift = {
+    senderUid: 'ranking-sender',
+    recipientUid: 'ranking-recipient',
+    gift: '🌹',
+    createdAt: serverTimestamp(),
+  };
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, path), {
+      hostId: 'ranking-sender',
+      visibility: 'private',
+      active: true,
+      memberIds: ['ranking-sender', 'ranking-recipient'],
+    });
+    for (const uid of ['ranking-sender', 'ranking-recipient']) {
+      await setDoc(doc(db, `${path}/participants/${uid}`), {lastSeenAt: Timestamp.now()});
+    }
+  });
+  const event = doc(sender, `${path}/symbolicGifts/gift1`);
+  await assertFails(setDoc(event, {...gift, recipientUid: 'ranking-sender'}));
+  await assertFails(setDoc(event, {...gift, recipientUid: 'ranking-outsider'}));
+  await assertFails(setDoc(event, {...gift, senderUid: 'ranking-recipient'}));
+  await assertFails(setDoc(event, {...gift, gift: 'coins'}));
+  await assertFails(setDoc(doc(outsider, event.path), {...gift, senderUid: 'ranking-outsider'}));
+  await assertSucceeds(setDoc(event, gift));
+  await assertFails(updateDoc(event, {gift: '👑'}));
+  await assertFails(getDocs(query(collection(outsider, `${path}/symbolicGifts`), limit(200))));
+  const visible = await assertSucceeds(getDocs(query(collection(sender, `${path}/symbolicGifts`), limit(200))));
+  assert.equal(visible.size, 1);
 });

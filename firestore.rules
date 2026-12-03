@@ -639,6 +639,30 @@ service cloud.firestore {
       allow delete: if signedIn()
         && resource.data.hostId == request.auth.uid;
 
+      match /symbolicGifts/{giftId} {
+        function roomOpenForGifts() {
+          return canReadRoom(roomId) && notKicked()
+            && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true;
+        }
+
+        function presentForGift(uid) {
+          let participant = /databases/$(database)/documents/rooms/$(roomId)/participants/$(uid);
+          return exists(participant)
+            && get(participant).data.lastSeenAt > request.time - duration.value(100, 's');
+        }
+
+        allow list: if roomOpenForGifts() && request.query.limit <= 200;
+        allow create: if roomOpenForGifts()
+          && request.resource.data.keys().hasOnly(['senderUid', 'recipientUid', 'gift', 'createdAt'])
+          && request.resource.data.senderUid == request.auth.uid
+          && request.resource.data.recipientUid is string
+          && request.resource.data.recipientUid != request.auth.uid
+          && presentForGift(request.auth.uid)
+          && presentForGift(request.resource.data.recipientUid)
+          && request.resource.data.gift in ['🌹', '❤️', '🎁', '💎', '👑', '🦋', '⭐', '🎉']
+          && request.resource.data.createdAt == request.time;
+      }
+
       match /messages/{messageId} {
         function activeChatRoom() {
           return exists(/databases/$(database)/documents/rooms/$(roomId))
