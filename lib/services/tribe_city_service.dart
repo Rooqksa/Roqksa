@@ -148,6 +148,7 @@ class TribeCity {
           ? CityUpgrade.fromData(data['upgrade'] as Map)
           : null;
 
+  static const maxTrainingBatch = 50000;
   static const harvestInterval = Duration(minutes: 1);
 
   final Map<String, int> levels;
@@ -211,7 +212,7 @@ class TribeCity {
     if (unit.cost.stone > 0) {
       available = math.min(available, stock.stone * 10 ~/ unit.cost.stone);
     }
-    return available;
+    return math.min(available, maxTrainingBatch);
   }
 }
 

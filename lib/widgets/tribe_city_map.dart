@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
+import 'tribe_city_walk.dart';
 
 class TribeCityMap extends StatefulWidget {
   const TribeCityMap({
@@ -37,6 +38,7 @@ class _TribeCityMapState extends State<TribeCityMap> {
 
   final _camera = TransformationController();
   Size? _viewport;
+  bool _walking = false;
 
   void _center({Offset? at, double? zoom}) {
     final viewport = _viewport;
@@ -71,7 +73,16 @@ class _TribeCityMapState extends State<TribeCityMap> {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
+  Widget build(BuildContext context) => _walking
+      ? TribeCityWalk(
+          castle: widget.castle,
+          city: widget.city,
+          onBuilding: widget.onBuilding,
+          onMap: () => setState(() => _walking = false),
+        )
+      : _overview();
+
+  Widget _overview() => LayoutBuilder(
     builder: (context, bounds) {
       final viewport = Size(bounds.maxWidth, bounds.maxHeight);
       if (viewport.isEmpty) return const SizedBox.shrink();
@@ -124,6 +135,11 @@ class _TribeCityMapState extends State<TribeCityMap> {
             start: 8,
             child: Column(
               children: [
+                _control(
+                  'تجوّل ثلاثي الأبعاد',
+                  Icons.directions_walk,
+                  () => setState(() => _walking = true),
+                ),
                 _control('توسيط القلعة', Icons.center_focus_strong, _center),
                 _control('تقريب', Icons.add, () => _zoom(1.25)),
                 _control('إبعاد', Icons.remove, () => _zoom(.8)),

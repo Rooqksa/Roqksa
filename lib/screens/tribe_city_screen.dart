@@ -318,7 +318,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
         '${city.totalUnits} وحدة',
       ),
       const SizedBox(height: 8),
-      const Text('عدد الوحدات التي يمكنك تدريبها يعتمد على مخزون الموارد.'),
+      const Text('درّب حتى ٥٠٬٠٠٠ وحدة في الدفعة حسب القمح والموارد المتاحة.'),
       _buildBuilding(city, CityBuilding.barracks),
       for (final unit in ArmyUnit.values) _buildUnit(city, unit),
     ],
@@ -425,7 +425,6 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     VoidCallback? onUpgrade,
   }) {
     final level = city.level(building);
-    final title = '${building.index + 1}. ${building.label}';
     final description = switch (building) {
       CityBuilding.hall => 'تفتح مستويات المباني',
       CityBuilding.barracks => 'تدرّب المشاة والرماة',
@@ -439,22 +438,52 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     final upgradeLocked =
         building != CityBuilding.hall && city.level(CityBuilding.hall) <= level;
     return Card(
-      child: ListTile(
-        title: Text(title),
-        subtitle: Text(
-          'المستوى $level · $description\n'
-          'المستوى التالي ${level + 1} · ${_durationLabel(building.upgradeDuration(level))}\n'
-          '${_stockLabel(building.upgradeCost(level))}'
-          '${widget.isLeader && upgradeLocked ? '\nالترقية تتطلب قاعة المدينة بالمستوى ${level + 1}' : ''}',
-        ),
-        trailing: widget.isLeader
-            ? OutlinedButton(
+      color: const Color(0xFF30231C),
+      margin: const EdgeInsets.only(bottom: 12),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: Color(0xFF9E7845)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              building.label,
+              style: const TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFFFFDEA0),
+              ),
+            ),
+            Text(description),
+            const SizedBox(height: 10),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              children: [
+                Chip(label: Text('المستوى الحالي $level')),
+                Chip(label: Text('المستوى التالي ${level + 1}')),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(_stockLabel(building.upgradeCost(level))),
+            Text('المدة ${_durationLabel(building.upgradeDuration(level))}'),
+            if (widget.isLeader && upgradeLocked)
+              Text('الترقية تتطلب قاعة المدينة بالمستوى ${level + 1}'),
+            if (widget.isLeader) ...[
+              const SizedBox(height: 8),
+              FilledButton(
+                style: _cityGoldButton,
                 onPressed: _busy || !city.canUpgrade(building)
                     ? null
                     : onUpgrade ?? () => _upgrade(building, level),
                 child: Text('ترقية إلى ${level + 1}'),
-              )
-            : null,
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -527,8 +556,13 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
   }
 
   String _stockLabel(CityStock stock) =>
-      '${stock.food} غذاء · ${stock.wood} خشب · ${stock.stone} حجر';
+      '${stock.food} قمح · ${stock.wood} خشب · ${stock.stone} حجر';
 }
+
+final _cityGoldButton = FilledButton.styleFrom(
+  backgroundColor: const Color(0xFFFFD28A),
+  foregroundColor: const Color(0xFF392719),
+);
 
 String _durationLabel(Duration duration) {
   final seconds = (duration.inMilliseconds / 1000).ceil();
@@ -568,14 +602,14 @@ class _TrainingDialog extends StatefulWidget {
 
 class _TrainingDialogState extends State<_TrainingDialog> {
   late final _amount = TextEditingController(
-    text: (widget.maximum < 10 ? widget.maximum : 10).toString(),
+    text: (widget.maximum < 2000 ? widget.maximum : 2000).toString(),
   );
 
   int? get _quantity {
     final text = _amount.text.trim().replaceAllMapped(
-      RegExp('[٠-٩۰-۹]'),
-      (match) => ((match[0]!.codeUnitAt(0) - 0x660) % 16).toString(),
-    );
+          RegExp('[٠-٩۰-۹]'),
+          (match) => ((match[0]!.codeUnitAt(0) - 0x660) % 16).toString(),
+        );
     final count = int.tryParse(text);
     return count != null && count > 0 && count <= widget.maximum ? count : null;
   }
@@ -593,6 +627,7 @@ class _TrainingDialogState extends State<_TrainingDialog> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: AlertDialog(
+        backgroundColor: const Color(0xFF30231C),
         title: Text('تدريب ${widget.unit.label}'),
         content: SingleChildScrollView(
           child: Column(
@@ -608,10 +643,31 @@ class _TrainingDialogState extends State<_TrainingDialog> {
                 ),
                 onChanged: (_) => setState(() {}),
               ),
-              TextButton(
-                onPressed: () =>
-                    setState(() => _amount.text = widget.maximum.toString()),
-                child: const Text('أقصى عدد'),
+              if (widget.maximum > 1)
+                Slider(
+                  min: 1,
+                  max: widget.maximum.toDouble(),
+                  value: (quantity ?? 1).toDouble(),
+                  activeColor: const Color(0xFFFFD28A),
+                  onChanged: (value) =>
+                      setState(() => _amount.text = value.round().toString()),
+                ),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final count in [2000, 10000, 25000])
+                    if (count < widget.maximum)
+                      OutlinedButton(
+                        onPressed: () =>
+                            setState(() => _amount.text = count.toString()),
+                        child: Text('$count'),
+                      ),
+                  TextButton(
+                    onPressed: () => setState(
+                        () => _amount.text = widget.maximum.toString()),
+                    child: const Text('أقصى عدد'),
+                  ),
+                ],
               ),
               if (cost != null)
                 Text('قمح ${cost.food} · خشب ${cost.wood} · حجر ${cost.stone}'),
@@ -624,10 +680,11 @@ class _TrainingDialogState extends State<_TrainingDialog> {
             child: const Text('إلغاء'),
           ),
           FilledButton(
+            style: _cityGoldButton,
             onPressed: quantity == null
                 ? null
                 : () => Navigator.pop(context, quantity),
-            child: const Text('درّب'),
+            child: Text(quantity == null ? 'بدء التدريب' : 'درّب $quantity'),
           ),
         ],
       ),
