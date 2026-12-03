@@ -10,13 +10,14 @@ import 'mic_subscription_screen.dart';
 import '../services/friends_service.dart';
 import '../services/tribe_service.dart';
 import '../widgets/room_member_avatar.dart';
+import '../widgets/burgundy_theme.dart';
 import 'tribe_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.onJoinRoom});
   final JoinTrackedRoom? onJoinRoom;
-  static const background = Color(0xFF24080F);
-  static const accent = Color(0xFFF3B8A6);
+  static const background = BurgundyTheme.background;
+  static const accent = BurgundyTheme.rose;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -132,13 +133,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Future<void> _editProfile() async {
     final result = await showDialog<_ProfileEditResult>(
       context: context,
-      builder: (_) => _ProfileEditDialog(
-        initialName: displayName,
-        initialBio: bio,
-        initialCountry: country,
-        initialHideCountry: hideCountry,
-        initialAge: age,
-        initialGender: gender,
+      builder: (dialogContext) => Theme(
+        data: BurgundyTheme.of(dialogContext),
+        child: _ProfileEditDialog(
+          initialName: displayName,
+          initialBio: bio,
+          initialCountry: country,
+          initialHideCountry: hideCountry,
+          initialAge: age,
+          initialGender: gender,
+        ),
       ),
     );
 
@@ -242,17 +246,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _showInfo(String title, String message) {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text(title),
-          content: Text(message),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('حسناً'),
-            ),
-          ],
+      builder: (dialogContext) => Theme(
+        data: BurgundyTheme.of(dialogContext),
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: Text(title),
+            content: Text(message),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('حسناً'),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -312,22 +319,41 @@ class _ProfileScreenState extends State<ProfileScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      builder: (sheet) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: SingleChildScrollView(
-            child: Column(children: [
-              for (final (icon, title, description) in options)
-                ListTile(
-                  leading: Icon(icon),
-                  title: Text(title),
-                  onTap: () {
-                    Navigator.pop(sheet);
-                    _showInfo(title, description);
-                  },
-                ),
-            ]),
+      backgroundColor: BurgundyTheme.panel,
+      shape: BurgundyTheme.sheetShape,
+      builder: (sheet) => Theme(
+        data: BurgundyTheme.of(sheet),
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: BurgundyTheme.rose,
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final (icon, title, description) in options) ...[
+                    ListTile(
+                      leading: Icon(icon),
+                      title: Text(title),
+                      onTap: () {
+                        Navigator.pop(sheet);
+                        _showInfo(title, description);
+                      },
+                    ),
+                    const Divider(height: 1),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ),
@@ -478,7 +504,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             end: Alignment.bottomLeft,
           ),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: _AccountColors.line),
+          border: Border.all(color: BurgundyTheme.line),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -530,7 +556,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              color: _AccountColors.ink,
+                              color: BurgundyTheme.ink,
                               fontSize: 29,
                               fontWeight: FontWeight.w800,
                               height: 1.18),
@@ -547,19 +573,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                     const EdgeInsets.symmetric(vertical: 5),
                                 child: Text('الرقم التعريفي: $memberId',
                                     style: const TextStyle(
-                                        color: _AccountColors.ink,
+                                        color: BurgundyTheme.ink,
                                         fontSize: 12)),
                               ),
                             ),
                           )
                         else if (_loadingMemberId)
                           const Text('جارٍ تحميل المعرّف…',
-                              style: TextStyle(color: _AccountColors.ink))
+                              style: TextStyle(color: BurgundyTheme.ink))
                         else if (user != null)
                           TextButton(
                             onPressed: () => _ensureMemberId(user),
                             child: const Text('إعادة تحميل المعرّف',
-                                style: TextStyle(color: _AccountColors.rose)),
+                                style: TextStyle(color: BurgundyTheme.rose)),
                           ),
                         const SizedBox(height: 8),
                         _AccountBadge(
@@ -584,24 +610,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  color: _AccountColors.rose, fontSize: 12)),
+                                  color: BurgundyTheme.rose, fontSize: 12)),
                         ],
                         if (!hideCountry && country.isNotEmpty)
                           Text(country,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  color: _AccountColors.rose, fontSize: 11)),
+                                  color: BurgundyTheme.rose, fontSize: 11)),
                         const SizedBox(height: 9),
                         Tooltip(
                           message: 'تعديل الملف الشخصي',
                           child: OutlinedButton.icon(
                             onPressed: _editProfile,
                             style: OutlinedButton.styleFrom(
-                              foregroundColor: _AccountColors.ink,
+                              foregroundColor: BurgundyTheme.ink,
                               backgroundColor: const Color(0xFF57222A),
                               side:
-                                  const BorderSide(color: _AccountColors.rose),
+                                  const BorderSide(color: BurgundyTheme.rose),
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 9),
                             ),
@@ -621,12 +647,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ),
     );
   }
-}
-
-abstract final class _AccountColors {
-  static const ink = Color(0xFFFFE9D9);
-  static const rose = Color(0xFFF3B8A6);
-  static const line = Color(0xFF874650);
 }
 
 class _AccountMasthead extends StatelessWidget {
@@ -668,11 +688,11 @@ class _AccountMasthead extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       Icon(Icons.graphic_eq_rounded,
-                          color: _AccountColors.rose, size: 28),
+                          color: BurgundyTheme.rose, size: 28),
                       SizedBox(width: 5),
                       Text('روقكسا',
                           style: TextStyle(
-                            color: _AccountColors.rose,
+                            color: BurgundyTheme.rose,
                             fontSize: 31,
                             fontWeight: FontWeight.w900,
                           )),
@@ -682,19 +702,19 @@ class _AccountMasthead extends StatelessWidget {
                   Row(children: [
                     Expanded(
                         child: Divider(
-                            color: _AccountColors.rose.withValues(alpha: .60))),
+                            color: BurgundyTheme.rose.withValues(alpha: .60))),
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 14),
                       child: Text('حسابي',
                           style: TextStyle(
-                            color: _AccountColors.ink,
+                            color: BurgundyTheme.ink,
                             fontWeight: FontWeight.w800,
                             fontSize: 25,
                           )),
                     ),
                     Expanded(
                         child: Divider(
-                            color: _AccountColors.rose.withValues(alpha: .60))),
+                            color: BurgundyTheme.rose.withValues(alpha: .60))),
                   ]),
                 ],
               ),
@@ -715,7 +735,7 @@ class _AccountPortraitFallback extends StatelessWidget {
         ),
         child: Center(
             child: Icon(Icons.person_outline,
-                size: 88, color: _AccountColors.rose)),
+                size: 88, color: BurgundyTheme.rose)),
       );
 }
 
@@ -736,17 +756,17 @@ class _AccountBadge extends StatelessWidget {
           decoration: BoxDecoration(
             color: const Color(0xFF451B1B),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: _AccountColors.rose),
+            border: Border.all(color: BurgundyTheme.rose),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, color: _AccountColors.rose, size: 17),
+            Icon(icon, color: BurgundyTheme.rose, size: 17),
             const SizedBox(width: 5),
             Flexible(
                 child: Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        color: _AccountColors.ink,
+                        color: BurgundyTheme.ink,
                         fontWeight: FontWeight.w700))),
           ]),
         ),
@@ -788,7 +808,7 @@ class _AccountAction extends StatelessWidget {
               : null,
           border: listRow
               ? const Border(bottom: BorderSide(color: Color(0xFF5D2932)))
-              : Border.all(color: _AccountColors.line),
+              : Border.all(color: BurgundyTheme.line),
         ),
         child: ListTile(
           onTap: onTap,
@@ -796,15 +816,15 @@ class _AccountAction extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 12),
           minLeadingWidth: 24,
           horizontalTitleGap: 8,
-          leading: Icon(icon, color: _AccountColors.rose, size: 24),
+          leading: Icon(icon, color: BurgundyTheme.rose, size: 24),
           title: Text(label,
               style: const TextStyle(
-                color: _AccountColors.ink,
+                color: BurgundyTheme.ink,
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
               )),
           trailing: const Icon(Icons.chevron_left,
-              color: _AccountColors.rose, size: 20),
+              color: BurgundyTheme.rose, size: 20),
         ),
       ),
     );
@@ -908,6 +928,7 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: _country,
+                dropdownColor: BurgundyTheme.panel,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'البلد'),
                 items: const ['السعودية','الإمارات','الكويت','قطر','البحرين','عُمان','مصر','العراق','الأردن','لبنان','المغرب','الجزائر','تونس','اليمن','السودان','فلسطين','سوريا','تركيا','أخرى']
@@ -935,6 +956,7 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: _gender,
+                dropdownColor: BurgundyTheme.panel,
                 decoration: const InputDecoration(labelText: 'الجنس'),
                 items: const [
                   DropdownMenuItem(value: 'ذكر', child: Text('ذكر')),

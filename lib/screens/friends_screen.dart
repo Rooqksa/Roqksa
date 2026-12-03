@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../services/friends_service.dart';
 import '../widgets/friend_presence.dart';
+import '../widgets/burgundy_theme.dart';
 import 'public_profile_screen.dart';
 import 'direct_chat_screen.dart';
 
@@ -146,23 +147,26 @@ class _FriendsScreenState extends State<FriendsScreen>
     ));
   }
   @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Scaffold(
-      appBar: AppBar(
-        title: const Text('الأصدقاء'),
-        bottom: TabBar(
-          controller: _tabs,
-          tabs: const [
-            Tab(text: 'أصدقائي'),
-            Tab(text: 'الطلبات'),
-            Tab(text: 'إضافة صديق'),
-          ],
+  Widget build(BuildContext context) => Theme(
+    data: BurgundyTheme.of(context),
+    child: Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: const Text('الأصدقاء'),
+          bottom: TabBar(
+            controller: _tabs,
+            tabs: const [
+              Tab(text: 'أصدقائي'),
+              Tab(text: 'الطلبات'),
+              Tab(text: 'إضافة صديق'),
+            ],
+          ),
         ),
-      ),
-      body: TabBarView(
-        controller: _tabs,
-        children: [_friendsList(), _requestsList(), _searchPanel()],
+        body: TabBarView(
+          controller: _tabs,
+          children: [_friendsList(), _requestsList(), _searchPanel()],
+        ),
       ),
     ),
   );
@@ -230,7 +234,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                   subtitle: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (id != null) Text('ID: $id'),
+                      if (id != null) Text('ID: $id', textDirection: TextDirection.ltr),
                       FriendPresence(uid: friend),
                     ],
                   ),
