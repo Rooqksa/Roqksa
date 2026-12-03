@@ -904,15 +904,13 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget _roomHeader() {
     final host = _roomData?['hostId'];
     final name = (_roomData?['title'] as String?) ?? widget.roomName;
-    final photo = _roomData?['photoBytes'];
-    final photoUrl = _roomData?['photoUrl'] as String?;
     final level = _roomData?['level'];
     final canEdit = host is String && host == _currentUser?.uid;
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+        padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -925,51 +923,34 @@ class _RoomScreenState extends State<RoomScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Material(
-                      color: _copperPanel,
-                      shape: const BeveledRectangleBorder(
-                        borderRadius: BorderRadiusDirectional.only(
-                          topEnd: Radius.circular(15),
-                          bottomEnd: Radius.circular(15),
-                          topStart: Radius.circular(6),
-                          bottomStart: Radius.circular(6),
-                        ),
-                        side: BorderSide(color: _copper, width: 1.5),
-                      ),
-                      clipBehavior: Clip.antiAlias,
+                      type: MaterialType.transparency,
                       child: InkWell(
                         onTap: canEdit ? _showRoomSettings : null,
-                        child: Ink(
-                          decoration: const BoxDecoration(gradient: _copperGradient),
-                          padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 14, 5),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(minHeight: 42),
-                            child: Row(mainAxisSize: MainAxisSize.min, children: [
-                              if (photo is Blob || (photoUrl?.isNotEmpty ?? false))
-                                RoomThumbnail(
-                                  bytes: photo is Blob ? photo.bytes : null,
-                                  url: photoUrl,
-                                  size: 32,
-                                  color: _darkCopper,
-                                )
-                              else
-                                const Icon(Icons.graphic_eq_rounded, color: Color(0xFFFFBE48), size: 24),
-                              const SizedBox(width: 7),
-                              Flexible(child: Text(
+                        borderRadius: BorderRadius.circular(8),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 44),
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: 1,
+                            heightFactor: 1,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+                              child: Text(
                                 name,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(color: _cream, fontWeight: FontWeight.w800, fontSize: 21),
-                              )),
-                              if (canEdit) const Padding(
-                                padding: EdgeInsetsDirectional.only(start: 7),
-                                child: Icon(Icons.edit_outlined, size: 13, color: _cream),
+                                style: const TextStyle(
+                                  color: _cream,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 17,
+                                  shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
+                                ),
                               ),
-                            ]),
+                            ),
                           ),
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
                     Row(children: [
                       if (host is String && host.isNotEmpty)
                         Flexible(
@@ -1004,7 +985,7 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget _roomLevelBadge(int level) => Tooltip(
     message: 'مستوى الروم',
     child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
       decoration: BoxDecoration(
         gradient: _copperGradient,
         borderRadius: BorderRadius.circular(20),
@@ -1845,7 +1826,7 @@ class _RoomScreenState extends State<RoomScreen> {
     builder: (context, _) => Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(9, 4, 9, 8),
+        padding: const EdgeInsets.fromLTRB(8, 3, 8, 6),
         child: DecoratedBox(
           decoration: BoxDecoration(
             gradient: _copperGradient,
@@ -1853,7 +1834,7 @@ class _RoomScreenState extends State<RoomScreen> {
             border: Border.all(color: _copper.withValues(alpha: .65)),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
             child: Row(children: [
               _copperButton(
                 Icons.send_rounded, 'إرسال إلى الروم',
@@ -1868,7 +1849,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 maxLength: 500,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => sendMessage(),
-                style: const TextStyle(color: _darkCopper, fontSize: 16),
+                style: const TextStyle(color: _darkCopper, fontSize: 15),
                 decoration: InputDecoration(
                   counterText: '',
                   hintText: !_hasSharedChat ? 'دردشة محلية…' : 'قل شيئًا…',
