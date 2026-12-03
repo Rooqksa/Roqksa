@@ -92,7 +92,6 @@ class TribeBadge extends StatelessWidget {
                     child: CustomPaint(painter: _TribeCrest(shieldColor)),
                   ),
                 ],
-                ],
               ),
             ),
           ),
