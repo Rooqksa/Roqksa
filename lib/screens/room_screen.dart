@@ -1309,12 +1309,6 @@ class _RoomScreenState extends State<RoomScreen> {
                   padding: const EdgeInsets.only(right: 3),
                   child: RoomMemberAvatar(url: member['photoUrl'] as String?, radius: 10),
                 ),
-              SizedBox(
-                width: 100,
-                child: Text(members.last['displayName'] as String? ?? 'عضو',
-                  maxLines: 1, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 12)),
-              ),
             ],
           ]),
         ),
@@ -1659,23 +1653,48 @@ class _RoomScreenState extends State<RoomScreen> {
         padding: const EdgeInsets.only(bottom: 8),
         child: Align(
           alignment: Alignment.centerRight,
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              color: _darkCopper.withValues(alpha: .92),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: _copper),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.login_rounded, size: 16, color: _copper),
-                const SizedBox(width: 7),
-                Flexible(child: Text(
-                  'دخل $name الروم',
-                  textDirection: TextDirection.rtl,
-                  style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
-                )),
-              ]),
+          child: Semantics(
+            label: 'انضم $name',
+            textDirection: TextDirection.rtl,
+            excludeSemantics: true,
+            child: Row(
+              textDirection: TextDirection.rtl,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const CircleAvatar(
+                  radius: 15,
+                  backgroundColor: Color(0xB02C211B),
+                  child: Icon(Icons.person_add_alt_1_rounded, size: 16, color: _cream),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xDE2C211B),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      child: Row(
+                        textDirection: TextDirection.rtl,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Flexible(
+                            child: Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Color(0xFF8BC7FF), fontSize: 14, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          const Text('انضم', style: TextStyle(color: _cream, fontSize: 14, fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
         ),
