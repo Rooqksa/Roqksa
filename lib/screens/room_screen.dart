@@ -54,6 +54,16 @@ class RoomScreen extends StatefulWidget {
 }
 
 class _RoomScreenState extends State<RoomScreen> {
+  static const _copper = Color(0xFFE39A62);
+  static const _cream = Color(0xFFFFE4BE);
+  static const _copperPanel = Color(0xFF6E2916);
+  static const _darkCopper = Color(0xFF39160E);
+  static const _copperGradient = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFF944526), _copperPanel],
+  );
+
   bool _voiceConnecting = false, _voiceJoined = false, _micMuted = false;
   bool _noiseIsolation = false;
   RoomVoiceEcho _voiceEcho = RoomVoiceEcho.off;
@@ -883,8 +893,8 @@ class _RoomScreenState extends State<RoomScreen> {
                 height: math.min(430.0, viewport.maxHeight * .54),
                 child: _seatsArea(),
               ),
-            Expanded(child: _chatArea(appearance)),
-            _roomControls(appearance),
+            Expanded(child: _chatArea()),
+            _roomControls(),
           ])),
         ),
       ]),
@@ -914,33 +924,34 @@ class _RoomScreenState extends State<RoomScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Material(
-                      color: const Color(0xDB211D36),
+                      color: _copperPanel,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(13),
-                        side: const BorderSide(color: Color(0x667E86B3)),
+                        side: const BorderSide(color: _copper),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: canEdit ? _showRoomSettings : null,
-                        child: Padding(
+                        child: Ink(
+                          decoration: const BoxDecoration(gradient: _copperGradient),
                           padding: const EdgeInsets.all(5),
                           child: Row(children: [
                             RoomThumbnail(
                               bytes: photo is Blob ? photo.bytes : null,
                               url: _roomData?['photoUrl'] as String?,
                               size: 42,
-                              color: const Color(0xFF315061),
+                              color: _darkCopper,
                             ),
                             const SizedBox(width: 8),
                             Expanded(child: Text(
                               name,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16),
+                              style: const TextStyle(color: _cream, fontWeight: FontWeight.w800, fontSize: 16),
                             )),
                             if (canEdit) const Padding(
                               padding: EdgeInsets.symmetric(horizontal: 4),
-                              child: Icon(Icons.edit_outlined, size: 13, color: Colors.white70),
+                              child: Icon(Icons.edit_outlined, size: 13, color: _cream),
                             ),
                           ]),
                         ),
@@ -978,9 +989,9 @@ class _RoomScreenState extends State<RoomScreen> {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFF285691), Color(0xFF454B9B)]),
+        color: _copperPanel,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: const Color(0x6688B6FF)),
+        border: Border.all(color: _copper),
       ),
       child: Text(
         'Lv. $level',
@@ -1629,7 +1640,7 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _roomMessage(Map<String, dynamic> data, RoomAppearance appearance) {
+  Widget _roomMessage(Map<String, dynamic> data) {
     final uid = data['senderId'];
     final name = data['senderName'] as String?;
     if (data['kind'] == 'entry' && name != null) {
@@ -1663,7 +1674,7 @@ class _RoomScreenState extends State<RoomScreen> {
     if (uid is! String || name == null) {
       return Align(
         alignment: Alignment.centerRight,
-        child: _messageBubble(text, appearance),
+        child: _messageBubble(text),
       );
     }
 
@@ -1695,18 +1706,18 @@ class _RoomScreenState extends State<RoomScreen> {
                       runSpacing: 3,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(name, style: TextStyle(
-                          color: appearance.accent, fontWeight: FontWeight.w800, fontSize: 15)),
+                        Text(name, style: const TextStyle(
+                          color: _cream, fontWeight: FontWeight.w800, fontSize: 15)),
                         if (vip != null)
                           DecoratedBox(
                             decoration: BoxDecoration(
-                              color: const Color(0xFF5B4028),
+                              color: const Color(0xFFF6B348),
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                               child: Text('VIP $vip', textDirection: TextDirection.ltr,
-                                style: const TextStyle(color: Color(0xFFFFD083), fontSize: 10, fontWeight: FontWeight.bold)),
+                                style: const TextStyle(color: _darkCopper, fontSize: 10, fontWeight: FontWeight.bold)),
                             ),
                           ),
                         if (tribe != null)
@@ -1719,7 +1730,7 @@ class _RoomScreenState extends State<RoomScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    _messageBubble(text, appearance),
+                    _messageBubble(text),
                   ],
                 )),
               ],
@@ -1730,18 +1741,22 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _messageBubble(String text, RoomAppearance appearance) => Container(
+  Widget _messageBubble(String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
     decoration: BoxDecoration(
-      color: appearance.surface.withValues(alpha: .87),
-      border: Border.all(color: appearance.accent.withValues(alpha: .55)),
+      gradient: const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xFFFFE2BB), Color(0xFFEFB882)],
+      ),
+      border: Border.all(color: _copper),
       borderRadius: BorderRadius.circular(18),
     ),
     child: Text(text, textDirection: TextDirection.rtl,
-      style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.34)),
+      style: const TextStyle(color: _darkCopper, fontSize: 16, height: 1.34)),
   );
 
-  Widget _chatArea(RoomAppearance appearance) => _hasSharedChat && _roomMessages == null
+  Widget _chatArea() => _hasSharedChat && _roomMessages == null
       ? Center(child: TextButton(onPressed: _joinRoomPresence, child: const Text('تحميل محادثة الروم')))
       : StreamBuilder(
     stream: _roomMessages,
@@ -1760,7 +1775,7 @@ class _RoomScreenState extends State<RoomScreen> {
         itemCount: _roomMessages == null ? _localMessages.length : docs.length,
         itemBuilder: (context, index) => _roomMessage(_roomMessages == null
             ? {'text': _localMessages[_localMessages.length - 1 - index]}
-            : docs[index].data(), appearance),
+            : docs[index].data()),
       );
     },
   );
@@ -1779,7 +1794,24 @@ class _RoomScreenState extends State<RoomScreen> {
         : 'تشغيل الصوت';
   }
 
-  Widget _roomControls(RoomAppearance appearance) => ListenableBuilder(
+  Widget _copperButton(IconData icon, String label, VoidCallback? onPressed) =>
+      IconButton(
+        tooltip: label,
+        onPressed: onPressed,
+        icon: Icon(icon, size: 19),
+        style: IconButton.styleFrom(
+          padding: EdgeInsets.zero,
+          fixedSize: const Size(39, 44),
+          minimumSize: const Size(39, 44),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          foregroundColor: _cream,
+          backgroundColor: _copperPanel,
+          disabledBackgroundColor: _darkCopper,
+          side: const BorderSide(color: _copper),
+        ),
+      );
+
+  Widget _roomControls() => ListenableBuilder(
     listenable: Listenable.merge([_messageFocus, messageController]),
     builder: (context, _) => Directionality(
       textDirection: TextDirection.rtl,
@@ -1787,9 +1819,9 @@ class _RoomScreenState extends State<RoomScreen> {
         padding: const EdgeInsets.fromLTRB(9, 4, 9, 8),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: appearance.surface.withValues(alpha: .92),
+            color: _darkCopper.withValues(alpha: .94),
             borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: appearance.accent.withValues(alpha: .3)),
+            border: Border.all(color: _copper.withValues(alpha: .65)),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
@@ -1822,30 +1854,31 @@ class _RoomScreenState extends State<RoomScreen> {
                 maxLength: 500,
                 textInputAction: TextInputAction.send,
                 onSubmitted: (_) => sendMessage(),
-                style: const TextStyle(color: Colors.white, fontSize: 16),
+                style: const TextStyle(color: _darkCopper, fontSize: 16),
                 decoration: InputDecoration(
                   counterText: '',
                   hintText: !_hasSharedChat ? 'دردشة محلية…' : 'قل شيئًا…',
-                  hintStyle: const TextStyle(color: Colors.white70, fontSize: 14),
+                  hintStyle: const TextStyle(color: Color(0xFF704128), fontSize: 14),
                   filled: true,
-                  fillColor: const Color(0x432C2637),
+                  fillColor: const Color(0xFFFFDDB3),
                   isDense: true,
                   contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
                   border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(22),
                     borderSide: BorderSide.none,
                   ),
                 ),
               )),
+              const SizedBox(width: 4),
               if (_messageFocus.hasFocus || messageController.text.trim().isNotEmpty)
-                _roomButton(
+                _copperButton(
                   Icons.send_rounded, 'إرسال إلى الروم',
                   _sendingRoomMessage || (_hasSharedChat && _roomMessages == null) ? null : sendMessage,
-                  color: appearance.accent,
                 )
               else ...[
                 _roomButton(Icons.more_horiz_rounded, 'الأدوات والألعاب', _toolsSheet),
-                _roomButton(Icons.redeem_rounded, 'الهدايا', _giftSheet, color: const Color(0xFFFFACC4)),
+                _copperButton(Icons.card_giftcard_rounded, 'الهدايا', _giftSheet),
+                if (widget.onMessages != null) const SizedBox(width: 4),
                 if (widget.onMessages != null) _messagesButton(),
               ],
             ]),
@@ -1866,7 +1899,7 @@ class _RoomScreenState extends State<RoomScreen> {
         isLabelVisible: unread > 0,
         backgroundColor: const Color(0xFFE3224E),
         label: Text(unread > 99 ? '99+' : '$unread'),
-        child: _roomButton(Icons.chat_bubble_outline_rounded,
+        child: _copperButton(Icons.chat_bubble_outline_rounded,
           unread == 0 ? 'الرسائل' : 'الرسائل، $unread غير مقروءة', widget.onMessages),
       );
     },
@@ -1874,7 +1907,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   void _giftSheet() => showModalBottomSheet<void>(
     context: context,
-    backgroundColor: const Color(0xFF132B33),
+    backgroundColor: _darkCopper,
     builder: (ctx) => SafeArea(child: Padding(
       padding: const EdgeInsets.all(20),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
