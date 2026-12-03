@@ -4,9 +4,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'burgundy_theme.dart';
 import 'room_thumbnail.dart';
 
 enum RoomStyle {
+  burgundy('١ · الخمري', null, Color(0xFFF1C38D)),
   terrain('٦ · تضاريس مضيئة', 'terrain'),
   film('٧ · شريط سينمائي', 'film'),
   wave('٢ · الموج', null, Color(0xFF25E4D0)),
@@ -19,7 +21,7 @@ enum RoomStyle {
   final Color? interfaceAccent;
 }
 
-enum _RoomStyleMenu { terrain, film, interface }
+enum _RoomStyleMenu { burgundy, terrain, film, interface }
 
 class RoomStylePicker extends StatelessWidget {
   const RoomStylePicker({super.key, required this.style});
@@ -28,63 +30,71 @@ class RoomStylePicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<RoomStyle>(
-    valueListenable: style,
-    builder: (context, current, child) => Padding(
-      padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: PopupMenuButton<_RoomStyleMenu>(
-          tooltip: 'تغيير الشكل',
-          position: PopupMenuPosition.under,
-          constraints: const BoxConstraints(minWidth: 224, maxWidth: 280),
-          onSelected: (option) {
-            switch (option) {
-              case _RoomStyleMenu.terrain:
-                style.value = RoomStyle.terrain;
-              case _RoomStyleMenu.film:
-                style.value = RoomStyle.film;
-              case _RoomStyleMenu.interface:
-                _chooseInterface(context);
-            }
-          },
-          itemBuilder: (_) => [
-            CheckedPopupMenuItem(
-              value: _RoomStyleMenu.terrain,
-              checked: current == RoomStyle.terrain,
-              child: Text(RoomStyle.terrain.label),
-            ),
-            CheckedPopupMenuItem(
-              value: _RoomStyleMenu.film,
-              checked: current == RoomStyle.film,
-              child: Text(RoomStyle.film.label),
-            ),
-            const PopupMenuDivider(),
-            CheckedPopupMenuItem(
-              value: _RoomStyleMenu.interface,
-              checked: current.interfaceAccent != null,
-              child: const Text('تغيير الواجهة'),
-            ),
-          ],
-          child: const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(
-                  Icons.palette_outlined,
-                  size: 18,
-                  color: Color(0xFFFFC86B),
+        valueListenable: style,
+        builder: (context, current, child) => Padding(
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: PopupMenuButton<_RoomStyleMenu>(
+              tooltip: 'تغيير الشكل',
+              position: PopupMenuPosition.under,
+              constraints: const BoxConstraints(minWidth: 224, maxWidth: 280),
+              onSelected: (option) {
+                switch (option) {
+                  case _RoomStyleMenu.burgundy:
+                    style.value = RoomStyle.burgundy;
+                  case _RoomStyleMenu.terrain:
+                    style.value = RoomStyle.terrain;
+                  case _RoomStyleMenu.film:
+                    style.value = RoomStyle.film;
+                  case _RoomStyleMenu.interface:
+                    _chooseInterface(context);
+                }
+              },
+              itemBuilder: (_) => [
+                CheckedPopupMenuItem(
+                  value: _RoomStyleMenu.burgundy,
+                  checked: current == RoomStyle.burgundy,
+                  child: Text(RoomStyle.burgundy.label),
                 ),
-                SizedBox(width: 7),
-                Text('تغيير الشكل'),
-                Icon(Icons.expand_more, size: 18),
+                CheckedPopupMenuItem(
+                  value: _RoomStyleMenu.terrain,
+                  checked: current == RoomStyle.terrain,
+                  child: Text(RoomStyle.terrain.label),
+                ),
+                CheckedPopupMenuItem(
+                  value: _RoomStyleMenu.film,
+                  checked: current == RoomStyle.film,
+                  child: Text(RoomStyle.film.label),
+                ),
+                const PopupMenuDivider(),
+                CheckedPopupMenuItem(
+                  value: _RoomStyleMenu.interface,
+                  checked:
+                      current == RoomStyle.wave || current == RoomStyle.castle,
+                  child: const Text('تغيير الواجهة'),
+                ),
               ],
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.palette_outlined,
+                      size: 18,
+                      color: Color(0xFFFFC86B),
+                    ),
+                    SizedBox(width: 7),
+                    Text('تغيير الشكل'),
+                    Icon(Icons.expand_more, size: 18),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
-      ),
-    ),
-  );
+      );
 
   Future<void> _chooseInterface(BuildContext context) async {
     final selected = await showDialog<RoomStyle>(
@@ -149,11 +159,12 @@ class StyledRoomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<RoomStyle>(
-    valueListenable: style,
-    builder: (context, current, child) => _buildCard(current),
-  );
+        valueListenable: style,
+        builder: (context, current, child) => _buildCard(current),
+      );
 
   Widget _buildCard(RoomStyle current) {
+    if (current == RoomStyle.burgundy) return _burgundyCard();
     final interfaceAccent = current.interfaceAccent;
     if (interfaceAccent != null) {
       return _interfaceCard(current, interfaceAccent);
@@ -190,9 +201,8 @@ class StyledRoomCard extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin: cinematic
-                        ? Alignment.topCenter
-                        : Alignment.centerLeft,
+                    begin:
+                        cinematic ? Alignment.topCenter : Alignment.centerLeft,
                     end: cinematic
                         ? Alignment.bottomCenter
                         : Alignment.centerRight,
@@ -260,6 +270,104 @@ class StyledRoomCard extends StatelessWidget {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _burgundyCard() {
+    final accent = RoomStyle.burgundy.interfaceAccent!;
+    final photo = room['photoUrl'];
+    final cover = palette.isEven ? 'majlis' : 'riyadh';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: BurgundyTheme.panel,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(19),
+          side: BorderSide(color: accent.withValues(alpha: .68)),
+        ),
+        child: InkWell(
+          onTap: onOpen,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 144),
+            child: Stack(
+              alignment: AlignmentDirectional.centerStart,
+              children: [
+                Positioned.fill(
+                  child: Row(
+                    textDirection: TextDirection.ltr,
+                    children: [
+                      Expanded(
+                        flex: 6,
+                        child: SizedBox.expand(
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Image.asset(
+                                'assets/rooms/popular/burgundy-$cover.webp',
+                                fit: BoxFit.cover,
+                                excludeFromSemantics: true,
+                              ),
+                              _roomPhoto(room['photoBytes'],
+                                  photo is String ? photo : null),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const Spacer(flex: 4),
+                    ],
+                  ),
+                ),
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.centerLeft,
+                        end: Alignment.centerRight,
+                        colors: [
+                          Color(0x07350E13),
+                          Color(0x88350E13),
+                          Color(0xFF350E13)
+                        ],
+                        stops: [.1, .46, .72],
+                      ),
+                    ),
+                  ),
+                ),
+                FractionallySizedBox(
+                  widthFactor: .59,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _details(room, accent, false, showLive: true),
+                        const SizedBox(height: 9),
+                        DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: const Color(0xFF5B1723),
+                            shape:
+                                StadiumBorder(side: BorderSide(color: accent)),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 5),
+                            child: Text('انضمام',
+                                style: TextStyle(
+                                    color: accent,
+                                    fontWeight: FontWeight.w700)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );
@@ -368,9 +476,8 @@ class StyledRoomCard extends StatelessWidget {
     final description = room['description'] as String? ?? '';
     final level = room['level'];
     return Column(
-      crossAxisAlignment: cinematic
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
+      crossAxisAlignment:
+          cinematic ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
         Text(
           title,
@@ -458,23 +565,23 @@ class _FilmEdge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 14,
-    child: ColoredBox(
-      color: color.withValues(alpha: .65),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          for (var i = 0; i < 6; i++)
-            Container(
-              width: 7,
-              height: 6,
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1121),
-                borderRadius: BorderRadius.circular(1.5),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
+        width: 14,
+        child: ColoredBox(
+          color: color.withValues(alpha: .65),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (var i = 0; i < 6; i++)
+                Container(
+                  width: 7,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1A1121),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
 }

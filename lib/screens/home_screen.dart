@@ -8,6 +8,7 @@ import 'package:firebase_core/firebase_core.dart';
 import '../services/room_service.dart';
 import '../services/member_presence_service.dart';
 import '../widgets/styled_room_card.dart';
+import '../widgets/burgundy_theme.dart';
 import '../widgets/room_thumbnail.dart';
 import 'room_screen.dart';
 import 'profile_screen.dart';
@@ -30,7 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _roomExpanded = false;
   final _miniRoomOffset = ValueNotifier<Offset?>(null);
   ({String? name, Blob? image, String? url})? _activeRoomCard;
-  final _roomStyle = ValueNotifier(RoomStyle.terrain);
+  final _roomStyle = ValueNotifier(RoomStyle.burgundy);
   int selectedTab = 1;
   int _lastStandardTab = 1;
   static const _castleTab = 5;
@@ -147,12 +148,13 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildHome(BuildContext context) {
     final isAccount = selectedTab == 3;
+    final burgundy = selectedTab == 1 || selectedTab == 4;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: selectedTab == _castleTab || isAccount ? null : AppBar(
-          backgroundColor: const Color(0xFF111D2B),
-          foregroundColor: Colors.white,
+          backgroundColor: burgundy ? BurgundyTheme.background : const Color(0xFF111D2B),
+          foregroundColor: burgundy ? BurgundyTheme.ink : Colors.white,
           toolbarHeight: 48,
           titleSpacing: 12,
           title: Row(
@@ -161,8 +163,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 width: 35,
                 height: 35,
                 decoration: BoxDecoration(
-                  gradient: const LinearGradient(
-                    colors: [purple, Color(0xFF087B91)],
+                  gradient: LinearGradient(
+                    colors: burgundy ? const [BurgundyTheme.line, BurgundyTheme.panel] : const [purple, Color(0xFF087B91)],
                   ),
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -190,7 +192,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         extendBody: true,
-        backgroundColor: isAccount ? ProfileScreen.background : const Color(0xFF0B1320),
+        backgroundColor: isAccount ? ProfileScreen.background : burgundy ? BurgundyTheme.background : const Color(0xFF0B1320),
         body: Container(
           decoration: const BoxDecoration(gradient: LinearGradient(
             begin: Alignment.topRight, end: Alignment.bottomLeft,
@@ -198,7 +200,7 @@ class _HomeScreenState extends State<HomeScreen> {
           )),
           child: SafeArea(top: false, child: _buildSelectedPage()),
         ),
-        floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+        floatingActionButtonLocation: burgundy ? FloatingActionButtonLocation.endFloat : FloatingActionButtonLocation.centerFloat,
         floatingActionButton: isAccount || MediaQuery.viewInsetsOf(context).bottom > 0
             ? null
             : FloatingActionButton(
@@ -230,18 +232,18 @@ class _HomeScreenState extends State<HomeScreen> {
         bottomNavigationBar: ClipRect(child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: NavigationBar(
-          backgroundColor: isAccount ? const Color(0xF235111A) : const Color(0xE6141D2B),
+          backgroundColor: isAccount || burgundy ? const Color(0xF235111A) : const Color(0xE6141D2B),
           height: _navigationHeight,
           labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 10)),
-          indicatorColor: isAccount ? const Color(0xFF713940) : const Color(0xFF24565C),
+          indicatorColor: isAccount || burgundy ? const Color(0xFF713940) : const Color(0xFF24565C),
           selectedIndex: selectedTab == _castleTab ? _lastStandardTab : selectedTab,
           onDestinationSelected: (value) => setState(() => selectedTab = value),
           destinations: [
             const NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore, color: purple), label: 'استكشاف'),
-            const NavigationDestination(icon: Icon(Icons.mic_none_rounded), selectedIcon: Icon(Icons.mic_rounded, color: purple), label: 'الغرف'),
+            NavigationDestination(icon: const Icon(Icons.mic_none_rounded), selectedIcon: Icon(Icons.mic_rounded, color: burgundy ? gold : purple), label: 'الغرف'),
             const NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_bubble_rounded, color: purple), label: 'الرسائل'),
             NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded, color: isAccount ? ProfileScreen.accent : purple), label: 'حسابي'),
-            const NavigationDestination(icon: Icon(Icons.sports_esports_outlined), selectedIcon: Icon(Icons.sports_esports, color: purple), label: 'الألعاب والمزيد'),
+            NavigationDestination(icon: const Icon(Icons.sports_esports_outlined), selectedIcon: Icon(Icons.sports_esports, color: burgundy ? gold : purple), label: 'الألعاب والمزيد'),
           ],
         ))),
       ),
@@ -375,9 +377,24 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  static const _burgundyRoomsBackground = BoxDecoration(
+    color: BurgundyTheme.background,
+    image: DecorationImage(
+      image: AssetImage('assets/profile/burgundy-satin.webp'),
+      fit: BoxFit.cover,
+      alignment: Alignment.topCenter,
+      opacity: .52,
+    ),
+  );
+
   Widget _buildRoomsPage() {
     final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
-    if (user == null) return const Center(child: Text('سجّل الدخول لعرض غرفك.'));
+    if (user == null) {
+      return const DecoratedBox(
+        decoration: _burgundyRoomsBackground,
+        child: Center(child: Text('سجّل الدخول لعرض غرفك.')),
+      );
+    }
     final service = RoomService();
     final joinedRooms = service.watchJoinedRooms(user.uid);
     return ValueListenableBuilder<RoomStyle>(
@@ -389,7 +406,9 @@ class _HomeScreenState extends State<HomeScreen> {
           _ => null,
         };
         return DecoratedBox(
-          decoration: colors == null
+          decoration: style == RoomStyle.burgundy
+              ? _burgundyRoomsBackground
+              : colors == null
               ? const BoxDecoration()
               : BoxDecoration(
                   gradient: LinearGradient(
@@ -398,7 +417,9 @@ class _HomeScreenState extends State<HomeScreen> {
                     colors: colors,
                   ),
                 ),
-          child: child,
+          child: style == RoomStyle.burgundy
+              ? Theme(data: BurgundyTheme.of(context), child: child!)
+              : child,
         );
       },
       child: DefaultTabController(
@@ -408,37 +429,68 @@ class _HomeScreenState extends State<HomeScreen> {
             valueListenable: _roomStyle,
             builder: (context, style, _) {
               final accent = style.interfaceAccent;
+              final burgundy = style == RoomStyle.burgundy;
               final tabsColor = switch (style) {
+                RoomStyle.burgundy => BurgundyTheme.panel,
                 RoomStyle.wave => const Color(0xFF0A303A),
                 RoomStyle.castle => const Color(0xFF3A2644),
                 _ => const Color(0xFF20212B),
               };
               return Column(children: [
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Text(
+                if (burgundy)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(17, 10, 17, 9),
+                    child: Column(
+                      children: [
+                        const Text(
                           'الغرف',
                           style: TextStyle(
-                            color: style == RoomStyle.castle ? accent : null,
-                            fontSize: 22,
+                            color: BurgundyTheme.ink,
+                            fontSize: 34,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
-                      ),
-                      _buildCreateRoomButton(compact: true, fill: accent),
-                    ],
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: _buildCreateRoomButton(compact: true),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'الغرف',
+                            style: TextStyle(
+                              color: style == RoomStyle.castle ? accent : null,
+                              fontSize: 22,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        _buildCreateRoomButton(compact: true, fill: accent),
+                      ],
+                    ),
                   ),
-                ),
                 Container(
                   margin: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(color: tabsColor, borderRadius: BorderRadius.circular(28)),
+                  decoration: BoxDecoration(
+                    color: tabsColor,
+                    borderRadius: BorderRadius.circular(28),
+                    border: burgundy ? Border.all(color: BurgundyTheme.line) : null,
+                  ),
                   child: TabBar(
                     indicatorSize: TabBarIndicatorSize.tab,
-                    indicator: BoxDecoration(color: accent ?? purple, borderRadius: BorderRadius.circular(28)),
-                    labelColor: Colors.black, unselectedLabelColor: Colors.white70,
+                    indicator: BoxDecoration(
+                      color: burgundy ? BurgundyTheme.field : accent ?? purple,
+                      borderRadius: BorderRadius.circular(28),
+                      border: burgundy ? Border.all(color: accent!) : null,
+                    ),
+                    labelColor: burgundy ? BurgundyTheme.ink : Colors.black, unselectedLabelColor: Colors.white70,
                     labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                     dividerColor: Colors.transparent,
                     labelPadding: const EdgeInsets.symmetric(horizontal: 4),
