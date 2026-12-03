@@ -2647,12 +2647,12 @@ class _RoomScreenState extends State<RoomScreen> {
           ),
       if (_roomData?['hostId'] == _currentUser?.uid && _roomData?['visibility'] == 'private')
         ListTile(leading: const Icon(Icons.person_add_alt_1, color: aqua), title: const Text('دعوة عضو إلى الغرفة الخاصة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showInviteMemberDialog(); }),
-      if (_roomData?['hostId'] == _currentUser?.uid)
+      if (_hasSharedChat && _roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.settings, color: aqua), title: const Text('إعدادات الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomSettings(); }),
-      if (_myRole.index >= RoomRole.moderator.index)
+      if (_hasSharedChat && _myRole.index >= RoomRole.moderator.index)
         ListTile(leading: const Icon(Icons.mic, color: aqua), title: const Text('طلبات الصعود للمايك', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showMicRequests(); }),
       ListTile(leading: const Icon(Icons.people, color: aqua), title: const Text('أعضاء الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomMembers(); }),
-      if (_roomData?['hostId'] == _currentUser?.uid)
+      if (_hasSharedChat && _roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.lock, color: aqua), title: const Text('المقاعد والأقفال', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showSeatLocks(); }),
     ])));
 }
