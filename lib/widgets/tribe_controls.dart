@@ -11,13 +11,11 @@ class TribeBadge extends StatelessWidget {
     required this.tribe,
     this.onTap,
     this.compact = false,
-    this.roomHeader = false,
   });
 
   final Tribe tribe;
   final VoidCallback? onTap;
   final bool compact;
-  final bool roomHeader;
 
   static const _colors = [
     Color(0xFF64748B),
@@ -40,67 +38,10 @@ class TribeBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = _colors[tribe.level - 1];
-    if (roomHeader) return _roomBadge(color);
-    if (!compact) return _profileBadge(color);
-    final radius = BorderRadius.circular(8);
-    return Semantics(
-      button: onTap != null,
-      onTap: onTap,
-      label: '${tribe.name}، المستوى ${tribe.level}',
-      child: ExcludeSemantics(
-        child: Material(
-          color: color,
-          borderRadius: radius,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 3),
-                    decoration: BoxDecoration(
-                      color: const Color(0x33FFFFFF),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '${tribe.level}',
-                      maxLines: 1,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 3),
-                  Flexible(
-                    child: Text(
-                      tribe.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _profileBadge(Color levelColor) {
     const gold = Color(0xFFF7D590);
-    const radius = BorderRadius.all(Radius.circular(14));
-    final shieldColor = Color.lerp(levelColor, const Color(0xFF401026), .58)!;
+    final radius = BorderRadius.circular(compact ? 6 : 9);
+    final shieldSize = compact ? 18.0 : 24.0;
+    final shieldColor = Color.lerp(color, const Color(0xFF401026), .58)!;
     return Semantics(
       button: onTap != null,
       onTap: onTap,
@@ -115,7 +56,7 @@ class TribeBadge extends StatelessWidget {
             child: Ink(
               decoration: BoxDecoration(
                 borderRadius: radius,
-                border: Border.all(color: gold, width: 1.5),
+                border: Border.all(color: gold),
                 gradient: const LinearGradient(
                   begin: Alignment.topRight,
                   end: Alignment.bottomLeft,
@@ -126,41 +67,44 @@ class TribeBadge extends StatelessWidget {
                   ],
                 ),
               ),
-              padding: const EdgeInsetsDirectional.fromSTEB(8, 5, 10, 5),
+              padding: EdgeInsets.symmetric(
+                horizontal: compact ? 4 : 6,
+                vertical: compact ? 2 : 3,
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Stack(
                     alignment: Alignment.center,
                     children: [
-                      Icon(Icons.shield, color: shieldColor, size: 40),
-                      const Icon(Icons.shield_outlined, color: gold, size: 40),
+                      Icon(Icons.shield, color: shieldColor, size: shieldSize),
+                      Icon(Icons.shield_outlined, color: gold, size: shieldSize),
                       Text(
                         '${tribe.level}',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: gold,
-                          fontSize: 13,
+                          fontSize: compact ? 8 : 10,
                           fontWeight: FontWeight.w900,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 4),
                   Flexible(
                     child: Text(
                       tribe.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFFFECC1),
-                        fontSize: 16,
+                      style: TextStyle(
+                        color: const Color(0xFFFFECC1),
+                        fontSize: compact ? 10 : 12,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                   ),
-                  if (onTap != null) ...[
-                    const SizedBox(width: 8),
-                    const Icon(Icons.chevron_left, color: gold, size: 19),
+                  if (!compact && onTap != null) ...[
+                    const SizedBox(width: 3),
+                    const Icon(Icons.chevron_left, color: gold, size: 14),
                   ],
                 ],
               ),
@@ -170,54 +114,6 @@ class TribeBadge extends StatelessWidget {
       ),
     );
   }
-
-  Widget _roomBadge(Color color) {
-    final radius = BorderRadius.circular(8);
-    final edge = Color.lerp(color, Colors.white, .55)!;
-    return Semantics(
-      button: onTap != null,
-      onTap: onTap,
-      label: 'قبيلة ${tribe.name}، المستوى ${tribe.level}',
-      child: ExcludeSemantics(
-        child: Material(
-          color: color,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Ink(
-              decoration: BoxDecoration(
-                borderRadius: radius,
-                border: Border.all(color: edge),
-                gradient: LinearGradient(colors: [color, Color.lerp(color, Colors.black, .35)!]),
-              ),
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Flexible(child: Text(
-                  tribe.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
-                )),
-                const SizedBox(width: 6),
-                Container(
-                  constraints: const BoxConstraints(minWidth: 19, minHeight: 19),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: const Color(0x38FFFFFF),
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: Text('${tribe.level}',
-                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800)),
-                ),
-              ]),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
 }
 
 Future<bool> showTribeEditor(BuildContext context, {Tribe? tribe}) async {
