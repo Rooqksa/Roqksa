@@ -5,8 +5,10 @@ import 'package:flutter/material.dart';
 
 import '../services/friends_service.dart';
 import '../services/tribe_service.dart';
+import '../services/tribe_army_service.dart';
 import '../widgets/tribe_controls.dart';
 import '../widgets/tribe_army_panel.dart';
+import '../widgets/tribe_castle_theme.dart';
 
 class TribeScreen extends StatefulWidget {
   const TribeScreen({super.key, required this.id});
@@ -19,6 +21,7 @@ class TribeScreen extends StatefulWidget {
 
 class _TribeScreenState extends State<TribeScreen> {
   final _service = const TribeService();
+  late final _setup = const TribeArmyService().watch(widget.id);
   late Future<TribeDetails> _details = _service.details(widget.id);
   bool _saving = false;
 
@@ -34,9 +37,15 @@ class _TribeScreenState extends State<TribeScreen> {
       _reload();
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-          error is StateError ? error.message.toString() : 'تعذر إكمال الطلب.',
-        )));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is StateError
+                  ? error.message.toString()
+                  : 'تعذر إكمال الطلب.',
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -49,113 +58,188 @@ class _TribeScreenState extends State<TribeScreen> {
       builder: (context) => AlertDialog(
         title: const Text('مغادرة القبيلة؟'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
-          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('مغادرة')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('مغادرة'),
+          ),
         ],
       ),
     );
-    if (confirmed == true && mounted) await _perform(() => _service.leave(widget.id));
+    if (confirmed == true && mounted)
+      await _perform(() => _service.leave(widget.id));
   }
 
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('القبيلة')),
-      body: FutureBuilder<TribeDetails>(
-        future: _details,
-        builder: (context, snapshot) {
-          final details = snapshot.data;
-          if (snapshot.hasError) {
-            return Center(child: OutlinedButton(
-              onPressed: _reload, child: const Text('إعادة تحميل القبيلة'),
-            ));
-          }
-          if (details == null) return const Center(child: CircularProgressIndicator());
-          final tribe = details.tribe;
-          final leader = tribe.leaderUid == FirebaseAuth.instance.currentUser?.uid;
-          final created = tribe.createdAt?.toLocal();
-          return ListView(
-            padding: const EdgeInsets.all(20),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(children: [
-                    const Icon(Icons.shield_outlined, size: 36, color: Color(0xFF27D7D0)),
-                    const SizedBox(height: 10),
-                    TribeBadge(tribe: tribe),
-                    if (created != null) ...[
-                      const SizedBox(height: 12),
-                      Text('تاريخ الإنشاء: ${MaterialLocalizations.of(context).formatShortDate(created)}'),
-                    ],
-                    if (tribe.description.isNotEmpty) ...[
-                      const SizedBox(height: 12),
-                      Text(tribe.description, textAlign: TextAlign.center),
-                    ],
-                  ]),
+    child: StreamBuilder<TribeArmySetup?>(
+      stream: _setup,
+      builder: (context, setup) {
+        final design = TribeCastleTheme.forCastle(setup.data?.castle);
+        return Theme(
+          data: design.pageTheme(Theme.of(context)),
+          child: _page(setup, design),
+        );
+      },
+    ),
+  );
+
+  Widget _page(
+    AsyncSnapshot<TribeArmySetup?> setup,
+    TribeCastleTheme design,
+  ) => Scaffold(
+    appBar: AppBar(title: const Text('القبيلة')),
+    body: FutureBuilder<TribeDetails>(
+      future: _details,
+      builder: (context, snapshot) {
+        final details = snapshot.data;
+        if (snapshot.hasError) {
+          return Center(
+            child: OutlinedButton(
+              onPressed: _reload,
+              child: const Text('إعادة تحميل القبيلة'),
+            ),
+          );
+        }
+        if (details == null)
+          return const Center(child: CircularProgressIndicator());
+        final tribe = details.tribe;
+        final leader =
+            tribe.leaderUid == FirebaseAuth.instance.currentUser?.uid;
+        final created = tribe.createdAt?.toLocal();
+        return ListView(
+          padding: const EdgeInsets.all(20),
+          children: [
+            TribeCastleBanner(
+              design: design,
+              title: tribe.name,
+              subtitle:
+                  'المستوى ${MaterialLocalizations.of(context).formatDecimal(tribe.level)}',
+            ),
+            const SizedBox(height: 10),
+            Card(
+              child: ListTile(
+                leading: Icon(Icons.groups_outlined, color: design.accent),
+                title: Text(
+                  '${MaterialLocalizations.of(context).formatDecimal(tribe.memberUids.length)} عضو',
                 ),
+                subtitle: tribe.description.isEmpty
+                    ? null
+                    : Text(tribe.description),
+                trailing: created == null
+                    ? null
+                    : Text(
+                        MaterialLocalizations.of(context)
+                            .formatShortDate(created),
+                      ),
               ),
-              TribeArmyPanel(key: ValueKey(tribe.id), tribeId: tribe.id, isLeader: leader, tribeName: tribe.name, canEnterCity: leader || details.isMember),
+            ),
+            TribeArmyPanel(
+              key: ValueKey(tribe.id),
+              tribeId: tribe.id,
+              isLeader: leader,
+              tribeName: tribe.name,
+              canEnterCity: leader || details.isMember,
+              snapshot: setup,
+            ),
+            Card(
+              child: ExpansionTile(
+                leading: const Icon(Icons.groups_outlined),
+                title: const Text('الأعضاء'),
+                initiallyExpanded: tribe.memberUids.length <= 8,
+                children: [
+                  for (final uid in tribe.memberUids)
+                    _TribeMember(
+                      key: ValueKey(uid),
+                      uid: uid,
+                      leader: uid == tribe.leaderUid,
+                    ),
+                ],
+              ),
+            ),
+            if (leader) ...[
               Card(
                 child: ExpansionTile(
-                  leading: const Icon(Icons.groups_outlined),
-                  title: const Text('الأعضاء'),
-                  subtitle: Text('${tribe.memberUids.length} عضو'),
-                  children: [
-                    for (final uid in tribe.memberUids)
-                      _TribeMember(key: ValueKey(uid), uid: uid, leader: uid == tribe.leaderUid),
-                  ],
-                ),
-              ),
-              if (leader) ...[
-                Card(child: ExpansionTile(
                   leading: const Icon(Icons.person_add_outlined),
                   title: const Text('طلبات الانضمام'),
                   subtitle: Text('${details.applicants.length} طلب'),
                   children: [
                     for (final uid in details.applicants)
                       _TribeMember(
-                        key: ValueKey(uid), uid: uid,
-                        trailing: Wrap(children: [
-                          IconButton(
-                            tooltip: 'قبول',
-                            onPressed: _saving ? null : () => _perform(() => _service.decide(tribe.id, uid, true)),
-                            icon: const Icon(Icons.check),
-                          ),
-                          IconButton(
-                            tooltip: 'رفض',
-                            onPressed: _saving ? null : () => _perform(() => _service.decide(tribe.id, uid, false)),
-                            icon: const Icon(Icons.close),
-                          ),
-                        ]),
+                        key: ValueKey(uid),
+                        uid: uid,
+                        trailing: Wrap(
+                          children: [
+                            IconButton(
+                              tooltip: 'قبول',
+                              onPressed: _saving
+                                  ? null
+                                  : () => _perform(
+                                      () =>
+                                          _service.decide(tribe.id, uid, true),
+                                    ),
+                              icon: const Icon(Icons.check),
+                            ),
+                            IconButton(
+                              tooltip: 'رفض',
+                              onPressed: _saving
+                                  ? null
+                                  : () => _perform(
+                                      () =>
+                                          _service.decide(tribe.id, uid, false),
+                                    ),
+                              icon: const Icon(Icons.close),
+                            ),
+                          ],
+                        ),
                       ),
                   ],
-                )),
-                Card(child: ListTile(
+                ),
+              ),
+              Card(
+                child: ListTile(
                   leading: const Icon(Icons.settings_outlined),
                   title: const Text('إعدادات القبيلة'),
-                  onTap: _saving ? null : () async {
-                    if (await showTribeEditor(context, tribe: tribe)) _reload();
-                  },
-                )),
-              ] else if (details.isMember)
-                OutlinedButton(onPressed: _saving ? null : _leave, child: const Text('مغادرة القبيلة'))
-              else if (details.canJoin)
-                FilledButton(
-                  onPressed: _saving || details.pending ? null : () => _perform(() => _service.join(tribe.id)),
-                  child: Text(details.pending ? 'طلبك قيد المراجعة' : 'طلب الانضمام'),
+                  onTap: _saving
+                      ? null
+                      : () async {
+                          if (await showTribeEditor(context, tribe: tribe))
+                            _reload();
+                        },
                 ),
-            ],
-          );
-        },
-      ),
+              ),
+            ] else if (details.isMember)
+              OutlinedButton(
+                onPressed: _saving ? null : _leave,
+                child: const Text('مغادرة القبيلة'),
+              )
+            else if (details.canJoin)
+              FilledButton(
+                onPressed: _saving || details.pending
+                    ? null
+                    : () => _perform(() => _service.join(tribe.id)),
+                child: Text(
+                  details.pending ? 'طلبك قيد المراجعة' : 'طلب الانضمام',
+                ),
+              ),
+          ],
+        );
+      },
     ),
   );
 }
 
 class _TribeMember extends StatefulWidget {
-  const _TribeMember({super.key, required this.uid, this.leader = false, this.trailing});
+  const _TribeMember({
+    super.key,
+    required this.uid,
+    this.leader = false,
+    this.trailing,
+  });
 
   final String uid;
   final bool leader;
@@ -177,7 +261,9 @@ class _TribeMemberState extends State<_TribeMember> {
       final photo = profile?['photoUrl'];
       return ListTile(
         leading: CircleAvatar(
-          foregroundImage: photo is String && photo.isNotEmpty ? NetworkImage(photo) : null,
+          foregroundImage: photo is String && photo.isNotEmpty
+              ? NetworkImage(photo)
+              : null,
           child: const Icon(Icons.person_outline),
         ),
         title: Text(name is String && name.isNotEmpty ? name : 'عضو روقكسا'),
