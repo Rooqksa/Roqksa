@@ -905,6 +905,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final host = _roomData?['hostId'];
     final name = (_roomData?['title'] as String?) ?? widget.roomName;
     final photo = _roomData?['photoBytes'];
+    final photoUrl = _roomData?['photoUrl'] as String?;
     final level = _roomData?['level'];
     final canEdit = host is String && host == _currentUser?.uid;
 
@@ -925,35 +926,46 @@ class _RoomScreenState extends State<RoomScreen> {
                   children: [
                     Material(
                       color: _copperPanel,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(13),
-                        side: const BorderSide(color: _copper),
+                      shape: const BeveledRectangleBorder(
+                        borderRadius: BorderRadiusDirectional.only(
+                          topEnd: Radius.circular(15),
+                          bottomEnd: Radius.circular(15),
+                          topStart: Radius.circular(6),
+                          bottomStart: Radius.circular(6),
+                        ),
+                        side: BorderSide(color: _copper, width: 1.5),
                       ),
                       clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: canEdit ? _showRoomSettings : null,
                         child: Ink(
                           decoration: const BoxDecoration(gradient: _copperGradient),
-                          padding: const EdgeInsets.all(5),
-                          child: Row(children: [
-                            RoomThumbnail(
-                              bytes: photo is Blob ? photo.bytes : null,
-                              url: _roomData?['photoUrl'] as String?,
-                              size: 42,
-                              color: _darkCopper,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(child: Text(
-                              name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(color: _cream, fontWeight: FontWeight.w800, fontSize: 16),
-                            )),
-                            if (canEdit) const Padding(
-                              padding: EdgeInsets.symmetric(horizontal: 4),
-                              child: Icon(Icons.edit_outlined, size: 13, color: _cream),
-                            ),
-                          ]),
+                          padding: const EdgeInsetsDirectional.fromSTEB(10, 5, 14, 5),
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 42),
+                            child: Row(mainAxisSize: MainAxisSize.min, children: [
+                              if (photo is Blob || (photoUrl?.isNotEmpty ?? false))
+                                RoomThumbnail(
+                                  bytes: photo is Blob ? photo.bytes : null,
+                                  url: photoUrl,
+                                  size: 32,
+                                  color: _darkCopper,
+                                )
+                              else
+                                const Icon(Icons.graphic_eq_rounded, color: Color(0xFFFFBE48), size: 24),
+                              const SizedBox(width: 7),
+                              Flexible(child: Text(
+                                name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(color: _cream, fontWeight: FontWeight.w800, fontSize: 21),
+                              )),
+                              if (canEdit) const Padding(
+                                padding: EdgeInsetsDirectional.only(start: 7),
+                                child: Icon(Icons.edit_outlined, size: 13, color: _cream),
+                              ),
+                            ]),
+                          ),
                         ),
                       ),
                     ),
@@ -969,6 +981,11 @@ class _RoomScreenState extends State<RoomScreen> {
                                 (id) => widget.onBrowse!(TribeScreen(id: id)),
                             ),
                           ),
+                        ),
+                      if (host is String && host.isNotEmpty)
+                        const Padding(
+                          padding: EdgeInsetsDirectional.only(end: 6),
+                          child: SizedBox(height: 15, child: VerticalDivider(width: 1, color: _cream)),
                         ),
                       _roomLevelBadge(level is int && level > 0 ? level : 1),
                     ]),
@@ -989,14 +1006,14 @@ class _RoomScreenState extends State<RoomScreen> {
     child: Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
       decoration: BoxDecoration(
-        color: _copperPanel,
-        borderRadius: BorderRadius.circular(8),
+        gradient: _copperGradient,
+        borderRadius: BorderRadius.circular(20),
         border: Border.all(color: _copper),
       ),
       child: Text(
-        'Lv. $level',
-        textDirection: TextDirection.ltr,
-        style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+        'المستوى $level',
+        textDirection: TextDirection.rtl,
+        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
       ),
     ),
   );
@@ -1650,14 +1667,14 @@ class _RoomScreenState extends State<RoomScreen> {
           alignment: Alignment.centerRight,
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: const Color(0xD81B373A),
+              color: _darkCopper.withValues(alpha: .92),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: const Color(0x7063C9BB)),
+              border: Border.all(color: _copper),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.login_rounded, size: 16, color: aqua),
+                const Icon(Icons.login_rounded, size: 16, color: _copper),
                 const SizedBox(width: 7),
                 Flexible(child: Text(
                   'دخل $name الروم',
@@ -1690,12 +1707,21 @@ class _RoomScreenState extends State<RoomScreen> {
           child: Padding(
             padding: const EdgeInsets.only(bottom: 10),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 InkWell(
                   onTap: () => _openRoomMember(uid, name, photo),
                   customBorder: const CircleBorder(),
-                  child: RoomMemberAvatar(radius: 16, url: photo),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      border: Border.all(color: _copper, width: 1.5),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(1.5),
+                      child: RoomMemberAvatar(radius: 17, url: photo),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(child: Column(
@@ -1707,12 +1733,13 @@ class _RoomScreenState extends State<RoomScreen> {
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(name, style: const TextStyle(
-                          color: _cream, fontWeight: FontWeight.w800, fontSize: 15)),
+                          color: _cream, fontWeight: FontWeight.w800, fontSize: 15,
+                          shadows: [Shadow(blurRadius: 5, color: _darkCopper)])),
                         if (vip != null)
                           DecoratedBox(
                             decoration: BoxDecoration(
                               color: const Color(0xFFF6B348),
-                              borderRadius: BorderRadius.circular(6),
+                              borderRadius: BorderRadius.circular(20),
                             ),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
@@ -1749,11 +1776,12 @@ class _RoomScreenState extends State<RoomScreen> {
         end: Alignment.bottomCenter,
         colors: [Color(0xFFFFE2BB), Color(0xFFEFB882)],
       ),
-      border: Border.all(color: _copper),
-      borderRadius: BorderRadius.circular(18),
+      border: Border.all(color: Color(0xFFAC5C37), width: 1.5),
+      borderRadius: BorderRadius.circular(22),
+      boxShadow: const [BoxShadow(color: Color(0x7739160E), blurRadius: 6, offset: Offset(0, 2))],
     ),
     child: Text(text, textDirection: TextDirection.rtl,
-      style: const TextStyle(color: _darkCopper, fontSize: 16, height: 1.34)),
+      style: const TextStyle(color: _darkCopper, fontSize: 16, height: 1.34, fontWeight: FontWeight.w600)),
   );
 
   Widget _chatArea() => _hasSharedChat && _roomMessages == null
@@ -1794,7 +1822,7 @@ class _RoomScreenState extends State<RoomScreen> {
         : 'تشغيل الصوت';
   }
 
-  Widget _copperButton(IconData icon, String label, VoidCallback? onPressed) =>
+  Widget _copperButton(IconData icon, String label, VoidCallback? onPressed, {bool highlighted = false}) =>
       IconButton(
         tooltip: label,
         onPressed: onPressed,
@@ -1802,52 +1830,38 @@ class _RoomScreenState extends State<RoomScreen> {
         style: IconButton.styleFrom(
           padding: EdgeInsets.zero,
           fixedSize: const Size(39, 44),
+          shape: const StadiumBorder(),
           minimumSize: const Size(39, 44),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           foregroundColor: _cream,
-          backgroundColor: _copperPanel,
+          backgroundColor: highlighted ? const Color(0xFFB56830) : _copperPanel,
           disabledBackgroundColor: _darkCopper,
           side: const BorderSide(color: _copper),
         ),
       );
 
   Widget _roomControls() => ListenableBuilder(
-    listenable: Listenable.merge([_messageFocus, messageController]),
+    listenable: messageController,
     builder: (context, _) => Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(9, 4, 9, 8),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: _darkCopper.withValues(alpha: .94),
+            gradient: _copperGradient,
             borderRadius: BorderRadius.circular(17),
             border: Border.all(color: _copper.withValues(alpha: .65)),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
             child: Row(children: [
-              _roomButton(
-                speakerEnabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
-                speakerEnabled ? 'كتم صوت الروم' : 'تشغيل صوت الروم',
-                () async {
-                  final next = !speakerEnabled;
-                  try {
-                    await _voiceService.setRoomAudioMuted(!next);
-                    if (mounted) setState(() => speakerEnabled = next);
-                  } catch (_) {
-                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('تعذر تغيير صوت الروم.')),
-                    );
-                  }
-                },
+              _copperButton(
+                Icons.send_rounded, 'إرسال إلى الروم',
+                _sendingRoomMessage || (_hasSharedChat && _roomMessages == null) ||
+                    messageController.text.trim().isEmpty ? null : sendMessage,
+                highlighted: true,
               ),
-              _roomButton(
-                _voiceConnecting ? Icons.hourglass_top_rounded :
-                  (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
-                _voiceButtonLabel,
-                _handleMicAction,
-                color: aqua,
-              ),
+              const SizedBox(width: 4),
               Expanded(child: TextField(
                 controller: messageController,
                 focusNode: _messageFocus,
@@ -1870,16 +1884,33 @@ class _RoomScreenState extends State<RoomScreen> {
                 ),
               )),
               const SizedBox(width: 4),
-              if (_messageFocus.hasFocus || messageController.text.trim().isNotEmpty)
-                _copperButton(
-                  Icons.send_rounded, 'إرسال إلى الروم',
-                  _sendingRoomMessage || (_hasSharedChat && _roomMessages == null) ? null : sendMessage,
-                )
-              else ...[
-                _roomButton(Icons.more_horiz_rounded, 'الأدوات والألعاب', _toolsSheet),
-                _copperButton(Icons.card_giftcard_rounded, 'الهدايا', _giftSheet),
-                if (widget.onMessages != null) const SizedBox(width: 4),
-                if (widget.onMessages != null) _messagesButton(),
+              _copperButton(
+                _voiceConnecting ? Icons.hourglass_top_rounded :
+                  (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
+                _voiceButtonLabel,
+                _handleMicAction,
+                highlighted: _voiceJoined && !_micMuted,
+              ),
+              _copperButton(
+                speakerEnabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
+                speakerEnabled ? 'كتم صوت الروم' : 'تشغيل صوت الروم',
+                () async {
+                  final next = !speakerEnabled;
+                  try {
+                    await _voiceService.setRoomAudioMuted(!next);
+                    if (mounted) setState(() => speakerEnabled = next);
+                  } catch (_) {
+                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('تعذر تغيير صوت الروم.')),
+                    );
+                  }
+                },
+              ),
+              if (widget.onMessages != null) const SizedBox(width: 3),
+              _copperButton(Icons.card_giftcard_rounded, 'الهدايا', _giftSheet),
+              if (widget.onMessages != null) ...[
+                const SizedBox(width: 3),
+                _messagesButton(),
               ],
             ]),
           ),
@@ -2563,6 +2594,11 @@ class _RoomScreenState extends State<RoomScreen> {
 
   void _roomMenu() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      ListTile(
+        leading: const Icon(Icons.apps_rounded, color: aqua),
+        title: const Text('الأدوات والألعاب'),
+        onTap: () { Navigator.pop(ctx); _toolsSheet(); },
+      ),
       if (_currentUser case final User user)
         StreamBuilder<bool>(
           stream: _appearanceVisible,
