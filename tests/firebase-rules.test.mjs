@@ -1020,7 +1020,7 @@ test('tribe city validates creation, resource collection, building tiers and res
     action: 'found', target: '',
   };
   await testEnv.withSecurityRulesDisabled(async (context) => {
-    await setDoc(doc(context.firestore(), tribe), {leaderUid: 'city-leader', memberUids: ['city-member']});
+    await setDoc(doc(context.firestore(), tribe), {name: 'مدينة الاختبار', leaderUid: 'city-leader', memberUids: ['city-member']});
   });
   await assertFails(setDoc(city, joinState));
   await testEnv.withSecurityRulesDisabled(async (context) => {
@@ -1030,21 +1030,61 @@ test('tribe city validates creation, resource collection, building tiers and res
   await assertSucceeds(setDoc(city, joinState));
   await assertSucceeds(getDoc(doc(member, path)));
 
-  const upgrade = (target, levels, food, wood, stone) => ({
-    target, levels, stock: {food, wood, stone}, action: 'upgrade',
+  const startUpgrade = (target, fromLevel, food, wood, stone) => ({
+    target, stock: {food, wood, stone}, action: 'upgradeStart',
+    upgrade: {building: target, fromLevel, startedAt: serverTimestamp()},
+  });
+  const finishUpgrade = (target, levels) => ({
+    target, levels, action: 'upgradeFinish', upgrade: deleteField(),
+  });
+  const ageUpgrade = (seconds) => testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), path), {
+      'upgrade.startedAt': new Date(Date.now() - seconds * 1000),
+    });
   });
   const collect = (food, wood, stone) => ({
     target: '', lastHarvestAt: serverTimestamp(), action: 'harvest', stock: {food, wood, stone},
   });
   await assertFails(updateDoc(city, collect(365, 355, 345)));
-  await assertFails(updateDoc(city, upgrade('stable', {...joinState.levels, stable: 2}, 210, 230, 250)));
+  const marker = 'worldCastles/city-tribe';
+  await assertFails(setDoc(doc(leader, marker), {name: 'مدينة الاختبار', castle: 1, hallLevel: 20}));
+  await assertSucceeds(setDoc(doc(leader, marker), {name: 'مدينة الاختبار', castle: 1, hallLevel: 1}));
+  await assertFails(updateDoc(city, startUpgrade('stable', 1, 210, 230, 250)));
   await assertFails(updateDoc(city, {target: 'cavalry', action: 'train',
     units: {...joinState.units, cavalry: 10}, stock: {food: 268, wood: 288, stone: 300}}));
   const hall2 = {...joinState.levels, hall: 2};
-  await assertSucceeds(updateDoc(city, upgrade('hall', hall2, 210, 230, 250)));
-  await assertSucceeds(updateDoc(city, upgrade('stable', {...hall2, stable: 2}, 120, 160, 200)));
+  await assertFails(updateDoc(city, {target: 'hall', levels: hall2,
+    action: 'upgrade', stock: {food: 210, wood: 230, stone: 250}}));
+  await assertFails(updateDoc(doc(member, path), startUpgrade('hall', 1, 210, 230, 250)));
+  await assertSucceeds(updateDoc(city, startUpgrade('hall', 1, 210, 230, 250)));
+  assert.equal((await getDoc(city)).data().levels.hall, 1);
+  await assertFails(updateDoc(city, startUpgrade('hall', 1, 120, 160, 200)));
+  await assertFails(updateDoc(city, finishUpgrade('hall', hall2)));
+  await ageUpgrade(31);
+  await assertFails(updateDoc(city, finishUpgrade('hall', hall2)));
+  const guest = testEnv.authenticatedContext('city-guest').firestore();
+  const untrusted = writeBatch(guest);
+  untrusted.update(doc(guest, path), finishUpgrade('hall', hall2));
+  untrusted.update(doc(guest, marker), {hallLevel: 2});
+  await assertFails(untrusted.commit());
+  const finish = writeBatch(member);
+  finish.update(doc(member, path), finishUpgrade('hall', hall2));
+  finish.update(doc(member, marker), {hallLevel: 2});
+  await assertSucceeds(finish.commit());
+  assert.equal((await getDoc(doc(guest, marker))).data().hallLevel, 2);
+  await assertFails(updateDoc(doc(member, marker), {hallLevel: 3}));
+  await assertSucceeds(updateDoc(city, startUpgrade('stable', 1, 120, 160, 200)));
+  await ageUpgrade(31);
+  await assertSucceeds(updateDoc(city, finishUpgrade('stable', {...hall2, stable: 2})));
   await assertSucceeds(updateDoc(city, {target: 'cavalry', action: 'train',
     units: {...joinState.units, cavalry: 10}, stock: {food: 88, wood: 148, stone: 200}}));
+
+  const offer = {action: 'trade', target: 'food', stock: {food: 128, wood: 98, stone: 200}};
+  await assertFails(updateDoc(doc(member, path), offer));
+  await assertFails(updateDoc(city, {...offer, stock: {...offer.stock, food: 129}}));
+  await assertSucceeds(updateDoc(city, offer));
+  await assertFails(updateDoc(city, offer));
+  await assertFails(updateDoc(city, startUpgrade('hall', 2, -52, -42, 100)));
 
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await updateDoc(doc(context.firestore(), path), {
@@ -1055,6 +1095,8 @@ test('tribe city validates creation, resource collection, building tiers and res
     });
   });
   await assertFails(updateDoc(city, collect(795, 765, 765)));
+  await assertFails(updateDoc(city, {action: 'trade', target: 'food',
+    stock: {food: 770, wood: 660, stone: 720}}));
   await assertSucceeds(updateDoc(city, collect(750, 750, 750)));
   await assertSucceeds(updateDoc(city, {
     action: 'train', target: 'catapults',

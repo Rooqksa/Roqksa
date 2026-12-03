@@ -9,16 +9,19 @@ class WorldCastle {
     required this.id,
     required this.name,
     required this.style,
+    this.hallLevel,
   });
 
   WorldCastle.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc)
     : id = doc.id,
       name = doc.data()!['name'] as String,
-      style = doc.data()!['castle'] as int;
+      style = doc.data()!['castle'] as int,
+      hallLevel = doc.data()!['hallLevel'] as int?;
 
   final String id;
   final String name;
   final int style;
+  final int? hallLevel;
 }
 
 class TribeMarch {
@@ -115,8 +118,31 @@ class TribeWorldService {
         },
       );
 
-  Future<void> register(String id, String name, int castle) =>
-      _castles.doc(id).set({'name': name, 'castle': castle});
+  Future<void> register(String id, String name, int castle) async {
+    await _db.runTransaction<void>((transaction) async {
+      final city = (await transaction.get(_city(id))).data();
+      if (city == null) throw StateError('أسّس المدينة أولاً.');
+      transaction.set(_castles.doc(id), {
+        'name': name,
+        'castle': castle,
+        'hallLevel': TribeCity.fromData(city).level(CityBuilding.hall),
+      });
+    });
+  }
+
+  Future<void> syncRanking(String id) async {
+    final marker = _castles.doc(id);
+    await _db.runTransaction<void>((transaction) async {
+      final published = (await transaction.get(marker)).data();
+      if (published == null) return;
+      final city = (await transaction.get(_city(id))).data();
+      if (city == null) return;
+      final level = TribeCity.fromData(city).level(CityBuilding.hall);
+      if (published['hallLevel'] != level) {
+        transaction.update(marker, {'hallLevel': level});
+      }
+    });
+  }
 
   Future<void> dispatch(String origin, String target, MarchMode mode) async {
     final mission = _mission(origin);
