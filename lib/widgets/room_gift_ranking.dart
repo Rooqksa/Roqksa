@@ -131,7 +131,7 @@ class _RoomGiftRankingState extends State<RoomGiftRanking>
               return ListView.separated(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
                 itemCount: ranks.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 6),
+                separatorBuilder: (_, __) => const SizedBox(height: 6),
                 itemBuilder: (context, index) =>
                     _rankRow(ranks[index], index + 1),
               );
