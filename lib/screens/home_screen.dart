@@ -146,10 +146,11 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHome(BuildContext context) {
+    final isAccount = selectedTab == 3;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: selectedTab == _castleTab ? null : AppBar(
+        appBar: selectedTab == _castleTab || isAccount ? null : AppBar(
           backgroundColor: const Color(0xFF111D2B),
           foregroundColor: Colors.white,
           toolbarHeight: 48,
@@ -189,7 +190,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         extendBody: true,
-        backgroundColor: const Color(0xFF0B1320),
+        backgroundColor: isAccount ? ProfileScreen.background : const Color(0xFF0B1320),
         body: Container(
           decoration: const BoxDecoration(gradient: LinearGradient(
             begin: Alignment.topRight, end: Alignment.bottomLeft,
@@ -198,7 +199,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: SafeArea(top: false, child: _buildSelectedPage()),
         ),
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
-        floatingActionButton: MediaQuery.viewInsetsOf(context).bottom > 0
+        floatingActionButton: isAccount || MediaQuery.viewInsetsOf(context).bottom > 0
             ? null
             : FloatingActionButton(
                 heroTag: null,
@@ -229,18 +230,18 @@ class _HomeScreenState extends State<HomeScreen> {
         bottomNavigationBar: ClipRect(child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: NavigationBar(
-          backgroundColor: const Color(0xE6141D2B),
+          backgroundColor: isAccount ? const Color(0xF235111A) : const Color(0xE6141D2B),
           height: _navigationHeight,
           labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 10)),
-          indicatorColor: const Color(0xFF24565C),
+          indicatorColor: isAccount ? const Color(0xFF713940) : const Color(0xFF24565C),
           selectedIndex: selectedTab == _castleTab ? _lastStandardTab : selectedTab,
           onDestinationSelected: (value) => setState(() => selectedTab = value),
-          destinations: const [
-            NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore, color: purple), label: 'استكشاف'),
-            NavigationDestination(icon: Icon(Icons.mic_none_rounded), selectedIcon: Icon(Icons.mic_rounded, color: purple), label: 'الغرف'),
-            NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_bubble_rounded, color: purple), label: 'الرسائل'),
-            NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded, color: purple), label: 'حسابي'),
-            NavigationDestination(icon: Icon(Icons.sports_esports_outlined), selectedIcon: Icon(Icons.sports_esports, color: purple), label: 'الألعاب والمزيد'),
+          destinations: [
+            const NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore, color: purple), label: 'استكشاف'),
+            const NavigationDestination(icon: Icon(Icons.mic_none_rounded), selectedIcon: Icon(Icons.mic_rounded, color: purple), label: 'الغرف'),
+            const NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_bubble_rounded, color: purple), label: 'الرسائل'),
+            NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded, color: isAccount ? ProfileScreen.accent : purple), label: 'حسابي'),
+            const NavigationDestination(icon: Icon(Icons.sports_esports_outlined), selectedIcon: Icon(Icons.sports_esports, color: purple), label: 'الألعاب والمزيد'),
           ],
         ))),
       ),
