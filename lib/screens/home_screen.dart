@@ -379,58 +379,97 @@ class _HomeScreenState extends State<HomeScreen> {
     if (user == null) return const Center(child: Text('سجّل الدخول لعرض غرفك.'));
     final service = RoomService();
     final joinedRooms = service.watchJoinedRooms(user.uid);
-    return DefaultTabController(
-      length: 5,
-      child: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-          child: Row(
-            children: [
-              const Expanded(
-                child: Text(
-                  'الغرف',
-                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+    return ValueListenableBuilder<RoomStyle>(
+      valueListenable: _roomStyle,
+      builder: (context, style, child) {
+        final colors = switch (style) {
+          RoomStyle.wave => const [Color(0xFF0C353F), Color(0xFF04121E)],
+          RoomStyle.castle => const [Color(0xFF38213E), Color(0xFF120C1E)],
+          _ => null,
+        };
+        return DecoratedBox(
+          decoration: colors == null
+              ? const BoxDecoration()
+              : BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topRight,
+                    end: Alignment.bottomLeft,
+                    colors: colors,
+                  ),
                 ),
-              ),
-              _buildCreateRoomButton(compact: true),
-            ],
+          child: child,
+        );
+      },
+      child: DefaultTabController(
+        length: 5,
+        child: Column(children: [
+          ValueListenableBuilder<RoomStyle>(
+            valueListenable: _roomStyle,
+            builder: (context, style, _) {
+              final accent = style.interfaceAccent;
+              final tabsColor = switch (style) {
+                RoomStyle.wave => const Color(0xFF0A303A),
+                RoomStyle.castle => const Color(0xFF3A2644),
+                _ => const Color(0xFF20212B),
+              };
+              return Column(children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'الغرف',
+                          style: TextStyle(
+                            color: style == RoomStyle.castle ? accent : null,
+                            fontSize: 22,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                      ),
+                      _buildCreateRoomButton(compact: true, fill: accent),
+                    ],
+                  ),
+                ),
+                Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 16),
+                  decoration: BoxDecoration(color: tabsColor, borderRadius: BorderRadius.circular(28)),
+                  child: TabBar(
+                    indicatorSize: TabBarIndicatorSize.tab,
+                    indicator: BoxDecoration(color: accent ?? purple, borderRadius: BorderRadius.circular(28)),
+                    labelColor: Colors.black, unselectedLabelColor: Colors.white70,
+                    labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                    dividerColor: Colors.transparent,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 4),
+                    tabs: const [
+                      Tab(height: 36, text: 'الشائع'),
+                      Tab(height: 36, text: 'أتابع'),
+                      Tab(height: 36, text: 'انضممت'),
+                      Tab(height: 36, text: 'مؤخرًا'),
+                      Tab(height: 36, text: 'غرفتي'),
+                    ],
+                  ),
+                ),
+              ]);
+            },
           ),
-        ),
-        Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          decoration: BoxDecoration(color: const Color(0xFF20212B), borderRadius: BorderRadius.circular(28)),
-          child: TabBar(
-            indicatorSize: TabBarIndicatorSize.tab,
-            indicator: BoxDecoration(color: purple, borderRadius: BorderRadius.circular(28)),
-            labelColor: Colors.black, unselectedLabelColor: Colors.white70,
-            labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
-            dividerColor: Colors.transparent,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 4),
-            tabs: const [
-              Tab(height: 36, text: 'الشائع'),
-              Tab(height: 36, text: 'أتابع'),
-              Tab(height: 36, text: 'انضممت'),
-              Tab(height: 36, text: 'مؤخرًا'),
-              Tab(height: 36, text: 'غرفتي'),
-            ],
-          ),
-        ),
-        RoomStylePicker(style: _roomStyle),
-        Expanded(child: TabBarView(children: [
-          PopularRooms(onOpen: _openRoom, style: _roomStyle),
-          _personalRoomList(service.watchFollowedRooms(user.uid), references: true, followed: true),
-          _personalRoomList(joinedRooms),
-          Column(children: [
-            Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
-              onPressed: () async {
-                try { await service.clearRecentRooms(); }
-                catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر مسح السجل.'))); }
-              }, child: const Text('مسح السجل'))),
-            Expanded(child: _personalRoomList(service.watchRecentRooms(user.uid), references: true)),
-          ]),
-          _personalRoomList(joinedRooms, ownerUid: user.uid),
-        ])),
-      ]),
+          RoomStylePicker(style: _roomStyle),
+          Expanded(child: TabBarView(children: [
+            PopularRooms(onOpen: _openRoom, style: _roomStyle),
+            _personalRoomList(service.watchFollowedRooms(user.uid), references: true, followed: true),
+            _personalRoomList(joinedRooms),
+            Column(children: [
+              Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
+                onPressed: () async {
+                  try { await service.clearRecentRooms(); }
+                  catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر مسح السجل.'))); }
+                }, child: const Text('مسح السجل'))),
+              Expanded(child: _personalRoomList(service.watchRecentRooms(user.uid), references: true)),
+            ]),
+            _personalRoomList(joinedRooms, ownerUid: user.uid),
+          ])),
+        ]),
+      ),
     );
   }
 
@@ -452,20 +491,20 @@ class _HomeScreenState extends State<HomeScreen> {
           itemCount: docs.length,
           itemBuilder: (context, index) {
             final doc = docs[index];
-            if (!references) return _personalRoomCard(doc.id, doc.data(), followed, index % 3);
+            if (!references) return _personalRoomCard(doc.id, doc.data(), followed, index);
             return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: FirebaseFirestore.instance.collection('rooms').doc(doc.id).snapshots(),
               builder: (context, room) {
                 if (room.hasError || (room.hasData && !room.data!.exists)) return const SizedBox.shrink();
                 final data = room.data?.data();
                 if (data == null) return const SizedBox.shrink();
-                return _personalRoomCard(doc.id, data, followed, index % 3);
+                return _personalRoomCard(doc.id, data, followed, index);
               });
           });
       });
   }
 
-  Widget _personalRoomCard(String id, Map<String, dynamic> data, bool followed, int palette) {
+  Widget _personalRoomCard(String id, Map<String, dynamic> data, bool followed, int index) {
     final title = data['title'] as String? ?? 'غرفة';
     final support = data['supportCount'];
     final uid = FirebaseAuth.instance.currentUser?.uid;
@@ -481,7 +520,8 @@ class _HomeScreenState extends State<HomeScreen> {
           }).length;
           return StyledRoomCard(
             style: _roomStyle,
-            palette: palette,
+            palette: index % 3,
+            featured: index == 0,
             room: data,
             title: title,
             listeners: snapshot.hasError ? null : count,
@@ -725,14 +765,15 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildCreateRoomButton({bool compact = false}) {
+  Widget _buildCreateRoomButton({bool compact = false, Color? fill}) {
     return OutlinedButton.icon(
       onPressed: _showCreateRoomInfo,
       icon: const Icon(Icons.add_circle_outline_rounded),
       label: Text(compact ? 'إنشاء غرفة' : 'إنشاء غرفة جديدة'),
       style: OutlinedButton.styleFrom(
-        foregroundColor: gold,
-        side: BorderSide(color: gold.withValues(alpha: .5)),
+        backgroundColor: fill,
+        foregroundColor: fill == null ? gold : const Color(0xFF121218),
+        side: BorderSide(color: fill ?? gold.withValues(alpha: .5)),
         padding: compact
             ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
             : const EdgeInsets.symmetric(vertical: 14),
@@ -782,7 +823,7 @@ class _HomeScreenState extends State<HomeScreen> {
           return Column(
             children: [
               for (final (index, doc) in docs.indexed)
-                _personalRoomCard(doc.id, doc.data(), false, index % 3),
+                _personalRoomCard(doc.id, doc.data(), false, index),
             ],
           );
         },
