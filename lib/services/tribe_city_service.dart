@@ -16,6 +16,8 @@ enum CityBuilding {
 
   final String label;
 
+  Duration upgradeDuration(int level) => Duration(seconds: 30 * level);
+
   CityStock upgradeCost(int level) =>
       CityStock(food: 90 * level, wood: 70 * level, stone: 50 * level);
 }
@@ -89,6 +91,51 @@ class CityStock {
   );
 }
 
+enum CityTrade {
+  food(
+    'حزمة غذاء',
+    '٤٠ غذاء مقابل ٥٠ خشب',
+    CityStock(food: 40, wood: -50, stone: 0),
+  ),
+  wood(
+    'حزمة خشب',
+    '٤٠ خشب مقابل ٥٠ حجر',
+    CityStock(food: 0, wood: 40, stone: -50),
+  ),
+  stone(
+    'حزمة حجر',
+    '٤٠ حجر مقابل ٥٠ غذاء',
+    CityStock(food: -50, wood: 0, stone: 40),
+  );
+
+  const CityTrade(this.label, this.description, this.change);
+
+  final String label;
+  final String description;
+  final CityStock change;
+}
+
+class CityUpgrade {
+  CityUpgrade.fromData(Map data)
+    : building = CityBuilding.values.byName(data['building'] as String),
+      fromLevel = data['fromLevel'] as int,
+      startedAt = (data['startedAt'] as Timestamp?)?.toDate();
+
+  final CityBuilding building;
+  final int fromLevel;
+  final DateTime? startedAt;
+
+  int get nextLevel => fromLevel + 1;
+
+  Duration remaining(DateTime now) {
+    final duration = building.upgradeDuration(fromLevel);
+    final start = startedAt;
+    if (start == null) return duration;
+    final wait = start.add(duration).difference(now);
+    return wait.isNegative ? Duration.zero : wait;
+  }
+}
+
 class TribeCity {
   TribeCity.fromData(Map<String, dynamic> data)
     : levels = Map<String, int>.from(data['levels'] as Map),
@@ -96,7 +143,10 @@ class TribeCity {
       stock = CityStock.fromData(
         Map<String, dynamic>.from(data['stock'] as Map),
       ),
-      lastHarvestAt = (data['lastHarvestAt'] as Timestamp?)?.toDate();
+      lastHarvestAt = (data['lastHarvestAt'] as Timestamp?)?.toDate(),
+      upgrade = data['upgrade'] is Map
+          ? CityUpgrade.fromData(data['upgrade'] as Map)
+          : null;
 
   static const harvestInterval = Duration(minutes: 1);
 
@@ -104,6 +154,7 @@ class TribeCity {
   final Map<String, int> units;
   final CityStock stock;
   final DateTime? lastHarvestAt;
+  final CityUpgrade? upgrade;
 
   int level(CityBuilding building) => levels[building.name]!;
   int unitCount(ArmyUnit unit) => units[unit.name]!;
@@ -131,9 +182,24 @@ class TribeCity {
 
   bool canUpgrade(CityBuilding building) {
     final current = level(building);
-    return (building == CityBuilding.hall ||
-            current < level(CityBuilding.hall)) &&
+    return upgrade == null &&
+        (building == CityBuilding.hall || current < level(CityBuilding.hall)) &&
         stock.covers(building.upgradeCost(current));
+  }
+
+  CityStock tradeResult(CityTrade offer) => CityStock(
+    food: stock.food + offer.change.food,
+    wood: stock.wood + offer.change.wood,
+    stone: stock.stone + offer.change.stone,
+  );
+
+  bool canTrade(CityTrade offer) {
+    final next = tradeResult(offer);
+    return [
+      next.food,
+      next.wood,
+      next.stone,
+    ].every((value) => value >= 0 && value <= storageCapacity);
   }
 
   int maxTraining(ArmyUnit unit) {
@@ -195,10 +261,47 @@ class TribeCityService {
       throw StateError('شروط الترقية غير مكتملة.');
     final level = city.level(building);
     return {
-      'levels': {...city.levels, building.name: level + 1},
+      'upgrade': {
+        'building': building.name,
+        'fromLevel': level,
+        'startedAt': FieldValue.serverTimestamp(),
+      },
       'stock': city.stock.spend(building.upgradeCost(level)).toData(),
-      'action': 'upgrade',
+      'action': 'upgradeStart',
       'target': building.name,
+    };
+  });
+
+  Future<void> finishUpgrade(String id) async {
+    final ref = _city(id);
+    final marker = ref.firestore.doc('worldCastles/$id');
+    await ref.firestore.runTransaction<void>((transaction) async {
+      final data = (await transaction.get(ref)).data();
+      if (data == null) return;
+      final city = TribeCity.fromData(data);
+      final job = city.upgrade;
+      if (job == null || job.remaining(DateTime.now()) != Duration.zero) return;
+      final publish =
+          job.building == CityBuilding.hall &&
+          (await transaction.get(marker)).exists;
+      transaction.update(ref, {
+        'levels': {...city.levels, job.building.name: job.nextLevel},
+        'upgrade': FieldValue.delete(),
+        'action': 'upgradeFinish',
+        'target': job.building.name,
+      });
+      if (publish) transaction.update(marker, {'hallLevel': job.nextLevel});
+    });
+  }
+
+  Future<void> trade(String id, CityTrade offer) => _change(id, (city) {
+    if (!city.canTrade(offer)) {
+      throw StateError('الموارد غير كافية أو سعة المخزون لا تسمح بالتبادل.');
+    }
+    return {
+      'stock': city.tradeResult(offer).toData(),
+      'action': 'trade',
+      'target': offer.name,
     };
   });
 

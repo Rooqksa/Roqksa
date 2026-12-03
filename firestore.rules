@@ -896,17 +896,28 @@ service cloud.firestore {
     match /worldCastles/{id} {
       function validMarker() {
         let data = request.resource.data;
-        return data.keys().hasOnly(['name', 'castle'])
+        return data.keys().hasOnly(['name', 'castle', 'hallLevel'])
           && (data.name == tribeData(id).name || (resource != null && data.name == resource.data.name))
           && data.castle in [1, 2, 3, 4]
           && data.castle is int
           && data.castle == getAfter(tribeGame(id, 'setup')).data.castle
-          && exists(tribeGame(id, 'city'));
+          && exists(tribeGame(id, 'city'))
+          && ((!('hallLevel' in data)
+                && (resource == null || !('hallLevel' in resource.data)))
+            || (data.hallLevel is int
+              && data.hallLevel == getAfter(tribeGame(id, 'city')).data.levels.hall));
+      }
+
+      function rankMatchesCity() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hallLevel'])
+          && request.resource.data.hallLevel is int
+          && request.resource.data.hallLevel == getAfter(tribeGame(id, 'city')).data.levels.hall;
       }
 
       allow get: if signedIn();
       allow list: if signedIn();
       allow create, update: if tribeLeader(id) && validMarker();
+      allow update: if tribeMember(id) && rankMatchesCity();
     }
 
     match /worldMarches/{origin} {
@@ -1007,15 +1018,49 @@ service cloud.firestore {
             cap(before.stock.stone + 45 * level.quarry, limit));
       }
 
-      function validUpgrade(building) {
+      function validUpgradeStart(building) {
         let before = resource.data;
         let after = request.resource.data;
         let level = before.levels[building];
-        return after.diff(before).affectedKeys().hasOnly(['levels', 'stock', 'action', 'target'])
-          && after.levels.diff(before.levels).affectedKeys().hasOnly([building])
-          && after.levels[building] is int && after.levels[building] == level + 1
+        return !('upgrade' in before)
+          && after.diff(before).affectedKeys().hasOnly(['upgrade', 'stock', 'action', 'target'])
+          && after.upgrade == {'building': building, 'fromLevel': level, 'startedAt': request.time}
           && (building == 'hall' || level < before.levels.hall)
           && spends(90 * level, 70 * level, 50 * level);
+      }
+
+      function validUpgradeFinish() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let upgrade = before.upgrade;
+        let building = upgrade.building;
+        return after.target == building
+          && request.time >= upgrade.startedAt + duration.value(30 * upgrade.fromLevel, 's')
+          && after.diff(before).affectedKeys().hasOnly(['levels', 'upgrade', 'action', 'target'])
+          && !('upgrade' in after)
+          && after.levels.diff(before.levels).affectedKeys().hasOnly([building])
+          && after.levels[building] is int && after.levels[building] == upgrade.fromLevel + 1
+          && (building != 'hall' || !exists(worldCastle(tribeId))
+            || getAfter(worldCastle(tribeId)).data.hallLevel == after.levels.hall);
+      }
+
+      function trades(food, wood, stone) {
+        let before = resource.data;
+        let after = request.resource.data;
+        let capacity = before.levels.warehouse * 750;
+        return after.diff(before).affectedKeys().hasOnly(['stock', 'action', 'target'])
+          && after.stock.food >= 0 && after.stock.food <= capacity
+          && after.stock.wood >= 0 && after.stock.wood <= capacity
+          && after.stock.stone >= 0 && after.stock.stone <= capacity
+          && after.stock == stock(before.stock.food + food, before.stock.wood + wood,
+            before.stock.stone + stone);
+      }
+
+      function validTrade() {
+        let offer = request.resource.data.target;
+        return (offer == 'food' && trades(40, -50, 0))
+          || (offer == 'wood' && trades(0, 40, -50))
+          || (offer == 'stone' && trades(-50, 0, 40));
       }
 
       function validTrainingCharge(before, after, quantity, price) {
@@ -1069,13 +1114,16 @@ service cloud.firestore {
       allow update: if leader() && (
         (request.resource.data.action == 'harvest' && validHarvest())
         || (request.resource.data.action == 'march' && validMarch())
-        || (request.resource.data.action == 'upgrade'
+        || (request.resource.data.action == 'trade' && validTrade())
+        || (request.resource.data.action == 'upgradeStart'
           && request.resource.data.target in ['hall', 'barracks', 'warehouse', 'farm',
             'lumberyard', 'quarry', 'stable', 'workshop']
-          && validUpgrade(request.resource.data.target))
+          && validUpgradeStart(request.resource.data.target))
         || (request.resource.data.action == 'train'
           && request.resource.data.target in ['infantry', 'archers', 'cavalry', 'catapults']
           && validTraining(request.resource.data.target)));
+      allow update: if tribeMember(tribeId)
+        && request.resource.data.action == 'upgradeFinish' && validUpgradeFinish();
     }
 
     match /reports/{reportId} {

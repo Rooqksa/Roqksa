@@ -5,7 +5,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
+import '../widgets/tribe_city_map.dart';
+import 'tribe_city_sections.dart';
 import 'tribe_world_screen.dart';
+import 'tribe_screen.dart';
 
 class TribeCityScreen extends StatefulWidget {
   const TribeCityScreen({
@@ -30,8 +33,86 @@ enum _CityTab { map, buildings, army }
 class _TribeCityScreenState extends State<TribeCityScreen> {
   final _service = const TribeCityService();
   late final _city = _service.watch(widget.tribeId);
+  final _clock = ValueNotifier(DateTime.now());
+  late final Timer _timer;
+  TribeCity? _latestCity;
+  bool _finishing = false;
+  DateTime? _lastCompletionAttempt;
   bool _busy = false;
   _CityTab _tab = _CityTab.map;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(const Duration(seconds: 1), (_) {
+      final now = DateTime.now();
+      _clock.value = now;
+      final job = _latestCity?.upgrade;
+      final attempted = _lastCompletionAttempt;
+      if (job != null &&
+          job.remaining(now) == Duration.zero &&
+          (attempted == null || now.difference(attempted).inSeconds >= 15)) {
+        unawaited(_finishUpgrade());
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer.cancel();
+    _clock.dispose();
+    super.dispose();
+  }
+
+  Future<void> _finishUpgrade({bool manual = false}) async {
+    if (_finishing) return;
+    _finishing = true;
+    _lastCompletionAttempt = DateTime.now();
+    try {
+      await _service.finishUpgrade(widget.tribeId);
+    } catch (_) {
+      if (manual && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر تثبيت الترقية. حاول مرة أخرى.')),
+        );
+      }
+    } finally {
+      _finishing = false;
+    }
+  }
+
+  void _openWorld() => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => TribeWorldScreen(
+        tribeId: widget.tribeId,
+        tribeName: widget.tribeName,
+        castle: widget.castle,
+        canCommand: widget.isLeader,
+      ),
+    ),
+  );
+
+  void _openSection(CitySection section) {
+    if (section == CitySection.tribe) {
+      Navigator.push<void>(
+        context,
+        MaterialPageRoute(builder: (_) => TribeScreen(id: widget.tribeId)),
+      );
+      return;
+    }
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => TribeCitySectionScreen(
+          tribeId: widget.tribeId,
+          isLeader: widget.isLeader,
+          section: section,
+          onOpenWorld: _openWorld,
+        ),
+      ),
+    );
+  }
 
   Future<void> _perform(Future<void> Function() action) async {
     if (_busy) return;
@@ -58,6 +139,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       stream: _city,
       builder: (context, snapshot) {
         final city = snapshot.data;
+        _latestCity = city;
         return Scaffold(
           appBar: AppBar(
             title: Text(_castleNames[widget.castle - 1]),
@@ -66,17 +148,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                 IconButton(
                   tooltip: 'خريطة العالم',
                   icon: const Icon(Icons.public_outlined),
-                  onPressed: () => Navigator.push<void>(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => TribeWorldScreen(
-                        tribeId: widget.tribeId,
-                        tribeName: widget.tribeName,
-                        castle: widget.castle,
-                        canCommand: widget.isLeader,
-                      ),
-                    ),
-                  ),
+                  onPressed: _openWorld,
                 ),
             ],
           ),
@@ -127,7 +199,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
   Widget _beforeFounding() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Expanded(child: _CityMap(castle: widget.castle)),
+      Expanded(child: TribeCityMap(castle: widget.castle)),
       SafeArea(
         top: false,
         child: Padding(
@@ -149,28 +221,78 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Material(
-        color: Theme.of(context).colorScheme.surfaceContainer,
+        color: const Color(0xFF2B241C),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-          child: Text(_stockLabel(city.stock), textAlign: TextAlign.center),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 14,
+            runSpacing: 4,
+            children: [
+              Text(
+                _stockLabel(city.stock),
+                style: const TextStyle(color: Color(0xFFFFEAC5)),
+              ),
+              if (widget.isLeader)
+                _HarvestButton(
+                  city: city,
+                  enabled: !_busy,
+                  onPressed: () =>
+                      _perform(() => _service.harvest(widget.tribeId)),
+                  compact: true,
+                ),
+            ],
+          ),
         ),
       ),
       Expanded(
-        child: _CityMap(
+        child: TribeCityMap(
           castle: widget.castle,
           city: city,
-          onBuilding: (building) => _openBuilding(city, building),
+          onBuilding: (building) => _openBuilding(building),
         ),
       ),
-      if (widget.isLeader)
+      if (city.upgrade case final CityUpgrade upgrade)
         Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 14, 6),
-          child: _HarvestButton(
-            city: city,
-            enabled: !_busy,
-            onPressed: () => _perform(() => _service.harvest(widget.tribeId)),
-          ),
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+          child: _upgradeStatus(upgrade),
         ),
+      Material(
+        color: const Color(0xFF25201B),
+        child: Row(
+          children: [
+            for (final item in CitySection.values)
+              Expanded(
+                child: InkWell(
+                  onTap: () => _openSection(item),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 7),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          item.icon,
+                          color: const Color(0xFFECC780),
+                          size: 21,
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          item.label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Color(0xFFFFEAC5),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
     ],
   );
 
@@ -202,35 +324,76 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     ],
   );
 
-  Future<void> _openBuilding(TribeCity city, CityBuilding building) async {
-    final upgrade = await showModalBottomSheet<bool>(
+  Future<void> _openBuilding(CityBuilding building) async {
+    final stream = _service.watch(widget.tribeId);
+    final fromLevel = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
       builder: (sheet) => Directionality(
         textDirection: TextDirection.rtl,
         child: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: _buildBuilding(
-              city,
-              building,
-              onUpgrade: () => Navigator.pop(sheet, true),
-            ),
+          child: StreamBuilder<TribeCity?>(
+            initialData: _latestCity,
+            stream: stream,
+            builder: (context, snapshot) {
+              final city = snapshot.data;
+              if (city == null) return const SizedBox.shrink();
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _buildBuilding(
+                      city,
+                      building,
+                      onUpgrade: () =>
+                          Navigator.pop(sheet, city.level(building)),
+                    ),
+                    if (city.upgrade case final CityUpgrade upgrade)
+                      if (upgrade.building == building) _upgradeStatus(upgrade),
+                  ],
+                ),
+              );
+            },
           ),
         ),
       ),
     );
-    if (mounted && upgrade == true) await _upgrade(city, building);
+    if (mounted && fromLevel != null) await _upgrade(building, fromLevel);
   }
 
-  Future<void> _upgrade(TribeCity city, CityBuilding building) => _confirm(
-    'ترقية ${building.label}',
-    building.upgradeCost(city.level(building)),
-    () => _service.upgrade(
-      widget.tribeId,
-      building,
-      fromLevel: city.level(building),
-    ),
+  Future<void> _upgrade(CityBuilding building, int fromLevel) => _confirm(
+    'ترقية ${building.label} إلى المستوى ${fromLevel + 1}',
+    building.upgradeCost(fromLevel),
+    () => _service.upgrade(widget.tribeId, building, fromLevel: fromLevel),
+    duration: building.upgradeDuration(fromLevel),
+  );
+
+  Widget _upgradeStatus(CityUpgrade upgrade) => ValueListenableBuilder(
+    valueListenable: _clock,
+    builder: (context, now, _) {
+      final remaining = upgrade.remaining(now);
+      return Card(
+        child: ListTile(
+          dense: true,
+          leading: const Icon(Icons.construction_outlined),
+          title: Text(
+            '${upgrade.building.label} · إلى المستوى ${upgrade.nextLevel}',
+          ),
+          subtitle: Text(
+            remaining == Duration.zero
+                ? 'اكتمل وقت البناء'
+                : 'الوقت المتبقي ${_durationLabel(remaining)}',
+          ),
+          trailing: remaining == Duration.zero
+              ? TextButton(
+                  onPressed: () => _finishUpgrade(manual: true),
+                  child: const Text('تثبيت المستوى'),
+                )
+              : null,
+        ),
+      );
+    },
   );
 
   Widget _buildStock(TribeCity city) => Card(
@@ -279,15 +442,17 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       child: ListTile(
         title: Text(title),
         subtitle: Text(
-          'المستوى $level · $description'
+          'المستوى $level · $description\n'
+          'المستوى التالي ${level + 1} · ${_durationLabel(building.upgradeDuration(level))}\n'
+          '${_stockLabel(building.upgradeCost(level))}'
           '${widget.isLeader && upgradeLocked ? '\nالترقية تتطلب قاعة المدينة بالمستوى ${level + 1}' : ''}',
         ),
         trailing: widget.isLeader
             ? OutlinedButton(
                 onPressed: _busy || !city.canUpgrade(building)
                     ? null
-                    : onUpgrade ?? () => _upgrade(city, building),
-                child: const Text('ترقية'),
+                    : onUpgrade ?? () => _upgrade(building, level),
+                child: Text('ترقية إلى ${level + 1}'),
               )
             : null,
       ),
@@ -333,15 +498,18 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
   Future<void> _confirm(
     String title,
     CityStock cost,
-    Future<void> Function() action,
-  ) async {
+    Future<void> Function() action, {
+    required Duration duration,
+  }) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => Directionality(
         textDirection: TextDirection.rtl,
         child: AlertDialog(
           title: Text(title),
-          content: Text(_stockLabel(cost)),
+          content: Text(
+            '${_stockLabel(cost)}\nالمدة ${_durationLabel(duration)}',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -362,105 +530,13 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       '${stock.food} غذاء · ${stock.wood} خشب · ${stock.stone} حجر';
 }
 
-class _CityMap extends StatelessWidget {
-  const _CityMap({required this.castle, this.city, this.onBuilding});
-
-  final int castle;
-  final TribeCity? city;
-  final ValueChanged<CityBuilding>? onBuilding;
-
-  static const _locations = [
-    Offset(.50, .32),
-    Offset(.18, .28),
-    Offset(.80, .28),
-    Offset(.18, .70),
-    Offset(.18, .49),
-    Offset(.50, .80),
-    Offset(.80, .52),
-    Offset(.80, .73),
-  ];
-
-  @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: const Color(0xFF20192D),
-    child: LayoutBuilder(
-      builder: (context, bounds) {
-        final width = bounds.maxWidth > 680 ? 680.0 : bounds.maxWidth;
-        final size = bounds.maxHeight < width ? bounds.maxHeight : width;
-        return InteractiveViewer(
-          minScale: 1,
-          maxScale: 3,
-          boundaryMargin: const EdgeInsets.all(30),
-          child: Center(
-            child: SizedBox.square(
-              dimension: size,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: Image.asset(
-                        'assets/tribes/city-theme-$castle.webp',
-                        fit: BoxFit.cover,
-                        filterQuality: FilterQuality.medium,
-                        semanticLabel: 'خريطة القلعة',
-                      ),
-                    ),
-                  ),
-                  if (onBuilding != null)
-                    for (final building in CityBuilding.values)
-                      _buildingLabel(building, size),
-                ],
-              ),
-            ),
-          ),
-        );
-      },
-    ),
-  );
-
-  Widget _buildingLabel(CityBuilding building, double size) {
-    final point = _locations[building.index];
-    final width = size * .31;
-    final level = city!.level(building);
-    return Positioned(
-      left: point.dx * size - width / 2,
-      top: point.dy * size - 22,
-      width: width,
-      height: 44,
-      child: Semantics(
-        button: true,
-        label: '${building.label}، مستوى $level',
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => onBuilding!(building),
-          child: Center(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: const Color(0xF0242119),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: const Color(0xFFCFA862)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                child: Text(
-                  '${building.label} · $level',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFFFFEAC5),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
+String _durationLabel(Duration duration) {
+  final seconds = (duration.inMilliseconds / 1000).ceil();
+  final minutes = seconds ~/ 60;
+  final rest = seconds % 60;
+  return minutes == 0
+      ? '$rest ثانية'
+      : '$minutes د ${rest.toString().padLeft(2, '0')} ث';
 }
 
 class _CityIllustration extends StatelessWidget {
@@ -564,11 +640,13 @@ class _HarvestButton extends StatefulWidget {
     required this.city,
     required this.enabled,
     required this.onPressed,
+    this.compact = false,
   });
 
   final TribeCity city;
   final bool enabled;
   final VoidCallback onPressed;
+  final bool compact;
 
   @override
   State<_HarvestButton> createState() => _HarvestButtonState();
@@ -609,6 +687,8 @@ class _HarvestButtonState extends State<_HarvestButton> {
             ? 'المخزون ممتلئ'
             : remaining > 0
             ? 'الحصاد بعد $remaining ثانية'
+            : widget.compact
+            ? 'حصاد'
             : 'جمع الغذاء والخشب والحجر',
       ),
     );
