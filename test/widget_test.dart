@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/main.dart';
 import 'package:roqksa/screens/profile_screen.dart';
+import 'package:roqksa/widgets/burgundy_theme.dart';
 import 'package:roqksa/screens/game_screen.dart';
 import 'package:roqksa/screens/room_screen.dart';
 import 'package:roqksa/screens/home_screen.dart';
@@ -164,6 +165,10 @@ void main() {
     await tester.tap(find.byTooltip('تعديل الملف الشخصي'));
     await tester.pumpAndSettle();
 
+    final field = tester.element(find.byType(TextFormField).first);
+    expect(Theme.of(field).inputDecorationTheme.fillColor, BurgundyTheme.field);
+    expect(Theme.of(field).dialogTheme.backgroundColor, BurgundyTheme.panel);
+
     await tester.enterText(find.byType(TextFormField).first, 'س');
     await tester.tap(find.text('حفظ'));
     await tester.pumpAndSettle();
@@ -197,6 +202,16 @@ void main() {
     await tester.tap(find.text('محفظتي'));
     await tester.pumpAndSettle();
     expect(find.text('خدمة الرصيد والعمليات غير متاحة حالياً.'), findsOneWidget);
+    await tester.tap(find.text('حسناً'));
+    await tester.pumpAndSettle();
+
+    final more = find.text('المزيد من خيارات الحساب');
+    await tester.scrollUntilVisible(more, 180);
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+    expect(sheet.backgroundColor, BurgundyTheme.panel);
+    expect(find.text('المستوى'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
