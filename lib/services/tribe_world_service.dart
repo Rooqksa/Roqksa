@@ -55,6 +55,12 @@ class TribeMarch {
   int get travelSeconds => isAttack ? attackTravelSeconds : 20;
   int get totalUnits => units.values.fold(0, (total, count) => total + count);
   int elapsed(DateTime now) => now.difference(sentAt).inSeconds;
+
+  double progressAt(DateTime now) =>
+      (now.difference(sentAt).inMilliseconds / (travelSeconds * 1000)).clamp(
+        0.0,
+        1.0,
+      );
   bool canReplace(DateTime now) => isAttack
       ? resolved && elapsed(now) >= 90
       : resolved || elapsed(now) >= 600;

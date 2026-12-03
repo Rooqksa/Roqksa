@@ -30,7 +30,7 @@ class TribeMarchFormation extends StatefulWidget {
 
 class _TribeMarchFormationState extends State<TribeMarchFormation>
     with SingleTickerProviderStateMixin {
-  static const _atlas = AssetImage('assets/tribes/world-march-najd.webp');
+  static const _atlas = AssetImage('assets/tribes/world-march-directions.webp');
 
   late final AnimationController _frames = AnimationController(
     vsync: this,
@@ -243,7 +243,7 @@ class _MarchFormationPainter extends CustomPainter {
     if (distance == 0 || _troops.isEmpty) return;
     final current = frames == null ? now : DateTime.now();
     final elapsed = current.difference(march.sentAt).inMilliseconds / 1000;
-    final progress = elapsed / march.travelSeconds;
+    final progress = march.progressAt(current);
     if (progress <= 0 || progress >= 1) return;
 
     final direction = delta / distance;
@@ -254,6 +254,10 @@ class _MarchFormationPainter extends CustomPainter {
     // Compress the convoy at the gates without sending units beyond the route.
     final spread = math.min(1.0, edge / 85);
     final opacity = math.min(1.0, edge / 9);
+    // Horizontal routes use the side walk cycle. Sloped routes show the
+    // front or rear of the same unit without tilting its body on the map.
+    final sloped = delta.dy.abs() >= delta.dx.abs() * .65;
+    final directionRow = delta.dy > 0 ? 11 : 15;
     final flip = delta.dx < 0;
     final phaseTime = frames == null ? 0.0 : elapsed;
 
@@ -314,7 +318,10 @@ class _MarchFormationPainter extends CustomPainter {
       final troop = item.troop;
       final sprite = troop.sprite;
       final phase = (phaseTime * sprite.cyclesPerSecond + troop.phase) % 1;
-      final frame = sprite.firstFrame + (phase * sprite.frameCount).floor();
+      final frame = sloped
+          ? (directionRow + sprite.index) * _columns +
+                (phase * _columns).floor()
+          : sprite.firstFrame + (phase * sprite.frameCount).floor();
       final source = Rect.fromLTWH(
         (frame % _columns) * _cell,
         (frame ~/ _columns) * _cell,

@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
@@ -29,7 +30,8 @@ class TribeWorldScreen extends StatefulWidget {
   State<TribeWorldScreen> createState() => _TribeWorldScreenState();
 }
 
-class _TribeWorldScreenState extends State<TribeWorldScreen> {
+class _TribeWorldScreenState extends State<TribeWorldScreen>
+    with SingleTickerProviderStateMixin {
   final _service = const TribeWorldService();
   late final _city = const TribeCityService().watch(widget.tribeId);
   late final _castles = _service.castles();
@@ -40,6 +42,12 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   final _transform = TransformationController();
   final _clock = ValueNotifier(DateTime.now());
   late final Timer _ticker;
+  late final Ticker _cameraTicker;
+  Map<String, TribeMarch> _routes = const {};
+  String? _followingOrigin;
+  Duration _lastCameraFrame = Duration.zero;
+  bool _trackedMovingArmy = false;
+  bool _reduceCameraMotion = false;
   static const _terrainRepeat = 980.0;
   static const _citySpacing = 340.0;
   late final _attacks = _service.worldAttacks();
@@ -81,14 +89,74 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       );
   }
 
-  void _focusHome() => _focus(
-    _locations[widget.tribeId] ?? Offset(_sceneSize / 2, _sceneSize / 2),
-  );
+  void _focusHome() {
+    _stopFollowing();
+    _focus(
+      _locations[widget.tribeId] ?? Offset(_sceneSize / 2, _sceneSize / 2),
+    );
+  }
+
+  void _follow(String origin) {
+    _cameraTicker.stop();
+    _lastCameraFrame = Duration.zero;
+    _trackedMovingArmy = false;
+    _reduceCameraMotion = MediaQuery.disableAnimationsOf(context);
+    setState(() => _followingOrigin = origin);
+    _cameraTicker.start();
+  }
+
+  void _stopFollowing() {
+    if (_followingOrigin == null) return;
+    _cameraTicker.stop();
+    setState(() => _followingOrigin = null);
+  }
+
+  void _advanceCamera(Duration frame) {
+    final origin = _followingOrigin;
+    final march = _routes[origin];
+    final from = _locations[origin];
+    final to = _locations[march?.target];
+    final viewport = _viewport;
+    final now = DateTime.now();
+    final seconds = ((frame - _lastCameraFrame).inMicroseconds / 1000000).clamp(
+      0.0,
+      .05,
+    );
+    _lastCameraFrame = frame;
+    if (march == null ||
+        from == null ||
+        to == null ||
+        viewport == null ||
+        (march.progressAt(now) == 1 && !_trackedMovingArmy)) {
+      // Dispatch may succeed before its first snapshot reaches the map.
+      if (_trackedMovingArmy || frame >= const Duration(seconds: 4)) {
+        _stopFollowing();
+      }
+      return;
+    }
+
+    final progress = march.progressAt(now);
+    _trackedMovingArmy = true;
+    final center = Offset.lerp(from, to, progress)!;
+    final target = progress == 1 ? center : center - const Offset(0, 28);
+    final currentCenter = _transform.toScene(viewport.center(Offset.zero));
+    final currentScale = _transform.value.getMaxScaleOnAxis();
+    final followScale = (viewport.shortestSide / 240).clamp(1.05, 1.65);
+    final across = _reduceCameraMotion || progress == 1
+        ? 1.0
+        : 1 - math.exp(-6 * seconds);
+    _focus(
+      Offset.lerp(currentCenter, target, across)!,
+      scale: currentScale + (followScale - currentScale) * across,
+    );
+    if (progress == 1) _stopFollowing();
+  }
 
   void _select(WorldCastle castle, {bool focus = false}) {
     setState(() => _selectedId = castle.id);
     final target = _locations[castle.id];
     if (focus && target != null) {
+      _stopFollowing();
       _focus(target);
     }
   }
@@ -98,6 +166,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   @override
   void initState() {
     super.initState();
+    _cameraTicker = createTicker(_advanceCamera);
     _ticker = Timer.periodic(
       const Duration(milliseconds: 150),
       (_) => _clock.value = DateTime.now(),
@@ -107,6 +176,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   @override
   void dispose() {
     _ticker.cancel();
+    _cameraTicker.dispose();
     _clock.dispose();
     _transform.dispose();
     super.dispose();
@@ -157,9 +227,10 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       ),
     );
     if (mounted && accepted == true) {
-      await _perform(
-        () => _service.dispatch(widget.tribeId, target.id, MarchMode.attack),
-      );
+      await _perform(() async {
+        await _service.dispatch(widget.tribeId, target.id, MarchMode.attack);
+        if (mounted) _follow(widget.tribeId);
+      });
     }
   }
 
@@ -519,7 +590,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       if (previousViewport != viewport || previousHome != origin) {
         _viewport = viewport;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || _viewport != viewport) return;
+          if (!mounted || _viewport != viewport || _followingOrigin != null) {
+            return;
+          }
           if (previousViewport == null) {
             _focusHome();
             return;
@@ -539,6 +612,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
         });
       }
       final routes = {...attacks, if (march != null) widget.tribeId: march};
+      _routes = routes;
       final nearby = [...castles]
         ..sort((a, b) {
           final center = origin ?? Offset.zero;
@@ -558,6 +632,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
             minScale: .32,
             maxScale: 3,
             constrained: false,
+            onInteractionStart: (_) => _stopFollowing(),
             child: SizedBox.square(
               dimension: _sceneSize,
               child: Stack(
@@ -626,6 +701,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
             ),
           ),
           Positioned(
+            bottom: 78 + MediaQuery.paddingOf(context).bottom,
+            right: 12,
+            child: ValueListenableBuilder(
+              valueListenable: _clock,
+              builder: (context, now, _) =>
+                  _cameraControl(castles, routes, now),
+            ),
+          ),
+          Positioned(
             bottom: 8 + MediaQuery.paddingOf(context).bottom,
             right: 8,
             left: 8,
@@ -646,6 +730,56 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       );
     },
   );
+
+  Widget _cameraControl(
+    List<WorldCastle> castles,
+    Map<String, TribeMarch> routes,
+    DateTime now,
+  ) {
+    if (_followingOrigin != null) {
+      return FilledButton.tonalIcon(
+        onPressed: _stopFollowing,
+        icon: const Icon(Icons.stop_circle_outlined),
+        label: const Text('إيقاف المتابعة'),
+      );
+    }
+
+    final moving = [
+      for (final entry in routes.entries)
+        if (_locations.containsKey(entry.key) &&
+            _locations.containsKey(entry.value.target) &&
+            entry.value.progressAt(now) < 1)
+          entry.key,
+    ];
+    if (moving.isEmpty) return const SizedBox.shrink();
+    final names = {for (final castle in castles) castle.id: castle.name};
+    return MenuAnchor(
+      menuChildren: [
+        for (final id in moving)
+          MenuItemButton(
+            onPressed: () => _follow(id),
+            child: Text(
+              id == widget.tribeId
+                  ? (routes[id]!.isAttack ? 'جيشك' : 'كشّاف قبيلتك')
+                  : 'جيش ${names[id] ?? 'القبيلة'}',
+            ),
+          ),
+      ],
+      builder: (context, controller, _) => FilledButton.tonalIcon(
+        onPressed: () {
+          if (moving.length == 1) {
+            _follow(moving.single);
+          } else if (controller.isOpen) {
+            controller.close();
+          } else {
+            controller.open();
+          }
+        },
+        icon: const Icon(Icons.videocam_outlined),
+        label: const Text('متابعة المسيرة'),
+      ),
+    );
+  }
 
   Widget _marker(WorldCastle castle, Offset at) {
     final home = castle.id == widget.tribeId;
@@ -867,7 +1001,7 @@ class _MarchOverlay extends StatelessWidget {
         ],
       );
     }
-    final progress = (ageMs / finishMs).clamp(0.0, 1.0);
+    final progress = march.progressAt(now);
     final color = march.isAttack ? Colors.amberAccent : Colors.tealAccent;
     final center = Offset.lerp(from, to, progress)!;
     return Stack(
