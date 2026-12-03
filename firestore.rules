@@ -169,6 +169,22 @@ service cloud.firestore {
         && request.resource.data.visible is bool;
     }
 
+    match /users/{uid}/settings/inbox {
+      function hasInboxSubscription() {
+        let subscription = /databases/$(database)/documents/roomAppearanceSubscriptions/$(uid);
+        return roomAppearancesVisible()
+          && exists(subscription)
+          && get(subscription).data.activatedAt + duration.value(30, 'd') > request.time;
+      }
+
+      allow get: if isSelf(uid);
+      allow create, update: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['design'])
+        && request.resource.data.design is int
+        && (request.resource.data.design in [1, 7]
+          || (request.resource.data.design == 5 && hasInboxSubscription()));
+    }
+
     match /roomAppearanceSubscriptions/{uid} {
       allow get: if isSelf(uid) || isAppOwner();
       allow create: if isAppOwner()

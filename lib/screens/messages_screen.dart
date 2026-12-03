@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 
 import '../services/direct_chat_service.dart';
 import '../services/friends_service.dart';
+import '../services/room_appearance_service.dart';
+import '../widgets/burgundy_theme.dart';
 import '../widgets/friend_presence.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
@@ -49,169 +51,359 @@ class _Inbox extends StatefulWidget {
   State<_Inbox> createState() => _InboxState();
 }
 
+enum _InboxDesign {
+  official(
+    7,
+    'رسمي',
+    BurgundyTheme.background,
+    Color(0xFF340C16),
+    Color(0xFF602733),
+    false,
+  ),
+  free(
+    1,
+    'مجاني',
+    Color(0xFF280811),
+    Color(0xFF420F20),
+    Color(0xFFB5747A),
+    true,
+  ),
+  premium(
+    5,
+    'اشتراك شهري',
+    Color(0xFF2D0B0F),
+    Color(0xFF511921),
+    Color(0xFFA85E4D),
+    true,
+  );
+
+  const _InboxDesign(
+    this.number,
+    this.label,
+    this.background,
+    this.surface,
+    this.outline,
+    this.cards,
+  );
+
+  final int number;
+  final String label;
+  final Color background;
+  final Color surface;
+  final Color outline;
+  final bool cards;
+}
+
 class _InboxState extends State<_Inbox> {
   final _friends = FriendsService();
   late final _friendsList = _friends.watchFriends();
   late final _conversations = DirectChatService().conversations(widget.uid);
   final _profiles = <String, Future<Map<String, dynamic>?>>{};
 
-  static const _background = Color(0xFF151021);
-  static const _surface = Color(0xFF211A34);
-  static const _outline = Color(0xFF4A3E64);
-  static const _accent = Color(0xFFA77AFF);
-  static const _muted = Color(0xFFCEC2DF);
+  static const _accent = BurgundyTheme.rose;
+  static const _muted = BurgundyTheme.muted;
+  static const _ink = BurgundyTheme.ink;
+
+  final _appearance = const RoomAppearanceService();
+  late final _visibility = _appearance.visibility();
+  late final _subscription = _appearance.watch(widget.uid);
+  late final _preference = FirebaseFirestore.instance.doc(
+    'users/${widget.uid}/settings/inbox',
+  );
+  late final _preferences = _preference.snapshots();
   String _query = '';
   bool _unreadOnly = false;
+  bool _savingDesign = false;
 
-  @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: ColoredBox(
-      color: _background,
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
-            child: Row(
-              children: [
-                const Expanded(
-                  child: Text(
-                    'الرسائل',
-                    style: TextStyle(
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'رسالة جديدة والأصدقاء',
-                  color: const Color(0xFFE9BD68),
-                  icon: const Icon(Icons.edit_square, size: 28),
-                  onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
-                      builder: (_) =>
-                          FriendsScreen(onJoinRoom: widget.onJoinRoom),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: TextField(
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                prefixIcon: const Icon(Icons.search, color: _muted),
-                hintText: 'ابحث في الرسائل',
-                hintStyle: const TextStyle(color: _muted),
-                filled: true,
-                fillColor: _surface,
-                border: _searchBorder(_outline),
-                enabledBorder: _searchBorder(_outline),
-                focusedBorder: _searchBorder(_accent),
-              ),
-              onChanged: (value) =>
-                  setState(() => _query = value.trim().toLowerCase()),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: Wrap(
-                spacing: 8,
+  Future<void> _pickDesign(
+    _InboxDesign current,
+    bool premiumAvailable,
+    bool subscribed,
+  ) async {
+    final choice = await showModalBottomSheet<_InboxDesign>(
+      context: context,
+      backgroundColor: BurgundyTheme.panel,
+      shape: BurgundyTheme.sheetShape,
+      builder: (sheetContext) => Theme(
+        data: BurgundyTheme.of(sheetContext),
+        child: Directionality(
+          textDirection: TextDirection.rtl,
+          child: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  _filter('الكل', false),
-                  _filter('غير المقروءة', true),
+                  const Text(
+                    'تغيير الشكل',
+                    style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final design in _InboxDesign.values)
+                    if (design != _InboxDesign.premium || premiumAvailable)
+                      ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: design.surface,
+                          foregroundColor: _accent,
+                          child: Text(_arabicDigits('${design.number}')),
+                        ),
+                        title: Text(design.label),
+                        subtitle: design == _InboxDesign.premium && !subscribed
+                            ? const Text(
+                                'يتطلب اشتراك الأشكال الشهري المفعّل من المالك',
+                              )
+                            : null,
+                        trailing: design == current
+                            ? const Icon(Icons.check_circle_outline)
+                            : design == _InboxDesign.premium && !subscribed
+                            ? const Icon(Icons.lock_outline)
+                            : null,
+                        enabled: design != _InboxDesign.premium || subscribed,
+                        onTap: () => Navigator.of(sheetContext).pop(design),
+                      ),
                 ],
               ),
             ),
           ),
-          Expanded(
-            child: StreamBuilder(
-              stream: _conversations,
-              builder: (context, snapshot) {
-                final docs =
-                    (snapshot.data?.docs ?? const []).where((doc) {
-                      final data = doc.data();
-                      return data['lastMessageAt'] is Timestamp &&
-                          (!_unreadOnly ||
-                              DirectChatService.unreadFor(data, widget.uid) >
-                                  0);
-                    }).toList()..sort(
-                      (a, b) => (b.data()['lastMessageAt'] as Timestamp)
-                          .compareTo(a.data()['lastMessageAt'] as Timestamp),
-                    );
-                final showLinks = _query.isEmpty && !_unreadOnly;
-                return ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-                  itemCount:
-                      (docs.isEmpty ? 1 : docs.length) + (showLinks ? 1 : 0),
-                  itemBuilder: (context, index) {
-                    if (showLinks &&
-                        index == (docs.isEmpty ? 1 : docs.length)) {
-                      return Column(
-                        children: [_friendShortcuts(), _noticeLinks()],
-                      );
-                    }
-                    if (docs.isEmpty) {
-                      return Padding(
-                        padding: const EdgeInsets.all(20),
-                        child: Center(
-                          child: snapshot.hasError
-                              ? const Text('تعذر تحميل المحادثات.')
-                              : !snapshot.hasData
-                              ? const CircularProgressIndicator()
-                              : Text(
-                                  _unreadOnly
-                                      ? 'لا توجد رسائل غير مقروءة.'
-                                      : 'ابدأ محادثة من قائمة الأصدقاء.',
-                                ),
-                        ),
-                      );
-                    }
-                    final data = docs[index].data();
-                    final members = data['memberIds'] as List<dynamic>;
-                    final peer =
-                        members.firstWhere((uid) => uid != widget.uid)
-                            as String;
-                    final message = data['lastMessage'] as String? ?? '';
-                    final unread = DirectChatService.unreadFor(
-                      data,
-                      widget.uid,
-                    );
-                    final time = (data['lastMessageAt'] as Timestamp).toDate();
-                    return FutureBuilder(
-                      future: _profile(peer),
-                      builder: (context, profile) {
-                        final name =
-                            profile.data?['displayName'] as String? ?? 'صديق';
-                        final photo = profile.data?['photoUrl'] as String?;
-                        final memberId =
-                            profile.data?['memberId'] as String? ?? '';
-                        if (!name.toLowerCase().contains(_query) &&
-                            !message.toLowerCase().contains(_query) &&
-                            !memberId.toLowerCase().contains(_query)) {
-                          return const SizedBox.shrink();
-                        }
-                        return _messageCard(
-                          uid: peer,
-                          name: name,
-                          photo: photo,
-                          subtitle: message,
-                          time: _formatTime(time),
-                          unread: unread,
-                        );
-                      },
-                    );
-                  },
-                );
-              },
-            ),
+        ),
+      ),
+    );
+    if (choice == null || !mounted) return;
+
+    setState(() => _savingDesign = true);
+    try {
+      await _preference.set({'design': choice.number});
+    } on FirebaseException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر حفظ الشكل. حاول مرة أخرى.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingDesign = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: _preferences,
+    builder: (context, preference) => StreamBuilder<bool>(
+      stream: _visibility,
+      builder: (context, visibility) =>
+          StreamBuilder<RoomAppearanceSubscription>(
+            stream: _subscription,
+            builder: (context, subscription) {
+              final premiumAvailable =
+                  visibility.data == true && !visibility.hasError;
+              final subscribed =
+                  premiumAvailable &&
+                  !subscription.hasError &&
+                  (subscription.data?.active ?? false);
+              final design = switch (preference.data?.data()?['design']) {
+                1 => _InboxDesign.free,
+                5 when subscribed => _InboxDesign.premium,
+                _ => _InboxDesign.official,
+              };
+              return _buildInbox(context, design, premiumAvailable, subscribed);
+            },
           ),
-        ],
+    ),
+  );
+
+  Widget _buildInbox(
+    BuildContext context,
+    _InboxDesign design,
+    bool premiumAvailable,
+    bool subscribed,
+  ) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Theme(
+      data: BurgundyTheme.of(context),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: design.background,
+          image: design == _InboxDesign.free
+              ? const DecorationImage(
+                  image: AssetImage('assets/profile/burgundy-satin.webp'),
+                  alignment: Alignment.topCenter,
+                  fit: BoxFit.cover,
+                  opacity: 0.38,
+                )
+              : null,
+          gradient: RadialGradient(
+            center: Alignment.topLeft,
+            radius: 1.1,
+            colors: [design.surface, design.background],
+          ),
+        ),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 8),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'الرسائل',
+                      style: TextStyle(
+                        fontSize: 30,
+                        fontWeight: FontWeight.w800,
+                        color: _ink,
+                      ),
+                    ),
+                  ),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: _accent,
+                      side: BorderSide(color: design.outline),
+                      shape: const StadiumBorder(),
+                    ),
+                    icon: const Icon(Icons.person_add_alt_1_outlined, size: 19),
+                    label: const Text('إضافة شخص'),
+                    onPressed: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => FriendsScreen(
+                          onJoinRoom: widget.onJoinRoom,
+                          startAtAddFriend: true,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                style: const TextStyle(color: _ink),
+                decoration: InputDecoration(
+                  prefixIcon: const Icon(Icons.search, color: _muted),
+                  hintText: 'ابحث في الرسائل',
+                  hintStyle: const TextStyle(color: _muted),
+                  filled: true,
+                  fillColor: design.surface,
+                  border: _searchBorder(design.outline),
+                  enabledBorder: _searchBorder(design.outline),
+                  focusedBorder: _searchBorder(_accent),
+                ),
+                onChanged: (value) =>
+                    setState(() => _query = value.trim().toLowerCase()),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: Wrap(
+                  spacing: 8,
+                  children: [
+                    _filter(design, 'الكل', false),
+                    _filter(design, 'غير المقروءة', true),
+                    TextButton.icon(
+                      icon: const Icon(Icons.palette_outlined, size: 18),
+                      label: const Text('تغيير الشكل'),
+                      onPressed: _savingDesign
+                          ? null
+                          : () => _pickDesign(
+                              design,
+                              premiumAvailable,
+                              subscribed,
+                            ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: StreamBuilder(
+                stream: _conversations,
+                builder: (context, snapshot) {
+                  final docs =
+                      (snapshot.data?.docs ?? const []).where((doc) {
+                        final data = doc.data();
+                        return data['lastMessageAt'] is Timestamp &&
+                            (!_unreadOnly ||
+                                DirectChatService.unreadFor(data, widget.uid) >
+                                    0);
+                      }).toList()..sort(
+                        (a, b) => (b.data()['lastMessageAt'] as Timestamp)
+                            .compareTo(a.data()['lastMessageAt'] as Timestamp),
+                      );
+                  final showLinks = _query.isEmpty && !_unreadOnly;
+                  return ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    itemCount:
+                        (docs.isEmpty ? 1 : docs.length) + (showLinks ? 1 : 0),
+                    itemBuilder: (context, index) {
+                      if (showLinks &&
+                          index == (docs.isEmpty ? 1 : docs.length)) {
+                        return Column(
+                          children: [
+                            _friendShortcuts(design),
+                            _noticeLinks(design),
+                          ],
+                        );
+                      }
+                      if (docs.isEmpty) {
+                        return Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Center(
+                            child: snapshot.hasError
+                                ? const Text('تعذر تحميل المحادثات.')
+                                : !snapshot.hasData
+                                ? const CircularProgressIndicator()
+                                : Text(
+                                    _unreadOnly
+                                        ? 'لا توجد رسائل غير مقروءة.'
+                                        : 'ابدأ محادثة من قائمة الأصدقاء.',
+                                  ),
+                          ),
+                        );
+                      }
+                      final data = docs[index].data();
+                      final members = data['memberIds'] as List<dynamic>;
+                      final peer = members.firstWhere(
+                        (uid) => uid != widget.uid,
+                      ) as String;
+                      final message = data['lastMessage'] as String? ?? '';
+                      final unread = DirectChatService.unreadFor(
+                        data,
+                        widget.uid,
+                      );
+                      final time = (data['lastMessageAt'] as Timestamp)
+                          .toDate();
+                      return FutureBuilder(
+                        future: _profile(peer),
+                        builder: (context, profile) {
+                          final name =
+                              profile.data?['displayName'] as String? ?? 'صديق';
+                          final photo = profile.data?['photoUrl'] as String?;
+                          final memberId =
+                              profile.data?['memberId'] as String? ?? '';
+                          if (!name.toLowerCase().contains(_query) &&
+                              !message.toLowerCase().contains(_query) &&
+                              !memberId.toLowerCase().contains(_query)) {
+                            return const SizedBox.shrink();
+                          }
+                          return _messageCard(
+                            design: design,
+                            uid: peer,
+                            name: name,
+                            photo: photo,
+                            subtitle: message,
+                            time: _formatTime(time),
+                            unread: unread,
+                          );
+                        },
+                      );
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     ),
   );
@@ -221,18 +413,18 @@ class _InboxState extends State<_Inbox> {
     borderSide: BorderSide(color: color),
   );
 
-  Widget _filter(String label, bool unreadOnly) {
+  Widget _filter(_InboxDesign design, String label, bool unreadOnly) {
     final selected = _unreadOnly == unreadOnly;
     return ChoiceChip(
       label: Text(label),
       selected: selected,
       showCheckmark: false,
       selectedColor: _accent,
-      backgroundColor: _surface,
-      side: BorderSide(color: selected ? _accent : _outline),
+      backgroundColor: design.surface,
+      side: BorderSide(color: selected ? _accent : design.outline),
       shape: const StadiumBorder(),
       labelStyle: TextStyle(
-        color: selected ? _background : _muted,
+        color: selected ? design.background : _muted,
         fontWeight: FontWeight.w700,
       ),
       onSelected: (_) => setState(() => _unreadOnly = unreadOnly),
@@ -255,6 +447,7 @@ class _InboxState extends State<_Inbox> {
   }
 
   Widget _messageCard({
+    required _InboxDesign design,
     required String uid,
     required String name,
     required String? photo,
@@ -262,10 +455,15 @@ class _InboxState extends State<_Inbox> {
     String? time,
     int unread = 0,
   }) => Padding(
-    padding: const EdgeInsets.only(bottom: 8),
+    padding: EdgeInsets.only(bottom: design.cards ? 8 : 0),
     child: Material(
-      color: _surface,
-      borderRadius: BorderRadius.circular(19),
+      color: design.cards ? design.surface : Colors.transparent,
+      shape: design.cards
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(19),
+              side: BorderSide(color: design.outline),
+            )
+          : Border(bottom: BorderSide(color: design.outline)),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => Navigator.of(context).push<void>(
@@ -285,11 +483,11 @@ class _InboxState extends State<_Inbox> {
                 children: [
                   CircleAvatar(
                     radius: 26,
-                    backgroundColor: _outline,
+                    backgroundColor: design.outline,
                     foregroundImage: photo != null && photo.isNotEmpty
                         ? NetworkImage(photo)
                         : null,
-                    child: const Icon(Icons.person_outline, color: _muted),
+                    child: const Icon(Icons.person_outline, color: _ink),
                   ),
                   PositionedDirectional(
                     start: 2,
@@ -308,7 +506,7 @@ class _InboxState extends State<_Inbox> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        color: Colors.white,
+                        color: _ink,
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
                       ),
@@ -342,13 +540,13 @@ class _InboxState extends State<_Inbox> {
                         padding: const EdgeInsets.symmetric(horizontal: 5),
                         alignment: Alignment.center,
                         decoration: const ShapeDecoration(
-                          color: Color(0xFF8452DE),
+                          color: _accent,
                           shape: StadiumBorder(),
                         ),
                         child: Text(
                           _arabicDigits(unread > 99 ? '99+' : '$unread'),
                           style: const TextStyle(
-                            color: Colors.white,
+                            color: BurgundyTheme.background,
                             fontSize: 12,
                             fontWeight: FontWeight.w700,
                           ),
@@ -366,8 +564,8 @@ class _InboxState extends State<_Inbox> {
     ),
   );
 
-  Widget _noticeLinks() => Card(
-    color: _surface,
+  Widget _noticeLinks(_InboxDesign design) => Card(
+    color: design.surface,
     margin: const EdgeInsets.only(top: 10, bottom: 8),
     clipBehavior: Clip.antiAlias,
     child: Column(
@@ -377,7 +575,7 @@ class _InboxState extends State<_Inbox> {
             const Divider(height: 1, indent: 62, endIndent: 16),
           ListTile(
             leading: CircleAvatar(
-              backgroundColor: _outline,
+              backgroundColor: design.outline,
               foregroundColor: _accent,
               child: Icon(kind.icon),
             ),
@@ -400,7 +598,7 @@ class _InboxState extends State<_Inbox> {
     ),
   );
 
-  Widget _friendShortcuts() => StreamBuilder(
+  Widget _friendShortcuts(_InboxDesign design) => StreamBuilder(
     stream: _friendsList,
     builder: (context, snapshot) {
       final friends = snapshot.data?.docs.take(12).toList();
@@ -421,6 +619,7 @@ class _InboxState extends State<_Inbox> {
             FutureBuilder(
               future: _profile(friend.id),
               builder: (context, profile) => _messageCard(
+                design: design,
                 uid: friend.id,
                 name: profile.data?['displayName'] as String? ?? 'صديق',
                 photo: profile.data?['photoUrl'] as String?,
