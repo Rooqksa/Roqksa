@@ -20,7 +20,7 @@ import '../widgets/room_member_avatar.dart';
 import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
 import '../widgets/room_thumbnail.dart';
-import '../widgets/tribe_profile_section.dart';
+import '../widgets/room_tribe_badge.dart';
 import 'public_profile_screen.dart';
 import 'game_screen.dart';
 import 'mic_subscription_screen.dart';
@@ -927,10 +927,8 @@ class _RoomScreenState extends State<RoomScreen> {
                         Flexible(
                           child: Padding(
                             padding: const EdgeInsetsDirectional.only(end: 6),
-                            child: TribeProfileSection(
+                            child: RoomTribeBadge(
                               uid: host,
-                              compact: true,
-                              roomHeader: true,
                               onOpenTribe: widget.onBrowse == null ? null :
                                 (id) => widget.onBrowse!(TribeScreen(id: id)),
                             ),

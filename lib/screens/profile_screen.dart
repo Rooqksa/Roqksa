@@ -8,7 +8,6 @@ import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
 import 'mic_subscription_screen.dart';
 import '../services/friends_service.dart';
-import '../widgets/tribe_profile_section.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.onJoinRoom});
@@ -328,11 +327,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                     ],
                   ),
-                  if (_currentUser case final user?)
-                    Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: TribeProfileSection(uid: user.uid, canCreate: true),
-                    ),
                   const SizedBox(height: 12),
                   Align(
                     alignment: Alignment.centerRight,

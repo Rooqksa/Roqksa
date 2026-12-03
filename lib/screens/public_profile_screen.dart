@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import '../services/friends_service.dart';
 import '../services/profile_visit_service.dart';
 import '../widgets/room_member_avatar.dart';
-import '../widgets/tribe_profile_section.dart';
 
 class PublicProfileScreen extends StatefulWidget {
   const PublicProfileScreen({
@@ -130,8 +129,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                 if (bio.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(bio)),
                 if (country != null && country.isNotEmpty)
                   Padding(padding: const EdgeInsets.only(top: 6), child: Text(country)),
-                const SizedBox(height: 10),
-                TribeProfileSection(uid: widget.userId),
                 if (widget.roomName case final String room)
                   Card(child: ListTile(
                     leading: const Icon(Icons.graphic_eq_rounded),
