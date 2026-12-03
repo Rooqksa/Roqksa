@@ -5,7 +5,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
-import '../services/tribe_world_service.dart';
 import '../widgets/tribe_city_map.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_world_screen.dart';

@@ -1085,6 +1085,24 @@ test('tribe city validates creation, resource collection, building tiers and res
   await assertSucceeds(updateDoc(city, offer));
   await assertFails(updateDoc(city, offer));
   await assertFails(updateDoc(city, startUpgrade('hall', 2, -52, -42, 100)));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), path), {
+      stock: {food: 300, wood: 300, stone: 300},
+    });
+  });
+  await assertSucceeds(updateDoc(city, startUpgrade('hall', 2, 120, 160, 200)));
+  const hall3 = {...hall2, hall: 3, stable: 2};
+  const finishHallThree = () => {
+    const batch = writeBatch(leader);
+    batch.update(city, finishUpgrade('hall', hall3));
+    batch.update(doc(leader, marker), {hallLevel: 3});
+    return batch.commit();
+  };
+  await ageUpgrade(31);
+  await assertFails(finishHallThree());
+  await ageUpgrade(61);
+  await assertSucceeds(finishHallThree());
+
 
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await updateDoc(doc(context.firestore(), path), {

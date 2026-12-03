@@ -46,7 +46,7 @@ class _TribeCityMapState extends State<TribeCityMap> {
     final scale =
         zoom ??
         math.max(viewport.width / 500, viewport.height / 600).clamp(.45, 1.65);
-    _camera.value = Matrix4.diagonal3Values(scale, scale, 1)
+    _camera.value = Matrix4.diagonal3Values(scale, scale, scale)
       ..setTranslationRaw(
         center.dx - point.dx * scale,
         center.dy - point.dy * scale,

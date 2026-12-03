@@ -52,6 +52,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(camera.value.getMaxScaleOnAxis(), greaterThan(initialScale));
 
+    await tester.tap(find.byTooltip('إبعاد'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('إبعاد'));
+    await tester.pumpAndSettle();
+    expect(camera.value.getMaxScaleOnAxis(), lessThan(initialScale));
+
     await tester.tap(find.byTooltip('توسيط القلعة'));
     await tester.pumpAndSettle();
     expect(camera.value.getMaxScaleOnAxis(), closeTo(initialScale, 0.001));
