@@ -21,6 +21,9 @@ import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
 import '../widgets/room_thumbnail.dart';
 import '../widgets/room_tribe_badge.dart';
+import '../widgets/room_appearance.dart';
+import '../services/room_appearance_service.dart';
+import 'room_appearance_screen.dart';
 import 'public_profile_screen.dart';
 import 'game_screen.dart';
 import 'mic_subscription_screen.dart';
@@ -60,6 +63,10 @@ class _RoomScreenState extends State<RoomScreen> {
   final _speaking = <int, Timer>{};
   final _micStyles = <String, Stream<({int design, int? rgb})?>>{};
   late final _subscriptionVisible = const MicStyleService().visibility();
+  late final _appearanceVisible = const RoomAppearanceService().visibility();
+  late final _appearanceSubscription = _inboxUid == null
+      ? null
+      : const RoomAppearanceService().watch(_inboxUid);
   final _rtcUids = <String, int>{};
   final _chatMembers = <String, Future<({String? photo, int? vip, Tribe? tribe})>>{};
   bool _movingSeat = false;
@@ -845,11 +852,29 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return StreamBuilder<bool>(
+      stream: _inboxUid == null ? null : _appearanceVisible,
+      builder: (context, visibility) => StreamBuilder<RoomAppearanceSubscription>(
+        stream: visibility.data == true && !visibility.hasError
+            ? _appearanceSubscription : null,
+        builder: (context, snapshot) {
+          final subscription = snapshot.data;
+          final design = visibility.data == true && !visibility.hasError &&
+                  !snapshot.hasError && subscription?.active == true
+              ? subscription!.design : officialRoomAppearance;
+          return _buildRoom(design);
+        },
+      ),
+    );
+  }
+
+  Widget _buildRoom(int design) {
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final appearance = RoomAppearance.designs[design - 1];
     return Scaffold(
-      backgroundColor: const Color(0xFF17162C),
+      backgroundColor: appearance.surface,
       body: Stack(fit: StackFit.expand, children: [
-        const _RoomBackdrop(),
+        _RoomBackdrop(design: design, surface: appearance.surface),
         SafeArea(
           child: LayoutBuilder(builder: (context, viewport) => Column(children: [
             _roomHeader(),
@@ -858,8 +883,8 @@ class _RoomScreenState extends State<RoomScreen> {
                 height: math.min(430.0, viewport.maxHeight * .54),
                 child: _seatsArea(),
               ),
-            Expanded(child: _chatArea()),
-            _roomControls(),
+            Expanded(child: _chatArea(appearance)),
+            _roomControls(appearance),
           ])),
         ),
       ]),
@@ -1604,7 +1629,7 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _roomMessage(Map<String, dynamic> data) {
+  Widget _roomMessage(Map<String, dynamic> data, RoomAppearance appearance) {
     final uid = data['senderId'];
     final name = data['senderName'] as String?;
     if (data['kind'] == 'entry' && name != null) {
@@ -1638,7 +1663,7 @@ class _RoomScreenState extends State<RoomScreen> {
     if (uid is! String || name == null) {
       return Align(
         alignment: Alignment.centerRight,
-        child: _messageBubble(text),
+        child: _messageBubble(text, appearance),
       );
     }
 
@@ -1670,8 +1695,8 @@ class _RoomScreenState extends State<RoomScreen> {
                       runSpacing: 3,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(name, style: const TextStyle(
-                          color: Color(0xFFB1EFE3), fontWeight: FontWeight.w800, fontSize: 15)),
+                        Text(name, style: TextStyle(
+                          color: appearance.accent, fontWeight: FontWeight.w800, fontSize: 15)),
                         if (vip != null)
                           DecoratedBox(
                             decoration: BoxDecoration(
@@ -1694,7 +1719,7 @@ class _RoomScreenState extends State<RoomScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    _messageBubble(text),
+                    _messageBubble(text, appearance),
                   ],
                 )),
               ],
@@ -1705,17 +1730,18 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Widget _messageBubble(String text) => Container(
+  Widget _messageBubble(String text, RoomAppearance appearance) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
     decoration: BoxDecoration(
-      color: const Color(0xE82B2236),
-      borderRadius: BorderRadius.circular(12),
+      color: appearance.surface.withValues(alpha: .87),
+      border: Border.all(color: appearance.accent.withValues(alpha: .55)),
+      borderRadius: BorderRadius.circular(18),
     ),
     child: Text(text, textDirection: TextDirection.rtl,
       style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.34)),
   );
 
-  Widget _chatArea() => _hasSharedChat && _roomMessages == null
+  Widget _chatArea(RoomAppearance appearance) => _hasSharedChat && _roomMessages == null
       ? Center(child: TextButton(onPressed: _joinRoomPresence, child: const Text('تحميل محادثة الروم')))
       : StreamBuilder(
     stream: _roomMessages,
@@ -1734,7 +1760,7 @@ class _RoomScreenState extends State<RoomScreen> {
         itemCount: _roomMessages == null ? _localMessages.length : docs.length,
         itemBuilder: (context, index) => _roomMessage(_roomMessages == null
             ? {'text': _localMessages[_localMessages.length - 1 - index]}
-            : docs[index].data()),
+            : docs[index].data(), appearance),
       );
     },
   );
@@ -1753,7 +1779,7 @@ class _RoomScreenState extends State<RoomScreen> {
         : 'تشغيل الصوت';
   }
 
-  Widget _roomControls() => ListenableBuilder(
+  Widget _roomControls(RoomAppearance appearance) => ListenableBuilder(
     listenable: Listenable.merge([_messageFocus, messageController]),
     builder: (context, _) => Directionality(
       textDirection: TextDirection.rtl,
@@ -1761,9 +1787,9 @@ class _RoomScreenState extends State<RoomScreen> {
         padding: const EdgeInsets.fromLTRB(9, 4, 9, 8),
         child: DecoratedBox(
           decoration: BoxDecoration(
-            color: const Color(0xEC15151F),
+            color: appearance.surface.withValues(alpha: .92),
             borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: const Color(0x44D7B3AC)),
+            border: Border.all(color: appearance.accent.withValues(alpha: .3)),
           ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
@@ -1799,7 +1825,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 style: const TextStyle(color: Colors.white, fontSize: 16),
                 decoration: InputDecoration(
                   counterText: '',
-                  hintText: !_hasSharedChat ? 'دردشة محلية…' : 'اكتب في الروم…',
+                  hintText: !_hasSharedChat ? 'دردشة محلية…' : 'قل شيئًا…',
                   hintStyle: const TextStyle(color: Colors.white70, fontSize: 14),
                   filled: true,
                   fillColor: const Color(0x432C2637),
@@ -1815,7 +1841,7 @@ class _RoomScreenState extends State<RoomScreen> {
                 _roomButton(
                   Icons.send_rounded, 'إرسال إلى الروم',
                   _sendingRoomMessage || (_hasSharedChat && _roomMessages == null) ? null : sendMessage,
-                  color: const Color(0xFFACEEE1),
+                  color: appearance.accent,
                 )
               else ...[
                 _roomButton(Icons.more_horiz_rounded, 'الأدوات والألعاب', _toolsSheet),
@@ -2504,6 +2530,29 @@ class _RoomScreenState extends State<RoomScreen> {
 
   void _roomMenu() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
     builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+      if (_currentUser case final User user)
+        StreamBuilder<bool>(
+          stream: _appearanceVisible,
+          builder: (context, snapshot) => snapshot.data == true && !snapshot.hasError
+              ? ListTile(
+                  leading: const Icon(Icons.palette_outlined, color: aqua),
+                  title: const Text('تغيير الشكل'),
+                  trailing: const Icon(Icons.workspace_premium_outlined),
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    final page = RoomAppearanceScreen(uid: user.uid);
+                    final browse = widget.onBrowse;
+                    if (browse != null) {
+                      unawaited(browse(page));
+                    } else {
+                      unawaited(Navigator.of(this.context).push<void>(
+                        MaterialPageRoute(builder: (_) => page),
+                      ));
+                    }
+                  },
+                )
+              : const SizedBox.shrink(),
+        ),
       if (_currentUser != null && _roomData?['active'] == true &&
           (_roomData?['visibility'] == 'public' || _roomData?['hostId'] == _currentUser?.uid))
         ListTile(
@@ -2540,23 +2589,26 @@ class _RoomScreenState extends State<RoomScreen> {
 }
 
 class _RoomBackdrop extends StatelessWidget {
-  const _RoomBackdrop();
+  const _RoomBackdrop({required this.design, required this.surface});
+
+  final int design;
+  final Color surface;
 
   @override
   Widget build(BuildContext context) => Stack(fit: StackFit.expand, children: [
     Image.asset(
-      'assets/rooms/evening-valley.webp',
+      RoomAppearance.backdrop(design),
       fit: BoxFit.cover,
-      alignment: Alignment.bottomCenter,
+      alignment: Alignment.center,
       excludeFromSemantics: true,
     ),
-    const DecoratedBox(
+    DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x52171430), Color(0x20171A29), Color(0xCB121019)],
-          stops: [0, .62, 1],
+          colors: [surface.withValues(alpha: .14), Colors.transparent, surface.withValues(alpha: .92)],
+          stops: const [0, .56, 1],
         ),
       ),
     ),

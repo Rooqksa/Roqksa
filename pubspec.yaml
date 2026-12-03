@@ -28,4 +28,5 @@ flutter:
   assets:
     - assets/rooms/evening-valley.webp
     - assets/rooms/popular/
+    - assets/rooms/appearances/
     - assets/tribes/

@@ -1231,3 +1231,34 @@ test('tribe world registers real castles and enforces private timed scouts and v
   await seed((db) => updateDoc(doc(db, missionPath), {sentAt: new Date(Date.now() - 91000)}));
   await assertSucceeds(setDoc(mission, scout));
 });
+
+test('room appearance designs require an active 30-day entitlement and owner visibility', async () => {
+  const owner = testEnv.authenticatedContext('appearance-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('appearance-member').firestore();
+  const other = testEnv.authenticatedContext('appearance-other').firestore();
+  const subscription = 'roomAppearanceSubscriptions/appearance-member';
+  const config = 'appConfig/roomAppearances';
+  const selection = doc(member, subscription);
+
+  await assertFails(setDoc(selection, {activatedAt: serverTimestamp()}));
+  await assertFails(setDoc(doc(member, config), {visible: false}));
+  await assertSucceeds(setDoc(doc(owner, subscription), {activatedAt: serverTimestamp()}));
+  await assertFails(getDoc(doc(other, subscription)));
+  await assertFails(updateDoc(selection, {design: 8}));
+  await assertSucceeds(updateDoc(selection, {design: 6}));
+  await assertFails(updateDoc(selection, {design: 2, activatedAt: serverTimestamp()}));
+
+  await assertSucceeds(setDoc(doc(owner, config), {visible: false}));
+  await assertFails(updateDoc(selection, {design: 2}));
+  await assertSucceeds(setDoc(doc(owner, config), {visible: true}));
+  await assertSucceeds(updateDoc(selection, {design: 2}));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), subscription), {
+      activatedAt: Timestamp.fromMillis(Date.now() - 31 * 86400000),
+    });
+  });
+  await assertFails(updateDoc(selection, {design: 7}));
+  await assertSucceeds(updateDoc(doc(owner, subscription), {activatedAt: serverTimestamp()}));
+  await assertSucceeds(updateDoc(selection, {design: 7}));
+});
