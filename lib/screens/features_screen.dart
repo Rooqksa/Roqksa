@@ -1,6 +1,8 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import '../widgets/burgundy_theme.dart';
+import 'bubbles_screen.dart';
 import 'game_screen.dart';
 import 'admin_permissions_screen.dart';
 
@@ -12,8 +14,8 @@ class FeaturesScreen extends StatefulWidget {
 }
 
 class _FeaturesScreenState extends State<FeaturesScreen> {
-  static const bg = Color(0xFF101C2B);
-  static const surface = Color(0xFF192A3B);
+  static const bg = BurgundyTheme.background;
+  static const surface = BurgundyTheme.panel;
   static const gold = Color(0xFFFFC86B);
   static const turquoise = Color(0xFF27D7D0);
 
@@ -51,13 +53,13 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
     ('الأمان والخصوصية', 'مصادقة وصلاحيات وبلاغات وحظر وحماية الحساب والمعاملات', Icons.shield_rounded),
   ];
 
-  final games = const [
-    _GameInfo(name: 'كيرم', subtitle: 'تحدَّ أصدقاءك في لعبة الكيرم', icon: Icons.sports_esports_rounded, color: Color(0xFFE8A45B)),
-    _GameInfo(name: 'لودو', subtitle: 'سباق الحظ والذكاء بين الأصدقاء', icon: Icons.casino_rounded, color: Color(0xFF67C6A3)),
-    _GameInfo(name: 'جاكارو مجنونة', subtitle: 'نسخة مليئة بالمفاجآت والتحديات', icon: Icons.bolt_rounded, color: Color(0xFFE879A5)),
-    _GameInfo(name: 'جاكارو عادية', subtitle: 'النسخة الكلاسيكية مع الأصدقاء', icon: Icons.style_rounded, color: Color(0xFF7FA9E8)),
-    _GameInfo(name: 'كاندي', subtitle: 'لعبة خفيفة وتحديات ممتعة', icon: Icons.emoji_events_rounded, color: Color(0xFFB68BE8)),
-    _GameInfo(name: 'من سيربح المليون؟', subtitle: 'أسئلة متنوعة ومنافسة على القمة', icon: Icons.quiz_rounded, color: gold),
+  static const games = [
+    (name: 'لودو', art: 'ludo', index: 1),
+    (name: 'كيرم', art: 'carrom', index: 0),
+    (name: 'جاكارو عادية', art: 'jackaroo', index: 3),
+    (name: 'جاكارو مجنونة', art: 'jackaroo-crazy', index: 2),
+    (name: 'تحدي المليون', art: 'million', index: 5),
+    (name: 'فقاعات', art: 'bubbles', index: null),
   ];
 
   Color vipColor(int n) {
@@ -93,31 +95,48 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
         children: [
           Icon(icon, color: gold),
           const SizedBox(width: 8),
-          Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          Flexible(child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
         ],
       );
 
   @override
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
-        child: Container(
-          color: bg,
+        child: DecoratedBox(
+          decoration: const BoxDecoration(
+            color: bg,
+            image: DecorationImage(
+              image: AssetImage('assets/profile/burgundy-satin.webp'),
+              fit: BoxFit.cover,
+              alignment: Alignment.topCenter,
+              opacity: .5,
+            ),
+          ),
           child: SafeArea(
             top: false,
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(14, 16, 14, 96),
               children: [
-                const Text('مجتمع 3ynksa', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900)),
-                const SizedBox(height: 18),
-                heading('الألعاب الجماعية', Icons.sports_esports_rounded),
-                const SizedBox(height: 6),
+                const Center(child: Icon(Icons.workspace_premium_outlined, color: gold, size: 32)),
+                const SizedBox(height: 4),
                 const Text(
-                  'اضغط على أي لعبة لتجربة نسخة محلية قابلة للعب. اللعب مع الأصدقاء أونلاين سيُفعّل بعد تجهيز خادم الألعاب.',
-                  style: TextStyle(color: Colors.white60, fontSize: 12),
+                  'الألعاب والمزيد',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: BurgundyTheme.ink, fontSize: 31, fontWeight: FontWeight.w900),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                const Divider(color: BurgundyTheme.line, indent: 44, endIndent: 44),
+                const SizedBox(height: 10),
                 _buildGamesGrid(),
-                const SizedBox(height: 22),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => _openGame('كاندي', 4),
+                    label: const Text('كاندي', style: TextStyle(color: gold)),
+                    icon: const Icon(Icons.emoji_food_beverage_outlined, color: gold),
+                  ),
+                ),
+                const SizedBox(height: 16),
                 heading('جميع خدمات Roqksa', Icons.apps_rounded),
                 const SizedBox(height: 6),
                 const Text('هذه خارطة الوظائف المعتمدة؛ تظهر هنا للتوضيح، وتُفعّل الخدمات تدريجياً بعد ربط الخوادم وقواعد البيانات.', style: TextStyle(color: Colors.white60, fontSize: 12)),
@@ -142,7 +161,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
                     contentPadding: EdgeInsets.zero,
                     leading: const CircleAvatar(child: Icon(Icons.person)),
                     title: Row(children: [
-                      Text(v['name'] as String),
+                      Flexible(child: Text(v['name'] as String)),
                       const SizedBox(width: 8),
                       vip(v['vip'] as int),
                     ]),
@@ -250,55 +269,68 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
         )).toList(),
       );
 
+  void _openGame(String name, int? index) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => index == null
+            ? const BubblesScreen()
+            : GameScreen(gameName: name, gameIndex: index),
+      ),
+    );
+  }
+
   Widget _buildGamesGrid() => GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: games.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          childAspectRatio: 1.18,
-          crossAxisSpacing: 10,
-          mainAxisSpacing: 10,
-        ),
-        itemBuilder: (context, index) {
-          final game = games[index];
-          return Material(
-            color: surface,
-            borderRadius: BorderRadius.circular(16),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => GameScreen(gameName: game.name, gameIndex: index))),
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    itemCount: games.length,
+    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 242,
+      childAspectRatio: 1.15,
+      crossAxisSpacing: 9,
+      mainAxisSpacing: 9,
+    ),
+    itemBuilder: (context, index) {
+      final game = games[index];
+      final shape = RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(17),
+        side: const BorderSide(color: gold),
+      );
+      return Material(
+        color: surface,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: Ink.image(
+          image: AssetImage('assets/games/${game.art}.webp'),
+          fit: BoxFit.cover,
+          child: InkWell(
+            onTap: () => _openGame(game.name, game.index),
+            child: Align(
+              alignment: Alignment.bottomCenter,
               child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(children: [
-                      Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: game.color.withValues(alpha: .16),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(game.icon, color: game.color),
-                      ),
-                      const Spacer(),
-                      const Icon(Icons.play_circle_fill_rounded, color: turquoise, size: 24),
-                    ]),
-                    const Spacer(),
-                    Text(game.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14)),
-                    const SizedBox(height: 4),
-                    Text(game.subtitle, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white54, fontSize: 10)),
-                  ],
+                padding: const EdgeInsets.all(7),
+                child: DecoratedBox(
+                  decoration: const ShapeDecoration(
+                    color: Color(0xF4540F19),
+                    shape: StadiumBorder(side: BorderSide(color: gold)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                    child: Text(
+                      game.name,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: BurgundyTheme.ink, fontWeight: FontWeight.w800),
+                    ),
+                  ),
                 ),
               ),
             ),
-          );
-        },
+          ),
+        ),
       );
+    },
+  );
 
   Future<void> addPost() async {
     final c = TextEditingController();
@@ -322,18 +354,4 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
       setState(() => posts.insert(0, {'name': 'أنا', 'vip': 1, 'text': value, 'likes': 0}));
     }
   }
-}
-
-class _GameInfo {
-  const _GameInfo({
-    required this.name,
-    required this.subtitle,
-    required this.icon,
-    required this.color,
-  });
-
-  final String name;
-  final String subtitle;
-  final IconData icon;
-  final Color color;
 }
