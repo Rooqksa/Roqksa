@@ -24,7 +24,7 @@ class TribeBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final color = _colors[tribe.level - 1];
+    final color = tribe.level == 0 ? const Color(0xFF475569) : _colors[tribe.level - 1];
     if (roomHeader) return _roomBadge(color);
     final title = leader ? 'قائد القبيلة' : 'القبيلة';
     final radius = BorderRadius.circular(compact ? 8 : 18);

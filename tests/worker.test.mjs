@@ -309,3 +309,85 @@ test('tribe membership appears on profiles only after leader approval', async ()
   await call('leave', 'visitor', {id: tribe.id});
   assert.equal((await call('profile', 'viewer', {uid: 'visitor'})).tribe, null);
 });
+
+test('launch reset requires owner confirmation and resumes using the committed cursor', async () => {
+  const {handleLaunchReset, launchResetStore} = await import('../cloudflare/launch-reset.js');
+  const project = 'demo-roqksa';
+  const root = `projects/${project}/databases/(default)/documents/`;
+  const marker = root + 'ownerAudit/launch-reset-v1';
+  const int = (value) => ({integerValue: String(value)});
+  const str = (value) => ({stringValue: value});
+  const documents = new Map();
+  let sequence = 0;
+  let conflict = false;
+  function seed(path, fields) {
+    const name = root + path;
+    documents.set(name, {name, fields, updateTime: String(++sequence)});
+  }
+  for (let i = 0; i < 81; i++) {
+    seed('users/member-' + String(i).padStart(3, '0'), {vipLevel: int(8), displayName: str('عضو')});
+  }
+  seed('publicProfiles/owner', {vipLevel: int(5), bio: str('نبذة')});
+  seed('wallets/owner', {coins: int(173), currency: str('coins')});
+  seed('rooms/room', {level: int(12), supportCount: int(30)});
+  seed('tribes/tribe', {level: int(6), name: str('قبيلة')});
+  const fakeFetch = async (url, options) => {
+    const name = url.split('/v1/')[1];
+    if (options?.method !== 'POST') {
+      const doc = documents.get(name);
+      return doc ? Response.json(doc) : new Response(null, {status: 404});
+    }
+    if (url.endsWith(':runQuery')) {
+      const {structuredQuery: query} = JSON.parse(options.body);
+      const prefix = root + query.from[0].collectionId + '/';
+      const cursor = query.startAt?.values[0].referenceValue ?? '';
+      if (cursor) assert.equal(query.startAt.before, false);
+      return Response.json([...documents.values()]
+        .filter((record) => record.name.startsWith(prefix) && record.name > cursor)
+        .slice(0, query.limit)
+        .map((document) => ({document})));
+    }
+    const {writes} = JSON.parse(options.body);
+    if (conflict || writes.some(({update, currentDocument}) => {
+      const existing = documents.get(update.name);
+      return currentDocument.exists === false
+        ? Boolean(existing)
+        : existing?.updateTime !== currentDocument.updateTime;
+    })) {
+      return Response.json({error: {status: 'FAILED_PRECONDITION'}}, {status: 400});
+    }
+    for (const {update, updateMask} of writes) {
+      seed(update.name.slice(root.length), updateMask
+        ? {...documents.get(update.name).fields, ...update.fields}
+        : update.fields);
+    }
+    return Response.json({});
+  };
+  const store = launchResetStore(project, 'test-token', fakeFetch);
+  const owner = {roqksaOwner: true, sub: 'owner'};
+  const run = (action, confirmation) => handleLaunchReset(owner, {action, confirmation}, store);
+  await assert.rejects(handleLaunchReset({sub: 'member'}, {action: 'status'}, store), {status: 403});
+  assert.equal((await run('advance')).status, 'ready');
+  await assert.rejects(run('start', 'خطأ'), {status: 400});
+  assert.equal(documents.has(marker), false);
+  assert.equal((await run('start', 'تصفير عند التدشين')).status, 'running');
+  assert.equal(documents.get(root + 'users/member-000').fields.vipLevel.integerValue, '8');
+
+  assert.deepEqual(await run('advance'), {status: 'running', stage: 0, processed: 80});
+  conflict = true;
+  await assert.rejects(run('advance'), {status: 409});
+  assert.equal((await run('status')).processed, 80);
+  assert.equal(documents.get(root + 'users/member-080').fields.vipLevel.integerValue, '8');
+  conflict = false;
+  let state = await run('status');
+  while (state.status === 'running') state = await run('advance');
+  assert.deepEqual(state, {status: 'completed', stage: 5, processed: 85});
+  assert.equal(documents.get(root + 'users/member-080').fields.vipLevel.integerValue, '0');
+  assert.equal(documents.get(root + 'users/member-080').fields.displayName.stringValue, 'عضو');
+  assert.equal(documents.get(root + 'publicProfiles/owner').fields.vipLevel.integerValue, '0');
+  assert.equal(documents.get(root + 'wallets/owner').fields.coins.integerValue, '0');
+  assert.equal(documents.get(root + 'rooms/room').fields.level.integerValue, '0');
+  assert.equal(documents.get(root + 'rooms/room').fields.supportCount.integerValue, '30');
+  assert.equal(documents.get(root + 'tribes/tribe').fields.level.integerValue, '0');
+  assert.deepEqual(await run('start', 'تصفير عند التدشين'), state);
+});

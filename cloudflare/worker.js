@@ -1,5 +1,6 @@
 import agoraToken from "agora-token";
 import { handleTribe } from './tribes.js';
+import { handleLaunchReset, launchResetStore } from './launch-reset.js';
 const { RtcTokenBuilder, RtcRole } = agoraToken;
 const PROJECT_ID = "roqksa", TOKEN_TTL = 3600;
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -481,6 +482,12 @@ export default { async fetch(request,env) {
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
     const user=await verify(m[1]), body=await request.json();
     const path = new URL(request.url).pathname;
+    if (path === '/owner/launch-reset') {
+      if (user.roqksaOwner !== true || !env.ROQKSA_OWNER_UID || user.sub !== env.ROQKSA_OWNER_UID)
+        throw httpError('هذه الصلاحية للمالك فقط.', 403);
+      const store = launchResetStore(PROJECT_ID, await firestoreAccessToken(env));
+      return reply(await handleLaunchReset(user, body, store), 200, origin);
+    }
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
     }

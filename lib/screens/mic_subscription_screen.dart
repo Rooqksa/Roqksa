@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../services/mic_style_service.dart';
 import '../widgets/mic_seat_style.dart';
+import 'launch_reset_screen.dart';
 
 class MicSubscriptionScreen extends StatefulWidget {
   const MicSubscriptionScreen({super.key, required this.uid});
@@ -144,9 +145,9 @@ class _MicSubscriptionScreenState extends State<MicSubscriptionScreen> {
                             padding: const EdgeInsets.all(8),
                             side: selected?.design == i + 1
                                 ? BorderSide(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .primary,
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
                                     width: 2,
                                   )
                                 : null,
@@ -216,31 +217,44 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
     textDirection: TextDirection.rtl,
     child: Scaffold(
       appBar: AppBar(title: const Text('لوحة التحكم')),
-      body: StreamBuilder<bool>(
-        stream: _visibility,
-        builder: (context, snapshot) => SwitchListTile(
-          title: const Text('إظهار خيار الاشتراك'),
-          subtitle: const Text('في الحساب وأدوات الروم'),
-          value: snapshot.data ?? false,
-          onChanged: _saving || !snapshot.hasData
-              ? null
-              : (value) async {
-                  setState(() => _saving = true);
-                  try {
-                    await _service.setVisible(value);
-                  } catch (_) {
-                    if (mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('تعذر حفظ إعداد الاشتراك.'),
-                        ),
-                      );
-                    }
-                  } finally {
-                    if (mounted) setState(() => _saving = false);
-                  }
-                },
-        ),
+      body: ListView(
+        children: [
+          StreamBuilder<bool>(
+            stream: _visibility,
+            builder: (context, snapshot) => SwitchListTile(
+              title: const Text('إظهار خيار الاشتراك'),
+              subtitle: const Text('في الحساب وأدوات الروم'),
+              value: snapshot.data ?? false,
+              onChanged: _saving || !snapshot.hasData
+                  ? null
+                  : (value) async {
+                      setState(() => _saving = true);
+                      try {
+                        await _service.setVisible(value);
+                      } catch (_) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('تعذر حفظ إعداد الاشتراك.'),
+                            ),
+                          );
+                        }
+                      } finally {
+                        if (mounted) setState(() => _saving = false);
+                      }
+                    },
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.restart_alt_rounded),
+            title: const Text('تصفير التدشين'),
+            subtitle: const Text('VIP والكونزات ومستويات الغرف والقبائل'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const LaunchResetScreen()),
+            ),
+          ),
+        ],
       ),
     ),
   );
