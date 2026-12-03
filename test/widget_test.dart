@@ -251,7 +251,11 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    final title = tester.widget<Text>(find.text(name));
+    final card = find.byKey(const ValueKey('room-title-card'));
+    final title = tester.widget<Text>(
+      find.descendant(of: card, matching: find.text(name)),
+    );
+    expect(tester.getSize(card).width, lessThan(240));
     expect(title.maxLines, 1);
     expect(title.overflow, TextOverflow.ellipsis);
     expect(find.byTooltip('تصغير الروم'), findsOneWidget);

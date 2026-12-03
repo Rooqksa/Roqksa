@@ -904,6 +904,8 @@ class _RoomScreenState extends State<RoomScreen> {
   Widget _roomHeader() {
     final host = _roomData?['hostId'];
     final name = (_roomData?['title'] as String?) ?? widget.roomName;
+    final photo = _roomData?['photoBytes'];
+    final photoUrl = _roomData?['photoUrl'] as String?;
     final level = _roomData?['level'];
     final canEdit = host is String && host == _currentUser?.uid;
 
@@ -923,30 +925,41 @@ class _RoomScreenState extends State<RoomScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Material(
-                      type: MaterialType.transparency,
+                      key: const ValueKey('room-title-card'),
+                      color: const Color(0xDB281E1C),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: const BorderSide(color: Color(0xA8C18360)),
+                      ),
+                      clipBehavior: Clip.antiAlias,
                       child: InkWell(
                         onTap: canEdit ? _showRoomSettings : null,
-                        borderRadius: BorderRadius.circular(8),
-                        child: ConstrainedBox(
-                          constraints: const BoxConstraints(minHeight: 44),
-                          child: Align(
-                            alignment: AlignmentDirectional.centerStart,
-                            widthFactor: 1,
-                            heightFactor: 1,
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-                              child: Text(
-                                name,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: _cream,
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 17,
-                                  shadows: [Shadow(color: Colors.black87, blurRadius: 5)],
+                        child: Padding(
+                          padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 9, 4),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              RoomThumbnail(
+                                bytes: photo is Blob ? photo.bytes : null,
+                                url: photoUrl,
+                                size: 36,
+                                radius: 8,
+                                color: _copperPanel,
+                              ),
+                              const SizedBox(width: 7),
+                              Flexible(
+                                child: Text(
+                                  name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    color: _cream,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 16,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ),
                         ),
                       ),
