@@ -235,6 +235,31 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets('room header and controls fit a narrow phone', (tester) async {
+    tester.view.physicalSize = const Size(320, 568);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const name = 'غرفة روقكسا بعنوان أطول من عرض الشاشة الصغيرة';
+    await tester.pumpWidget(MaterialApp(
+      home: RoomScreen(
+        roomName: name,
+        onMinimize: () {},
+        onMessages: () {},
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final title = tester.widget<Text>(find.text(name));
+    expect(title.maxLines, 1);
+    expect(title.overflow, TextOverflow.ellipsis);
+    expect(find.byTooltip('تصغير الروم'), findsOneWidget);
+    expect(find.byTooltip('الرسائل'), findsOneWidget);
+    expect(find.byIcon(Icons.add), findsNWidgets(12));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('room controls show voice action and update seat request', (tester) async {
     tester.view.physicalSize = const Size(390, 1000);
     tester.view.devicePixelRatio = 1;
