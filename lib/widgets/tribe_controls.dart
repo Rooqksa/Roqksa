@@ -6,32 +6,47 @@ import 'package:flutter/material.dart';
 import '../services/tribe_service.dart';
 
 class TribeBadge extends StatelessWidget {
-  const TribeBadge({super.key, required this.tribe, this.leader = false, this.onTap, this.compact = false, this.roomHeader = false});
+  const TribeBadge({
+    super.key,
+    required this.tribe,
+    this.onTap,
+    this.compact = false,
+    this.roomHeader = false,
+  });
 
   final Tribe tribe;
-  final bool leader;
   final VoidCallback? onTap;
   final bool compact;
   final bool roomHeader;
 
   static const _colors = [
-    Color(0xFF64748B), Color(0xFF147D75), Color(0xFF2D7C48),
-    Color(0xFF426EAC), Color(0xFF544BC3), Color(0xFF7345AD),
-    Color(0xFF8D3D9A), Color(0xFFA14176), Color(0xFFA54B44),
-    Color(0xFF9A591F), Color(0xFF716919), Color(0xFF196780),
-    Color(0xFF84355D), Color(0xFFAE263B), Color(0xFF55401B),
+    Color(0xFF64748B),
+    Color(0xFF147D75),
+    Color(0xFF2D7C48),
+    Color(0xFF426EAC),
+    Color(0xFF544BC3),
+    Color(0xFF7345AD),
+    Color(0xFF8D3D9A),
+    Color(0xFFA14176),
+    Color(0xFFA54B44),
+    Color(0xFF9A591F),
+    Color(0xFF716919),
+    Color(0xFF196780),
+    Color(0xFF84355D),
+    Color(0xFFAE263B),
+    Color(0xFF55401B),
   ];
 
   @override
   Widget build(BuildContext context) {
     final color = _colors[tribe.level - 1];
     if (roomHeader) return _roomBadge(color);
-    final title = leader ? 'قائد القبيلة' : 'القبيلة';
-    final radius = BorderRadius.circular(compact ? 8 : 18);
+    if (!compact) return _profileBadge(color);
+    final radius = BorderRadius.circular(8);
     return Semantics(
       button: onTap != null,
       onTap: onTap,
-      label: '${tribe.name}، المستوى ${tribe.level}، $title',
+      label: '${tribe.name}، المستوى ${tribe.level}',
       child: ExcludeSemantics(
         child: Material(
           color: color,
@@ -40,36 +55,112 @@ class TribeBadge extends StatelessWidget {
             borderRadius: radius,
             onTap: onTap,
             child: Padding(
-              padding: compact
-                  ? const EdgeInsets.symmetric(horizontal: 4, vertical: 2)
-                  : const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
-                    padding: compact ? const EdgeInsets.symmetric(horizontal: 3) : const EdgeInsets.all(8),
+                    padding: const EdgeInsets.symmetric(horizontal: 3),
                     decoration: BoxDecoration(
                       color: const Color(0x33FFFFFF),
                       borderRadius: BorderRadius.circular(10),
                     ),
-                    child: Text('${tribe.level}', maxLines: 1,
-                        style: TextStyle(color: Colors.white, fontSize: compact ? 9 : null, fontWeight: FontWeight.bold)),
-                  ),
-                  SizedBox(width: compact ? 3 : 10),
-                  Flexible(
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        if (!compact) Text(title, style: const TextStyle(color: Colors.white, fontSize: 11)),
-                        Text(tribe.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: Colors.white, fontSize: compact ? 9 : null, fontWeight: FontWeight.w800)),
-                      ],
+                    child: Text(
+                      '${tribe.level}',
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
-                  if (onTap != null && !compact) ...[
+                  const SizedBox(width: 3),
+                  Flexible(
+                    child: Text(
+                      tribe.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _profileBadge(Color levelColor) {
+    const gold = Color(0xFFF7D590);
+    const radius = BorderRadius.all(Radius.circular(14));
+    final shieldColor = Color.lerp(levelColor, const Color(0xFF401026), .58)!;
+    return Semantics(
+      button: onTap != null,
+      onTap: onTap,
+      label: '${tribe.name}، المستوى ${tribe.level}',
+      child: ExcludeSemantics(
+        child: Material(
+          color: Colors.transparent,
+          borderRadius: radius,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Ink(
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                border: Border.all(color: gold, width: 1.5),
+                gradient: const LinearGradient(
+                  begin: Alignment.topRight,
+                  end: Alignment.bottomLeft,
+                  colors: [
+                    Color(0xFF682039),
+                    Color(0xFF270D20),
+                    Color(0xFF170C17),
+                  ],
+                ),
+              ),
+              padding: const EdgeInsetsDirectional.fromSTEB(8, 5, 10, 5),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Icon(Icons.shield, color: shieldColor, size: 40),
+                      const Icon(Icons.shield_outlined, color: gold, size: 40),
+                      Text(
+                        '${tribe.level}',
+                        style: const TextStyle(
+                          color: gold,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      tribe.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFFFECC1),
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  if (onTap != null) ...[
                     const SizedBox(width: 8),
-                    const Icon(Icons.chevron_left, color: Colors.white),
+                    const Icon(Icons.chevron_left, color: gold, size: 19),
                   ],
                 ],
               ),

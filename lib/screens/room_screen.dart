@@ -1689,7 +1689,6 @@ class _RoomScreenState extends State<RoomScreen> {
                         if (tribe != null)
                           TribeBadge(
                             tribe: tribe,
-                            leader: tribe.leaderUid == uid,
                             compact: true,
                             onTap: widget.onBrowse == null ? null :
                               () => unawaited(widget.onBrowse!(TribeScreen(id: tribe.id))),
