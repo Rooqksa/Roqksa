@@ -1240,17 +1240,29 @@ test('room appearance designs require an active 30-day entitlement and owner vis
   const subscription = 'roomAppearanceSubscriptions/appearance-member';
   const config = 'appConfig/roomAppearances';
   const selection = doc(member, subscription);
+  const inbox = 'users/appearance-member/settings/inbox';
+  const inboxSelection = doc(member, inbox);
+
+  await assertFails(getDoc(doc(other, inbox)));
+  await assertFails(setDoc(doc(other, inbox), {design: 1}));
+  await assertFails(setDoc(inboxSelection, {design: 5}));
+  await assertFails(setDoc(inboxSelection, {design: 2}));
+  await assertSucceeds(setDoc(inboxSelection, {design: 1}));
 
   await assertFails(setDoc(selection, {activatedAt: serverTimestamp()}));
   await assertFails(setDoc(doc(member, config), {visible: false}));
   await assertSucceeds(setDoc(doc(owner, subscription), {activatedAt: serverTimestamp()}));
   await assertFails(getDoc(doc(other, subscription)));
+  await assertSucceeds(setDoc(inboxSelection, {design: 5}));
+  await assertFails(setDoc(inboxSelection, {design: 5, activatedAt: serverTimestamp()}));
   await assertFails(updateDoc(selection, {design: 8}));
   await assertSucceeds(updateDoc(selection, {design: 6}));
   await assertFails(updateDoc(selection, {design: 2, activatedAt: serverTimestamp()}));
 
   await assertSucceeds(setDoc(doc(owner, config), {visible: false}));
   await assertFails(updateDoc(selection, {design: 2}));
+  await assertFails(setDoc(inboxSelection, {design: 5}));
+  await assertSucceeds(setDoc(inboxSelection, {design: 7}));
   await assertSucceeds(setDoc(doc(owner, config), {visible: true}));
   await assertSucceeds(updateDoc(selection, {design: 2}));
 
@@ -1260,6 +1272,8 @@ test('room appearance designs require an active 30-day entitlement and owner vis
     });
   });
   await assertFails(updateDoc(selection, {design: 7}));
+  await assertFails(setDoc(inboxSelection, {design: 5}));
+  await assertSucceeds(setDoc(inboxSelection, {design: 1}));
   await assertSucceeds(updateDoc(doc(owner, subscription), {activatedAt: serverTimestamp()}));
   await assertSucceeds(updateDoc(selection, {design: 7}));
 });

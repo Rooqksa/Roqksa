@@ -10,7 +10,12 @@ import 'public_profile_screen.dart';
 import 'direct_chat_screen.dart';
 
 class FriendsScreen extends StatefulWidget {
-  const FriendsScreen({super.key, this.onJoinRoom});
+  const FriendsScreen({
+    super.key,
+    this.onJoinRoom,
+    this.startAtAddFriend = false,
+  });
+  final bool startAtAddFriend;
   final JoinTrackedRoom? onJoinRoom;
   @override
   State<FriendsScreen> createState() => _FriendsScreenState();
@@ -34,7 +39,11 @@ class _FriendsScreenState extends State<FriendsScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 3, vsync: this)..addListener(_onTabChanged);
+    _tabs = TabController(
+      length: 3,
+      initialIndex: widget.startAtAddFriend ? 2 : 0,
+      vsync: this,
+    )..addListener(_onTabChanged);
   }
 
   @override
