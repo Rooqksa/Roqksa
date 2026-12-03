@@ -8,13 +8,18 @@ import 'room_thumbnail.dart';
 
 enum RoomStyle {
   terrain('٦ · تضاريس مضيئة', 'terrain'),
-  film('٧ · شريط سينمائي', 'film');
+  film('٧ · شريط سينمائي', 'film'),
+  wave('٢ · الموج', null, Color(0xFF25E4D0)),
+  castle('٣ · القلعة', null, Color(0xFFF6CC78));
 
-  const RoomStyle(this.label, this.assetName);
+  const RoomStyle(this.label, this.assetName, [this.interfaceAccent]);
 
   final String label;
-  final String assetName;
+  final String? assetName;
+  final Color? interfaceAccent;
 }
+
+enum _RoomStyleMenu { terrain, film, interface }
 
 class RoomStylePicker extends StatelessWidget {
   const RoomStylePicker({super.key, required this.style});
@@ -28,17 +33,37 @@ class RoomStylePicker extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
       child: Align(
         alignment: Alignment.centerRight,
-        child: PopupMenuButton<RoomStyle>(
+        child: PopupMenuButton<_RoomStyleMenu>(
           tooltip: 'تغيير الشكل',
-          initialValue: current,
-          onSelected: (next) => style.value = next,
+          position: PopupMenuPosition.under,
+          constraints: const BoxConstraints(minWidth: 224, maxWidth: 280),
+          onSelected: (option) {
+            switch (option) {
+              case _RoomStyleMenu.terrain:
+                style.value = RoomStyle.terrain;
+              case _RoomStyleMenu.film:
+                style.value = RoomStyle.film;
+              case _RoomStyleMenu.interface:
+                _chooseInterface(context);
+            }
+          },
           itemBuilder: (_) => [
-            for (final option in RoomStyle.values)
-              CheckedPopupMenuItem(
-                value: option,
-                checked: option == current,
-                child: Text(option.label),
-              ),
+            CheckedPopupMenuItem(
+              value: _RoomStyleMenu.terrain,
+              checked: current == RoomStyle.terrain,
+              child: Text(RoomStyle.terrain.label),
+            ),
+            CheckedPopupMenuItem(
+              value: _RoomStyleMenu.film,
+              checked: current == RoomStyle.film,
+              child: Text(RoomStyle.film.label),
+            ),
+            const PopupMenuDivider(),
+            CheckedPopupMenuItem(
+              value: _RoomStyleMenu.interface,
+              checked: current.interfaceAccent != null,
+              child: const Text('تغيير الواجهة'),
+            ),
           ],
           child: const Padding(
             padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
@@ -60,6 +85,38 @@ class RoomStylePicker extends StatelessWidget {
       ),
     ),
   );
+
+  Future<void> _chooseInterface(BuildContext context) async {
+    final selected = await showDialog<RoomStyle>(
+      context: context,
+      builder: (dialogContext) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SimpleDialog(
+          title: const Text('تغيير الواجهة'),
+          children: [
+            for (final option in [RoomStyle.wave, RoomStyle.castle])
+              SimpleDialogOption(
+                onPressed: () => Navigator.of(dialogContext).pop(option),
+                child: Row(
+                  children: [
+                    Icon(
+                      option == RoomStyle.wave
+                          ? Icons.graphic_eq
+                          : Icons.castle,
+                      color: option.interfaceAccent,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: Text(option.label)),
+                    if (option == style.value) const Icon(Icons.check_rounded),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (context.mounted && selected != null) style.value = selected;
+  }
 }
 
 class StyledRoomCard extends StatelessWidget {
@@ -72,6 +129,7 @@ class StyledRoomCard extends StatelessWidget {
     required this.support,
     required this.title,
     required this.onOpen,
+    this.featured = false,
   });
 
   static const _accents = [
@@ -87,6 +145,7 @@ class StyledRoomCard extends StatelessWidget {
   final int? support;
   final String title;
   final VoidCallback onOpen;
+  final bool featured;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<RoomStyle>(
@@ -95,6 +154,10 @@ class StyledRoomCard extends StatelessWidget {
   );
 
   Widget _buildCard(RoomStyle current) {
+    final interfaceAccent = current.interfaceAccent;
+    if (interfaceAccent != null) {
+      return _interfaceCard(current, interfaceAccent);
+    }
     final cinematic = current == RoomStyle.film;
     final accent = cinematic ? _accents.first : _accents[palette];
     final photo = room['photoBytes'];
@@ -202,6 +265,78 @@ class StyledRoomCard extends StatelessWidget {
     );
   }
 
+  Widget _interfaceCard(RoomStyle current, Color accent) {
+    final castle = current == RoomStyle.castle;
+    final wideCover = castle && featured;
+    final photo = room['photoBytes'];
+    final url = room['photoUrl'];
+    final thumbnail = RoomThumbnail(
+      bytes: photo is Blob ? photo.bytes : null,
+      url: url is String ? url : null,
+      size: castle ? 76 : 64,
+      radius: castle ? 12 : 18,
+      color: accent.withValues(alpha: .18),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: castle ? const Color(0xFF24162D) : const Color(0xFF081E2B),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: accent.withValues(alpha: castle ? .48 : .30)),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          child: Stack(
+            children: [
+              if (wideCover) ...[
+                Positioned.fill(
+                  child: Image.asset(
+                    'assets/rooms/popular/film-0.webp',
+                    fit: BoxFit.cover,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+                Positioned.fill(
+                  child: _roomPhoto(photo, url is String ? url : null),
+                ),
+                const Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Color(0x1824162D), Color(0xF224162D)],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              Padding(
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  14,
+                  wideCover ? 90 : 13,
+                  14,
+                  13,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: _details(room, accent, false, showLive: true),
+                    ),
+                    if (!wideCover) ...[const SizedBox(width: 12), thumbnail],
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _roomPhoto(Object? photo, String? url) {
     final uri = Uri.tryParse(url ?? '');
     final ImageProvider? provider = switch (photo) {
@@ -224,7 +359,12 @@ class StyledRoomCard extends StatelessWidget {
           );
   }
 
-  Widget _details(Map<String, dynamic> room, Color accent, bool cinematic) {
+  Widget _details(
+    Map<String, dynamic> room,
+    Color accent,
+    bool cinematic, {
+    bool showLive = false,
+  }) {
     final description = room['description'] as String? ?? '';
     final level = room['level'];
     return Column(
@@ -259,14 +399,37 @@ class StyledRoomCard extends StatelessWidget {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             if ((listeners ?? 0) > 0 && room['active'] != false)
-              Text(
-                '● مباشر',
-                style: TextStyle(
-                  color: accent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w800,
+              if (showLive)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: accent.withValues(alpha: .13),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.graphic_eq_rounded, color: accent, size: 15),
+                      const SizedBox(width: 4),
+                      Text(
+                        'مباشر',
+                        style: TextStyle(color: accent, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                )
+              else
+                Text(
+                  '● مباشر',
+                  style: TextStyle(
+                    color: accent,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
+                  ),
                 ),
-              ),
             Text(
               listeners == null ? '— مستمع' : '$listeners مستمع',
               style: const TextStyle(color: Colors.white, fontSize: 12),

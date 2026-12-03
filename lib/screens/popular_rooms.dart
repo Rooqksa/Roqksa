@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../widgets/styled_room_card.dart';
+
 import 'package:flutter/foundation.dart';
 
 class PopularRooms extends StatefulWidget {
@@ -143,6 +144,7 @@ class _PopularRoomsState extends State<PopularRooms> {
             return StyledRoomCard(
               style: widget.style,
               palette: index % 3,
+              featured: index == 0,
               room: entry.room.data(),
               listeners: entry.present,
               support: entry.support,
