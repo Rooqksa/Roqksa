@@ -248,7 +248,7 @@ void main() {
 
     expect(find.textContaining('غرفة الاختبار'), findsOneWidget);
     expect(find.byTooltip('مستوى الروم'), findsOneWidget);
-    expect(find.text('Lv. 1'), findsOneWidget);
+    expect(find.text('المستوى 1'), findsOneWidget);
     expect(find.byTooltip('المايك غير متاح'), findsOneWidget);
 
     await tester.tap(find.byTooltip('الأدوات والألعاب'));
