@@ -61,7 +61,6 @@ class _TribeProfileSectionState extends State<TribeProfileSection> {
           padding: widget.compact ? EdgeInsets.zero : const EdgeInsets.only(top: 10),
           child: TribeBadge(
             tribe: tribe,
-            leader: tribe.leaderUid == widget.uid,
             compact: widget.compact,
             roomHeader: widget.roomHeader,
             onTap: () async {
