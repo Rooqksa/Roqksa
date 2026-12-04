@@ -35,7 +35,7 @@ class TribeArmyPanel extends StatelessWidget {
     final waiting = snapshot.connectionState == ConnectionState.waiting;
     final design = TribeCastleTheme.forCastle(setup?.castle);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: const EdgeInsets.only(top: 4, bottom: 2),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -45,6 +45,7 @@ class TribeArmyPanel extends StatelessWidget {
             const LinearProgressIndicator()
           else ...[
             Wrap(
+              alignment: WrapAlignment.center,
               spacing: 8,
               runSpacing: 8,
               children: [
@@ -84,11 +85,11 @@ class TribeArmyPanel extends StatelessWidget {
                 ),
               ],
             ),
-            if (setup != null) ...[
-              const SizedBox(height: 12),
+            const SizedBox(height: 12),
+            if (setup != null)
               Card(
                 child: ExpansionTile(
-                  leading: Icon(Icons.shield_outlined, color: design.accent),
+                  leading: const Icon(Icons.shield_outlined),
                   title: const Text('تشكيلة الجيش'),
                   subtitle: Text(design.label),
                   childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
@@ -116,7 +117,6 @@ class TribeArmyPanel extends StatelessWidget {
                   ],
                 ),
               ),
-            ],
           ],
         ],
       ),

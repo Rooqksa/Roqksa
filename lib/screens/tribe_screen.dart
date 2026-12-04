@@ -8,7 +8,7 @@ import '../services/tribe_service.dart';
 import '../services/tribe_army_service.dart';
 import '../widgets/tribe_controls.dart';
 import '../widgets/tribe_army_panel.dart';
-import '../widgets/tribe_castle_theme.dart';
+import '../widgets/tribe_shield_design.dart';
 
 class TribeScreen extends StatefulWidget {
   const TribeScreen({super.key, required this.id});
@@ -79,19 +79,15 @@ class _TribeScreenState extends State<TribeScreen> {
     child: StreamBuilder<TribeArmySetup?>(
       stream: _setup,
       builder: (context, setup) {
-        final design = TribeCastleTheme.forCastle(setup.data?.castle);
         return Theme(
-          data: design.pageTheme(Theme.of(context)),
-          child: _page(setup, design),
+          data: tribeShieldTheme(Theme.of(context)),
+          child: _page(setup),
         );
       },
     ),
   );
 
-  Widget _page(
-    AsyncSnapshot<TribeArmySetup?> setup,
-    TribeCastleTheme design,
-  ) => Scaffold(
+  Widget _page(AsyncSnapshot<TribeArmySetup?> setup) => Scaffold(
     appBar: AppBar(title: const Text('القبيلة')),
     body: FutureBuilder<TribeDetails>(
       future: _details,
@@ -111,122 +107,131 @@ class _TribeScreenState extends State<TribeScreen> {
         final leader =
             tribe.leaderUid == FirebaseAuth.instance.currentUser?.uid;
         final created = tribe.createdAt?.toLocal();
-        return ListView(
-          padding: const EdgeInsets.all(20),
-          children: [
-            TribeCastleBanner(
-              design: design,
-              title: tribe.name,
-              subtitle:
-                  'المستوى ${MaterialLocalizations.of(context).formatDecimal(tribe.level)}',
-            ),
-            const SizedBox(height: 10),
-            Card(
-              child: ListTile(
-                leading: Icon(Icons.groups_outlined, color: design.accent),
-                title: Text(
-                  '${MaterialLocalizations.of(context).formatDecimal(tribe.memberUids.length)} عضو',
+        final localizations = MaterialLocalizations.of(context);
+        return Align(
+          alignment: Alignment.topCenter,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 600),
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+              children: [
+                TribeShieldBanner(
+                  name: tribe.name,
+                  level: 'المستوى ${localizations.formatDecimal(tribe.level)}',
                 ),
-                subtitle: tribe.description.isEmpty
-                    ? null
-                    : Text(tribe.description),
-                trailing: created == null
-                    ? null
-                    : Text(
-                        MaterialLocalizations.of(context)
-                            .formatShortDate(created),
-                      ),
-              ),
-            ),
-            TribeArmyPanel(
-              key: ValueKey(tribe.id),
-              tribeId: tribe.id,
-              isLeader: leader,
-              tribeName: tribe.name,
-              canEnterCity: leader || details.isMember,
-              snapshot: setup,
-            ),
-            Card(
-              child: ExpansionTile(
-                leading: const Icon(Icons.groups_outlined),
-                title: const Text('الأعضاء'),
-                initiallyExpanded: tribe.memberUids.length <= 8,
-                children: [
-                  for (final uid in tribe.memberUids)
-                    _TribeMember(
-                      key: ValueKey(uid),
-                      uid: uid,
-                      leader: uid == tribe.leaderUid,
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.groups_outlined),
+                    title: Text(
+                      '${localizations.formatDecimal(tribe.memberUids.length)} عضو',
                     ),
-                ],
-              ),
-            ),
-            if (leader) ...[
-              Card(
-                child: ExpansionTile(
-                  leading: const Icon(Icons.person_add_outlined),
-                  title: const Text('طلبات الانضمام'),
-                  subtitle: Text('${details.applicants.length} طلب'),
-                  children: [
-                    for (final uid in details.applicants)
-                      _TribeMember(
-                        key: ValueKey(uid),
-                        uid: uid,
-                        trailing: Wrap(
-                          children: [
-                            IconButton(
-                              tooltip: 'قبول',
-                              onPressed: _saving
-                                  ? null
-                                  : () => _perform(
-                                      () =>
-                                          _service.decide(tribe.id, uid, true),
-                                    ),
-                              icon: const Icon(Icons.check),
-                            ),
-                            IconButton(
-                              tooltip: 'رفض',
-                              onPressed: _saving
-                                  ? null
-                                  : () => _perform(
-                                      () =>
-                                          _service.decide(tribe.id, uid, false),
-                                    ),
-                              icon: const Icon(Icons.close),
-                            ),
-                          ],
+                    subtitle: tribe.description.isEmpty
+                        ? null
+                        : Text(tribe.description),
+                    trailing: created == null
+                        ? null
+                        : Text(localizations.formatShortDate(created)),
+                  ),
+                ),
+                TribeArmyPanel(
+                  key: ValueKey(tribe.id),
+                  tribeId: tribe.id,
+                  isLeader: leader,
+                  tribeName: tribe.name,
+                  canEnterCity: leader || details.isMember,
+                  snapshot: setup,
+                ),
+                Card(
+                  child: ExpansionTile(
+                    leading: const Icon(Icons.groups_outlined),
+                    title: const Text('الأعضاء'),
+                    initiallyExpanded: tribe.memberUids.length <= 8,
+                    children: [
+                      for (final uid in tribe.memberUids)
+                        _TribeMember(
+                          key: ValueKey(uid),
+                          uid: uid,
+                          leader: uid == tribe.leaderUid,
                         ),
+                    ],
+                  ),
+                ),
+                if (leader) ...[
+                  Card(
+                    child: ExpansionTile(
+                      leading: const Icon(Icons.person_add_outlined),
+                      title: const Text('طلبات الانضمام'),
+                      subtitle: Text(
+                        '${localizations.formatDecimal(details.applicants.length)} طلب',
                       ),
-                  ],
-                ),
-              ),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.settings_outlined),
-                  title: const Text('إعدادات القبيلة'),
-                  onTap: _saving
-                      ? null
-                      : () async {
-                          if (await showTribeEditor(context, tribe: tribe))
-                            _reload();
-                        },
-                ),
-              ),
-            ] else if (details.isMember)
-              OutlinedButton(
-                onPressed: _saving ? null : _leave,
-                child: const Text('مغادرة القبيلة'),
-              )
-            else if (details.canJoin)
-              FilledButton(
-                onPressed: _saving || details.pending
-                    ? null
-                    : () => _perform(() => _service.join(tribe.id)),
-                child: Text(
-                  details.pending ? 'طلبك قيد المراجعة' : 'طلب الانضمام',
-                ),
-              ),
-          ],
+                      children: [
+                        for (final uid in details.applicants)
+                          _TribeMember(
+                            key: ValueKey(uid),
+                            uid: uid,
+                            trailing: Wrap(
+                              children: [
+                                IconButton(
+                                  tooltip: 'قبول',
+                                  onPressed: _saving
+                                      ? null
+                                      : () => _perform(
+                                          () => _service.decide(
+                                            tribe.id,
+                                            uid,
+                                            true,
+                                          ),
+                                        ),
+                                  icon: const Icon(Icons.check),
+                                ),
+                                IconButton(
+                                  tooltip: 'رفض',
+                                  onPressed: _saving
+                                      ? null
+                                      : () => _perform(
+                                          () => _service.decide(
+                                            tribe.id,
+                                            uid,
+                                            false,
+                                          ),
+                                        ),
+                                  icon: const Icon(Icons.close),
+                                ),
+                              ],
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  Card(
+                    child: ListTile(
+                      leading: const Icon(Icons.settings_outlined),
+                      title: const Text('إعدادات القبيلة'),
+                      onTap: _saving
+                          ? null
+                          : () async {
+                              if (await showTribeEditor(context, tribe: tribe))
+                                _reload();
+                            },
+                    ),
+                  ),
+                ] else if (details.isMember)
+                  OutlinedButton(
+                    onPressed: _saving ? null : _leave,
+                    child: const Text('مغادرة القبيلة'),
+                  )
+                else if (details.canJoin)
+                  FilledButton(
+                    onPressed: _saving || details.pending
+                        ? null
+                        : () => _perform(() => _service.join(tribe.id)),
+                    child: Text(
+                      details.pending ? 'طلبك قيد المراجعة' : 'طلب الانضمام',
+                    ),
+                  ),
+              ],
+            ),
+          ),
         );
       },
     ),
