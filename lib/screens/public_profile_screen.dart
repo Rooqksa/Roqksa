@@ -8,8 +8,9 @@ import '../services/friends_service.dart';
 import '../services/profile_visit_service.dart';
 import '../services/room_appearance_service.dart';
 import '../widgets/burgundy_theme.dart';
-import '../widgets/profile_identity.dart';
 import '../widgets/profile_badges.dart';
+import '../widgets/profile_identity.dart';
+import '../widgets/profile_reference_panel.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/room_tracking_panel.dart';
 
@@ -76,7 +77,13 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     child: Theme(
       data: BurgundyTheme.of(context),
       child: Scaffold(
-        appBar: AppBar(title: const Text('الملف الشخصي')),
+        appBar: AppBar(
+          centerTitle: true,
+          title: const Text(
+            'الملف الشخصي',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 23),
+          ),
+        ),
         body: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
           future: _profile,
           builder: (context, snapshot) {
@@ -103,6 +110,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                   final design = visible.data == true
                       ? appearance.data ?? officialProfileAppearance
                       : officialProfileAppearance;
+                  final reference = design == officialProfileAppearance;
                   return DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -112,12 +120,21 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                           2 => const [Color(0xFF500D20), Color(0xFF20050F)],
                           3 => const [Color(0xFF230B15), Color(0xFF14080F)],
                           4 => const [Color(0xFF472537), Color(0xFF23101B)],
-                          _ => const [Color(0xFF390A17), Color(0xFF19060D)],
+                          _ => const [
+                            Color(0xFF480B1A),
+                            Color(0xFF23060E),
+                            Color(0xFF180409),
+                          ],
                         },
                       ),
                     ),
                     child: ListView(
-                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 110),
+                      padding: EdgeInsets.fromLTRB(
+                        reference ? 7 : 12,
+                        8,
+                        reference ? 7 : 12,
+                        110,
+                      ),
                       children: [
                         ProfileIdentity(
                           design: design,
@@ -140,12 +157,14 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                             key: ValueKey(('badges', widget.userId)),
                             uid: widget.userId,
                             showEmpty: true,
+                            reference: reference,
                             action: viewer.uid != widget.userId && data != null
                                 ? OwnerBadgeButton(
                                     key: ValueKey(viewer.uid),
                                     viewer: viewer,
                                     recipientUid: widget.userId,
                                     recipientName: name,
+                                    reference: reference,
                                   )
                                 : null,
                           ),
@@ -153,6 +172,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                             key: ValueKey(('gifts', widget.userId)),
                             uid: widget.userId,
                             gallery: true,
+                            reference: reference,
                             onSend:
                                 viewer.uid != widget.userId &&
                                     widget.onSendGift != null
@@ -161,17 +181,32 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                           ),
                         ],
                         if (widget.roomName case final String room)
-                          Card(
-                            margin: const EdgeInsets.only(top: 12),
-                            child: ListTile(
-                              leading: const Icon(
-                                Icons.graphic_eq_rounded,
-                                color: ProfileIdentity.gold,
+                          if (reference)
+                            ProfileReferencePanel(
+                              child: ListTile(
+                                leading: const Icon(
+                                  Icons.graphic_eq_rounded,
+                                  color: ProfileReferencePanel.gold,
+                                ),
+                                title: const Text(
+                                  'الروم الحالي',
+                                  style: TextStyle(fontWeight: FontWeight.w800),
+                                ),
+                                subtitle: Text(room),
                               ),
-                              title: const Text('الروم الحالي'),
-                              subtitle: Text(room),
+                            )
+                          else
+                            Card(
+                              margin: const EdgeInsets.only(top: 12),
+                              child: ListTile(
+                                leading: const Icon(
+                                  Icons.graphic_eq_rounded,
+                                  color: ProfileIdentity.gold,
+                                ),
+                                title: const Text('الروم الحالي'),
+                                subtitle: Text(room),
+                              ),
                             ),
-                          ),
                         if (uid != null && uid != widget.userId)
                           RoomTrackingPanel(
                             uid: uid,

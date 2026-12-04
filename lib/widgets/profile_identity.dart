@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'profile_reference_panel.dart';
 import 'room_member_avatar.dart';
 
 class ProfileIdentity extends StatelessWidget {
@@ -27,7 +28,7 @@ class ProfileIdentity extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final royal = design == 2;
-    final compact = design == 6;
+    final official = design == 6;
     final soft = design == 4;
     final accent = soft ? const Color(0xFFFFB7AC) : gold;
     final silhouette = ClipRRect(
@@ -40,8 +41,8 @@ class ProfileIdentity extends StatelessWidget {
       child: SizedBox.square(
         dimension: royal
             ? 100
-            : compact
-            ? 62
+            : official
+            ? 76
             : 82,
         child: ColoredBox(
           color: const Color(0xFF591B29),
@@ -57,7 +58,7 @@ class ProfileIdentity extends StatelessWidget {
     );
     final avatar = DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.all(color: accent, width: royal ? 2 : 1.2),
+        border: Border.all(color: accent, width: official || royal ? 2 : 1.2),
         borderRadius: soft
             ? const BorderRadius.vertical(
                 top: Radius.circular(70),
@@ -67,12 +68,14 @@ class ProfileIdentity extends StatelessWidget {
       ),
       child: Padding(padding: const EdgeInsets.all(3), child: silhouette),
     );
-    final vipBadge = vip == null
+    final vipBadge = vip == null && !official
         ? null
         : _Label(
-            icon: Icons.workspace_premium_rounded,
-            text: 'VIP $vip',
-            color: accent,
+            icon: official
+                ? Icons.emoji_events_rounded
+                : Icons.workspace_premium_rounded,
+            text: vip == null ? 'VIP —' : 'VIP $vip',
+            color: vip == null ? accent.withValues(alpha: .7) : accent,
             direction: TextDirection.ltr,
           );
     final identity = Column(
@@ -87,7 +90,7 @@ class ProfileIdentity extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: const Color(0xFFFFEDD7),
-            fontSize: royal ? 33 : 24,
+            fontSize: royal ? 33 : (official ? 26 : 24),
             fontWeight: FontWeight.w800,
           ),
         ),
@@ -109,9 +112,13 @@ class ProfileIdentity extends StatelessWidget {
           ),
         if (role != null)
           Text(role!, style: TextStyle(color: accent, fontSize: 12)),
-        if (compact && vipBadge != null) ...[
+        if (official && vipBadge != null) ...[
           const SizedBox(height: 4),
-          vipBadge,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: vipBadge,
+          ),
         ],
       ],
     );
@@ -134,8 +141,12 @@ class ProfileIdentity extends StatelessWidget {
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
         ),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: accent.withValues(alpha: .65)),
+        borderRadius: BorderRadius.circular(official ? 17 : 20),
+        border: Border.all(
+          color: official
+              ? const Color(0xFFC59865)
+              : accent.withValues(alpha: .65),
+        ),
         image: royal
             ? const DecorationImage(
                 image: AssetImage('assets/profile/burgundy-satin.webp'),
@@ -144,7 +155,10 @@ class ProfileIdentity extends StatelessWidget {
             : null,
       ),
       child: Padding(
-        padding: const EdgeInsets.all(14),
+        padding: EdgeInsets.symmetric(
+          horizontal: official ? 10 : 14,
+          vertical: 14,
+        ),
         child: royal
             ? Column(
                 children: [
@@ -169,38 +183,19 @@ class ProfileIdentity extends StatelessWidget {
                       avatar,
                       const SizedBox(width: 10),
                       Expanded(child: identity),
-                      if (compact) ...[
-                        const SizedBox(width: 6),
-                        SizedBox(
-                          width: 69,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.shield_outlined,
-                                size: 20,
-                                color: accent,
-                              ),
-                              Text(
-                                level?.toString() ?? '—',
-                                style: TextStyle(
-                                  color: accent,
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                              Text(
-                                'مستوى الحساب',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(color: accent, fontSize: 10),
-                              ),
-                            ],
-                          ),
+                      if (official) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          width: 1,
+                          height: 58,
+                          color: accent.withValues(alpha: .26),
                         ),
+                        const SizedBox(width: 8),
+                        _LevelShield(level: level),
                       ],
                     ],
                   ),
-                  if (!compact) ...[
+                  if (!official) ...[
                     const SizedBox(height: 10),
                     Align(
                       alignment: AlignmentDirectional.centerStart,
@@ -216,6 +211,61 @@ class ProfileIdentity extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LevelShield extends StatelessWidget {
+  const _LevelShield({required this.level});
+
+  final int? level;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 98,
+    height: 76,
+    child: Stack(
+      alignment: Alignment.center,
+      children: [
+        Image.asset(
+          'assets/profile/level-shield.webp',
+          width: 98,
+          height: 76,
+          fit: BoxFit.contain,
+          excludeFromSemantics: true,
+        ),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 7),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'مستوى الحساب',
+                style: TextStyle(
+                  color: ProfileReferencePanel.cream,
+                  fontSize: 9,
+                ),
+              ),
+              SizedBox(
+                width: 58,
+                height: 27,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    level?.toString() ?? '—',
+                    style: const TextStyle(
+                      color: ProfileReferencePanel.gold,
+                      fontSize: 23,
+                      height: 1,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
 }
 
 class _PortraitFallback extends StatelessWidget {

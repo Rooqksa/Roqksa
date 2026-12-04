@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 
 import '../services/friends_service.dart';
 import '../services/room_photo.dart';
+import 'profile_reference_panel.dart';
 
 const _badgeIcons = <String, String>{
   '🎵': 'موسيقى',
@@ -31,11 +32,13 @@ class ProfileBadges extends StatefulWidget {
     super.key,
     required this.uid,
     this.showEmpty = false,
+    this.reference = false,
     this.action,
   });
 
   final String uid;
   final bool showEmpty;
+  final bool reference;
   final Widget? action;
 
   @override
@@ -54,6 +57,56 @@ class _ProfileBadgesState extends State<ProfileBadges> {
       final awards = snapshot.data?.docs;
       if (!widget.showEmpty && (awards == null || awards.isEmpty)) {
         return const SizedBox.shrink();
+      }
+      if (widget.reference) {
+        return ProfileReferencePanel(
+          title: 'الشارات والألقاب',
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
+            child: Row(
+              children: [
+                Expanded(
+                  flex: 3,
+                  child: Column(
+                    children: [
+                      if (snapshot.hasError)
+                        const Text('تعذر عرض الشارات الآن.')
+                      else if (awards == null)
+                        const LinearProgressIndicator()
+                      else if (awards.isEmpty) ...[
+                        Opacity(
+                          opacity: .55,
+                          child: Image.asset(
+                            'assets/profile/oud-emblem.webp',
+                            height: 66,
+                            excludeFromSemantics: true,
+                          ),
+                        ),
+                        const SizedBox(height: 5),
+                        const Text(
+                          'لا توجد شارات موهوبة بعد.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12),
+                        ),
+                      ] else
+                        Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            for (final award in awards)
+                              _BadgeLabel(data: award.data(), reference: true),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+                if (widget.action != null)
+                  Expanded(flex: 2, child: Center(child: widget.action)),
+              ],
+            ),
+          ),
+        );
       }
       return Card(
         margin: const EdgeInsets.only(top: 12),
@@ -95,14 +148,49 @@ class _ProfileBadgesState extends State<ProfileBadges> {
 }
 
 class _BadgeLabel extends StatelessWidget {
-  const _BadgeLabel({required this.data});
+  const _BadgeLabel({required this.data, this.reference = false});
 
   final Map<String, dynamic> data;
+  final bool reference;
 
   @override
   Widget build(BuildContext context) {
     final customIcon = data['iconBytes'];
     final icon = data['icon'] as String? ?? '⭐';
+    if (reference) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (customIcon is Blob)
+            Image.memory(
+              customIcon.bytes,
+              width: 78,
+              height: 68,
+              fit: BoxFit.contain,
+              errorBuilder: (_, error, stackTrace) =>
+                  Text(icon, style: const TextStyle(fontSize: 36)),
+            )
+          else
+            Text(icon, style: const TextStyle(fontSize: 36)),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: BoxDecoration(
+              color: const Color(0xFF35150D),
+              border: Border.all(color: ProfileReferencePanel.gold),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              data['title'] as String,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: ProfileReferencePanel.gold,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
     return Chip(
       avatar: customIcon is Blob
           ? ClipOval(
@@ -126,9 +214,11 @@ class OwnerBadgeButton extends StatefulWidget {
     required this.viewer,
     this.recipientUid,
     this.recipientName,
+    this.reference = false,
   });
 
   final User viewer;
+  final bool reference;
   final String? recipientUid;
   final String? recipientName;
 
@@ -146,28 +236,45 @@ class _OwnerBadgeButtonState extends State<OwnerBadgeButton> {
       if (snapshot.data?.claims?['roqksaOwner'] != true) {
         return const SizedBox.shrink();
       }
+      Future<void> grant() async {
+        final granted = await showModalBottomSheet<bool>(
+          context: context,
+          isScrollControlled: true,
+          showDragHandle: true,
+          useSafeArea: true,
+          builder: (_) => _BadgeGrantForm(
+            recipientUid: widget.recipientUid,
+            recipientName: widget.recipientName,
+          ),
+        );
+        if (granted == true && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('تم وهب الشارة وإضافتها إلى ملف العضو.'),
+            ),
+          );
+        }
+      }
+
+      if (widget.reference) {
+        return OutlinedButton(
+          onPressed: grant,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: ProfileReferencePanel.gold,
+            backgroundColor: const Color(0xFF5B1022),
+            side: const BorderSide(color: ProfileReferencePanel.gold),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(9),
+            ),
+          ),
+          child: const Text('وهب شارة', textAlign: TextAlign.center),
+        );
+      }
       return OutlinedButton.icon(
         icon: const Icon(Icons.workspace_premium_outlined, size: 18),
         label: const Text('وهب شارة'),
-        onPressed: () async {
-          final granted = await showModalBottomSheet<bool>(
-            context: context,
-            isScrollControlled: true,
-            showDragHandle: true,
-            useSafeArea: true,
-            builder: (_) => _BadgeGrantForm(
-              recipientUid: widget.recipientUid,
-              recipientName: widget.recipientName,
-            ),
-          );
-          if (granted == true && context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('تم وهب الشارة وإضافتها إلى ملف العضو.'),
-              ),
-            );
-          }
-        },
+        onPressed: grant,
       );
     },
   );
