@@ -129,6 +129,30 @@ service cloud.firestore {
       return signedIn() && request.auth.token.get('roqksaOwner', false) == true;
     }
 
+    match /profileBadges/{uid}/awards/{awardId} {
+      function validAward() {
+        let badge = request.resource.data;
+        return badge.keys().hasOnly(['title', 'icon', 'iconBytes', 'awardedAt'])
+          && badge.title is string
+          && badge.title.size() <= 40
+          && badge.title.matches('.*[^\\s].*')
+          && badge.awardedAt == request.time
+          && (
+            ('icon' in badge && !('iconBytes' in badge)
+              && badge.icon in ['🎵', '🎨', '🎙️', '⭐', '🏅', '👑', '💎', '🎭'])
+            || ('iconBytes' in badge && !('icon' in badge)
+              && badge.iconBytes is bytes
+              && badge.iconBytes.size() > 0
+              && badge.iconBytes.size() <= 65536)
+          );
+      }
+
+      allow get, list: if signedIn();
+      allow create: if isAppOwner()
+        && exists(/databases/$(database)/documents/publicProfiles/$(uid))
+        && validAward();
+    }
+
     match /appConfig/marketplace {
       allow read: if signedIn();
       allow create, update: if isAppOwner()

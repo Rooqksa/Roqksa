@@ -1411,3 +1411,40 @@ test('only a new delivered room gift can appear in a profile without exposing it
   await assertFails(getDocs(query(collection(anonymous, profilePath), limit(6))));
   await assertFails(updateDoc(doc(sender, profilePath, 'car'), {gift: '🌹'}));
 });
+
+test('only the app owner can grant a custom title and emblem on an existing member profile', async () => {
+  const uid = 'badge-recipient';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'publicProfiles', uid), {uid});
+  });
+  const owner = testEnv.authenticatedContext('badge-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext(uid).firestore();
+  const viewer = testEnv.authenticatedContext('badge-viewer').firestore();
+  const anonymous = testEnv.unauthenticatedContext().firestore();
+  const path = `profileBadges/${uid}/awards`;
+  const expected = {title: 'فنان العود', icon: '🎵', awardedAt: serverTimestamp()};
+
+  await assertFails(setDoc(doc(member, path, 'self'), expected));
+  await assertFails(setDoc(doc(viewer, path, 'fake'), expected));
+  await assertFails(setDoc(doc(owner, 'profileBadges/missing/awards/award'), expected));
+  await assertFails(setDoc(doc(owner, path, 'empty'), {...expected, title: ' '}));
+  await assertFails(setDoc(doc(owner, path, 'long'), {...expected, title: 'a'.repeat(41)}));
+  await assertFails(setDoc(doc(owner, path, 'unknown-icon'), {...expected, icon: 'unknown'}));
+  await assertFails(setDoc(doc(owner, path, 'two-icons'), {
+    ...expected, iconBytes: Bytes.fromUint8Array(Uint8Array.of(1)),
+  }));
+  await assertFails(setDoc(doc(owner, path, 'large'), {
+    title: 'فنان', awardedAt: serverTimestamp(),
+    iconBytes: Bytes.fromUint8Array(new Uint8Array(65537)),
+  }));
+  await assertSucceeds(setDoc(doc(owner, path, 'music'), expected));
+  await assertSucceeds(setDoc(doc(owner, path, 'custom'), {
+    title: 'شخصية مشهورة', awardedAt: serverTimestamp(),
+    iconBytes: Bytes.fromUint8Array(Uint8Array.of(1, 2, 3)),
+  }));
+  await assertFails(updateDoc(doc(member, path, 'music'), {title: 'تعديل'}));
+  await assertFails(deleteDoc(doc(viewer, path, 'music')));
+  assert.equal((await assertSucceeds(getDoc(doc(member, path, 'music')))).data().title, 'فنان العود');
+  assert.equal((await assertSucceeds(getDocs(collection(viewer, path)))).size, 2);
+  await assertFails(getDocs(collection(anonymous, path)));
+});
