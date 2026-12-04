@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 const officialRoomAppearance = 4;
+const officialProfileAppearance = 6;
+const subscribedProfileAppearances = [2, 3, 4];
 const roomAppearanceTerm = Duration(days: 30);
 
 class RoomAppearanceSubscription {
@@ -69,7 +71,61 @@ class RoomAppearanceService {
   Future<void> choose(String uid, int design) =>
       _subscription(uid).update({'design': design});
 
-  Future<void> activate(String uid) => _subscription(
-    uid,
-  ).set({'activatedAt': FieldValue.serverTimestamp()}, SetOptions(merge: true));
+  DocumentReference<Map<String, dynamic>> _profileAppearance(String uid) =>
+      FirebaseFirestore.instance.doc('profileAppearances/$uid');
+
+  Stream<int> watchProfileAppearance(String uid) => Stream.multi((events) {
+    Timer? expiry;
+    final settings = _profileAppearance(uid).snapshots().listen(
+      (snapshot) {
+        expiry?.cancel();
+        final data = snapshot.data();
+        final design = data?['design'];
+        final activatedAt = data?['activatedAt'];
+        final expiresAt = activatedAt is Timestamp
+            ? activatedAt.toDate().add(roomAppearanceTerm)
+            : null;
+        final remaining = expiresAt?.difference(DateTime.now());
+        if (design is! int ||
+            !subscribedProfileAppearances.contains(design) ||
+            remaining == null ||
+            remaining <= Duration.zero) {
+          events.add(officialProfileAppearance);
+          return;
+        }
+        events.add(design);
+        expiry = Timer(remaining, () => events.add(officialProfileAppearance));
+      },
+      onError: events.addError,
+      onDone: events.close,
+    );
+    events.onCancel = () async {
+      expiry?.cancel();
+      await settings.cancel();
+    };
+  });
+
+  Future<void> chooseProfileAppearance(String uid, int design) async {
+    final profile = _profileAppearance(uid);
+    if (design == officialProfileAppearance) {
+      await profile.delete();
+      return;
+    }
+    await profile.firestore.runTransaction((transaction) async {
+      final subscription = await transaction.get(_subscription(uid));
+      final activatedAt = subscription.data()?['activatedAt'];
+      if (activatedAt is! Timestamp) throw StateError('Inactive subscription');
+      transaction.set(profile, {'design': design, 'activatedAt': activatedAt});
+    });
+  }
+
+  Future<void> activate(String uid) async {
+    final profile = _profileAppearance(uid);
+    await profile.firestore.runTransaction((transaction) async {
+      final current = await transaction.get(profile);
+      final activation = {'activatedAt': FieldValue.serverTimestamp()};
+      transaction.set(_subscription(uid), activation, SetOptions(merge: true));
+      if (current.exists) transaction.update(profile, activation);
+    });
+  }
 }

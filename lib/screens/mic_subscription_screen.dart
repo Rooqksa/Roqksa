@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../services/mic_style_service.dart';
 import '../widgets/mic_seat_style.dart';
+import '../widgets/profile_appearance_choices.dart';
 import 'room_appearance_screen.dart';
 
 class MicSubscriptionScreen extends StatefulWidget {
@@ -104,98 +105,108 @@ class _MicSubscriptionScreenState extends State<MicSubscriptionScreen> {
     textDirection: TextDirection.rtl,
     child: Scaffold(
       appBar: AppBar(title: const Text('الاشتراك')),
-      body: StreamBuilder<bool>(
-        stream: _visibility,
-        builder: (context, visibility) {
-          if (!visibility.hasData && !visibility.hasError) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (visibility.data != true) {
-            return const Center(
-              child: Text('خيارات الاشتراك غير متاحة حالياً.'),
-            );
-          }
-          return StreamBuilder<({int design, int? rgb})?>(
-            stream: _selection,
-            builder: (context, snapshot) {
-              final selected = snapshot.data;
-              return ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  const Text(
-                    'مظهر المايك',
-                    style: TextStyle(fontSize: 21, fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 6),
-                  const Text(
-                    'اختر تصميماً ليظهر حول صورتك عند جلوسك على المايك. الخيارات متاحة مجاناً حالياً.',
-                  ),
-                  const SizedBox(height: 16),
-                  GridView.count(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    crossAxisCount: 2,
-                    mainAxisSpacing: 8,
-                    crossAxisSpacing: 8,
-                    childAspectRatio: 1.05,
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          ProfileAppearanceChoices(uid: widget.uid),
+          const SizedBox(height: 18),
+          StreamBuilder<bool>(
+            stream: _visibility,
+            builder: (context, visibility) {
+              if (!visibility.hasData && !visibility.hasError) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              if (visibility.data != true) {
+                return const SizedBox.shrink();
+              }
+              return StreamBuilder<({int design, int? rgb})?>(
+                stream: _selection,
+                builder: (context, snapshot) {
+                  final selected = snapshot.data;
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      for (var i = 0; i < micSeatStyles.length; i++)
-                        OutlinedButton(
-                          onPressed: _saving ? null : () => _save(i + 1),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.all(8),
-                            side: selected?.design == i + 1
-                                ? BorderSide(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .primary,
-                                    width: 2,
-                                  )
-                                : null,
-                          ),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              SizedBox.square(
-                                dimension: 52,
-                                child: MicSeatStyle(
-                                  design: i + 1,
-                                  child: const CircleAvatar(
-                                    child: Icon(Icons.mic_rounded),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 10),
-                              Text(
-                                '${i + 1} · ${micSeatStyles[i].name}',
-                                textAlign: TextAlign.center,
-                              ),
-                              if (selected?.design == i + 1)
-                                const Icon(Icons.check_rounded, size: 16),
-                            ],
-                          ),
+                      const Text(
+                        'مظهر المايك',
+                        style: TextStyle(
+                          fontSize: 21,
+                          fontWeight: FontWeight.bold,
                         ),
+                      ),
+                      const SizedBox(height: 6),
+                      const Text(
+                        'اختر تصميماً ليظهر حول صورتك عند جلوسك على المايك. الخيارات متاحة مجاناً حالياً.',
+                      ),
+                      const SizedBox(height: 16),
+                      GridView.count(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        crossAxisCount: 2,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 1.05,
+                        children: [
+                          for (var i = 0; i < micSeatStyles.length; i++)
+                            OutlinedButton(
+                              onPressed: _saving ? null : () => _save(i + 1),
+                              style: OutlinedButton.styleFrom(
+                                padding: const EdgeInsets.all(8),
+                                side: selected?.design == i + 1
+                                    ? BorderSide(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                        width: 2,
+                                      )
+                                    : null,
+                              ),
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SizedBox.square(
+                                    dimension: 52,
+                                    child: MicSeatStyle(
+                                      design: i + 1,
+                                      child: const CircleAvatar(
+                                        child: Icon(Icons.mic_rounded),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    '${i + 1} · ${micSeatStyles[i].name}',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                  if (selected?.design == i + 1)
+                                    const Icon(Icons.check_rounded, size: 16),
+                                ],
+                              ),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      ListTile(
+                        leading: const Icon(Icons.palette_outlined),
+                        title: const Text('لون مخصص'),
+                        trailing: selected?.design == 7
+                            ? const Icon(Icons.check_rounded)
+                            : null,
+                        onTap: _saving
+                            ? null
+                            : () => _chooseColor(selected?.rgb),
+                      ),
+                      ListTile(
+                        leading: const Icon(Icons.restart_alt_rounded),
+                        title: const Text('المظهر الافتراضي'),
+                        onTap: _saving ? null : () => _save(0),
+                      ),
                     ],
-                  ),
-                  const SizedBox(height: 10),
-                  ListTile(
-                    leading: const Icon(Icons.palette_outlined),
-                    title: const Text('لون مخصص'),
-                    trailing: selected?.design == 7
-                        ? const Icon(Icons.check_rounded)
-                        : null,
-                    onTap: _saving ? null : () => _chooseColor(selected?.rgb),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.restart_alt_rounded),
-                    title: const Text('المظهر الافتراضي'),
-                    onTap: _saving ? null : () => _save(0),
-                  ),
-                ],
+                  );
+                },
               );
             },
-          );
-        },
+          ),
+        ],
       ),
     ),
   );
@@ -272,26 +283,20 @@ class SubscriptionMenu extends StatefulWidget {
 }
 
 class _SubscriptionMenuState extends State<SubscriptionMenu> {
-  late final _visibility = const MicStyleService().visibility();
   late final _owner = FirebaseAuth.instance.currentUser?.getIdTokenResult();
 
   @override
   Widget build(BuildContext context) => Column(
     children: [
-      StreamBuilder<bool>(
-        stream: _visibility,
-        builder: (context, snapshot) => snapshot.data == true
-            ? ListTile(
-                leading: const Icon(Icons.workspace_premium_outlined),
-                title: const Text('الاشتراك'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => MicSubscriptionScreen(uid: widget.uid),
-                  ),
-                ),
-              )
-            : const SizedBox.shrink(),
+      ListTile(
+        leading: const Icon(Icons.workspace_premium_outlined),
+        title: const Text('الاشتراك'),
+        trailing: const Icon(Icons.chevron_left),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => MicSubscriptionScreen(uid: widget.uid),
+          ),
+        ),
       ),
       FutureBuilder<IdTokenResult>(
         future: _owner,
