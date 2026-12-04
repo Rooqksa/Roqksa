@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../services/friends_service.dart';
 import '../services/profile_visit_service.dart';
 import '../widgets/room_member_avatar.dart';
+import '../widgets/profile_badges.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/room_tracking_panel.dart';
 
@@ -73,7 +74,8 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           final id = data?['memberId'] as String?;
           final bio = (data?['bio'] as String?)?.trim() ?? '';
           final country = data?['hideCountry'] == true ? null : data?['country'] as String?;
-          final uid = FirebaseAuth.instance.currentUser?.uid;
+          final viewer = FirebaseAuth.instance.currentUser;
+          final uid = viewer?.uid;
           final vip = data?['vipLevel'];
           return CustomScrollView(slivers: [
             SliverAppBar(
@@ -129,6 +131,19 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                   ),
                 if (vip is int && vip > 0)
                   Align(alignment: AlignmentDirectional.centerStart, child: Chip(label: Text('VIP $vip'))),
+                if (viewer != null) ...[
+                  if (viewer.uid != widget.userId && data != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: OwnerBadgeButton(
+                        key: ValueKey(viewer.uid),
+                        viewer: viewer,
+                        recipientUid: widget.userId,
+                        recipientName: name,
+                      ),
+                    ),
+                  ProfileBadges(key: ValueKey(widget.userId), uid: widget.userId),
+                ],
                 const SizedBox(height: 12),
                 const Text('نبذة', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
                 if (bio.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(bio)),

@@ -12,6 +12,7 @@ import '../services/tribe_service.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/burgundy_theme.dart';
+import '../widgets/profile_badges.dart';
 import '../widgets/room_tracking_preferences.dart';
 import 'tribe_screen.dart';
 
@@ -355,6 +356,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         _accountCard(user, tribe),
+                        if (user != null) ...[
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: OwnerBadgeButton(key: ValueKey(user.uid), viewer: user),
+                          ),
+                          ProfileBadges(key: ValueKey(user.uid), uid: user.uid),
+                        ],
                         const SizedBox(height: 12),
                         Row(children: [
                           Expanded(
