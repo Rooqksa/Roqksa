@@ -1312,3 +1312,54 @@ test('room rankings accept only valid current-member symbolic gifts', async () =
   const visible = await assertSucceeds(getDocs(query(collection(sender, `${path}/symbolicGifts`), limit(200))));
   assert.equal(visible.size, 1);
 });
+
+test('room tracking requests notify only the owner and open mode needs no approval', async () => {
+  const owner = 'tracking-modes-owner';
+  const viewer = 'tracking-modes-viewer';
+  const profile = 'publicProfiles/' + owner;
+  const location = 'roomLocations/' + owner;
+  const followers = 'roomTracking/' + owner + '/followers';
+  const grant = followers + '/' + viewer;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, profile), {
+      uid: owner, roomTrackingMode: 'request', roomTrackingAllowed: true, roomTrackingConsentVersion: 1,
+    });
+    await setDoc(doc(db, 'rooms/tracking-modes-room'), {visibility: 'public', active: true});
+    await setDoc(doc(db, 'rooms/tracking-modes-room/participants/' + owner), {uid: owner});
+  });
+  const a = testEnv.authenticatedContext(owner).firestore();
+  const b = testEnv.authenticatedContext(viewer).firestore();
+  const request = () => ({
+    status: 'pending', version: 1, requestedAt: serverTimestamp(),
+  });
+  const notices = (db) => query(collection(db, followers),
+    where('version', '==', 1), where('status', '==', 'pending'));
+  await assertSucceeds(setDoc(doc(a, location), {
+    roomId: 'tracking-modes-room', sessionId: 'session', updatedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(doc(b, grant), {...request(), status: 'following'}));
+  await assertSucceeds(setDoc(doc(b, grant), request()));
+  assert.equal((await assertSucceeds(getDocs(notices(a)))).size, 1);
+  await assertFails(getDocs(notices(b)));
+  await assertFails(getDoc(doc(b, location)));
+  await assertSucceeds(updateDoc(doc(a, grant), {status: 'approved'}));
+  assert.equal((await assertSucceeds(getDocs(notices(a)))).size, 0);
+  await assertSucceeds(getDoc(doc(b, location)));
+  await assertFails(updateDoc(doc(a, profile), {roomTrackingMode: 'open'}));
+  await assertSucceeds(updateDoc(doc(a, profile), {
+    roomTrackingMode: 'open', roomTrackingConsentVersion: 2,
+  }));
+  await assertFails(getDoc(doc(b, location)));
+  await assertSucceeds(setDoc(doc(b, grant), {status: 'following', version: 2}));
+  await assertSucceeds(getDoc(doc(b, location)));
+  await assertSucceeds(updateDoc(doc(a, profile), {
+    roomTrackingMode: 'request', roomTrackingConsentVersion: 3,
+  }));
+  await assertFails(getDoc(doc(b, location)));
+  await assertSucceeds(setDoc(doc(b, grant), {...request(), version: 3}));
+  await assertSucceeds(updateDoc(doc(a, grant), {status: 'rejected'}));
+  await assertFails(deleteDoc(doc(b, grant)));
+  await assertFails(setDoc(doc(b, grant), {...request(), version: 3}));
+  await assertFails(getDoc(doc(b, location)));
+});

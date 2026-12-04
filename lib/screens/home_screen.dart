@@ -11,6 +11,7 @@ import '../widgets/styled_room_card.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/room_thumbnail.dart';
 import 'room_screen.dart';
+import 'room_tracking_notices_screen.dart';
 import 'profile_screen.dart';
 import 'messages_screen.dart';
 import 'popular_rooms.dart';
@@ -124,6 +125,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: TickerMode(
                   enabled: _roomExpanded,
                   child: RoomScreen(
+                    onJoinTrackedRoom: _joinTrackedRoom,
                     roomName: room.name,
                     initialSeatCount: room.seats,
                     roomId: room.id,
@@ -183,11 +185,7 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () => _showSearch(context),
               icon: const Icon(Icons.search_rounded),
             ),
-            IconButton(
-              tooltip: 'الإشعارات',
-              onPressed: _showNotifications,
-              icon: const Icon(Icons.notifications_none_rounded),
-            ),
+            _notificationsButton(),
             const SizedBox(width: 5),
           ],
         ),
@@ -1098,9 +1096,30 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showNotifications() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('ستصل إشعاراتك هنا بعد ربط خدمة الإشعارات.')),
+  Widget _notificationsButton() {
+    final uid = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) {
+      return IconButton(
+        tooltip: 'الإشعارات',
+        onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('سجّل الدخول لعرض إشعاراتك.')),
+        ),
+        icon: const Icon(Icons.notifications_none_rounded),
+      );
+    }
+    return RoomTrackingRequests(
+      key: ValueKey(uid),
+      uid: uid,
+      builder: (context, requests) => IconButton(
+        tooltip: 'الإشعارات',
+        icon: Badge(
+          isLabelVisible: requests.data?.isNotEmpty ?? false,
+          child: const Icon(Icons.notifications_none_rounded),
+        ),
+        onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => RoomTrackingNoticesScreen(uid: uid),
+        )),
+      ),
     );
   }
 

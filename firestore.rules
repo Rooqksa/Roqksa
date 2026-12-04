@@ -65,26 +65,34 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    function validTrackingMode(data) {
+      return !('roomTrackingMode' in data)
+        || (data.roomTrackingMode in ['off', 'request', 'open']
+          && data.roomTrackingAllowed == (data.roomTrackingMode != 'off'));
+    }
+
     // Public profile contains only safe display fields; counters are server-owned.
     match /publicProfiles/{uid} {
       allow read: if signedIn();
       allow create: if isSelf(uid)
         && request.resource.data.keys().hasOnly([
           'uid', 'displayName', 'photoUrl', 'bio', 'country', 'hideCountry',
-          'giftsCount', 'postsCount', 'roomTrackingAllowed', 'roomTrackingConsentVersion', 'createdAt', 'updatedAt'
+          'giftsCount', 'postsCount', 'roomTrackingAllowed', 'roomTrackingMode', 'roomTrackingConsentVersion', 'createdAt', 'updatedAt'
         ])
         && request.resource.data.uid == uid
         && request.resource.data.giftsCount == 0
         && request.resource.data.postsCount == 0
         && (!('roomTrackingAllowed' in request.resource.data) || request.resource.data.roomTrackingAllowed is bool)
-        && (!('roomTrackingConsentVersion' in request.resource.data) || request.resource.data.roomTrackingConsentVersion is int);
+        && (!('roomTrackingConsentVersion' in request.resource.data) || request.resource.data.roomTrackingConsentVersion is int)
+        && validTrackingMode(request.resource.data);
       allow update: if isSelf(uid)
         && request.resource.data.uid == resource.data.uid
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
-          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'roomTrackingAllowed', 'roomTrackingConsentVersion', 'updatedAt'
+          'displayName', 'photoUrl', 'bio', 'country', 'hideCountry', 'roomTrackingAllowed', 'roomTrackingMode', 'roomTrackingConsentVersion', 'updatedAt'
         ])
-        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['roomTrackingAllowed'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['roomTrackingAllowed', 'roomTrackingMode', 'roomTrackingConsentVersion'])
           || (request.resource.data.roomTrackingAllowed is bool
+            && validTrackingMode(request.resource.data)
             && request.resource.data.roomTrackingConsentVersion == resource.data.get('roomTrackingConsentVersion', 0) + 1));
       allow delete: if false;
     }
@@ -414,25 +422,45 @@ service cloud.firestore {
       return get(/databases/$(database)/documents/publicProfiles/$(uid)).data.get('roomTrackingConsentVersion', 0);
     }
 
-    function trackingData(ownerUid) {
-      return request.resource.data.keys().hasOnly(['status', 'version'])
-        && request.resource.data.version == roomTrackingVersion(ownerUid);
+    function trackingMode(uid) {
+      return get(/databases/$(database)/documents/publicProfiles/$(uid)).data.get('roomTrackingMode', 'legacy');
     }
 
     match /roomTracking/{ownerUid}/followers/{viewerUid} {
+      function ownerProfileAfter() {
+        return getAfter(/databases/$(database)/documents/publicProfiles/$(ownerUid)).data;
+      }
+
+      function newChoice() {
+        let mode = trackingMode(ownerUid);
+        let status = request.resource.data.status;
+        return (mode == 'open' && status == 'following')
+          || (status == 'pending'
+            && (mode == 'request' || (mode == 'legacy' && areAcceptedFriends(ownerUid))));
+      }
+
+      function currentRequest() {
+        return resource != null && resource.data.status == 'pending'
+          && resource.data.version == ownerProfileAfter().get('roomTrackingConsentVersion', 0);
+      }
+
       allow get: if isSelf(ownerUid) || isSelf(viewerUid);
-      allow delete: if isSelf(ownerUid) || isSelf(viewerUid);
+      allow list: if isSelf(ownerUid);
+      allow delete: if isSelf(ownerUid) || (isSelf(viewerUid) && resource.data.status != 'rejected');
       allow create, update: if isSelf(viewerUid) && ownerUid != viewerUid
-        && areAcceptedFriends(ownerUid) && roomTrackingEnabled(ownerUid)
-        && trackingData(ownerUid) && request.resource.data.status == 'pending'
+        && roomTrackingEnabled(ownerUid)
+        && request.resource.data.keys().hasOnly(['status', 'version', 'requestedAt'])
+        && request.resource.data.get('requestedAt', request.time) == request.time
+        && request.resource.data.version == roomTrackingVersion(ownerUid)
+        && newChoice()
         && (resource == null || resource.data.version != roomTrackingVersion(ownerUid));
       allow create, update: if isSelf(ownerUid) && ownerUid != viewerUid
-        && areAcceptedFriends(viewerUid)
-        && getAfter(/databases/$(database)/documents/publicProfiles/$(ownerUid)).data.roomTrackingAllowed == true
-        && request.resource.data.keys().hasOnly(['status', 'version'])
-        && request.resource.data.version ==
-          getAfter(/databases/$(database)/documents/publicProfiles/$(ownerUid)).data.get('roomTrackingConsentVersion', 0)
-        && request.resource.data.status == 'approved';
+        && ownerProfileAfter().roomTrackingAllowed == true
+        && request.resource.data.keys().hasOnly(['status', 'version', 'requestedAt'])
+        && request.resource.data.version == ownerProfileAfter().get('roomTrackingConsentVersion', 0)
+        && ((request.resource.data.status == 'approved'
+              && (areAcceptedFriends(viewerUid) || (ownerProfileAfter().get('roomTrackingMode', 'legacy') == 'request' && currentRequest())))
+          || (request.resource.data.status == 'rejected' && currentRequest()));
     }
 
     function publicTrackingRoom(roomId) {
@@ -444,9 +472,12 @@ service cloud.firestore {
     match /roomLocations/{ownerUid} {
       function approvedViewer() {
         let grant = get(/databases/$(database)/documents/roomTracking/$(ownerUid)/followers/$(request.auth.uid)).data;
-        return grant.status == 'approved' && grant.version == roomTrackingVersion(ownerUid);
+        let mode = trackingMode(ownerUid);
+        return grant.version == roomTrackingVersion(ownerUid)
+          && ((grant.status == 'approved' && (mode != 'legacy' || areAcceptedFriends(ownerUid)))
+            || (grant.status == 'following' && mode == 'open'));
       }
-      allow get: if isSelf(ownerUid) || (signedIn() && areAcceptedFriends(ownerUid)
+      allow get: if isSelf(ownerUid) || (signedIn()
         && roomTrackingEnabled(ownerUid) && approvedViewer()
         && (resource == null || (publicTrackingRoom(resource.data.roomId)
           && resource.data.updatedAt > request.time - duration.value(100, 's')
