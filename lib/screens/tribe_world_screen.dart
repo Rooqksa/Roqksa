@@ -10,6 +10,7 @@ import 'package:flutter/scheduler.dart';
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_march_formation.dart';
+import '../widgets/tribe_march_path.dart';
 import 'tribe_screen.dart';
 
 class TribeWorldScreen extends StatefulWidget {
@@ -48,7 +49,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   Duration _lastCameraFrame = Duration.zero;
   bool _trackedMovingArmy = false;
   bool _reduceCameraMotion = false;
-  static const _terrainRepeat = 980.0;
+  static const _terrainRepeat = 1260.0;
   static const _citySpacing = 340.0;
   late final _attacks = _service.worldAttacks();
   final _slots = <Offset>[Offset.zero];
@@ -137,7 +138,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
 
     final progress = march.progressAt(now);
     _trackedMovingArmy = true;
-    final center = Offset.lerp(from, to, progress)!;
+    final center = TribeMarchPath(from, to).pointAt(progress);
     final target = progress == 1 ? center : center - const Offset(0, 28);
     final currentCenter = _transform.toScene(viewport.center(Offset.zero));
     final currentScale = _transform.value.getMaxScaleOnAxis();
@@ -787,7 +788,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     final accent = home ? const Color(0xFF88E5BC) : const Color(0xFFFFD98D);
     return Positioned(
       left: at.dx - 53,
-      top: at.dy - 65,
+      top: at.dy - 86,
       width: 106,
       child: Semantics(
         button: true,
@@ -804,6 +805,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                 child: Stack(
                   alignment: Alignment.bottomCenter,
                   children: [
+                    Container(
+                      width: 85,
+                      height: 21,
+                      decoration: const BoxDecoration(
+                        gradient: RadialGradient(
+                          colors: [Color(0xA623170D), Color(0x0023170D)],
+                        ),
+                      ),
+                    ),
                     if (home || active)
                       Container(
                         width: 79,
@@ -865,7 +875,7 @@ class _WorldTerrain extends StatefulWidget {
 }
 
 class _WorldTerrainState extends State<_WorldTerrain> {
-  static const _asset = AssetImage('assets/tribes/world-steppe.webp');
+  static const _asset = AssetImage('assets/tribes/world-terrain.webp');
 
   ImageStream? _stream;
   ImageInfo? _image;
@@ -1002,30 +1012,42 @@ class _MarchOverlay extends StatelessWidget {
       );
     }
     final progress = march.progressAt(now);
-    final color = march.isAttack ? Colors.amberAccent : Colors.tealAccent;
-    final center = Offset.lerp(from, to, progress)!;
+    final color = march.isAttack
+        ? const Color(0xFFF2C680)
+        : const Color(0xFF97D8BD);
+    final route = TribeMarchPath(from, to);
+    final center = route.pointAt(progress);
     return Stack(
       children: [
         Positioned.fill(
-          child: CustomPaint(painter: _RoutePainter(from, to, color)),
+          child: CustomPaint(painter: _RoutePainter(route, color)),
         ),
         Positioned.fill(
           child: TribeMarchFormation(
-            from: from,
-            to: to,
+            route: route,
             march: march,
             now: now,
             fallback: Stack(
               children: [
                 if (!march.isAttack || (march.units['cavalry'] ?? 0) > 0)
-                  _traveler(progress, 'world-horse', 36),
+                  _traveler(route, progress, 'world-horse', 44),
                 if (march.isAttack && (march.units['catapults'] ?? 0) > 0)
-                  _traveler(math.max(0, progress - .07), 'world-catapult', 33),
+                  _traveler(
+                    route,
+                    math.max(0, progress - .07),
+                    'world-catapult',
+                    42,
+                  ),
                 if (march.isAttack &&
                     ((march.units['infantry'] ?? 0) +
                             (march.units['archers'] ?? 0)) >
                         0)
-                  _traveler(math.max(0, progress - .14), 'world-infantry', 29),
+                  _traveler(
+                    route,
+                    math.max(0, progress - .14),
+                    'world-infantry',
+                    34,
+                  ),
               ],
             ),
           ),
@@ -1033,7 +1055,7 @@ class _MarchOverlay extends StatelessWidget {
         if (march.isAttack)
           Positioned(
             left: center.dx - 70,
-            top: center.dy - 80,
+            top: center.dy - 106,
             width: 140,
             child: Center(
               child: DecoratedBox(
@@ -1064,40 +1086,57 @@ class _MarchOverlay extends StatelessWidget {
     );
   }
 
-  Widget _traveler(double progress, String sprite, double size) {
-    final at = Offset.lerp(from, to, progress)!;
-    final bob = math.sin(now.millisecondsSinceEpoch / 160 + size) * 2;
+  Widget _traveler(
+    TribeMarchPath route,
+    double progress,
+    String sprite,
+    double size,
+  ) {
+    final at = route.pointAt(progress);
     return Positioned(
       left: at.dx - size / 2,
-      top: at.dy - size / 2 + bob,
-      child: Image.asset(
-        'assets/tribes/$sprite.webp',
-        width: size,
-        height: size,
+      top: at.dy - size * .89,
+      child: Transform.flip(
+        flipX: route.directionAt(progress).dx < 0,
+        child: Image.asset(
+          'assets/tribes/$sprite.webp',
+          width: size,
+          height: size,
+        ),
       ),
     );
   }
 }
 
 class _RoutePainter extends CustomPainter {
-  const _RoutePainter(this.from, this.to, this.color);
+  const _RoutePainter(this.route, this.color);
 
-  final Offset from;
-  final Offset to;
+  final TribeMarchPath route;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final count = math.max(2, ((to - from).distance / 7).round());
-    final paint = Paint()..color = color;
-    for (var i = 0; i <= count; i++) {
-      canvas.drawCircle(Offset.lerp(from, to, i / count)!, 1.6, paint);
+    if (route.distance == 0) return;
+    final segments = math.max(1, (route.distance / 11).ceil());
+    final outline = Paint()
+      ..color = const Color(0xB83E2A18)
+      ..strokeWidth = 5
+      ..strokeCap = StrokeCap.round;
+    final dash = Paint()
+      ..color = color
+      ..strokeWidth = 2
+      ..strokeCap = StrokeCap.round;
+    for (var i = 0; i < segments; i++) {
+      final start = route.pointAt(i / segments);
+      final end = route.pointAt((i + .60) / segments);
+      canvas.drawLine(start, end, outline);
+      canvas.drawLine(start, end, dash);
     }
   }
 
   @override
   bool shouldRepaint(_RoutePainter oldDelegate) =>
-      from != oldDelegate.from ||
-      to != oldDelegate.to ||
+      route.from != oldDelegate.route.from ||
+      route.to != oldDelegate.route.to ||
       color != oldDelegate.color;
 }

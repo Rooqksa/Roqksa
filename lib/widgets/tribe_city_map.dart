@@ -290,6 +290,8 @@ class _TribeCityMapState extends State<TribeCityMap> {
                   painter: _PlotOutline(selected || constructing),
                 ),
               ),
+              if (existing != null)
+                _buildingShadow(bottom: 9, width: 52, height: 14),
               if (art != null)
                 Positioned(
                   bottom: 9,
@@ -396,6 +398,23 @@ class _TribeCityMapState extends State<TribeCityMap> {
     );
   }
 
+  Widget _buildingShadow({
+    required double bottom,
+    required double width,
+    required double height,
+  }) => Positioned(
+    bottom: bottom,
+    width: width,
+    height: height,
+    child: const DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: RadialGradient(
+          colors: [Color(0x9C2A180F), Color(0x002A180F)],
+        ),
+      ),
+    ),
+  );
+
   Widget _building(CityBuilding building, TribeCity city) {
     final position =
         (widget.royalInterior
@@ -419,6 +438,7 @@ class _TribeCityMapState extends State<TribeCityMap> {
           child: Stack(
             alignment: Alignment.bottomCenter,
             children: [
+              if (hasArt) _buildingShadow(bottom: 19, width: 72, height: 20),
               if (hasArt)
                 Positioned(
                   left: 10,
