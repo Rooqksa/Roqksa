@@ -1,0 +1,78 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+import { runInNewContext } from 'node:vm';
+
+const script = readFileSync(new URL('../web/room-voice.js', import.meta.url), 'utf8');
+
+test('listeners play existing and new speakers, then publish only after taking a seat', async () => {
+  const callbacks = new Map();
+  const played = [];
+  const publications = [];
+  let captures = 0;
+  let stopped = 0;
+  const microphone = {stop: () => stopped++};
+  const local = {close() {}, setMuted: async () => {}};
+  const existingSpeaker = {uid: 12, hasAudio: true};
+  const client = {
+    remoteUsers: [existingSpeaker],
+    connectionState: 'DISCONNECTED',
+    on: (name, callback) => callbacks.set(name, callback),
+    removeAllListeners: () => callbacks.clear(),
+    async join() { this.connectionState = 'CONNECTED'; },
+    async leave() { this.connectionState = 'DISCONNECTED'; },
+    async subscribe(user) {
+      user.audioTrack = {
+        isPlaying: false,
+        play() { this.isPlaying = true; played.push(user.uid); },
+        stop() { this.isPlaying = false; },
+      };
+      return user.audioTrack;
+    },
+    async publish(track) { publications.push(['published', track]); },
+    async unpublish(track) { publications.push(['unpublished', track]); },
+  };
+  const window = {
+    addEventListener() {},
+    removeEventListener() {},
+    AgoraRTC: {
+      createClient: () => client,
+      createCustomAudioTrack: () => local,
+      on() {},
+      off() {},
+    },
+  };
+  runInNewContext(script, {
+    window,
+    navigator: {mediaDevices: {async getUserMedia() {
+      captures++;
+      return {getAudioTracks: () => [microphone], getTracks: () => [microphone]};
+    }}},
+    setInterval: () => 0,
+    clearInterval() {},
+    console,
+  });
+
+  const voice = new window.RoqksaRoomVoice();
+  const noop = () => {};
+  await voice.connect('app', 'room', 'audience-token', 1, false, noop, noop, noop, noop, noop);
+  await new Promise(setImmediate);
+  assert.deepEqual(played, [12]);
+  assert.equal(captures, 0);
+  assert.deepEqual(publications, []);
+
+  const newSpeaker = {uid: 34, hasAudio: true};
+  client.remoteUsers.push(newSpeaker);
+  callbacks.get('user-published')(newSpeaker, 'audio');
+  await new Promise(setImmediate);
+  assert.deepEqual(played, [12, 34]);
+
+  await voice.startMicrophone();
+  assert.equal(captures, 1);
+  assert.deepEqual(publications, [['published', local]]);
+  await voice.stopMicrophone();
+  assert.equal(stopped, 1);
+  assert.deepEqual(publications, [['published', local], ['unpublished', local]]);
+  assert.equal(existingSpeaker.audioTrack.isPlaying, true);
+  await voice.close();
+});

@@ -52,6 +52,41 @@ test('new rooms reject publisher tokens when the member has no claimed seat', as
   );
 });
 
+test('an audience member can listen without a seat or mic grant', async () => {
+  const fetchImpl = fakeFetch({
+    'rooms/room-approval': room('approval'),
+    'rooms/room-approval/moderation/bob': { fields: { muted: { booleanValue: true } } },
+  });
+  await assert.doesNotReject(
+    authorizeRoom('room-approval', 'bob', 'test-token', fetchImpl, 'listener'),
+  );
+  await assert.rejects(authorizeRoom('room-approval', 'bob', 'test-token', fetchImpl), /المايك مكتوم/);
+});
+
+test('private, inactive and moderated-out rooms still deny listeners', async () => {
+  const inactive = room();
+  inactive.fields.active.booleanValue = false;
+  for (const [documents, reason] of [
+    [{ 'rooms/room-open': 'forbidden' }, /لا تملك صلاحية/],
+    [{ 'rooms/room-open': inactive }, /غير نشطة/],
+    [{
+      'rooms/room-open': room(),
+      'rooms/room-open/moderation/bob': { fields: { kicked: { booleanValue: true } } },
+    }, /لا تملك صلاحية/],
+  ]) {
+    await assert.rejects(
+      authorizeRoom('room-open', 'bob', 'test-token', fakeFetch(documents), 'listener'),
+      reason,
+    );
+  }
+});
+
+test('room audio capability can be checked without account credentials', async () => {
+  const response = await worker.fetch(new Request('https://worker.test/rtc/capabilities'), {});
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { listenerTokens: true });
+});
+
 test('approval rooms allow the host to publish without a grant', async () => {
   const fetchImpl = fakeFetch({
     'rooms/room-approval': room('approval', 'alice'),

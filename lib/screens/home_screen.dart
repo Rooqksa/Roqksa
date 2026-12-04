@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import '../services/room_service.dart';
+import '../services/agora_voice_service.dart';
 import '../services/member_presence_service.dart';
 import '../widgets/styled_room_card.dart';
 import '../widgets/burgundy_theme.dart';
@@ -30,6 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final _browseNavigator = GlobalKey<NavigatorState>();
   ({String name, int? seats, String? id})? _activeRoom;
   bool _roomExpanded = false;
+  AgoraVoiceService? _activeRoomVoice;
   final _miniRoomOffset = ValueNotifier<Offset?>(null);
   ({String? name, Blob? image, String? url})? _activeRoomCard;
   final _roomStyle = ValueNotifier(RoomStyle.burgundy);
@@ -125,6 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: TickerMode(
                   enabled: _roomExpanded,
                   child: RoomScreen(
+                    voiceService: _activeRoomVoice,
                     onJoinTrackedRoom: _joinTrackedRoom,
                     roomName: room.name,
                     initialSeatCount: room.seats,
@@ -948,7 +951,12 @@ class _HomeScreenState extends State<HomeScreen> {
     if (roomId != null && Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null) {
       RoomService().recordRoomVisit(roomId).catchError((Object _) {});
     }
+    final voice = AgoraVoiceService();
+    if (Firebase.apps.isNotEmpty && FirebaseAuth.instance.currentUser != null) {
+      voice.preparePlayback();
+    }
     setState(() {
+      _activeRoomVoice = voice;
       _activeRoom = (name: roomName, seats: seatCount, id: roomId);
       _roomExpanded = true;
     });
@@ -962,6 +970,7 @@ class _HomeScreenState extends State<HomeScreen> {
   void _closeRoom() => setState(() {
     _roomExpanded = false;
     _activeRoom = null;
+    _activeRoomVoice = null;
     _activeRoomCard = null;
   });
 

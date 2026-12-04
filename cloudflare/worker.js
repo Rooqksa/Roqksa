@@ -54,7 +54,7 @@ async function firestoreDocument(path, idToken, fetchImpl = fetch) {
   }
   return response.json();
 }
-export async function authorizeRoom(channel, uid, idToken, fetchImpl = fetch) {
+export async function authorizeRoom(channel, uid, idToken, fetchImpl = fetch, role = "speaker") {
   const roomPath = `rooms/${encodeURIComponent(channel)}`;
   const room = await firestoreDocument(roomPath, idToken, fetchImpl);
   // Old built-in rooms predate Firestore room documents and keep their legacy channel IDs.
@@ -65,6 +65,17 @@ export async function authorizeRoom(channel, uid, idToken, fetchImpl = fetch) {
   if (fields.active?.booleanValue === false) {
     throw httpError("هذه الغرفة غير نشطة حالياً.", 403);
   }
+  const controls = await firestoreDocument(
+    roomPath + "/moderation/" + encodeURIComponent(uid), idToken, fetchImpl,
+  );
+  if (controls?.fields?.kicked?.booleanValue === true) {
+    throw httpError("لا تملك صلاحية دخول هذه الغرفة.");
+  }
+  if (role === "listener") return true;
+  if (controls?.fields?.muted?.booleanValue === true) {
+    throw httpError("المايك مكتوم من مشرف الغرفة.");
+  }
+
   const hostId = fields.hostId?.stringValue;
   const micMode = fields.micMode?.stringValue || "open";
   const seatCount = Number(fields.seatCount?.integerValue);
@@ -538,6 +549,8 @@ export default { async fetch(request,env) {
   if(request.method==="OPTIONS") return new Response(null,{status:204,headers:{
     "access-control-allow-origin":origin,"access-control-allow-methods":"POST, OPTIONS",
     "access-control-allow-headers":"authorization, content-type","access-control-max-age":"86400","vary":"Origin"}});
+  if (request.method === "GET" && new URL(request.url).pathname === "/rtc/capabilities")
+    return reply({listenerTokens:true},200,origin);
   if(request.method!=="POST") return reply({error:"استخدم POST فقط."},405,origin);
   try {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
@@ -589,12 +602,16 @@ export default { async fetch(request,env) {
     if(typeof channel!=="string"||!channel.length||new TextEncoder().encode(channel).length>64||
       !/^[A-Za-z0-9 _!#$%&()+,:;=?@^{}|~.-]+$/.test(channel))
       return reply({error:"اسم الغرفة غير صالح."},400,origin);
-    await authorizeRoom(channel,user.sub,m[1]);
+    const role = body?.role ?? "speaker";
+    if (role !== "speaker" && role !== "listener")
+      return reply({error:"نوع اتصال الصوت غير صالح."},400,origin);
+    await authorizeRoom(channel,user.sub,m[1],fetch,role);
     if(!env.AGORA_APP_ID||!env.AGORA_APP_CERTIFICATE)
       return reply({error:"إعدادات Agora غير مكتملة في Cloudflare."},500,origin);
     const uid=await uidFor(user.sub);
-    const token=RtcTokenBuilder.buildTokenWithUid(env.AGORA_APP_ID,env.AGORA_APP_CERTIFICATE,channel,uid,RtcRole.PUBLISHER,TOKEN_TTL,TOKEN_TTL);
-    return reply({appId:env.AGORA_APP_ID,channelName:channel,uid,token,expiresIn:TOKEN_TTL},200,origin);
+    const rtcRole = role === "listener" ? RtcRole.SUBSCRIBER : RtcRole.PUBLISHER;
+    const token=RtcTokenBuilder.buildTokenWithUid(env.AGORA_APP_ID,env.AGORA_APP_CERTIFICATE,channel,uid,rtcRole,TOKEN_TTL,TOKEN_TTL);
+    return reply({appId:env.AGORA_APP_ID,channelName:channel,uid,token,role,expiresIn:TOKEN_TTL},200,origin);
   } catch(e) {
     console.error("Agora token error:",e?.message||e);
     const message=e?.message||"تعذر إنشاء رمز الغرفة الصوتية.";
