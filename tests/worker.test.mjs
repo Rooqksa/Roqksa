@@ -309,3 +309,47 @@ test('tribe membership appears on profiles only after leader approval', async ()
   await call('leave', 'visitor', {id: tribe.id});
   assert.equal((await call('profile', 'viewer', {uid: 'visitor'})).tribe, null);
 });
+
+test('farm wheel records one pick, one result and one debit on retry', async () => {
+  const { handleFarmWheel } = await import('../cloudflare/farm-wheel.js');
+  const documents = new Map();
+  const store = {
+    name: path => path,
+    read: async path => documents.get(path),
+    commit: async writes => {
+      for (const { update, transform } of writes) {
+        if (update) documents.set(update.name, { ...update, updateTime: 'test-revision' });
+        if (transform) {
+          const picks = documents.get(transform.document)?.fields.picks.integerValue ?? '0';
+          documents.set(transform.document, {
+            fields: { picks: { integerValue: String(Number(picks) + 1) } },
+          });
+        }
+      }
+    },
+  };
+  const user = { sub: 'member' };
+  const initial = await handleFarmWheel('state', user, {}, store, false);
+  const input = {
+    choice: 'gazelle', amount: 500, revision: initial.revision,
+    requestId: 'abcdef0123456789abcdef01',
+  };
+  const spin = await handleFarmWheel('spin', user, input, store, false);
+  assert.deepEqual(spin.history, [spin.result]);
+  assert.equal(spin.balance, initial.balance - 500 + spin.won);
+  assert.equal(spin.won, spin.result === 'gazelle' ? 1500 : 0);
+  assert.deepEqual(await handleFarmWheel('spin', user, input, store, false), spin);
+  await assert.rejects(handleFarmWheel('admin', user, {}, store, false), { status: 403 });
+  await assert.rejects(handleFarmWheel('settings', user, {}, store, false), { status: 403 });
+  const admin = await handleFarmWheel('admin', user, {}, store, true);
+  assert.deepEqual(admin.totals[0], { choice: 'gazelle', picks: 1 });
+
+  await handleFarmWheel('settings', user, {
+    enabled: false, multiplier: 2, revision: admin.revision,
+  }, store, true);
+  const updated = await handleFarmWheel('state', user, {}, store, false);
+  assert.equal(updated.multiplier, 2);
+  await assert.rejects(handleFarmWheel('spin', user, {
+    ...input, revision: updated.revision, requestId: 'fedcba9876543210abcdef01',
+  }, store, false), { status: 409 });
+});

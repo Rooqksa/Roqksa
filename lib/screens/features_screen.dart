@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../widgets/burgundy_theme.dart';
 import 'bubbles_screen.dart';
 import 'game_screen.dart';
+import 'farm_wheel_screen.dart';
 import 'admin_permissions_screen.dart';
 
 class FeaturesScreen extends StatefulWidget {
@@ -127,6 +128,17 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
                 const SizedBox(height: 8),
                 const Divider(color: BurgundyTheme.line, indent: 44, endIndent: 44),
                 const SizedBox(height: 10),
+                Material(
+                  color: Colors.transparent,
+                  child: ListTile(
+                    leading: Image.asset('assets/games/farm-coin.webp', width: 46),
+                    title: const Text('عجلة المزرعة'),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(builder: (_) => const FarmWheelScreen()),
+                    ),
+                  ),
+                ),
                 _buildGamesGrid(),
                 Align(
                   alignment: AlignmentDirectional.centerStart,

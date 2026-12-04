@@ -1,3 +1,4 @@
+import 'farm_wheel_screen.dart';
 // ignore_for_file: deprecated_member_use
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -247,6 +248,14 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
           ),
           const Divider(),
           const RoomAppearanceControl(),
+          ListTile(
+            leading: const Icon(Icons.casino_outlined),
+            title: const Text('إدارة عجلة المزرعة'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const FarmWheelAdminScreen()),
+            ),
+          ),
         ],
       ),
     ),
