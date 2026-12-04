@@ -114,7 +114,11 @@ class ProfileIdentity extends StatelessWidget {
           Text(role!, style: TextStyle(color: accent, fontSize: 12)),
         if (official && vipBadge != null) ...[
           const SizedBox(height: 4),
-          vipBadge,
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: vipBadge,
+          ),
         ],
       ],
     );
