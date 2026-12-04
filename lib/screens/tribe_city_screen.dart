@@ -168,6 +168,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
           bottomNavigationBar: city == null
               ? null
               : NavigationBar(
+                  height: 64,
                   selectedIndex: _tab.index,
                   onDestinationSelected: (index) =>
                       setState(() => _tab = _CityTab.values[index]),
@@ -225,10 +226,11 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       Material(
         color: const Color(0xFF350D1A),
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
           child: Wrap(
             alignment: WrapAlignment.center,
-            spacing: 14,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
             runSpacing: 4,
             children: [
               Text(
@@ -475,8 +477,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
               ),
             ),
             Text(description),
-            if (onUpgrade != null &&
-                (building.expansion || building == CityBuilding.warehouse))
+            if (onUpgrade != null && building != CityBuilding.hall)
               Image.asset(
                 'assets/tribes/royal-${building.name}.webp',
                 height: 110,

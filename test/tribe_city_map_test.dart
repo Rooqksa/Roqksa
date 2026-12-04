@@ -156,6 +156,31 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final viewer = tester.widget<InteractiveViewer>(
+      find.byType(InteractiveViewer),
+    );
+    final viewport = tester.getSize(find.byType(InteractiveViewer));
+    final camera = viewer.transformationController!;
+    final mapWidth = tester.getSize(find.byType(Image).first).width;
+    expect(
+      camera.value.getMaxScaleOnAxis() * mapWidth,
+      greaterThanOrEqualTo(viewport.height),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Image &&
+            widget.image is AssetImage &&
+            (widget.image as AssetImage).assetName.endsWith('royal-farm.webp'),
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('إبعاد'));
+    await tester.pumpAndSettle();
+    expect(
+      camera.value.getMaxScaleOnAxis() * mapWidth,
+      greaterThanOrEqualTo(viewport.height - .01),
+    );
     expect(city.level(CityBuilding.academy), 0);
     expect(city.canUpgrade(CityBuilding.academy), isFalse);
     expect(city.canUpgrade(CityBuilding.academy, plot: 0), isTrue);

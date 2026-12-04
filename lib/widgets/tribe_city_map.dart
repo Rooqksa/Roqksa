@@ -40,16 +40,16 @@ class _TribeCityMapState extends State<TribeCityMap> {
     Offset(.79, .655),
   ];
 
-  static const _royalBuildings = [
-    Offset(.67, .205),
-    Offset(.85, .465),
-    Offset(.86, .63),
-    Offset(.23, .49),
-    Offset(.13, .29),
-    Offset(.17, .66),
-    Offset(.25, .78),
-    Offset(.85, .605),
-  ];
+  static const _royalBuildings = {
+    CityBuilding.hall: Offset(.65, .24),
+    CityBuilding.barracks: Offset(.77, .43),
+    CityBuilding.warehouse: Offset(.80, .59),
+    CityBuilding.farm: Offset(.22, .43),
+    CityBuilding.lumberyard: Offset(.24, .29),
+    CityBuilding.quarry: Offset(.20, .62),
+    CityBuilding.stable: Offset(.32, .75),
+    CityBuilding.workshop: Offset(.70, .76),
+  };
   static const _plots = [
     Offset(.48, .38),
     Offset(.64, .49),
@@ -64,29 +64,48 @@ class _TribeCityMapState extends State<TribeCityMap> {
   Size? _viewport;
   bool _walking = false;
 
+  double _minimumZoom(Size viewport) => widget.royalInterior
+      ? math.max(viewport.width, viewport.height) / _size
+      : .38;
+
+  double _maximumZoom(Size viewport) =>
+      math.max(2.8, _minimumZoom(viewport) * 2.6);
+
   void _center({Offset? at, double? zoom}) {
     final viewport = _viewport;
     if (viewport == null) return;
     final center = viewport.center(Offset.zero);
     final point = at ?? const Offset(_size / 2, _size / 2);
-    final scale =
-        zoom ??
-        math.max(viewport.width / 500, viewport.height / 600).clamp(.45, 1.65);
+    final minimum = _minimumZoom(viewport);
+    final initial = widget.royalInterior
+        ? minimum * 1.06
+        : math
+              .max(viewport.width / 500, viewport.height / 600)
+              .clamp(.45, 1.65);
+    final scale = (zoom ?? initial)
+        .clamp(minimum, _maximumZoom(viewport))
+        .toDouble();
+    final requested = center - point * scale;
+    final translation = widget.royalInterior
+        ? Offset(
+            requested.dx
+                .clamp(math.min(0, viewport.width - _size * scale), 0)
+                .toDouble(),
+            requested.dy
+                .clamp(math.min(0, viewport.height - _size * scale), 0)
+                .toDouble(),
+          )
+        : requested;
     _camera.value = Matrix4.diagonal3Values(scale, scale, scale)
-      ..setTranslationRaw(
-        center.dx - point.dx * scale,
-        center.dy - point.dy * scale,
-        0,
-      );
+      ..setTranslationRaw(translation.dx, translation.dy, 0);
   }
 
   void _zoom(double factor) {
     final viewport = _viewport;
     if (viewport == null) return;
-    final center = _camera.toScene(viewport.center(Offset.zero));
     _center(
-      at: center,
-      zoom: (_camera.value.getMaxScaleOnAxis() * factor).clamp(.38, 2.8),
+      at: _camera.toScene(viewport.center(Offset.zero)),
+      zoom: _camera.value.getMaxScaleOnAxis() * factor,
     );
   }
 
@@ -140,9 +159,11 @@ class _TribeCityMapState extends State<TribeCityMap> {
           const ColoredBox(color: Color(0xFF29251E)),
           InteractiveViewer(
             transformationController: _camera,
-            minScale: .38,
-            maxScale: 2.8,
-            boundaryMargin: const EdgeInsets.all(280),
+            minScale: _minimumZoom(viewport),
+            maxScale: _maximumZoom(viewport),
+            boundaryMargin: widget.royalInterior
+                ? EdgeInsets.zero
+                : const EdgeInsets.all(280),
             constrained: false,
             child: SizedBox.square(
               dimension: _size,
@@ -169,33 +190,43 @@ class _TribeCityMapState extends State<TribeCityMap> {
               ),
             ),
           ),
-          PositionedDirectional(
-            bottom: picking ? 182 : 8,
-            start: 8,
-            child: Column(
-              children: [
-                _control(
-                  'تجوّل ثلاثي الأبعاد',
-                  Icons.directions_walk,
-                  () => setState(() => _walking = true),
-                ),
-                _control('توسيط القلعة', Icons.center_focus_strong, _center),
-                _control('تقريب', Icons.add, () => _zoom(1.25)),
-                _control('إبعاد', Icons.remove, () => _zoom(.8)),
-              ],
-            ),
-          ),
-          if (picking)
+          if (widget.royalInterior)
             Positioned(
-              bottom: 8,
               left: 8,
               right: 8,
-              child: _buildTray(city, plot),
+              bottom: 8,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: _cameraControls(),
+                  ),
+                  if (picking) _buildTray(city, plot),
+                ],
+              ),
+            )
+          else
+            PositionedDirectional(
+              bottom: 8,
+              start: 8,
+              child: Column(children: _cameraControls()),
             ),
         ],
       );
     },
   );
+
+  List<Widget> _cameraControls() => [
+    _control(
+      'تجوّل ثلاثي الأبعاد',
+      Icons.directions_walk,
+      () => setState(() => _walking = true),
+    ),
+    _control('توسيط القلعة', Icons.center_focus_strong, _center),
+    _control('تقريب', Icons.add, () => _zoom(1.25)),
+    _control('إبعاد', Icons.remove, () => _zoom(.8)),
+  ];
 
   Widget _control(String label, IconData icon, VoidCallback tap) =>
       IconButton.filledTonal(
@@ -217,7 +248,9 @@ class _TribeCityMapState extends State<TribeCityMap> {
     final art = building ?? (selected ? _preview : null);
     final label = constructing
         ? '${job.building.label} · قيد البناء'
-        : building?.label ?? 'أرض للبناء ${index + 1}';
+        : building == null
+        ? 'أرض للبناء ${index + 1}'
+        : '${building.label} · ${city.level(building)}';
     final canSelect =
         widget.onBuild != null &&
         city.upgrade == null &&
@@ -287,7 +320,8 @@ class _TribeCityMapState extends State<TribeCityMap> {
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
                         color: Color(0xFFFFEAC5),
-                        fontSize: 10,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
@@ -363,49 +397,71 @@ class _TribeCityMapState extends State<TribeCityMap> {
   }
 
   Widget _building(CityBuilding building, TribeCity city) {
-    final positions = widget.royalInterior ? _royalBuildings : _locations;
-    final position = positions[building.index] * _size;
+    final position =
+        (widget.royalInterior
+            ? _royalBuildings[building]!
+            : _locations[building.index]) *
+        _size;
+    final hasArt = widget.royalInterior && building != CityBuilding.hall;
     final level = city.level(building);
     final improving = city.upgrade?.building == building;
     return Positioned(
       left: position.dx - 58,
-      top: position.dy - 47,
+      top: position.dy - (widget.royalInterior ? 72 : 47),
       width: 116,
-      height: 88,
+      height: widget.royalInterior ? 102 : 88,
       child: Semantics(
         button: true,
         label: '${building.label}، المستوى $level',
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => widget.onBuilding!(building),
-          child: Align(
+          child: Stack(
             alignment: Alignment.bottomCenter,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: improving
-                    ? const Color(0xFFF2C269)
-                    : const Color(0xED2B241C),
-                border: Border.all(color: const Color(0xFFCCAA6C)),
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-                child: Text(
-                  improving
-                      ? '${building.label} · قيد الترقية'
-                      : '${building.label} · $level',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: improving
-                        ? const Color(0xFF2E2210)
-                        : const Color(0xFFFFEAC5),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
+            children: [
+              if (hasArt)
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: 19,
+                  height: 81,
+                  child: Image.asset(
+                    'assets/tribes/royal-${building.name}.webp',
+                    alignment: Alignment.bottomCenter,
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: improving
+                      ? const Color(0xFFF2C269)
+                      : const Color(0xFA321019),
+                  border: Border.all(color: const Color(0xFFCCAA6C)),
+                  borderRadius: BorderRadius.circular(7),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 4,
+                  ),
+                  child: Text(
+                    improving
+                        ? '${building.label} · قيد الترقية'
+                        : '${building.label} · $level',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: improving
+                          ? const Color(0xFF2E2210)
+                          : const Color(0xFFFFEAC5),
+                      fontSize: widget.royalInterior ? 13 : 12,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
               ),
-            ),
+            ],
           ),
         ),
       ),
@@ -429,14 +485,14 @@ class _PlotOutline extends CustomPainter {
     canvas.drawPath(
       shape,
       Paint()
-        ..color = highlight ? const Color(0x604BA044) : const Color(0x2B43251A),
+        ..color = highlight ? const Color(0x604BA044) : const Color(0x50432217),
     );
     canvas.drawPath(
       shape,
       Paint()
-        ..color = highlight ? const Color(0xFFB4F09D) : const Color(0xFFD1AB7A)
+        ..color = highlight ? const Color(0xFFB4F09D) : const Color(0xFFFFDE9F)
         ..style = PaintingStyle.stroke
-        ..strokeWidth = highlight ? 2 : 1,
+        ..strokeWidth = highlight ? 2.5 : 1.5,
     );
   }
 
