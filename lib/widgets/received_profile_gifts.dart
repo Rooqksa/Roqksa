@@ -4,17 +4,20 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../services/room_gift_service.dart';
+import 'profile_reference_panel.dart';
 
 class ReceivedProfileGifts extends StatefulWidget {
   const ReceivedProfileGifts({
     super.key,
     required this.uid,
     this.gallery = false,
+    this.reference = false,
     this.onSend,
   });
 
   final String uid;
   final bool gallery;
+  final bool reference;
   final VoidCallback? onSend;
 
   @override
@@ -25,89 +28,233 @@ class _ReceivedProfileGiftsState extends State<ReceivedProfileGifts> {
   late final _recent = receivedProfileGifts(widget.uid).limit(6).snapshots();
 
   @override
-  Widget build(BuildContext context) => Card(
-    margin: const EdgeInsets.only(top: 12),
-    child: Padding(
-      padding: const EdgeInsets.all(14),
-      child: StreamBuilder(
-        stream: _recent,
-        builder: (context, snapshot) {
-          final gifts = snapshot.data?.docs;
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                children: [
-                  const Icon(Icons.card_giftcard_outlined),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'الهدايا المستلمة',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                  ),
-                  if (gifts != null && gifts.isNotEmpty)
-                    TextButton(
-                      onPressed: () =>
-                          openReceivedProfileGifts(context, widget.uid),
-                      child: const Text('عرض الكل'),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              if (snapshot.hasError)
-                const Text('تعذر عرض الهدايا الآن.')
-              else if (gifts == null)
-                const LinearProgressIndicator()
-              else if (gifts.isEmpty)
-                const Text('لا توجد هدايا مستلمة حتى الآن.')
-              else if (widget.gallery)
-                GridView.count(
-                  crossAxisCount: 3,
-                  crossAxisSpacing: 6,
-                  mainAxisSpacing: 6,
-                  childAspectRatio: 0.88,
-                  physics: const NeverScrollableScrollPhysics(),
-                  shrinkWrap: true,
+  Widget build(BuildContext context) => widget.reference
+      ? StreamBuilder(
+          stream: _recent,
+          builder: (context, snapshot) {
+            final gifts = snapshot.data?.docs;
+            return _ReferenceGiftGallery(
+              gifts: gifts
+                  ?.take(3)
+                  .map((gift) => gift.data()['gift'] as String)
+                  .toList(),
+              hasError: snapshot.hasError,
+              onViewAll: gifts == null || gifts.isEmpty
+                  ? null
+                  : () => openReceivedProfileGifts(context, widget.uid),
+              onSend: widget.onSend,
+            );
+          },
+        )
+      : Card(
+          margin: const EdgeInsets.only(top: 12),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: StreamBuilder(
+              stream: _recent,
+              builder: (context, snapshot) {
+                final gifts = snapshot.data?.docs;
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    for (final gift in gifts.take(3))
-                      _GiftPreview(symbol: gift.data()['gift'] as String),
+                    Row(
+                      children: [
+                        const Icon(Icons.card_giftcard_outlined),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            'الهدايا المستلمة',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        if (gifts != null && gifts.isNotEmpty)
+                          TextButton(
+                            onPressed: () =>
+                                openReceivedProfileGifts(context, widget.uid),
+                            child: const Text('عرض الكل'),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (snapshot.hasError)
+                      const Text('تعذر عرض الهدايا الآن.')
+                    else if (gifts == null)
+                      const LinearProgressIndicator()
+                    else if (gifts.isEmpty)
+                      const Text('لا توجد هدايا مستلمة حتى الآن.')
+                    else if (widget.gallery)
+                      GridView.count(
+                        crossAxisCount: 3,
+                        crossAxisSpacing: 6,
+                        mainAxisSpacing: 6,
+                        childAspectRatio: 0.88,
+                        physics: const NeverScrollableScrollPhysics(),
+                        shrinkWrap: true,
+                        children: [
+                          for (final gift in gifts.take(3))
+                            _GiftPreview(symbol: gift.data()['gift'] as String),
+                        ],
+                      )
+                    else
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 6,
+                        children: [
+                          for (final gift in gifts)
+                            Chip(
+                              avatar: Text(gift.data()['gift'] as String),
+                              label: Text(
+                                roomGiftName(gift.data()['gift'] as String),
+                              ),
+                            ),
+                        ],
+                      ),
+                    if (widget.onSend != null) ...[
+                      const SizedBox(height: 9),
+                      FilledButton.icon(
+                        icon: const Icon(Icons.card_giftcard),
+                        label: const Text('إرسال هدية'),
+                        onPressed: widget.onSend,
+                      ),
+                    ],
                   ],
-                )
-              else
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    for (final gift in gifts)
-                      Chip(
-                        avatar: Text(gift.data()['gift'] as String),
-                        label: Text(
-                          roomGiftName(gift.data()['gift'] as String),
+                );
+              },
+            ),
+          ),
+        );
+}
+
+class _ReferenceGiftGallery extends StatelessWidget {
+  const _ReferenceGiftGallery({
+    required this.gifts,
+    required this.hasError,
+    this.onViewAll,
+    this.onSend,
+  });
+
+  final List<String>? gifts;
+  final bool hasError;
+  final VoidCallback? onViewAll;
+  final VoidCallback? onSend;
+
+  @override
+  Widget build(BuildContext context) {
+    final items = gifts;
+    return ProfileReferencePanel(
+      title: 'الهدايا المستلمة',
+      trailing: onViewAll == null
+          ? null
+          : TextButton(onPressed: onViewAll, child: const Text('عرض الكل')),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (hasError)
+              const Text('تعذر عرض الهدايا الآن.')
+            else if (items == null)
+              const LinearProgressIndicator()
+            else if (items.isEmpty) ...[
+              const Opacity(
+                opacity: .57,
+                child: ExcludeSemantics(
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _GiftPreview(
+                          symbol: '👑',
+                          reference: true,
+                          showName: false,
                         ),
                       ),
-                  ],
+                      Expanded(
+                        child: _GiftPreview(
+                          symbol: '🚗',
+                          reference: true,
+                          showName: false,
+                        ),
+                      ),
+                      Expanded(
+                        child: _GiftPreview(
+                          symbol: '🌹',
+                          reference: true,
+                          showName: false,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-              if (widget.onSend != null) ...[
-                const SizedBox(height: 9),
-                FilledButton.icon(
-                  icon: const Icon(Icons.card_giftcard),
-                  label: const Text('إرسال هدية'),
-                  onPressed: widget.onSend,
+              ),
+              const SizedBox(height: 3),
+              const Text(
+                'لا توجد هدايا مستلمة حتى الآن.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontSize: 12),
+              ),
+            ] else
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (final symbol in items)
+                    Expanded(
+                      child: _GiftPreview(symbol: symbol, reference: true),
+                    ),
+                  for (var index = items.length; index < 3; index++)
+                    const Spacer(),
+                ],
+              ),
+            const SizedBox(height: 9),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(11),
+                border: Border.all(color: ProfileReferencePanel.gold),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: onSend == null
+                      ? const [Color(0xFF9E784E), Color(0xFF755033)]
+                      : const [
+                          Color(0xFFF4CD83),
+                          Color(0xFFC4893E),
+                          Color(0xFFA16A2F),
+                        ],
                 ),
-              ],
-            ],
-          );
-        },
+              ),
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  foregroundColor: const Color(0xFF34100F),
+                  disabledForegroundColor: const Color(0xFF28110C),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                icon: const Icon(Icons.card_giftcard_rounded),
+                label: const Text('إرسال هدية'),
+                onPressed: onSend,
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _GiftPreview extends StatelessWidget {
-  const _GiftPreview({required this.symbol});
+  const _GiftPreview({
+    required this.symbol,
+    this.reference = false,
+    this.showName = true,
+  });
 
   final String symbol;
+  final bool reference;
+  final bool showName;
 
   @override
   Widget build(BuildContext context) {
@@ -117,6 +264,30 @@ class _GiftPreview extends StatelessWidget {
       '👑' => 'crown',
       _ => null,
     };
+    if (reference) {
+      return Column(
+        children: [
+          SizedBox(
+            height: 81,
+            child: image == null
+                ? Center(
+                    child: Text(symbol, style: const TextStyle(fontSize: 36)),
+                  )
+                : Image.asset(
+                    'assets/profile/gift-$image.webp',
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
+                  ),
+          ),
+          if (showName)
+            Text(
+              roomGiftName(symbol),
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12),
+            ),
+        ],
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
