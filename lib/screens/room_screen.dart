@@ -34,6 +34,7 @@ import 'tribe_screen.dart';
 class RoomScreen extends StatefulWidget {
   const RoomScreen({
     this.onJoinTrackedRoom,
+    this.voiceService,
     super.key,
     required this.roomName,
     this.initialSeatCount,
@@ -53,6 +54,7 @@ class RoomScreen extends StatefulWidget {
   final VoidCallback? onMessages;
   final void Function(Map<String, dynamic>?)? onCardChanged;
   final Future<void> Function(String roomId)? onJoinTrackedRoom;
+  final AgoraVoiceService? voiceService;
 
   @override
   State<RoomScreen> createState() => _RoomScreenState();
@@ -70,6 +72,10 @@ class _RoomScreenState extends State<RoomScreen> {
   );
 
   bool _voiceConnecting = false, _voiceJoined = false, _micMuted = false;
+  bool _hasMicSeat = false;
+  bool _publishingMic = false;
+  bool _micBusy = false;
+  bool _seatBusy = false;
   bool _noiseIsolation = false;
   RoomVoiceEcho _voiceEcho = RoomVoiceEcho.off;
   bool _changingVoiceEffects = false;
@@ -88,10 +94,8 @@ class _RoomScreenState extends State<RoomScreen> {
   bool get _allowSeatMoves => _roomData?['allowSeatMoves'] == true;
   bool _voiceReconnecting = false;
   bool speakerEnabled = true;
-  int _remoteUsers = 0;
-  final AgoraVoiceService _voiceService = AgoraVoiceService();
+  late final _voiceService = widget.voiceService ?? AgoraVoiceService();
   Future<void>? _voiceJoin;
-  int requestedSeat = -1;
   final messageController = TextEditingController();
   final _messageFocus = FocusNode();
   Stream<QuerySnapshot<Map<String, dynamic>>>? _roomMessages;
@@ -223,7 +227,14 @@ class _RoomScreenState extends State<RoomScreen> {
           unawaited(_syncModeratedAudio());
         }, onError: (Object _) {});
       }
-      _joinRoomPresence();
+      unawaited(_joinRoomPresence().then((_) async {
+        if (!mounted || _currentUser == null || _kicked) return;
+        try {
+          await _connectVoice();
+        } catch (error) {
+          debugPrint('Room audience connection failed: $error');
+        }
+      }));
     } else {
       _roomMetadataLoaded = true;
       _roomMetadataLoadFailed = true;
@@ -387,13 +398,28 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _stopModeratedMicrophone() async {
-    await _leaveVoice();
-    if (!mounted) return;
-    setState(() {
-      _voiceJoined = false;
-      _micMuted = false;
-      _clearSpeech();
-    });
+    if (_micBusy || !_publishingMic) return;
+    setState(() => _micBusy = true);
+    try {
+      await _voiceService.stopMicrophone();
+    } catch (error) {
+      debugPrint('Room microphone stop failed: $error');
+      await _leaveVoice();
+      if (mounted) {
+        setState(() => _voiceJoined = false);
+        try {
+          await _connectVoice();
+        } catch (error) {
+          debugPrint('Room audience reconnection failed: $error');
+        }
+      }
+    } finally {
+      if (mounted) setState(() {
+        _micBusy = false;
+        _publishingMic = false;
+        _micMuted = true;
+      });
+    }
   }
 
   Future<void> _syncModeratedAudio() async {
@@ -452,8 +478,8 @@ class _RoomScreenState extends State<RoomScreen> {
         occupied.add(seat);
       }
     }
-    final desired = preferred ?? requestedSeat;
-    if (desired >= 0) {
+    final desired = preferred;
+    if (desired != null) {
       if (desired >= capacity || occupied.contains(desired)) {
         throw StateError('المقعد ${desired + 1} لم يعد متاحاً.');
       }
@@ -514,7 +540,7 @@ class _RoomScreenState extends State<RoomScreen> {
 
   Future<void> _moveToSeat(int seat) async {
     final presence = _presenceRef;
-    if (_movingSeat || !_allowSeatMoves || !_voiceJoined || presence == null) return;
+    if (_movingSeat || !_allowSeatMoves || !_hasMicSeat || presence == null) return;
     _movingSeat = true;
     try {
       await _claimSeatPosition(presence, seat);
@@ -527,17 +553,12 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  Future<void> _handleMicAction() async {
+  Future<void> _takeMicSeat(int seat) async {
     if (_moderatorMuted || _kicked) {
       _notifyRoom('المايك غير متاح لك حالياً.');
       return;
     }
-    if (_voiceReconnecting) return;
-    if (_voiceJoined) {
-      await _toggleVoice();
-      return;
-    }
-    if (_voiceConnecting || _micRequestPending) return;
+    if (_seatBusy || _micRequestPending) return;
     final user = _currentUser;
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -554,9 +575,11 @@ class _RoomScreenState extends State<RoomScreen> {
     }
     final micMode = _roomData?['micMode'] as String? ?? 'open';
     final hostId = _roomData?['hostId'] as String?;
-    _voiceService.prepareMicrophoneEffects();
+    _voiceService.preparePlayback();
+    setState(() => _seatBusy = true);
     try {
-      final seatIndex = await _resolveSeatIndex();
+      final seatIndex = await _resolveSeatIndex(preferred: seat);
+      if (!mounted) return;
       if (micMode == 'approval' && user.uid != hostId) {
         final requestRef = _roomRef.collection('micRequests').doc();
         final profile = await FirebaseFirestore.instance
@@ -582,17 +605,22 @@ class _RoomScreenState extends State<RoomScreen> {
         _myMicRequestSubscription = requestRef.snapshots().listen((snapshot) async {
           final status = snapshot.data()?['status'];
           if (status == 'accepted' && mounted) {
+            if (!_micRequestPending) return;
+            setState(() {
+              _micRequestPending = false;
+              _seatBusy = true;
+            });
             await _myMicRequestSubscription?.cancel();
-            setState(() => _micRequestPending = false);
             try {
-              await _assignMySeat(seatIndex);
-              await _toggleVoice();
+              await _occupyMicSeat(seatIndex);
             } catch (error) {
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text('تمت الموافقة لكن تعذر حجز المقعد: $error')),
                 );
               }
+            } finally {
+              if (mounted) setState(() => _seatBusy = false);
             }
           } else if (status == 'rejected' && mounted) {
             await _myMicRequestSubscription?.cancel();
@@ -611,15 +639,23 @@ class _RoomScreenState extends State<RoomScreen> {
         });
         return;
       }
-      await _assignMySeat(seatIndex);
-      await _toggleVoice();
+      await _occupyMicSeat(seatIndex);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('تعذر الانضمام إلى المقعد: $error')),
         );
       }
+    } finally {
+      if (mounted) setState(() => _seatBusy = false);
     }
+  }
+
+  Future<void> _occupyMicSeat(int seat) async {
+    await _assignMySeat(seat);
+    if (!mounted) return;
+    setState(() => _hasMicSeat = true);
+    await _toggleMicrophone();
   }
 
   Future<void> _decideMicRequest(
@@ -748,89 +784,85 @@ class _RoomScreenState extends State<RoomScreen> {
     _speaking.clear();
   }
 
-  Future<void> _toggleVoice() async {
-    if (_voiceConnecting || _moderatorMuted || _kicked || !mounted) return;
-    if (_voiceJoined) {
-      final nextMuted = !_micMuted;
-      try {
-        await _voiceService.setMicrophoneMuted(nextMuted);
-        if (mounted) setState(() => _micMuted = nextMuted);
-      } catch (_) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('تعذر تغيير حالة الميكروفون.')),
-          );
+  Future<void> _toggleMicrophone() async {
+    if (_micBusy || _moderatorMuted || _kicked || !_hasMicSeat || !mounted) return;
+    _voiceService.preparePlayback();
+    setState(() => _micBusy = true);
+    try {
+      if (_publishingMic && _voiceService.isJoined) {
+        final muted = !_micMuted;
+        await _voiceService.setMicrophoneMuted(muted);
+        if (mounted) setState(() => _micMuted = muted);
+      } else {
+        try {
+          await _voiceJoin;
+        } catch (_) {
+          // The speaker can still connect after a failed listener connection.
         }
+        if (!mounted || _moderatorMuted || _kicked) return;
+        await _connectVoice(seated: true);
+        if (!mounted || _moderatorMuted || _kicked) return;
+        await _voiceService.startMicrophone(_roomDocumentId);
+        if (!mounted || _moderatorMuted || _kicked) {
+          await _voiceService.stopMicrophone();
+          return;
+        }
+        setState(() {
+          _publishingMic = true;
+          _micMuted = false;
+          _noiseIsolation = false;
+          _voiceEcho = RoomVoiceEcho.off;
+        });
       }
-      return;
+    } catch (error) {
+      if (mounted) _notifyRoom('تعذر تشغيل المايك: $error');
+    } finally {
+      if (mounted) {
+        setState(() => _micBusy = false);
+        if (_moderatorMuted && _publishingMic) unawaited(_stopModeratedMicrophone());
+      }
     }
+  }
 
+  Future<void> _connectVoice({bool seated = false}) {
+    if (!mounted || _kicked || _voiceService.isJoined) return Future.value();
+    return _voiceJoin ??= _joinVoice(seated: seated).whenComplete(() {
+      _voiceJoin = null;
+    });
+  }
+
+  Future<void> _joinVoice({required bool seated}) async {
     setState(() => _voiceConnecting = true);
     try {
-      final join = _voiceService.join(
+      await _voiceService.join(
         channelName: _roomDocumentId,
         roomAudioMuted: !speakerEnabled,
+        seated: seated,
         onLocalJoin: () {
-          if (mounted) {
-            setState(() {
-              _voiceJoined = true;
-              _noiseIsolation = false;
-              _voiceEcho = RoomVoiceEcho.off;
-            });
-          }
+          if (mounted) setState(() => _voiceJoined = true);
         },
-        onRemoteUserJoined: (uid) {
-          if (mounted) setState(() => _remoteUsers++);
-        },
-        onRemoteUserLeft: (uid) {
-          if (mounted) setState(() => _remoteUsers = math.max(0, _remoteUsers - 1));
-        },
+        onRemoteUserJoined: (_) {},
+        onRemoteUserLeft: (_) {},
         onSpeechDetected: _onSpeechDetected,
         onConnectionStateChanged: (state) {
           if (!mounted) return;
-          final wasReconnecting = _voiceReconnecting;
+          final disconnected = state == ConnectionStateType.connectionStateFailed ||
+              state == ConnectionStateType.connectionStateDisconnected;
           setState(() {
             _voiceReconnecting = state == ConnectionStateType.connectionStateReconnecting;
-            if (state == ConnectionStateType.connectionStateFailed ||
-                state == ConnectionStateType.connectionStateDisconnected) {
+            if (disconnected) {
               _voiceJoined = false;
+              _publishingMic = false;
               _clearSpeech();
-              _voiceConnecting = false;
             } else if (state == ConnectionStateType.connectionStateConnected) {
               _voiceJoined = true;
-              _voiceConnecting = false;
             }
           });
-          if (state == ConnectionStateType.connectionStateReconnecting) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('انقطع الاتصال مؤقتاً، جارٍ إعادة الاتصال بالصوت...')),
-            );
-          } else if (state == ConnectionStateType.connectionStateFailed) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('تعذرت إعادة الاتصال. اضغط تشغيل الصوت للمحاولة مجدداً.')),
-            );
-          } else if (state == ConnectionStateType.connectionStateConnected && wasReconnecting) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('عاد الاتصال بالغرفة الصوتية.')),
-            );
-          }
         },
       );
-      _voiceJoin = join;
-      await join;
+      if (!mounted) return;
+      await _voiceService.setRoomAudioMuted(!speakerEnabled);
       await _syncModeratedAudio();
-      if (mounted && !_moderatorMuted) {
-        setState(() => _voiceJoined = true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تم الاتصال بالغرفة الصوتية.')),
-        );
-      }
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('تعذر تشغيل الصوت: $error')),
-        );
-      }
     } finally {
       if (mounted) setState(() => _voiceConnecting = false);
     }
@@ -1569,26 +1601,15 @@ class _RoomScreenState extends State<RoomScreen> {
             return;
           }
           if (!occupied) {
-            if (_voiceJoined) {
+            if (_hasMicSeat) {
               if (_allowSeatMoves) {
                 unawaited(_moveToSeat(index));
               } else {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('التنقّل بين المقاعد مغلق في هذا الروم.')),
-                );
+                _notifyRoom('التنقّل بين المقاعد مغلق في هذا الروم.');
               }
-              return;
+            } else {
+              unawaited(_takeMicSeat(index));
             }
-            setState(() => requestedSeat = index);
-            final micMode = _roomData?['micMode'] as String? ?? 'open';
-            final message = !_roomMetadataLoaded || _roomMetadataLoadFailed
-                ? 'تعذر التحقق من إعدادات الغرفة.'
-                : micMode == 'approval'
-                    ? 'المقعد ${index + 1} فارغ. اضغط «طلب المايك» لإرسال طلب للمضيف.'
-                    : 'المقعد ${index + 1} فارغ. اضغط «تشغيل الصوت» للصعود مباشرة.';
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(message)),
-            );
           } else if (memberUid is String && memberUid.isNotEmpty) {
             _openRoomMember(memberUid, name, photoUrl);
           }
@@ -1874,17 +1895,33 @@ class _RoomScreenState extends State<RoomScreen> {
   );
 
   String get _voiceButtonLabel {
-    if (_voiceReconnecting) return 'جارٍ استعادة الاتصال';
-    if (_voiceConnecting) return 'جاري الاتصال';
     if (_micRequestPending) return 'بانتظار الموافقة';
-    if (_voiceJoined) return _micMuted ? 'فتح المايك' : 'كتم المايك';
-    if (!_roomMetadataLoaded) return 'جار تحميل الإعدادات';
-    if (_roomMetadataLoadFailed) return 'المايك غير متاح';
-    final mode = _roomData?['micMode'] as String? ?? 'open';
-    final hostId = _roomData?['hostId'] as String?;
-    return mode == 'approval' && hostId != _currentUser?.uid
-        ? 'طلب المايك'
-        : 'تشغيل الصوت';
+    if (_seatBusy || _micBusy) return 'جارٍ تجهيز المايك';
+    if (!_hasMicSeat) return 'اختر مقعد مايك فارغاً';
+    return _publishingMic && !_micMuted ? 'كتم المايك' : 'فتح المايك';
+  }
+
+  String get _speakerButtonLabel {
+    if (_voiceReconnecting) return 'جارٍ استعادة الاتصال';
+    if (_voiceConnecting) return 'جارٍ توصيل صوت الروم';
+    if (!_voiceJoined) return 'إعادة توصيل صوت الروم';
+    return speakerEnabled ? 'كتم صوت الروم' : 'تشغيل صوت الروم';
+  }
+
+  Future<void> _toggleRoomAudio() async {
+    _voiceService.preparePlayback();
+    try {
+      if (!_voiceJoined) {
+        setState(() => speakerEnabled = true);
+        await _connectVoice(seated: _hasMicSeat && !_moderatorMuted);
+        return;
+      }
+      final next = !speakerEnabled;
+      await _voiceService.setRoomAudioMuted(!next);
+      if (mounted) setState(() => speakerEnabled = next);
+    } catch (error) {
+      if (mounted) _notifyRoom('تعذر تشغيل صوت الروم: $error');
+    }
   }
 
   Widget _copperButton(IconData icon, String label, VoidCallback? onPressed, {bool highlighted = false}) =>
@@ -1950,26 +1987,16 @@ class _RoomScreenState extends State<RoomScreen> {
               )),
               const SizedBox(width: 4),
               _copperButton(
-                _voiceConnecting ? Icons.hourglass_top_rounded :
-                  (_voiceJoined && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
+                _seatBusy || _micBusy ? Icons.hourglass_top_rounded :
+                  (_publishingMic && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
                 _voiceButtonLabel,
-                _handleMicAction,
-                highlighted: _voiceJoined && !_micMuted,
+                _hasMicSeat && !_micBusy && !_moderatorMuted ? _toggleMicrophone : null,
+                highlighted: _publishingMic && !_micMuted,
               ),
               _copperButton(
                 speakerEnabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
-                speakerEnabled ? 'كتم صوت الروم' : 'تشغيل صوت الروم',
-                () async {
-                  final next = !speakerEnabled;
-                  try {
-                    await _voiceService.setRoomAudioMuted(!next);
-                    if (mounted) setState(() => speakerEnabled = next);
-                  } catch (_) {
-                    if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('تعذر تغيير صوت الروم.')),
-                    );
-                  }
-                },
+                _speakerButtonLabel,
+                _voiceConnecting || _voiceReconnecting ? null : _toggleRoomAudio,
               ),
               if (widget.onMessages != null) const SizedBox(width: 3),
               _copperButton(Icons.card_giftcard_rounded, 'الهدايا', _giftSheet),
@@ -2091,7 +2118,7 @@ class _RoomScreenState extends State<RoomScreen> {
     builder: (context) => StatefulBuilder(
       builder: (context, updateSheet) {
         Future<void> apply(Future<void> Function() change, VoidCallback commit) async {
-          if (_changingVoiceEffects || !_voiceService.isJoined) return;
+          if (_changingVoiceEffects || !_publishingMic) return;
           updateSheet(() => _changingVoiceEffects = true);
           try {
             await change();
@@ -2109,7 +2136,7 @@ class _RoomScreenState extends State<RoomScreen> {
           }
         }
 
-        final enabled = _voiceService.isJoined && !_changingVoiceEffects;
+        final enabled = _publishingMic && !_changingVoiceEffects;
         const labels = {
           RoomVoiceEcho.off: 'طبيعي',
           RoomVoiceEcho.artist: 'فنان',
@@ -2127,7 +2154,7 @@ class _RoomScreenState extends State<RoomScreen> {
                   leading: Icon(Icons.graphic_eq_rounded, color: aqua),
                   title: Text('مؤثرات الصوت', style: TextStyle(fontWeight: FontWeight.bold)),
                 ),
-                if (!_voiceService.isJoined)
+                if (!_publishingMic)
                   const Padding(
                     padding: EdgeInsets.only(bottom: 8),
                     child: Text('شغّل المايك لتعديل الصوت الذي يسمعه أهل الروم.'),

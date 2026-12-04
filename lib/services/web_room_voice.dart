@@ -17,6 +17,8 @@ extension type _BrowserRoomVoice._(JSObject _) implements JSObject {
     JSFunction onTokenNeeded,
   );
   external JSPromise<JSAny?> renewToken(JSString token);
+  external JSPromise<JSAny?> startMicrophone();
+  external JSPromise<JSAny?> stopMicrophone();
   external JSPromise<JSAny?> setMicrophoneMuted(JSBoolean muted);
   external void setModeratedSpeakers(JSArray<JSNumber> uids);
   external JSPromise<JSAny?> setRoomAudioMuted(JSBoolean muted);
@@ -42,22 +44,32 @@ class WebRoomVoice {
     required void Function(String) onState,
     required void Function() onTokenNeeded,
   }) async {
-    await _voice.connect(
-      appId.toJS,
-      channel.toJS,
-      token.toJS,
-      uid.toJS,
-      roomAudioMuted.toJS,
-      ((JSNumber n) => onRemoteJoined(n.toDartInt)).toJS,
-      ((JSNumber n) => onRemoteLeft(n.toDartInt)).toJS,
-      ((JSNumber n) => onSpeech(n.toDartInt)).toJS,
-      ((JSString s) => onState(s.toDart)).toJS,
-      onTokenNeeded.toJS,
-    ).toDart;
+    await _voice
+        .connect(
+          appId.toJS,
+          channel.toJS,
+          token.toJS,
+          uid.toJS,
+          roomAudioMuted.toJS,
+          ((JSNumber n) => onRemoteJoined(n.toDartInt)).toJS,
+          ((JSNumber n) => onRemoteLeft(n.toDartInt)).toJS,
+          ((JSNumber n) => onSpeech(n.toDartInt)).toJS,
+          ((JSString s) => onState(s.toDart)).toJS,
+          onTokenNeeded.toJS,
+        )
+        .toDart;
   }
 
   Future<void> renewToken(String token) async {
     await _voice.renewToken(token.toJS).toDart;
+  }
+
+  Future<void> startMicrophone() async {
+    await _voice.startMicrophone().toDart;
+  }
+
+  Future<void> stopMicrophone() async {
+    await _voice.stopMicrophone().toDart;
   }
 
   Future<void> setMicrophoneMuted(bool muted) async {

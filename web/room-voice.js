@@ -9,6 +9,7 @@
   class RoomVoice {
     constructor() {
       this.moderatedUids = new Set();
+      this.subscribing = new Set();
       const AudioContext = window.AudioContext || window.webkitAudioContext;
       this.onAutoplayFailed = () => {
         window.addEventListener("pointerup", this.retryPlayback, { once: true });
@@ -41,39 +42,24 @@
       this.rtc.on("autoplay-failed", this.onAutoplayFailed);
       client.on("user-joined", (user) => onRemoteJoined(Number(user.uid)));
       client.on("user-left", (user) => onRemoteLeft(Number(user.uid)));
-      client.on("user-published", async (user, type) => {
-        if (type !== "audio") return;
-        try {
-          const track = await client.subscribe(user, type);
-          if (!this.closed && !this.roomMuted && !this.moderatedUids.has(Number(user.uid)) && user.hasAudio && user.audioTrack === track) {
-            track.play();
-          }
-        } catch (error) {
-          if (!this.closed) console.warn("Room audio subscription failed", error);
-        }
+      client.on("user-published", (user, type) => {
+        if (type === "audio") this.subscribeAudio(user);
       });
       client.on("connection-state-change", (state) => {
-        if (this.published && !this.closed) onState(state);
+        if (this.connected && !this.closed) {
+          onState(state);
+          if (state === "CONNECTED") this.subscribeExistingAudio();
+        }
       });
       client.on("token-privilege-will-expire", onTokenNeeded);
       client.on("token-privilege-did-expire", onTokenNeeded);
 
-      this.capture = await navigator.mediaDevices.getUserMedia({
-        audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 },
-      });
-      this.microphone = this.capture.getAudioTracks()[0];
-      if (!this.microphone) throw new Error("الميكروفون غير متاح.");
-      const processedTrack = await this.buildAudioGraph();
-      this.local = this.rtc.createCustomAudioTrack({
-        mediaStreamTrack: processedTrack ?? this.microphone,
-        encoderConfig: "music_standard",
-      });
       await client.join(appId, channel, token, uid);
-      await client.publish(this.local);
-      this.published = true;
+      this.connected = true;
+      this.subscribeExistingAudio();
       this.speechTimer = setInterval(() => {
         if (client.connectionState !== "CONNECTED") return;
-        if (!this.microphoneMuted && this.local.getVolumeLevel() >= 0.045) onSpeech(uid);
+        if (!this.microphoneMuted && (this.local?.getVolumeLevel() ?? 0) >= 0.045) onSpeech(uid);
         if (!this.roomMuted) {
           for (const user of client.remoteUsers) {
             if ((user.audioTrack?.getVolumeLevel() ?? 0) >= 0.045) onSpeech(Number(user.uid));
@@ -81,6 +67,82 @@
         }
       }, 200);
       onState("CONNECTED");
+    }
+
+    subscribeExistingAudio() {
+      for (const user of this.client.remoteUsers) {
+        if (user.hasAudio) this.subscribeAudio(user);
+      }
+    }
+
+    async subscribeAudio(user) {
+      if (this.closed || this.subscribing.has(user.uid)) return;
+      if (user.audioTrack) {
+        this.playRemoteAudio();
+        return;
+      }
+      this.subscribing.add(user.uid);
+      try {
+        const track = await this.client.subscribe(user, "audio");
+        if (!this.closed && !this.roomMuted && !this.moderatedUids.has(Number(user.uid)) && user.hasAudio && user.audioTrack === track) {
+          track.play();
+        }
+      } catch (error) {
+        if (!this.closed) console.warn("Room audio subscription failed", error);
+      } finally {
+        this.subscribing.delete(user.uid);
+      }
+    }
+
+    async startMicrophone() {
+      if (this.local) return;
+      this.resume();
+      try {
+        this.capture = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: true, channelCount: 1 },
+        });
+        if (this.closed) throw new Error("تم إغلاق الغرفة.");
+        this.microphone = this.capture.getAudioTracks()[0];
+        if (!this.microphone) throw new Error("الميكروفون غير متاح.");
+        const processedTrack = await this.buildAudioGraph();
+        if (this.closed) {
+          processedTrack?.stop();
+          throw new Error("تم إغلاق الغرفة.");
+        }
+        this.local = this.rtc.createCustomAudioTrack({
+          mediaStreamTrack: processedTrack ?? this.microphone,
+          encoderConfig: "music_standard",
+        });
+        await this.client.publish(this.local);
+        this.microphoneMuted = false;
+      } catch (error) {
+        this.releaseMicrophone();
+        throw error;
+      }
+    }
+
+    async stopMicrophone() {
+      const local = this.local;
+      if (!local) return;
+      try {
+        await local.setMuted(true);
+        if (this.client.connectionState === "CONNECTED") await this.client.unpublish(local);
+      } finally {
+        this.releaseMicrophone();
+      }
+    }
+
+    releaseMicrophone() {
+      this.local?.close();
+      this.local = null;
+      this.capture?.getTracks().forEach((track) => track.stop());
+      this.capture = null;
+      this.microphone = null;
+      this.graph?.source.disconnect();
+      this.noiseGate?.disconnect();
+      this.graph = null;
+      this.noiseGate = null;
+      this.browserNoiseIsolation = false;
     }
 
     async buildAudioGraph() {
@@ -200,11 +262,10 @@
       this.rtc?.off("autoplay-failed", this.onAutoplayFailed);
       this.client?.removeAllListeners();
       for (const user of this.client?.remoteUsers ?? []) user.audioTrack?.stop();
-      this.capture?.getTracks().forEach((track) => track.stop());
+      this.releaseMicrophone();
       try {
         if (this.client && this.client.connectionState !== "DISCONNECTED") await this.client.leave();
       } finally {
-        this.local?.close();
         if (this.audio && this.audio.state !== "closed") await this.audio.close();
       }
     }
