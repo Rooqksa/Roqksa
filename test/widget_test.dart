@@ -191,7 +191,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('حسابي'), findsOneWidget);
-    expect(find.text('الهدايا'), findsOneWidget);
+    expect(find.text('الهدايا المستلمة'), findsOneWidget);
+    await tester.tap(find.text('الهدايا المستلمة'));
+    await tester.pumpAndSettle();
+    expect(find.text('سجّل الدخول لعرض هدايا حسابك.'), findsOneWidget);
+    await tester.tap(find.text('حسناً'));
+    await tester.pumpAndSettle();
+
     await tester.tap(find.text('الزوار'));
     await tester.pumpAndSettle();
     expect(find.text('سجّل الدخول لعرض زوار ملفك.'), findsOneWidget);

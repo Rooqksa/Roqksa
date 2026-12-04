@@ -10,6 +10,7 @@ import 'mic_subscription_screen.dart';
 import '../services/friends_service.dart';
 import '../services/tribe_service.dart';
 import '../widgets/room_member_avatar.dart';
+import '../widgets/received_profile_gifts.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/room_tracking_preferences.dart';
 import 'tribe_screen.dart';
@@ -36,7 +37,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _loadingMemberId = true;
   String? _photoUrl;
   int? _vipLevel;
-  int? _giftsCount;
   Tribe? _tribe;
   static final _memberIdPattern = RegExp(r'^[0-9]{8}$');
 
@@ -90,8 +90,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         _photoUrl = photo is String ? photo : null;
         final vip = publicData['vipLevel'];
         _vipLevel = vip is int && vip > 0 ? vip : null;
-        final gifts = publicData['giftsCount'];
-        _giftsCount = gifts is int && gifts >= 0 ? gifts : null;
         age = privateData['age'] as int?;
         gender = privateData['gender'] as String?;
       });
@@ -362,13 +360,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           Expanded(
                             child: _AccountAction(
                               icon: Icons.card_giftcard_outlined,
-                              label: 'الهدايا',
-                              onTap: () => _showInfo(
-                                'الهدايا',
-                                _giftsCount == null
-                                    ? 'لا يتوفر سجل هدايا لهذا الحساب حالياً.'
-                                    : 'عدد الهدايا في الملف الشخصي: $_giftsCount',
-                              ),
+                              label: 'الهدايا المستلمة',
+                              onTap: () {
+                                if (user == null) {
+                                  _showInfo('الهدايا المستلمة', 'سجّل الدخول لعرض هدايا حسابك.');
+                                } else {
+                                  openReceivedProfileGifts(context, user.uid);
+                                }
+                              },
                             ),
                           ),
                           const SizedBox(width: 10),

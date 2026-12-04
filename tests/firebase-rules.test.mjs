@@ -1363,3 +1363,51 @@ test('room tracking requests notify only the owner and open mode needs no approv
   await assertFails(setDoc(doc(b, grant), {...request(), version: 3}));
   await assertFails(getDoc(doc(b, location)));
 });
+
+test('only a new delivered room gift can appear in a profile without exposing its origin', async () => {
+  const room = 'profile-gift-test';
+  const senderUid = 'profile-gift-sender';
+  const recipientUid = 'profile-gift-recipient';
+  const sender = testEnv.authenticatedContext(senderUid).firestore();
+  const viewer = testEnv.authenticatedContext('profile-gift-viewer').firestore();
+  const anonymous = testEnv.unauthenticatedContext().firestore();
+  const profilePath = `receivedProfileGifts/${recipientUid}/gifts`;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'rooms', room), {
+      hostId: senderUid, visibility: 'private', active: true,
+      memberIds: [senderUid, recipientUid],
+    });
+    for (const uid of [senderUid, recipientUid]) {
+      await setDoc(doc(db, 'rooms', room, 'participants', uid), {
+        lastSeenAt: Timestamp.now(),
+      });
+    }
+  });
+
+  const publicGift = (gift) => ({gift, createdAt: serverTimestamp()});
+  const stage = (id, gift, {receiptGift = gift, receiptOwner = recipientUid} = {}) => {
+    const batch = writeBatch(sender);
+    batch.set(doc(sender, 'rooms', room, 'symbolicGifts', id), {
+      senderUid, recipientUid, ...publicGift(gift),
+    });
+    batch.set(doc(sender, 'profileGiftOrigins', id), {roomId: room});
+    batch.set(doc(sender, 'receivedProfileGifts', receiptOwner, 'gifts', id),
+      publicGift(receiptGift));
+    return batch;
+  };
+  await assertFails(setDoc(doc(sender, profilePath, 'forged'), publicGift('🚗')));
+  await assertFails(stage('wrong-gift', '🌹', {receiptGift: '🚗'}).commit());
+  await assertFails(stage('wrong-member', '🚗', {receiptOwner: senderUid}).commit());
+  await assertSucceeds(stage('rose', '🌹').commit());
+  await assertSucceeds(stage('car', '🚗').commit());
+  await assertFails(stage('car', '🚗').commit());
+
+  const gifts = await assertSucceeds(getDocs(query(collection(viewer, profilePath), limit(6))));
+  assert.deepEqual(gifts.docs.map((gift) => gift.data().gift).sort(), ['🌹', '🚗'].sort());
+  assert.deepEqual(Object.keys(gifts.docs[0].data()).sort(), ['createdAt', 'gift']);
+  await assertFails(getDoc(doc(viewer, 'profileGiftOrigins', 'car')));
+  await assertFails(getDoc(doc(viewer, 'rooms', room, 'symbolicGifts', 'car')));
+  await assertFails(getDocs(query(collection(anonymous, profilePath), limit(6))));
+  await assertFails(updateDoc(doc(sender, profilePath, 'car'), {gift: '🌹'}));
+});

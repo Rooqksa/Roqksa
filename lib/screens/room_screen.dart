@@ -2075,7 +2075,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     if (recipients.isNotEmpty)
                       DropdownButton<String>(
                         isExpanded: true,
-                        hint: const Text('اختر المستلِم لحساب الهدية في الترتيب'),
+                        hint: const Text('اختر المستلِم لإضافة الهدية إلى ملفه'),
                         value: activeRecipient,
                         items: [
                           for (final recipient in recipients)
@@ -2098,7 +2098,13 @@ class _RoomScreenState extends State<RoomScreen> {
                               unawaited(_sendRoomGift(gift, activeRecipient));
                             }
                           },
-                          child: Text(gift, style: const TextStyle(fontSize: 30)),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(gift, style: const TextStyle(fontSize: 30)),
+                              Text(roomGiftName(gift)),
+                            ],
+                          ),
                         ),
                     ]),
                   ],
