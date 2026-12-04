@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
@@ -7,21 +8,31 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
-import '../widgets/burgundy_theme.dart';
-
-const _gold = Color(0xFFF2CB85);
 const _coin = 'assets/games/farm-coin.webp';
 const _amounts = [10, 500, 6000, 30000, 100000];
-const _options = {
-  'lion': ('الأسد', '🦁'),
-  'tomato': ('الطماط', '🍅'),
-  'gazelle': ('الغزالة', '🦌'),
-  'pepper': ('الفلفل', '🫑'),
-  'shark': ('القرش', '🦈'),
-  'carrot': ('الجزر', '🥕'),
-  'rabbit': ('الأرنب', '🐇'),
-  'corn': ('الذرة', '🌽'),
+const _multipliers = {
+  'lion': 45,
+  'tomato': 5,
+  'gazelle': 15,
+  'pepper': 5,
+  'shark': 25,
+  'carrot': 5,
+  'rabbit': 10,
+  'corn': 5,
 };
+const _options = {
+  'lion': 'الأسد',
+  'tomato': 'الطماط',
+  'gazelle': 'الغزالة',
+  'pepper': 'الفلفل',
+  'shark': 'القرش',
+  'carrot': 'الجزر',
+  'rabbit': 'الأرنب',
+  'corn': 'الذرة',
+};
+
+Widget _wheelIcon(String key) =>
+    Image.asset('assets/games/farm-wheel/$key.webp', fit: BoxFit.contain);
 
 class _WheelError implements Exception {
   const _WheelError(this.message);
@@ -67,89 +78,112 @@ class FarmWheelScreen extends StatefulWidget {
 }
 
 class _FarmWheelScreenState extends State<FarmWheelScreen>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final _animation = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 1200),
+    duration: const Duration(milliseconds: 900),
   );
+  final Set<String> _choices = {};
+  Timer? _timer;
   Map<String, dynamic>? _state;
-  Map<String, dynamic>? _pending;
-  String? _choice;
+  DateTime? _deadline;
+  DateTime? _nextSync;
   String? _result;
   String? _message;
   int _amount = 10;
+  int _seconds = 0;
   bool _busy = false;
+  bool _syncing = false;
+  bool _background = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => _tick());
     _load();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _background = state != AppLifecycleState.resumed;
+    if (!_background) _load();
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _timer?.cancel();
     _animation.dispose();
     super.dispose();
   }
 
+  void _tick() {
+    if (_background || !mounted || ModalRoute.of(context)?.isCurrent != true)
+      return;
+    final now = DateTime.now();
+    final ms = _deadline?.difference(now).inMilliseconds ?? 0;
+    final seconds = max(0, (ms / 1000).ceil());
+    if (_seconds != seconds) setState(() => _seconds = seconds);
+    if (_nextSync != null && !now.isBefore(_nextSync!)) _load();
+  }
+
+  void _accept(Map<String, dynamic> data) {
+    final lastId = _state?['id'];
+    final newRound = lastId != null && lastId != data['id'];
+    final remaining = max(0, data['remainingMs'] as int);
+    final now = DateTime.now();
+    final confirmed = (data['selected'] as List).whereType<String>();
+    setState(() {
+      _state = data;
+      _seconds = (remaining / 1000).ceil();
+      _deadline = now.add(Duration(milliseconds: remaining));
+      _nextSync = now.add(
+        Duration(milliseconds: max(400, min(remaining + 160, 5000))),
+      );
+      if (newRound || confirmed.isNotEmpty) _choices.clear();
+      _choices.addAll(confirmed);
+      _result = data['previousResult'] as String?;
+      _message = null;
+    });
+    if (newRound && _options.containsKey(_result)) _animation.forward(from: 0);
+  }
+
   Future<void> _load() async {
-    setState(() => _busy = true);
+    if (_syncing || _busy) return;
+    _syncing = true;
     try {
-      final data = await _request('state');
-      if (mounted)
-        setState(() {
-          _state = data;
-          _message = null;
-        });
+      final data = await _request('round-state');
+      if (mounted && !_busy) _accept(data);
     } on _WheelError catch (error) {
       if (mounted) setState(() => _message = error.message);
+      _nextSync = DateTime.now().add(const Duration(seconds: 10));
     } catch (_) {
-      if (mounted) setState(() => _message = 'تعذر تحميل اللعبة. حاول مجددًا.');
+      if (mounted) setState(() => _message = 'تعذر تحديث الجولة. حاول مجددًا.');
+      _nextSync = DateTime.now().add(const Duration(seconds: 5));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      _syncing = false;
     }
   }
 
-  Future<void> _spin() async {
-    final random = Random.secure();
-    _pending ??= {
-      'choice': _choice,
-      'amount': _amount,
-      'revision': _state?['revision'],
-      'requestId': List.generate(
-        24,
-        (_) => random.nextInt(16).toRadixString(16),
-      ).join(),
-    };
+  Future<void> _confirm() async {
+    if (_busy || _seconds <= 0 || _choices.isEmpty || _state == null) return;
     setState(() {
       _busy = true;
       _message = null;
-      _result = null;
     });
     try {
-      final data = await _request('spin', _pending!);
-      if (!mounted) return;
-      await _animation.forward(from: 0).orCancel;
-      if (!mounted) return;
-      final result = data['result'] as String;
-      final won = data['won'] as int;
-      setState(() {
-        _state = data;
-        _result = result;
-        _pending = null;
-        _message = won > 0
-            ? '${_options[result]?.$1} · ربحت $won نقطة'
-            : '${_options[result]?.$1} · جرّب مرة ثانية';
+      final data = await _request('round-select', {
+        'id': _state!['id'],
+        'choices': _choices.toList(),
+        'amount': _amount,
       });
+      if (mounted) _accept(data);
     } on _WheelError catch (error) {
-      if (!mounted) return;
-      setState(() {
-        _pending = null;
-        _message = error.message;
-      });
+      if (mounted) setState(() => _message = error.message);
     } catch (_) {
       if (mounted)
-        setState(() => _message = 'تعذر استلام النتيجة. اضغط لإعادة المحاولة.');
+        setState(() => _message = 'تعذر تأكيد الاختيارات. حدّث الجولة.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -159,195 +193,481 @@ class _FarmWheelScreenState extends State<FarmWheelScreen>
   Widget build(BuildContext context) {
     final state = _state;
     final history = (state?['history'] as List? ?? const [])
-        .whereType<String>();
+        .whereType<String>()
+        .where(_options.containsKey)
+        .take(8)
+        .toList();
     final enabled = state?['enabled'] == true;
+    final balance = state?['balance'] as int? ?? 0;
+    final confirmed = (state?['selected'] as List? ?? const []).isNotEmpty;
+    final canEdit = enabled && !_busy && !confirmed && _seconds > 0;
     final canSpin =
-        enabled &&
-        _choice != null &&
-        !_busy &&
-        (state?['balance'] as int? ?? 0) >= _amount;
+        canEdit && _choices.isNotEmpty && balance >= _amount * _choices.length;
+    final message =
+        _message ??
+        (state == null || enabled ? null : 'اللعبة متوقفة مؤقتًا.') ??
+        (state != null && balance < _amount
+            ? balance < 10
+                  ? 'تتجدد نقاط اللعب المجانية يوميًا.'
+                  : 'اختر فئة تناسب رصيدك.'
+            : null);
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: BurgundyTheme.background,
+        backgroundColor: const Color(0xFF360914),
         appBar: AppBar(
+          backgroundColor: const Color(0xFF530E25),
+          foregroundColor: Colors.white,
           title: const Text('عجلة المزرعة'),
           actions: [
+            if (state?['monitor'] == true)
+              IconButton(
+                tooltip: 'إدارة عجلة المزرعة',
+                icon: const Icon(Icons.monitor_heart_outlined),
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => const FarmWheelAdminScreen(),
+                  ),
+                ),
+              ),
             IconButton(
-              tooltip: 'تحديث',
-              onPressed: _busy || _pending != null ? null : _load,
+              tooltip: 'تحديث الرصيد والنتائج',
+              onPressed: _busy ? null : _load,
               icon: const Icon(Icons.refresh_rounded),
             ),
           ],
         ),
         body: SafeArea(
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 540),
-              child: ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  if (state != null) ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: Image.asset(_coin, width: 44),
-                      title: Text('${state['balance']} نقطة'),
-                      subtitle: Text(
-                        'نقاط لعب مجانية • فرصة كل خيار ١ من ٨ • المكافأة ×${state['multiplier']}',
-                      ),
-                    ),
-                    if (!enabled) const Text('اللعبة متوقفة مؤقتًا.'),
-                  ],
-                  if (state == null && _busy) const LinearProgressIndicator(),
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: AnimatedBuilder(
-                      animation: _animation,
-                      builder: (context, _) => LayoutBuilder(
-                        builder: (context, constraints) {
-                          final size = constraints.maxWidth;
-                          final keys = _options.keys.toList();
-                          final animatedIndex =
-                              (_animation.value * 24).floor() % keys.length;
-                          return Stack(
-                            alignment: Alignment.center,
-                            children: [
-                              Container(
-                                width: size * .80,
-                                height: size * .80,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: BurgundyTheme.panel,
-                                  border: Border.all(color: _gold, width: 2),
-                                ),
-                                alignment: Alignment.center,
-                                child: Image.asset(_coin, width: size * .26),
-                              ),
-                              for (var i = 0; i < keys.length; i++)
-                                Positioned(
-                                  left: size * (.385 + .365 * sin(i * pi / 4)),
-                                  top: size * (.385 - .365 * cos(i * pi / 4)),
-                                  width: size * .23,
-                                  height: size * .23,
-                                  child: OutlinedButton(
-                                    style: OutlinedButton.styleFrom(
-                                      padding: EdgeInsets.zero,
-                                      shape: const CircleBorder(),
-                                      foregroundColor: BurgundyTheme.ink,
-                                      disabledForegroundColor:
-                                          BurgundyTheme.ink,
-                                      backgroundColor:
-                                          _result == keys[i] ||
-                                              (_animation.isAnimating &&
-                                                  animatedIndex == i)
-                                          ? const Color(0xFF82601E)
-                                          : _choice == keys[i]
-                                          ? const Color(0xFF175543)
-                                          : BurgundyTheme.panel,
-                                      side: const BorderSide(color: _gold),
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final width = min(520.0, constraints.maxWidth);
+              final size = min(
+                width - 16,
+                max(200.0, constraints.maxHeight - 236),
+              );
+              return Center(
+                child: SizedBox(
+                  width: width,
+                  child: ListView(
+                    padding: EdgeInsets.zero,
+                    children: [
+                      DecoratedBox(
+                        decoration: const BoxDecoration(
+                          gradient: RadialGradient(
+                            center: Alignment.center,
+                            radius: .76,
+                            colors: [Color(0xFF741834), Color(0xFF360914)],
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(12, 8, 12, 2),
+                              child: Row(
+                                children: [
+                                  Image.asset(_coin, width: 32, height: 32),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      state == null
+                                          ? 'نقاط لعب مجانية'
+                                          : '$balance نقطة',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 15,
+                                      ),
                                     ),
-                                    onPressed:
-                                        enabled && !_busy && _pending == null
-                                        ? () =>
-                                              setState(() => _choice = keys[i])
-                                        : null,
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          _options[keys[i]]!.$2,
-                                          style: TextStyle(
-                                            fontSize: size * .08,
-                                          ),
+                                  ),
+                                  if (state != null)
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 9,
+                                        vertical: 5,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: const Color(0xE607386B),
+                                        borderRadius: BorderRadius.circular(13),
+                                      ),
+                                      child: Text(
+                                        confirmed
+                                            ? 'تم تأكيد الاختيارات'
+                                            : '${_choices.length} من ٤',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
                                         ),
-                                        Text(
-                                          _options[keys[i]]!.$1,
-                                          maxLines: 1,
-                                          style: const TextStyle(fontSize: 11),
+                                      ),
+                                    ),
+                                  IconButton(
+                                    tooltip: 'قواعد اللعب',
+                                    visualDensity: VisualDensity.compact,
+                                    color: Colors.white,
+                                    icon: const Icon(
+                                      Icons.info_outline,
+                                      size: 20,
+                                    ),
+                                    onPressed: () => showDialog<void>(
+                                      context: context,
+                                      builder: (context) => const AlertDialog(
+                                        title: Text('قواعد العجلة'),
+                                        content: Text(
+                                          'اختر حتى أربعة رموز وفئة نقاط، ثم أكّد قبل نهاية الجولة. فرص الرموز المتاحة متساوية. HOT يعني أعلى مجموع نقاط في الجولة، والنتيجة تُسحب عشوائيًا.',
                                         ),
-                                      ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            if (state == null && _busy)
+                              const LinearProgressIndicator(),
+                            SizedBox.square(
+                              dimension: size,
+                              child: _buildWheel(size, canEdit),
+                            ),
+                            const SizedBox(height: 9),
+                          ],
+                        ),
+                      ),
+                      DecoratedBox(
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [Color(0xFFFBE0A8), Color(0xFFEDAE43)],
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                          ),
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                children: [
+                                  for (final value in _amounts)
+                                    Expanded(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 2,
+                                        ),
+                                        child: _amountTile(value, canEdit),
+                                      ),
+                                    ),
+                                ],
+                              ),
+                              const SizedBox(height: 7),
+                              FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: const Color(0xFF0A5B43),
+                                  foregroundColor: Colors.white,
+                                  disabledBackgroundColor: const Color(
+                                    0xFFC88F37,
+                                  ),
+                                  disabledForegroundColor: const Color(
+                                    0xFF3D260B,
+                                  ),
+                                  minimumSize: const Size(0, 42),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(13),
+                                  ),
+                                ),
+                                onPressed: canSpin ? _confirm : null,
+                                child: Text(
+                                  confirmed
+                                      ? 'تم تأكيد الاختيارات'
+                                      : _busy
+                                      ? 'لحظة…'
+                                      : 'تأكيد الاختيارات',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w900,
+                                  ),
+                                ),
+                              ),
+                              if (message != null)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Text(
+                                    message,
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Color(0xFF3D260B),
+                                      fontSize: 12,
                                     ),
                                   ),
                                 ),
                             ],
-                          );
-                        },
+                          ),
+                        ),
+                      ),
+                      _results(history),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWheel(double size, bool canEdit) {
+    final keys = _options.keys.toList();
+    final tile = size * .225;
+    final radius = size * .365;
+    return AnimatedBuilder(
+      animation: _animation,
+      builder: (context, _) {
+        final active = _animation.isAnimating
+            ? keys[(_animation.value * 24).floor() % keys.length]
+            : _result;
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            Container(
+              width: size * .285,
+              height: size * .44,
+              decoration: BoxDecoration(
+                gradient: const RadialGradient(
+                  colors: [Color(0xFF147A86), Color(0xFF07383B)],
+                ),
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: const Color(0xFFFFD482), width: 3),
+                boxShadow: const [
+                  BoxShadow(blurRadius: 12, color: Colors.black54),
+                ],
+              ),
+              padding: const EdgeInsets.fromLTRB(5, 5, 5, 3),
+              child: Column(
+                children: [
+                  Text(
+                    _state == null ? '—' : '${_seconds}s',
+                    style: TextStyle(
+                      fontSize: size * .065,
+                      fontWeight: FontWeight.w900,
+                      color: Colors.white,
+                    ),
+                  ),
+                  FittedBox(
+                    child: Text(
+                      _animation.isAnimating
+                          ? 'النتيجة قادمة'
+                          : _options[_result] ?? 'جولة تلقائية',
+                      style: const TextStyle(
+                        color: Color(0xFFFFE1A3),
+                        fontSize: 11,
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Wrap(
-                    alignment: WrapAlignment.center,
-                    spacing: 5,
-                    runSpacing: 5,
-                    children: [
-                      for (final value in _amounts)
-                        ChoiceChip(
-                          selected: value == _amount,
-                          label: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Image.asset(_coin, width: 30),
-                              Text('$value'),
-                            ],
-                          ),
-                          onSelected: enabled && !_busy && _pending == null
-                              ? (_) => setState(() => _amount = value)
-                              : null,
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: canSpin || (!_busy && _pending != null)
-                        ? _spin
-                        : null,
-                    child: Text(
-                      _busy && state != null
-                          ? 'لحظة…'
-                          : _pending != null
-                          ? 'إعادة المحاولة'
-                          : 'لف العجلة',
-                    ),
-                  ),
-                  if (_message != null)
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Text(_message!, textAlign: TextAlign.center),
-                    ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'آخر النتائج',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 7),
-                  if (history.isEmpty)
-                    const Text('تظهر النتائج هنا بعد أول لفة.'),
-                  Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: [
-                      for (final (index, key) in history.indexed)
-                        if (_options[key] case final option?)
-                          Tooltip(
-                            message: option.$1,
-                            child: CircleAvatar(
-                              backgroundColor: index == 0
-                                  ? _gold
-                                  : BurgundyTheme.panel,
-                              child: Text(
-                                option.$2,
-                                style: const TextStyle(fontSize: 20),
-                              ),
-                            ),
-                          ),
-                    ],
-                  ),
+                  Expanded(child: _wheelIcon('kitten')),
                 ],
               ),
             ),
+            for (var i = 0; i < keys.length; i++)
+              Positioned(
+                left: (size - tile) / 2 + radius * sin(i * pi / 4),
+                top: (size - tile) / 2 - radius * cos(i * pi / 4),
+                width: tile,
+                height: tile,
+                child: _choiceTile(keys[i], active == keys[i], canEdit),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _choiceTile(String key, bool winning, bool canEdit) {
+    final selected = _choices.contains(key);
+    final available = (_state?['choices'] as List?)?.contains(key) == true;
+    final hot = _state?['hot'] == key;
+    final amount =
+        (_state?['totals'] as List? ?? const [])
+            .where((row) => row['choice'] == key)
+            .map((row) => row['points'] as int)
+            .firstOrNull ??
+        0;
+    final multiplier =
+        (_state?['multipliers'] as Map?)?[key] ?? _multipliers[key];
+    final value = amount >= 1000000
+        ? '${(amount / 1000000).toStringAsFixed(2)}M'
+        : '$amount';
+    final shape = const BeveledRectangleBorder(
+      borderRadius: BorderRadius.all(Radius.circular(15)),
+      side: BorderSide(color: Color(0xFFFFD482), width: 2),
+    );
+    return Opacity(
+      opacity: available || _state == null ? 1 : .48,
+      child: Semantics(
+        label: _options[key],
+        selected: selected,
+        child: Material(
+          color: winning
+              ? const Color(0xFFAB651D)
+              : selected
+              ? const Color(0xFF14613F)
+              : const Color(0xFFFFF0CF),
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            customBorder: shape,
+            onTap: canEdit && available
+                ? () => setState(() {
+                    if (!_choices.remove(key) && _choices.length < 4)
+                      _choices.add(key);
+                  })
+                : null,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.all(3),
+                  child: Column(
+                    children: [
+                      Expanded(child: _wheelIcon(key)),
+                      Container(
+                        width: double.infinity,
+                        color: const Color(0xFF761A2B),
+                        alignment: Alignment.center,
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: FittedBox(
+                          child: Text(
+                            '×$multiplier  ·  $value',
+                            style: const TextStyle(
+                              color: Color(0xFFFFEBB1),
+                              fontWeight: FontWeight.w900,
+                              fontSize: 10,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (selected)
+                  const PositionedDirectional(
+                    top: 5,
+                    end: 5,
+                    child: Icon(
+                      Icons.check_circle,
+                      color: Color(0xFF22995E),
+                      size: 16,
+                    ),
+                  ),
+                if (hot)
+                  const PositionedDirectional(
+                    top: 3,
+                    start: 4,
+                    child: Text(
+                      'HOT',
+                      style: TextStyle(
+                        color: Color(0xFF8C1A21),
+                        fontSize: 9,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _amountTile(int value, bool canEdit) {
+    final chosen = value == _amount;
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(10),
+    );
+    return Semantics(
+      selected: chosen,
+      button: true,
+      child: Material(
+        shape: shape,
+        color: chosen ? const Color(0xFF0C634D) : const Color(0xFFFFF2D3),
+        child: InkWell(
+          customBorder: shape,
+          onTap: canEdit ? () => setState(() => _amount = value) : null,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4, horizontal: 3),
+            child: Column(
+              children: [
+                Image.asset(_coin, width: 26, height: 26),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    '$value',
+                    style: TextStyle(
+                      color: chosen ? Colors.white : const Color(0xFF44290C),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _results(List<String> history) {
+    return Container(
+      color: const Color(0xFFAC2035),
+      padding: const EdgeInsets.fromLTRB(12, 7, 12, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'آخر النتائج',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 12,
+            ),
+          ),
+          const SizedBox(height: 4),
+          if (history.isEmpty)
+            const Text(
+              'تظهر النتائج هنا بعد أول لفة.',
+              style: TextStyle(color: Colors.white, fontSize: 12),
+            )
+          else
+            Row(
+              children: [
+                for (final (index, key) in history.indexed)
+                  Expanded(
+                    child: Tooltip(
+                      message: _options[key]!,
+                      child: Container(
+                        height: 33,
+                        margin: const EdgeInsets.symmetric(horizontal: 2),
+                        padding: const EdgeInsets.all(2),
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: const Color(0xFFFFF3D7),
+                          border: Border.all(
+                            color: index == 0
+                                ? const Color(0xFFFFCB49)
+                                : const Color(0xFFDD965E),
+                            width: index == 0 ? 2.5 : 1,
+                          ),
+                        ),
+                        child: _wheelIcon(key),
+                      ),
+                    ),
+                  ),
+                for (var i = history.length; i < 8; i++) const Spacer(),
+              ],
+            ),
+        ],
       ),
     );
   }
@@ -361,16 +681,24 @@ class FarmWheelAdminScreen extends StatefulWidget {
 }
 
 class _FarmWheelAdminScreenState extends State<FarmWheelAdminScreen> {
+  final _monitor = TextEditingController();
+  final Set<String> _allowed = {};
   Map<String, dynamic>? _data;
   String? _message;
   bool _busy = false;
   bool _enabled = true;
-  int _multiplier = 3;
+  int _cap = 45;
 
   @override
   void initState() {
     super.initState();
     _refresh();
+  }
+
+  @override
+  void dispose() {
+    _monitor.dispose();
+    super.dispose();
   }
 
   Future<void> _refresh({bool save = false}) async {
@@ -380,19 +708,28 @@ class _FarmWheelAdminScreenState extends State<FarmWheelAdminScreen> {
     });
     try {
       if (save) {
-        await _request('settings', {
+        await _request('round-settings', {
           'enabled': _enabled,
-          'multiplier': _multiplier,
+          'pool': _allowed.toList(),
+          'cap': _cap,
+          'monitorId': _monitor.text.trim().replaceAllMapped(
+            RegExp('[٠-٩]'),
+            (match) => (match[0]!.codeUnitAt(0) - 0x660).toString(),
+          ),
           'revision': _data?['revision'],
         });
       }
-      final data = await _request('admin');
+      final data = await _request('round-admin');
       if (mounted)
         setState(() {
           _data = data;
           _enabled = data['enabled'] as bool;
-          _multiplier = data['multiplier'] as int;
-          _message = save ? 'حُفظت الإعدادات.' : null;
+          _cap = data['cap'] as int;
+          _allowed
+            ..clear()
+            ..addAll((data['pool'] as List).whereType<String>());
+          _monitor.text = data['monitorId'] as String;
+          _message = save ? 'حُفظت الإعدادات للجولة القادمة.' : null;
         });
     } on _WheelError catch (error) {
       if (mounted) setState(() => _message = error.message);
@@ -402,6 +739,23 @@ class _FarmWheelAdminScreenState extends State<FarmWheelAdminScreen> {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  Widget _totals(String label, List items) => ExpansionTile(
+    title: Text(label),
+    initiallyExpanded: true,
+    children: [
+      for (final item in items)
+        ListTile(
+          leading: SizedBox.square(
+            dimension: 28,
+            child: _wheelIcon(item['choice'] as String),
+          ),
+          title: Text(_options[item['choice']] ?? ''),
+          subtitle: Text('${item['picks']} اختيار'),
+          trailing: Text('${item['points']} نقطة'),
+        ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -423,7 +777,7 @@ class _FarmWheelAdminScreenState extends State<FarmWheelAdminScreen> {
           padding: const EdgeInsets.all(16),
           children: [
             if (_busy) const LinearProgressIndicator(),
-            if (data != null) ...[
+            if (data?['owner'] == true) ...[
               SwitchListTile(
                 title: const Text('تشغيل العجلة'),
                 value: _enabled,
@@ -431,37 +785,76 @@ class _FarmWheelAdminScreenState extends State<FarmWheelAdminScreen> {
                     ? null
                     : (value) => setState(() => _enabled = value),
               ),
+              const Text('الرموز المتاحة من الجولة القادمة'),
+              Wrap(
+                spacing: 6,
+                children: [
+                  for (final entry in _options.entries)
+                    FilterChip(
+                      label: Text(entry.value),
+                      selected: _allowed.contains(entry.key),
+                      onSelected: _busy
+                          ? null
+                          : (allowed) => setState(() {
+                              if (allowed) {
+                                _allowed.add(entry.key);
+                              } else if (_allowed.length > 2) {
+                                _allowed.remove(entry.key);
+                              }
+                            }),
+                    ),
+                ],
+              ),
               ListTile(
-                title: const Text('مضاعف مكافأة النقاط'),
-                subtitle: const Text('يظهر للاعبين ويطبّق على اللفات الجديدة.'),
+                title: const Text('سقف المضاعف'),
+                subtitle: const Text('يظهر المضاعف المطبّق على كل رمز.'),
                 trailing: DropdownButton<int>(
-                  value: _multiplier,
+                  value: _cap,
                   onChanged: _busy
                       ? null
-                      : (value) => setState(() => _multiplier = value!),
+                      : (value) => setState(() => _cap = value!),
                   items: [
-                    for (var i = 1; i <= 5; i++)
+                    for (var i = 1; i <= 45; i++)
                       DropdownMenuItem(value: i, child: Text('×$i')),
                   ],
+                ),
+              ),
+              TextField(
+                controller: _monitor,
+                keyboardType: TextInputType.number,
+                maxLength: 8,
+                enabled: !_busy,
+                decoration: const InputDecoration(
+                  labelText: 'أيدي مشرف المتابعة',
+                  helperText: 'اتركه فارغًا لإلغاء صلاحية المشرف.',
                 ),
               ),
               FilledButton(
                 onPressed: _busy ? null : () => _refresh(save: true),
                 child: const Text('حفظ الإعدادات'),
               ),
-              const SizedBox(height: 16),
-              Text(
-                'الأكثر اختيارًا',
-                style: Theme.of(context).textTheme.titleLarge,
-              ),
-              for (final item in data['totals'] as List)
-                ListTile(
-                  leading: Text(_options[item['choice']]?.$2 ?? ''),
-                  title: Text(_options[item['choice']]?.$1 ?? ''),
-                  trailing: Text('${item['picks']} اختيار'),
-                ),
             ],
             if (_message != null) Text(_message!),
+            if (data != null) ...[
+              _totals('الاختيارات في الجولة الحالية', data['current'] as List),
+              _totals('إجمالي الجولة السابقة', data['previous'] as List),
+              ExpansionTile(
+                title: const Text('أعلى ٢٥ مشاركة في الجولة السابقة'),
+                children: [
+                  if ((data['entries'] as List).isEmpty)
+                    const ListTile(title: Text('ما فيه مشاركات مسجّلة.')),
+                  for (final item in data['entries'] as List)
+                    ListTile(
+                      title: Text(
+                        'أيدي ${item['memberId']} · ${item['total']} نقطة',
+                      ),
+                      subtitle: Text(
+                        '${(item['choices'] as List).map((key) => _options[key]).join('، ')} · ${item['amount']} لكل رمز',
+                      ),
+                    ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
