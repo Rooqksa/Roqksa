@@ -304,7 +304,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('room controls show voice action and update seat request', (tester) async {
+  testWidgets('room controls separate seat entry from speaker playback', (tester) async {
     tester.view.physicalSize = const Size(390, 1000);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -318,7 +318,9 @@ void main() {
     expect(find.textContaining('غرفة الاختبار'), findsOneWidget);
     expect(find.byTooltip('مستوى الروم'), findsOneWidget);
     expect(find.text('المستوى 1'), findsOneWidget);
-    expect(find.byTooltip('المايك غير متاح'), findsOneWidget);
+    final mic = find.byTooltip('اختر مقعد مايك فارغاً');
+    expect(tester.widget<IconButton>(mic).onPressed, isNull);
+    expect(find.byTooltip('إعادة توصيل صوت الروم'), findsOneWidget);
 
     await tester.tap(find.byTooltip('قائمة الروم'));
     await tester.pumpAndSettle();
@@ -332,7 +334,7 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.add).first);
     await tester.pumpAndSettle();
-    expect(find.text('تعذر التحقق من إعدادات الغرفة.'), findsOneWidget);
+    expect(find.text('سجّل الدخول أولاً لاستخدام المايك.'), findsOneWidget);
 
     tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).hideCurrentSnackBar();
     await tester.pumpAndSettle();
