@@ -365,9 +365,9 @@ class StyledRoomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<RoomStyle>(
-    valueListenable: style,
-    builder: (context, current, child) => _buildCard(current),
-  );
+        valueListenable: style,
+        builder: (context, current, child) => _buildCard(current),
+      );
 
   Widget _buildCard(RoomStyle current) {
     if (current == RoomStyle.burgundy) return _burgundyCard();
@@ -407,9 +407,8 @@ class StyledRoomCard extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin: cinematic
-                        ? Alignment.topCenter
-                        : Alignment.centerLeft,
+                    begin:
+                        cinematic ? Alignment.topCenter : Alignment.centerLeft,
                     end: cinematic
                         ? Alignment.bottomCenter
                         : Alignment.centerRight,
@@ -517,10 +516,8 @@ class StyledRoomCard extends StatelessWidget {
                                 fit: BoxFit.cover,
                                 excludeFromSemantics: true,
                               ),
-                              _roomPhoto(
-                                room['photoBytes'],
-                                photo is String ? photo : null,
-                              ),
+                              _roomPhoto(room['photoBytes'],
+                                  photo is String ? photo : null),
                             ],
                           ),
                         ),
@@ -538,7 +535,7 @@ class StyledRoomCard extends StatelessWidget {
                         colors: [
                           Color(0x07350E13),
                           Color(0x88350E13),
-                          Color(0xFF350E13),
+                          Color(0xFF350E13)
                         ],
                         stops: [.1, .46, .72],
                       ),
@@ -549,9 +546,7 @@ class StyledRoomCard extends StatelessWidget {
                   widthFactor: .59,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 14,
-                    ),
+                        horizontal: 12, vertical: 14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -560,22 +555,16 @@ class StyledRoomCard extends StatelessWidget {
                         DecoratedBox(
                           decoration: ShapeDecoration(
                             color: const Color(0xFF5B1723),
-                            shape: StadiumBorder(
-                              side: BorderSide(color: accent),
-                            ),
+                            shape:
+                                StadiumBorder(side: BorderSide(color: accent)),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
-                              vertical: 5,
-                            ),
-                            child: Text(
-                              'انضمام',
-                              style: TextStyle(
-                                color: accent,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
+                                horizontal: 12, vertical: 5),
+                            child: Text('انضمام',
+                                style: TextStyle(
+                                    color: accent,
+                                    fontWeight: FontWeight.w700)),
                           ),
                         ),
                       ],
@@ -693,9 +682,8 @@ class StyledRoomCard extends StatelessWidget {
     final description = room['description'] as String? ?? '';
     final level = room['level'];
     return Column(
-      crossAxisAlignment: cinematic
-          ? CrossAxisAlignment.end
-          : CrossAxisAlignment.start,
+      crossAxisAlignment:
+          cinematic ? CrossAxisAlignment.end : CrossAxisAlignment.start,
       children: [
         Text(
           title,
@@ -783,23 +771,23 @@ class _FilmEdge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 14,
-    child: ColoredBox(
-      color: color.withValues(alpha: .65),
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          for (var i = 0; i < 6; i++)
-            Container(
-              width: 7,
-              height: 6,
-              decoration: BoxDecoration(
-                color: const Color(0xFF1A1121),
-                borderRadius: BorderRadius.circular(1.5),
-              ),
-            ),
-        ],
-      ),
-    ),
-  );
+        width: 14,
+        child: ColoredBox(
+          color: color.withValues(alpha: .65),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              for (var i = 0; i < 6; i++)
+                Container(
+                  width: 7,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF1A1121),
+                    borderRadius: BorderRadius.circular(1.5),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
 }
