@@ -7,19 +7,18 @@ import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
+import 'tribe_march_path.dart';
 
 class TribeMarchFormation extends StatefulWidget {
   const TribeMarchFormation({
     super.key,
-    required this.from,
-    required this.to,
+    required this.route,
     required this.march,
     required this.now,
     required this.fallback,
   });
 
-  final Offset from;
-  final Offset to;
+  final TribeMarchPath route;
   final TribeMarch march;
   final DateTime now;
   final Widget fallback;
@@ -92,8 +91,7 @@ class _TribeMarchFormationState extends State<TribeMarchFormation>
       child: CustomPaint(
         painter: _MarchFormationPainter(
           atlas: atlas,
-          from: widget.from,
-          to: widget.to,
+          route: widget.route,
           march: widget.march,
           now: widget.now,
           frames: _frames.isAnimating ? _frames : null,
@@ -104,10 +102,10 @@ class _TribeMarchFormationState extends State<TribeMarchFormation>
 }
 
 enum _Sprite {
-  archer(0, 24, 32, 1.05),
-  horse(24, 24, 41, .94),
-  catapult(48, 16, 37, .82),
-  infantry(64, 24, 31, 1.01);
+  archer(0, 24, 40, 1.05),
+  horse(24, 24, 52, .94),
+  catapult(48, 16, 55, .82),
+  infantry(64, 24, 39, 1.01);
 
   const _Sprite(
     this.firstFrame,
@@ -141,8 +139,7 @@ class _Troop {
 class _MarchFormationPainter extends CustomPainter {
   _MarchFormationPainter({
     required this.atlas,
-    required this.from,
-    required this.to,
+    required this.route,
     required this.march,
     required this.now,
     required this.frames,
@@ -150,8 +147,7 @@ class _MarchFormationPainter extends CustomPainter {
        super(repaint: frames);
 
   final ui.Image atlas;
-  final Offset from;
-  final Offset to;
+  final TribeMarchPath route;
   final TribeMarch march;
   final DateTime now;
   final Animation<double>? frames;
@@ -200,65 +196,64 @@ class _MarchFormationPainter extends CustomPainter {
       ...ranks(
         ArmyUnit.cavalry,
         _Sprite.horse,
-        lead: 46,
+        lead: 66,
         lane: 0,
-        columns: 4,
-        spacing: 15,
-        maximum: 12,
+        columns: 3,
+        spacing: 20,
+        maximum: 6,
       ),
       ...ranks(
         ArmyUnit.infantry,
         _Sprite.infantry,
-        lead: 16,
-        lane: -25,
-        columns: 5,
-        spacing: 10,
-        maximum: 25,
+        lead: 18,
+        lane: -27,
+        columns: 3,
+        spacing: 15,
+        maximum: 9,
       ),
       ...ranks(
         ArmyUnit.archers,
         _Sprite.archer,
         lead: 12,
-        lane: 25,
-        columns: 5,
-        spacing: 10,
-        maximum: 25,
+        lane: 27,
+        columns: 3,
+        spacing: 15,
+        maximum: 9,
       ),
       ...ranks(
         ArmyUnit.catapults,
         _Sprite.catapult,
-        lead: -42,
+        lead: -48,
         lane: 0,
-        columns: 3,
-        spacing: 21,
-        maximum: 6,
+        columns: 2,
+        spacing: 27,
+        maximum: 4,
       ),
     ];
   }
 
   @override
   void paint(Canvas canvas, Size size) {
-    final delta = to - from;
-    final distance = delta.distance;
+    final distance = route.distance;
     if (distance == 0 || _troops.isEmpty) return;
     final current = frames == null ? now : DateTime.now();
     final elapsed = current.difference(march.sentAt).inMilliseconds / 1000;
     final progress = march.progressAt(current);
     if (progress <= 0 || progress >= 1) return;
 
-    final direction = delta / distance;
+    final direction = route.directionAt(progress);
     final across = Offset(-direction.dy, direction.dx);
-    final center = from + delta * progress;
-    if (!canvas.getLocalClipBounds().inflate(140).contains(center)) return;
+    final center = route.pointAt(progress);
+    if (!canvas.getLocalClipBounds().inflate(175).contains(center)) return;
     final edge = math.min(progress, 1 - progress) * distance;
     // Compress the convoy at the gates without sending units beyond the route.
-    final spread = math.min(1.0, edge / 85);
+    final spread = math.min(1.0, edge / 105);
     final opacity = math.min(1.0, edge / 9);
     // Horizontal routes use the side walk cycle. Sloped routes show the
     // front or rear of the same unit without tilting its body on the map.
-    final sloped = delta.dy.abs() >= delta.dx.abs() * .65;
-    final directionRow = delta.dy > 0 ? 11 : 15;
-    final flip = delta.dx < 0;
+    final sloped = direction.dy.abs() >= direction.dx.abs() * .85;
+    final directionRow = direction.dy > 0 ? 11 : 15;
+    final flip = direction.dx < 0;
     final phaseTime = frames == null ? 0.0 : elapsed;
 
     final positions = [
@@ -308,7 +303,29 @@ class _MarchFormationPainter extends CustomPainter {
 
     final paint = Paint()
       ..color = Colors.white.withValues(alpha: opacity)
-      ..filterQuality = FilterQuality.low;
+      ..colorFilter = const ColorFilter.matrix([
+        1.11,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1.11,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1.11,
+        0,
+        0,
+        0,
+        0,
+        0,
+        1,
+        0,
+      ])
+      ..filterQuality = FilterQuality.medium;
     final cloth = Paint()
       ..color = const Color(0xFF16716C).withValues(alpha: opacity);
     final trim = Paint()
@@ -365,8 +382,8 @@ class _MarchFormationPainter extends CustomPainter {
   @override
   bool shouldRepaint(_MarchFormationPainter oldDelegate) =>
       atlas != oldDelegate.atlas ||
-      from != oldDelegate.from ||
-      to != oldDelegate.to ||
+      route.from != oldDelegate.route.from ||
+      route.to != oldDelegate.route.to ||
       march != oldDelegate.march ||
       frames != oldDelegate.frames ||
       (frames == null && now != oldDelegate.now);
