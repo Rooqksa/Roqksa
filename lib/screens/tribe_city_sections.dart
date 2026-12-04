@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
+import '../widgets/castle_store_pack.dart';
 
 enum CitySection {
   market('المتجر', Icons.storefront_outlined),
@@ -156,6 +157,8 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
   Widget _market(TribeCity city) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
+      const CastleStorePack(),
+      const SizedBox(height: 12),
       Text(
         'المخزون · ${city.stock.food} غذاء · ${city.stock.wood} خشب · ${city.stock.stone} حجر',
         style: Theme.of(context).textTheme.titleSmall,
