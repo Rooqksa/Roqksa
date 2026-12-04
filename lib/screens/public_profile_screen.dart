@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../services/friends_service.dart';
 import '../services/profile_visit_service.dart';
 import '../widgets/room_member_avatar.dart';
+import '../widgets/received_profile_gifts.dart';
 import '../widgets/room_tracking_panel.dart';
 
 class PublicProfileScreen extends StatefulWidget {
@@ -142,6 +143,8 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     title: Text(room),
                     subtitle: const Text('الروم الحالي'),
                   )),
+                if (uid != null)
+                  ReceivedProfileGifts(key: ValueKey(widget.userId), uid: widget.userId),
               ]),
             ),
           ]);

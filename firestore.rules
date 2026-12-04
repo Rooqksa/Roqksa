@@ -524,6 +524,39 @@ service cloud.firestore {
         && resource.data.ownerId == request.auth.uid;
     }
 
+    function roomGiftEvent(roomId, giftId) {
+      return /databases/$(database)/documents/rooms/$(roomId)/symbolicGifts/$(giftId);
+    }
+
+    // Keep room and sender information outside the contents of the public profile.
+    match /profileGiftOrigins/{giftId} {
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['roomId'])
+        && request.resource.data.roomId is string
+        && !exists(roomGiftEvent(request.resource.data.roomId, giftId))
+        && getAfter(roomGiftEvent(request.resource.data.roomId, giftId)).data.senderUid == request.auth.uid
+        && getAfter(roomGiftEvent(request.resource.data.roomId, giftId)).data.createdAt == request.time;
+    }
+
+    match /receivedProfileGifts/{recipientUid}/gifts/{giftId} {
+      function matchesNewRoomGift() {
+        let origin = /databases/$(database)/documents/profileGiftOrigins/$(giftId);
+        let event = getAfter(roomGiftEvent(getAfter(origin).data.roomId, giftId)).data;
+        return !exists(origin)
+          && event.senderUid == request.auth.uid
+          && event.recipientUid == recipientUid
+          && event.gift == request.resource.data.gift
+          && event.createdAt == request.time;
+      }
+
+      allow get: if signedIn();
+      allow list: if signedIn() && request.query.limit <= 40;
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['gift', 'createdAt'])
+        && request.resource.data.createdAt == request.time
+        && matchesNewRoomGift();
+    }
+
     function canReadRoom(roomId) {
       return signedIn()
         && (
@@ -706,7 +739,7 @@ service cloud.firestore {
           && request.resource.data.recipientUid != request.auth.uid
           && presentForGift(request.auth.uid)
           && presentForGift(request.resource.data.recipientUid)
-          && request.resource.data.gift in ['🌹', '❤️', '🎁', '💎', '👑', '🦋', '⭐', '🎉']
+          && request.resource.data.gift in ['🌹', '🚗', '❤️', '🎁', '💎', '👑', '🦋', '⭐', '🎉']
           && request.resource.data.createdAt == request.time;
       }
 

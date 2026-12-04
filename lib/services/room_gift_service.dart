@@ -1,6 +1,29 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-const roomGiftSymbols = ['🌹', '❤️', '🎁', '💎', '👑', '🦋', '⭐', '🎉'];
+const roomGiftSymbols = ['🌹', '🚗', '❤️', '🎁', '💎', '👑', '🦋', '⭐', '🎉'];
+
+String roomGiftName(String symbol) => switch (symbol) {
+  '🌹' => 'وردة',
+  '🚗' => 'سيارة',
+  '❤️' => 'قلب',
+  '🎁' => 'هدية',
+  '💎' => 'ألماسة',
+  '👑' => 'تاج',
+  '🦋' => 'فراشة',
+  '⭐' => 'نجمة',
+  '🎉' => 'احتفال',
+  _ => 'هدية',
+};
+
+CollectionReference<Map<String, dynamic>> _profileGifts(
+  FirebaseFirestore firestore,
+  String uid,
+) => firestore.collection('receivedProfileGifts').doc(uid).collection('gifts');
+
+Query<Map<String, dynamic>> receivedProfileGifts(String uid) => _profileGifts(
+  FirebaseFirestore.instance,
+  uid,
+).orderBy('createdAt', descending: true);
 
 enum RoomGiftPeriod {
   day('يومي'),
@@ -57,13 +80,19 @@ class RoomGiftService {
     required String recipientUid,
     required String gift,
   }) async {
-    final batch = room.firestore.batch();
-    batch.set(_gifts.doc(), {
+    final database = room.firestore;
+    final event = _gifts.doc();
+    final receipt = {'gift': gift, 'createdAt': FieldValue.serverTimestamp()};
+    final batch = database.batch();
+    batch.set(event, {
+      ...receipt,
       'senderUid': senderUid,
       'recipientUid': recipientUid,
-      'gift': gift,
-      'createdAt': FieldValue.serverTimestamp(),
     });
+    batch.set(database.collection('profileGiftOrigins').doc(event.id), {
+      'roomId': room.id,
+    });
+    batch.set(_profileGifts(database, recipientUid).doc(event.id), receipt);
     batch.set(room.collection('messages').doc(), {
       'senderId': senderUid,
       'senderName': senderName,
