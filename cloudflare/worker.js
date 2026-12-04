@@ -1,4 +1,5 @@
 import agoraToken from "agora-token";
+import { handleFarmWheel } from './farm-wheel.js';
 import { handleTribe } from './tribes.js';
 const { RtcTokenBuilder, RtcRole } = agoraToken;
 const PROJECT_ID = "roqksa", TOKEN_TTL = 3600;
@@ -178,6 +179,34 @@ async function firestoreAccessToken(env) {
   if (typeof data.access_token !== "string") throw httpError("تعذر اعتماد خادم البيانات.",503);
   return data.access_token;
 }
+async function farmWheelStore(env) {
+  const token = await firestoreAccessToken(env);
+  const prefix = `projects/${PROJECT_ID}/databases/(default)/documents`;
+  const root = 'https://firestore.googleapis.com/v1/' + prefix;
+  const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
+  return {
+    name: path => prefix + '/' + path,
+    async read(path) {
+      const response = await fetch(root + '/' + path, { headers });
+      if (response.status === 404) return null;
+      if (!response.ok) throw httpError('تعذر قراءة بيانات العجلة.', 503);
+      return response.json();
+    },
+    async commit(writes) {
+      const response = await fetch(root + ':commit', {
+        method: 'POST', headers, body: JSON.stringify({ writes }),
+      });
+      if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        if (['ALREADY_EXISTS', 'FAILED_PRECONDITION', 'ABORTED'].includes(error.error?.status)) {
+          throw httpError('تغيّرت بيانات العجلة. حدّث الصفحة.', 409);
+        }
+        throw httpError('تعذر حفظ بيانات العجلة.', 503);
+      }
+    },
+  };
+}
+
 async function grantPremiumId(actor, body, env) {
   const writes = premiumGrantWrites(actor, body?.targetUid, body?.premiumId, crypto.randomUUID());
   const token = await firestoreAccessToken(env);
@@ -481,6 +510,12 @@ export default { async fetch(request,env) {
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
     const user=await verify(m[1]), body=await request.json();
     const path = new URL(request.url).pathname;
+    if (path.startsWith('/farm-wheel/')) {
+      const isOwner = user.roqksaOwner === true && user.sub === env.ROQKSA_OWNER_UID;
+      const result = await handleFarmWheel(path.slice('/farm-wheel/'.length), user, body,
+        await farmWheelStore(env), isOwner);
+      return reply(result, 200, origin);
+    }
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
     }
