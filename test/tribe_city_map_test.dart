@@ -36,8 +36,9 @@ void main() {
     await tester.pumpAndSettle();
 
     final map = find.byType(InteractiveViewer);
-    final camera =
-        tester.widget<InteractiveViewer>(map).transformationController!;
+    final camera = tester
+        .widget<InteractiveViewer>(map)
+        .transformationController!;
     final initialScale = camera.value.getMaxScaleOnAxis();
     final initialX = camera.value.entry(0, 3);
 
@@ -73,21 +74,23 @@ void main() {
       'stock': {'food': 300, 'wood': 300, 'stone': 300},
     });
     CityBuilding? selected;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: Center(
-          child: SizedBox(
-            width: 380,
-            height: 510,
-            child: TribeCityMap(
-              castle: 1,
-              city: city,
-              onBuilding: (building) => selected = building,
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 380,
+              height: 510,
+              child: TribeCityMap(
+                castle: 1,
+                city: city,
+                onBuilding: (building) => selected = building,
+              ),
             ),
           ),
         ),
       ),
-    ));
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('تجوّل ثلاثي الأبعاد'));
     await tester.pumpAndSettle();
@@ -121,18 +124,65 @@ void main() {
     expect(find.byType(InteractiveViewer), findsOneWidget);
   });
 
-  test('training is capped at 50,000 and limited by wheat and other resources',
-      () {
-    TribeCity stocked(int wheat, int wood) => TribeCity.fromData({
-          'levels': {
-            for (final building in CityBuilding.values) building.name: 2
-          },
-          'units': {for (final unit in ArmyUnit.values) unit.name: 0},
-          'stock': {'food': wheat, 'wood': wood, 'stone': 200000},
-        });
-    expect(stocked(4000, 10000).maxTraining(ArmyUnit.infantry), 2000);
-    expect(stocked(100000, 1000).maxTraining(ArmyUnit.infantry), 2000);
-    expect(stocked(200000, 200000).maxTraining(ArmyUnit.infantry), 50000);
-    expect(stocked(2, 1).maxTraining(ArmyUnit.infantry), 1);
+  testWidgets('royal map selects land and a building before construction', (
+    tester,
+  ) async {
+    final city = TribeCity.fromData({
+      'levels': {
+        for (final building in CityBuilding.values)
+          if (!building.expansion) building.name: 1,
+      },
+      'units': {for (final unit in ArmyUnit.values) unit.name: 0},
+      'stock': {'food': 300, 'wood': 300, 'stone': 300},
+    });
+    (CityBuilding, int)? request;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Center(
+            child: SizedBox(
+              width: 320,
+              height: 500,
+              child: TribeCityMap(
+                castle: 4,
+                royalInterior: true,
+                city: city,
+                onBuilding: (_) {},
+                onBuild: (building, plot) => request = (building, plot),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(city.level(CityBuilding.academy), 0);
+    expect(city.canUpgrade(CityBuilding.academy), isFalse);
+    expect(city.canUpgrade(CityBuilding.academy, plot: 0), isTrue);
+    expect(city.canUpgrade(CityBuilding.academy, plot: 4), isFalse);
+    await tester.tap(find.bySemanticsLabel('أرض للبناء 1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('الأكاديمية'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('بناء'));
+    expect(request, (CityBuilding.academy, 0));
+    expect(tester.takeException(), isNull);
   });
+
+  test(
+    'training is capped at 50,000 and limited by wheat and other resources',
+    () {
+      TribeCity stocked(int wheat, int wood) => TribeCity.fromData({
+        'levels': {
+          for (final building in CityBuilding.values) building.name: 2,
+        },
+        'units': {for (final unit in ArmyUnit.values) unit.name: 0},
+        'stock': {'food': wheat, 'wood': wood, 'stone': 200000},
+      });
+      expect(stocked(4000, 10000).maxTraining(ArmyUnit.infantry), 2000);
+      expect(stocked(100000, 1000).maxTraining(ArmyUnit.infantry), 2000);
+      expect(stocked(200000, 200000).maxTraining(ArmyUnit.infantry), 50000);
+      expect(stocked(2, 1).maxTraining(ArmyUnit.infantry), 1);
+    },
+  );
 }

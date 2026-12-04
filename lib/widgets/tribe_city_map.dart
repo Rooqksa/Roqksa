@@ -13,9 +13,13 @@ class TribeCityMap extends StatefulWidget {
     required this.castle,
     this.city,
     this.onBuilding,
+    this.royalInterior = false,
+    this.onBuild,
   });
 
   final int castle;
+  final bool royalInterior;
+  final void Function(CityBuilding building, int plot)? onBuild;
   final TribeCity? city;
   final ValueChanged<CityBuilding>? onBuilding;
 
@@ -36,7 +40,27 @@ class _TribeCityMapState extends State<TribeCityMap> {
     Offset(.79, .655),
   ];
 
+  static const _royalBuildings = [
+    Offset(.67, .205),
+    Offset(.85, .465),
+    Offset(.86, .63),
+    Offset(.23, .49),
+    Offset(.13, .29),
+    Offset(.17, .66),
+    Offset(.25, .78),
+    Offset(.85, .605),
+  ];
+  static const _plots = [
+    Offset(.48, .38),
+    Offset(.64, .49),
+    Offset(.36, .49),
+    Offset(.50, .605),
+  ];
+
   final _camera = TransformationController();
+  int? _selectedPlot;
+  CityBuilding? _preview;
+
   Size? _viewport;
   bool _walking = false;
 
@@ -101,6 +125,15 @@ class _TribeCityMapState extends State<TribeCityMap> {
           }
         });
       }
+      final city = widget.city;
+      final plot = _selectedPlot;
+      final picking =
+          widget.royalInterior &&
+          widget.onBuild != null &&
+          city != null &&
+          city.upgrade == null &&
+          plot != null &&
+          city.buildingAt(plot) == null;
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -117,21 +150,27 @@ class _TribeCityMapState extends State<TribeCityMap> {
                 children: [
                   Positioned.fill(
                     child: Image.asset(
-                      'assets/tribes/city-theme-${widget.castle}.webp',
+                      widget.royalInterior
+                          ? 'assets/tribes/royal-interior.webp'
+                          : 'assets/tribes/city-theme-${widget.castle}.webp',
                       fit: BoxFit.cover,
                       filterQuality: FilterQuality.medium,
                       semanticLabel: 'خريطة القلعة',
                     ),
                   ),
-                  if (widget.city != null && widget.onBuilding != null)
+                  if (city != null && widget.onBuilding != null) ...[
                     for (final building in CityBuilding.values)
-                      _building(building, widget.city!),
+                      if (!building.expansion) _building(building, city),
+                    if (widget.royalInterior)
+                      for (var index = 0; index < _plots.length; index++)
+                        _plot(index, city, picking && index == plot),
+                  ],
                 ],
               ),
             ),
           ),
           PositionedDirectional(
-            bottom: 8,
+            bottom: picking ? 182 : 8,
             start: 8,
             child: Column(
               children: [
@@ -146,6 +185,13 @@ class _TribeCityMapState extends State<TribeCityMap> {
               ],
             ),
           ),
+          if (picking)
+            Positioned(
+              bottom: 8,
+              left: 8,
+              right: 8,
+              child: _buildTray(city, plot),
+            ),
         ],
       );
     },
@@ -162,8 +208,163 @@ class _TribeCityMapState extends State<TribeCityMap> {
         ),
       );
 
+  Widget _plot(int index, TribeCity city, bool selected) {
+    final position = _plots[index] * _size;
+    final existing = city.buildingAt(index);
+    final job = city.upgrade;
+    final constructing = job != null && job.fromLevel == 0 && job.plot == index;
+    final building = existing ?? (constructing ? job.building : null);
+    final art = building ?? (selected ? _preview : null);
+    final label = constructing
+        ? '${job.building.label} · قيد البناء'
+        : building?.label ?? 'أرض للبناء ${index + 1}';
+    final canSelect =
+        widget.onBuild != null &&
+        city.upgrade == null &&
+        CityBuilding.values.any(
+          (item) => item.expansion && city.level(item) == 0,
+        );
+    void tap() {
+      if (existing != null) {
+        widget.onBuilding?.call(existing);
+      } else if (canSelect) {
+        setState(() {
+          _selectedPlot = index;
+          _preview = null;
+        });
+      }
+    }
+
+    return Positioned(
+      left: position.dx - 39,
+      top: position.dy - 49,
+      width: 78,
+      height: 76,
+      child: Semantics(
+        button: existing != null || canSelect,
+        label: label,
+        selected: selected,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: existing != null || canSelect ? tap : null,
+          child: Stack(
+            alignment: Alignment.bottomCenter,
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: CustomPaint(
+                  size: const Size(78, 37),
+                  painter: _PlotOutline(selected || constructing),
+                ),
+              ),
+              if (art != null)
+                Positioned(
+                  bottom: 9,
+                  left: 2,
+                  right: 2,
+                  height: 68,
+                  child: Opacity(
+                    opacity: existing != null ? 1 : .55,
+                    child: Image.asset(
+                      'assets/tribes/royal-${art.name}.webp',
+                      fit: BoxFit.contain,
+                      alignment: Alignment.bottomCenter,
+                      excludeFromSemantics: true,
+                    ),
+                  ),
+                ),
+              if (building != null)
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(5),
+                    color: const Color(0xED310C16),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        color: Color(0xFFFFEAC5),
+                        fontSize: 10,
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTray(TribeCity city, int plot) {
+    final preview = _preview;
+    final ready = preview != null && city.canUpgrade(preview, plot: plot);
+    return Material(
+      color: const Color(0xF3340D1A),
+      shape: RoundedRectangleBorder(
+        side: const BorderSide(color: Color(0xFFC39357)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Expanded(child: Text('اختر المبنى')),
+                IconButton(
+                  tooltip: 'إغلاق البناء',
+                  onPressed: () => setState(() {
+                    _preview = null;
+                    _selectedPlot = null;
+                  }),
+                  icon: const Icon(Icons.close),
+                ),
+              ],
+            ),
+            Wrap(
+              spacing: 5,
+              children: [
+                for (final item in CityBuilding.values)
+                  if (item.expansion && city.level(item) == 0)
+                    ChoiceChip(
+                      avatar: Image.asset(
+                        'assets/tribes/royal-${item.name}.webp',
+                        excludeFromSemantics: true,
+                      ),
+                      label: Text(item.label),
+                      selected: preview == item,
+                      onSelected: (_) => setState(() => _preview = item),
+                    ),
+              ],
+            ),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FilledButton(
+                onPressed: ready ? () => widget.onBuild!(preview, plot) : null,
+                style: FilledButton.styleFrom(
+                  backgroundColor: const Color(0xFFE9BC77),
+                  foregroundColor: const Color(0xFF310D18),
+                ),
+                child: const Text('بناء'),
+              ),
+            ),
+            if (preview != null && !ready)
+              const Text('الموارد الحالية لا تكفي للبناء.'),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _building(CityBuilding building, TribeCity city) {
-    final position = _locations[building.index] * _size;
+    final positions = widget.royalInterior ? _royalBuildings : _locations;
+    final position = positions[building.index] * _size;
     final level = city.level(building);
     final improving = city.upgrade?.building == building;
     return Positioned(
@@ -210,4 +411,36 @@ class _TribeCityMapState extends State<TribeCityMap> {
       ),
     );
   }
+}
+
+class _PlotOutline extends CustomPainter {
+  const _PlotOutline(this.highlight);
+
+  final bool highlight;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final shape = Path()
+      ..moveTo(size.width / 2, 1)
+      ..lineTo(size.width - 1, size.height / 2)
+      ..lineTo(size.width / 2, size.height - 1)
+      ..lineTo(1, size.height / 2)
+      ..close();
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..color = highlight ? const Color(0x604BA044) : const Color(0x2B43251A),
+    );
+    canvas.drawPath(
+      shape,
+      Paint()
+        ..color = highlight ? const Color(0xFFB4F09D) : const Color(0xFFD1AB7A)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = highlight ? 2 : 1,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_PlotOutline oldDelegate) =>
+      oldDelegate.highlight != highlight;
 }
