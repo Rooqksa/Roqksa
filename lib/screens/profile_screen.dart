@@ -11,6 +11,7 @@ import '../services/friends_service.dart';
 import '../services/tribe_service.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/burgundy_theme.dart';
+import '../widgets/room_tracking_preferences.dart';
 import 'tribe_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -31,7 +32,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int? age;
   String? gender;
   bool hideCountry = false;
-  bool roomTrackingAllowed = false;
   String memberId = '';
   bool _loadingMemberId = true;
   String? _photoUrl;
@@ -80,7 +80,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         bio = (privateData['bio'] ?? publicData['bio'] ?? bio) as String;
         country = (publicData['country'] ?? privateData['country'] ?? country) as String;
         hideCountry = (publicData['hideCountry'] ?? privateData['hideCountry'] ?? false) as bool;
-        roomTrackingAllowed = (publicData['roomTrackingAllowed'] ?? false) as bool;
         if (publicId is String && _memberIdPattern.hasMatch(publicId)) {
           memberId = publicId;
           needsMemberIdSync = publicId != privateId;
@@ -180,67 +179,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _showInfo('الإعدادات', 'سجّل الدخول أولاً لتعديل إعدادات الخصوصية.');
       return;
     }
-    var enabled = roomTrackingAllowed;
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (dialogContext, setDialogState) => Directionality(
-          textDirection: TextDirection.rtl,
-          child: AlertDialog(
-            title: const Text('الإعدادات والخصوصية'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('السماح بالتتبّع'),
-                  subtitle: const Text('يسمح للأصدقاء المقبولين بطلب متابعة انتقالك بين الغرف. لن يتمكن أي صديق من تتبّعك إلا بعد موافقتك على طلبه.'),
-                  value: enabled,
-                  onChanged: (value) async {
-                    try {
-                      final profileRef = FirebaseFirestore.instance.collection('publicProfiles').doc(user.uid);
-                      final profileSnapshot = await profileRef.get();
-                      final trackingUpdate = <String, dynamic>{
-                        'roomTrackingAllowed': value,
-                        'roomTrackingConsentVersion': FieldValue.increment(1),
-                        'updatedAt': FieldValue.serverTimestamp(),
-                      };
-                      if (profileSnapshot.exists) {
-                        await profileRef.set(trackingUpdate, SetOptions(merge: true));
-                      } else {
-                        await profileRef.set({
-                          ...trackingUpdate,
-                          'uid': user.uid,
-                          'giftsCount': 0,
-                          'postsCount': 0,
-                        });
-                      }
-                      if (!mounted) return;
-                      setState(() => roomTrackingAllowed = value);
-                      if (dialogContext.mounted) setDialogState(() => enabled = value);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(content: Text(value ? 'تم السماح باستقبال طلبات التتبّع.' : 'تم إيقاف السماح بالتتبّع وسحب الموافقات السابقة.')),
-                      );
-                    } on FirebaseException catch (error) {
-                      if (dialogContext.mounted) {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('تعذر حفظ الإعداد: ${error.code}')),
-                        );
-                      }
-                    }
-                  },
-                ),
-                const SizedBox(height: 8),
-                const Text('يمكنك إيقاف هذا الخيار في أي وقت. إيقافه يعطّل الوصول إلى موقع الغرفة حتى لو سبق أن وافقت على صديق.', style: TextStyle(fontSize: 12, color: Colors.black54)),
-              ],
-            ),
-            actions: [
-              TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق')),
-            ],
-          ),
-        ),
-      ),
-    );
+    await showRoomTrackingPreferences(context, user.uid);
   }
 
   void _showInfo(String title, String message) {

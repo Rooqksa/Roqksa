@@ -8,9 +8,11 @@ import '../services/friends_service.dart';
 import '../widgets/friend_presence.dart';
 import 'direct_chat_screen.dart';
 import 'public_profile_screen.dart';
+import 'room_tracking_notices_screen.dart';
 
 enum MessageNoticeKind {
   rooms('إشعارات الغرف', Icons.meeting_room_outlined),
+  tracking('طلبات التتبّع', Icons.visibility_outlined),
   friends('طلبات الصداقة', Icons.person_add_alt_1_outlined),
   system('إشعارات النظام', Icons.notifications_outlined);
 
@@ -30,15 +32,23 @@ class MessageNoticesScreen extends StatelessWidget {
   final JoinTrackedRoom? onJoinRoom;
 
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (kind == MessageNoticeKind.tracking && uid != null) {
+      return RoomTrackingNoticesScreen(uid: uid);
+    }
+    return Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
       appBar: AppBar(title: Text(kind.title)),
       body: kind == MessageNoticeKind.friends
           ? const _FriendHistory()
-          : _NoticeFeed(kind: kind, onJoinRoom: onJoinRoom),
+          : kind == MessageNoticeKind.tracking
+              ? const Center(child: Text('سجّل الدخول لعرض طلبات التتبّع.'))
+              : _NoticeFeed(kind: kind, onJoinRoom: onJoinRoom),
     ),
-  );
+    );
+  }
 }
 
 class _FriendHistory extends StatefulWidget {

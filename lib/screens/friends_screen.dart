@@ -152,7 +152,7 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   void _openProfile(String uid) {
     Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => PublicProfileScreen(userId: uid),
+      builder: (_) => PublicProfileScreen(userId: uid, onJoinRoom: widget.onJoinRoom),
     ));
   }
   @override

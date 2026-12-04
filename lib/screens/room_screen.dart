@@ -33,6 +33,7 @@ import 'tribe_screen.dart';
 
 class RoomScreen extends StatefulWidget {
   const RoomScreen({
+    this.onJoinTrackedRoom,
     super.key,
     required this.roomName,
     this.initialSeatCount,
@@ -51,6 +52,8 @@ class RoomScreen extends StatefulWidget {
   final Future<void> Function(Widget page)? onBrowse;
   final VoidCallback? onMessages;
   final void Function(Map<String, dynamic>?)? onCardChanged;
+  final Future<void> Function(String roomId)? onJoinTrackedRoom;
+
   @override
   State<RoomScreen> createState() => _RoomScreenState();
 }
@@ -1323,6 +1326,7 @@ class _RoomScreenState extends State<RoomScreen> {
   void _openRoomMember(String uid, String name, String? photo) {
     final page = PublicProfileScreen(
       userId: uid,
+      onJoinRoom: widget.onJoinTrackedRoom,
       fallbackName: name,
       fallbackPhoto: photo,
       roomName: _roomData?['title'] as String? ?? widget.roomName,

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../services/friends_service.dart';
 import '../services/profile_visit_service.dart';
 import '../widgets/room_member_avatar.dart';
+import '../widgets/room_tracking_panel.dart';
 
 class PublicProfileScreen extends StatefulWidget {
   const PublicProfileScreen({
@@ -16,6 +17,7 @@ class PublicProfileScreen extends StatefulWidget {
     this.fallbackName,
     this.fallbackPhoto,
     this.roomRole,
+    this.onJoinRoom,
   });
 
   final String userId;
@@ -23,6 +25,7 @@ class PublicProfileScreen extends StatefulWidget {
   final String? fallbackName;
   final String? fallbackPhoto;
   final String? roomRole;
+  final JoinTrackedRoom? onJoinRoom;
 
   @override
   State<PublicProfileScreen> createState() => _PublicProfileScreenState();
@@ -69,6 +72,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           final id = data?['memberId'] as String?;
           final bio = (data?['bio'] as String?)?.trim() ?? '';
           final country = data?['hideCountry'] == true ? null : data?['country'] as String?;
+          final uid = FirebaseAuth.instance.currentUser?.uid;
           final vip = data?['vipLevel'];
           return CustomScrollView(slivers: [
             SliverAppBar(
@@ -129,6 +133,9 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                 if (bio.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(bio)),
                 if (country != null && country.isNotEmpty)
                   Padding(padding: const EdgeInsets.only(top: 6), child: Text(country)),
+                if (uid != null && uid != widget.userId)
+                  RoomTrackingPanel(uid: uid, peer: widget.userId,
+                    peerName: name, onJoinRoom: widget.onJoinRoom, showLegacy: false),
                 if (widget.roomName case final String room)
                   Card(child: ListTile(
                     leading: const Icon(Icons.graphic_eq_rounded),
