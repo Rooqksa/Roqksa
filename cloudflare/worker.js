@@ -1,3 +1,4 @@
+import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
 import { handleFarmWheel } from './farm-wheel.js';
 import { handleTribe } from './tribes.js';
@@ -179,18 +180,51 @@ async function firestoreAccessToken(env) {
   if (typeof data.access_token !== "string") throw httpError("تعذر اعتماد خادم البيانات.",503);
   return data.access_token;
 }
+const cachedFarmRounds = new Map();
+let farmToken;
 async function farmWheelStore(env) {
-  const token = await firestoreAccessToken(env);
+  if (!farmToken || Date.now() >= farmToken.expiresAt) {
+    const entry = { value: firestoreAccessToken(env), expiresAt: Date.now() + 3000000 };
+    farmToken = entry;
+    entry.value.catch(() => {
+      if (farmToken === entry) farmToken = undefined;
+    });
+  }
+  const token = await farmToken.value;
   const prefix = `projects/${PROJECT_ID}/databases/(default)/documents`;
   const root = 'https://firestore.googleapis.com/v1/' + prefix;
   const headers = { authorization: 'Bearer ' + token, 'content-type': 'application/json' };
   return {
     name: path => prefix + '/' + path,
     async read(path) {
+      const immutableRound = /^farmWheelRounds\/\d+$/.test(path);
+      if (immutableRound && cachedFarmRounds.has(path)) return cachedFarmRounds.get(path);
       const response = await fetch(root + '/' + path, { headers });
       if (response.status === 404) return null;
       if (!response.ok) throw httpError('تعذر قراءة بيانات العجلة.', 503);
-      return response.json();
+      const result = await response.json();
+      if (immutableRound) {
+        if (cachedFarmRounds.size >= 24) cachedFarmRounds.delete(cachedFarmRounds.keys().next().value);
+        cachedFarmRounds.set(path, result);
+      }
+      return result;
+    },
+    async roundEntries(round) {
+      const response = await fetch(root + '/farmWheelRounds/' + round + ':runQuery', {
+        method: 'POST', headers,
+        body: JSON.stringify({ structuredQuery: {
+          from: [{ collectionId: 'entries' }],
+          orderBy: [{ field: { fieldPath: 'total' }, direction: 'DESCENDING' }],
+          limit: 25,
+        } }),
+      });
+      if (!response.ok) throw httpError('تعذر قراءة اختيارات الجولة.', 503);
+      return (await response.json()).filter(row => row.document).map(({ document: { fields } }) => ({
+        memberId: fields.memberId.stringValue,
+        choices: fields.choices.arrayValue.values.map(value => value.stringValue),
+        amount: Number(fields.amount.integerValue),
+        total: Number(fields.total.integerValue),
+      }));
     },
     async commit(writes) {
       const response = await fetch(root + ':commit', {
@@ -512,8 +546,9 @@ export default { async fetch(request,env) {
     const path = new URL(request.url).pathname;
     if (path.startsWith('/farm-wheel/')) {
       const isOwner = user.roqksaOwner === true && user.sub === env.ROQKSA_OWNER_UID;
-      const result = await handleFarmWheel(path.slice('/farm-wheel/'.length), user, body,
-        await farmWheelStore(env), isOwner);
+      const action = path.slice('/farm-wheel/'.length);
+      const handler = action.startsWith('round-') ? handleFarmRounds : handleFarmWheel;
+      const result = await handler(action, user, body, await farmWheelStore(env), isOwner);
       return reply(result, 200, origin);
     }
     if (path.startsWith('/tribes/')) {

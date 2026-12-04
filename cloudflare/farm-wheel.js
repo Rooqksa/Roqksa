@@ -60,6 +60,7 @@ export async function handleFarmWheel(action, user, input, db, isOwner) {
   const history = (player?.fields?.history?.arrayValue?.values ?? []).map(value => value.stringValue);
   const state = { ...config, revision, balance, history };
   if (action === 'state') return state;
+  if (numbers(player, 'pendingRound')) fail('افتح النسخة المحدثة لتسوية الجولة.', 409);
 
   const { choice, amount, requestId } = input ?? {};
   if (!choices.includes(choice) || !amounts.includes(amount) ||

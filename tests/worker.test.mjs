@@ -353,3 +353,84 @@ test('farm wheel records one pick, one result and one debit on retry', async () 
     ...input, revision: updated.revision, requestId: 'fedcba9876543210abcdef01',
   }, store, false), { status: 409 });
 });
+
+test('shared farm rounds settle once, respect the published pool and authorize monitoring', async () => {
+  const { handleFarmRounds } = await import('../cloudflare/farm-rounds.js');
+  const docs = new Map();
+  const text = stringValue => ({ stringValue });
+  let revision = 0;
+  let now = 1000009;
+  const db = {
+    name: path => path,
+    read: async path => docs.get(path),
+    roundEntries: async () => [],
+    async commit(writes) {
+      for (const { update, currentDocument } of writes) {
+        if (!update) continue;
+        const doc = docs.get(update.name);
+        if (currentDocument.exists === false ? doc : doc?.updateTime !== currentDocument.updateTime) {
+          throw Object.assign(new Error('conflict'), { status: 409 });
+        }
+      }
+      for (const { update, transform } of writes) {
+        if (update) {
+          docs.set(update.name, {
+            fields: { ...docs.get(update.name)?.fields, ...update.fields },
+            updateTime: String(++revision),
+          });
+        }
+        if (transform) {
+          const doc = docs.get(transform.document) || { fields: {} };
+          for (const { fieldPath, increment } of transform.fieldTransforms) {
+            doc.fields[fieldPath] = { integerValue: String(
+              Number(doc.fields[fieldPath]?.integerValue || 0) + Number(increment.integerValue),
+            ) };
+          }
+          docs.set(transform.document, doc);
+        }
+      }
+    },
+  };
+  const player = { sub: 'alice' };
+  const other = { sub: 'bob' };
+  const viewer = { sub: 'moderator' };
+  const call = (action, user, input = {}, owner = false) =>
+    handleFarmRounds(action, user, input, db, owner, () => now);
+
+  const first = await call('round-state', player);
+  const otherState = await call('round-state', other);
+  assert.equal(first.id, otherState.id);
+  assert.equal(first.previousResult, '');
+  assert.equal(first.remainingMs, 9991);
+  await assert.rejects(call('round-admin', other), { status: 403 });
+  await assert.rejects(call('round-select', player, {
+    id: first.id, amount: 10, choices: first.choices.slice(0, 5),
+  }), { status: 400 });
+  const selected = { id: first.id, amount: 500, choices: ['tomato', 'lion'] };
+  const accepted = await call('round-select', player, selected);
+  assert.equal(accepted.balance, 99000);
+  assert.equal((await call('round-select', player, selected)).balance, accepted.balance);
+  const before = await call('round-state', other);
+  assert.equal(before.totals.find(item => item.choice === 'tomato').points, 500);
+  assert.ok(['lion', 'tomato'].includes(before.hot));
+
+  docs.set('memberIds/12345678', { fields: { uid: text(viewer.sub) } });
+  const settings = { enabled: true, pool: ['carrot', 'shark'], cap: 5, monitorId: '12345678', revision: '' };
+  await call('round-settings', player, settings, true);
+  assert.deepEqual((await call('round-state', player)).choices, first.choices);
+  assert.equal((await call('round-admin', viewer)).owner, false);
+  await assert.rejects(call('round-settings', viewer, settings), { status: 403 });
+
+  now = 1010010;
+  const [settled, observed] = await Promise.all([
+    call('round-state', player), call('round-state', other),
+  ]);
+  assert.equal(settled.previousResult, observed.previousResult);
+  assert.deepEqual(settled.choices, settings.pool);
+  assert.equal(settled.balance, accepted.balance + settled.won);
+  assert.equal((await call('round-state', player)).balance, settled.balance);
+  await assert.rejects(call('round-select', player, selected), { status: 409 });
+  await assert.rejects(call('round-select', player, {
+    id: settled.id, amount: 10, choices: ['tomato'],
+  }), { status: 400 });
+});
