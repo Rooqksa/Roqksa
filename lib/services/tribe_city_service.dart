@@ -10,16 +10,23 @@ enum CityBuilding {
   lumberyard('منشرة الخشب'),
   quarry('محجر الحجر'),
   stable('الإسطبل'),
-  workshop('ورشة المجانيق');
+  workshop('ورشة المجانيق'),
+  academy('الأكاديمية', expansion: true),
+  market('السوق', expansion: true),
+  watchtower('برج المراقبة', expansion: true);
 
-  const CityBuilding(this.label);
+  const CityBuilding(this.label, {this.expansion = false});
 
   final String label;
+  final bool expansion;
 
-  Duration upgradeDuration(int level) => Duration(seconds: 30 * level);
+  Duration upgradeDuration(int level) =>
+      Duration(seconds: 30 * math.max(1, level));
 
-  CityStock upgradeCost(int level) =>
-      CityStock(food: 90 * level, wood: 70 * level, stone: 50 * level);
+  CityStock upgradeCost(int level) {
+    final tier = math.max(1, level);
+    return CityStock(food: 90 * tier, wood: 70 * tier, stone: 50 * tier);
+  }
 }
 
 enum ArmyUnit {
@@ -119,10 +126,12 @@ class CityUpgrade {
   CityUpgrade.fromData(Map data)
     : building = CityBuilding.values.byName(data['building'] as String),
       fromLevel = data['fromLevel'] as int,
+      plot = data['plot'] as int?,
       startedAt = (data['startedAt'] as Timestamp?)?.toDate();
 
   final CityBuilding building;
   final int fromLevel;
+  final int? plot;
   final DateTime? startedAt;
 
   int get nextLevel => fromLevel + 1;
@@ -144,20 +153,33 @@ class TribeCity {
         Map<String, dynamic>.from(data['stock'] as Map),
       ),
       lastHarvestAt = (data['lastHarvestAt'] as Timestamp?)?.toDate(),
-      upgrade = data['upgrade'] is Map
-          ? CityUpgrade.fromData(data['upgrade'] as Map)
-          : null;
+      plots = Map<String, int>.from(data['plots'] as Map? ?? const {}),
+      upgrade = switch (data['expansion'] ?? data['upgrade']) {
+        final Map job => CityUpgrade.fromData(job),
+        _ => null,
+      };
 
   static const maxTrainingBatch = 50000;
   static const harvestInterval = Duration(minutes: 1);
 
+  static const plotCount = 4;
+
   final Map<String, int> levels;
+  final Map<String, int> plots;
   final Map<String, int> units;
   final CityStock stock;
   final DateTime? lastHarvestAt;
   final CityUpgrade? upgrade;
 
-  int level(CityBuilding building) => levels[building.name]!;
+  int level(CityBuilding building) => levels[building.name] ?? 0;
+
+  CityBuilding? buildingAt(int plot) {
+    for (final building in CityBuilding.values) {
+      if (plots[building.name] == plot) return building;
+    }
+    return null;
+  }
+
   int unitCount(ArmyUnit unit) => units[unit.name]!;
   int get totalUnits => units.values.fold(0, (sum, count) => sum + count);
   int get storageCapacity => level(CityBuilding.warehouse) * 750;
@@ -181,10 +203,16 @@ class TribeCity {
     ),
   );
 
-  bool canUpgrade(CityBuilding building) {
+  bool canUpgrade(CityBuilding building, {int? plot}) {
     final current = level(building);
     return upgrade == null &&
         (building == CityBuilding.hall || current < level(CityBuilding.hall)) &&
+        (current > 0 ||
+            (building.expansion &&
+                plot != null &&
+                plot >= 0 &&
+                plot < plotCount &&
+                buildingAt(plot) == null)) &&
         stock.covers(building.upgradeCost(current));
   }
 
@@ -233,7 +261,8 @@ class TribeCityService {
       if ((await transaction.get(ref)).exists) return;
       transaction.set(ref, {
         'levels': {
-          for (final building in CityBuilding.values) building.name: 1,
+          for (final building in CityBuilding.values)
+            if (!building.expansion) building.name: 1,
         },
         'units': {for (final unit in ArmyUnit.values) unit.name: 0},
         'stock': const CityStock(food: 300, wood: 300, stone: 300).toData(),
@@ -257,18 +286,22 @@ class TribeCityService {
     String id,
     CityBuilding building, {
     required int fromLevel,
+    int? plot,
   }) => _change(id, (city) {
-    if (city.level(building) != fromLevel || !city.canUpgrade(building))
-      throw StateError('شروط الترقية غير مكتملة.');
-    final level = city.level(building);
+    if (city.level(building) != fromLevel ||
+        !city.canUpgrade(building, plot: plot)) {
+      throw StateError('شروط البناء أو الترقية غير مكتملة.');
+    }
     return {
-      'upgrade': {
+      (building.expansion ? 'expansion' : 'upgrade'): {
         'building': building.name,
-        'fromLevel': level,
+        'fromLevel': fromLevel,
         'startedAt': FieldValue.serverTimestamp(),
+        if (building.expansion)
+          'plot': fromLevel == 0 ? plot : city.plots[building.name],
       },
-      'stock': city.stock.spend(building.upgradeCost(level)).toData(),
-      'action': 'upgradeStart',
+      'stock': city.stock.spend(building.upgradeCost(fromLevel)).toData(),
+      'action': building.expansion ? 'expansionStart' : 'upgradeStart',
       'target': building.name,
     };
   });
@@ -287,8 +320,10 @@ class TribeCityService {
           (await transaction.get(marker)).exists;
       transaction.update(ref, {
         'levels': {...city.levels, job.building.name: job.nextLevel},
-        'upgrade': FieldValue.delete(),
-        'action': 'upgradeFinish',
+        (job.building.expansion ? 'expansion' : 'upgrade'): FieldValue.delete(),
+        if (job.fromLevel == 0)
+          'plots': {...city.plots, job.building.name: job.plot},
+        'action': job.building.expansion ? 'expansionFinish' : 'upgradeFinish',
         'target': job.building.name,
       });
       if (publish) transaction.update(marker, {'hallLevel': job.nextLevel});

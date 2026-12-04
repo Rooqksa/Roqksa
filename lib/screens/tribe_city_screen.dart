@@ -73,7 +73,9 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     } catch (_) {
       if (manual && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('تعذر تثبيت الترقية. حاول مرة أخرى.')),
+          const SnackBar(
+            content: Text('تعذر تثبيت البناء أو الترقية. حاول مرة أخرى.'),
+          ),
         );
       }
     } finally {
@@ -199,7 +201,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
   Widget _beforeFounding() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Expanded(child: TribeCityMap(castle: widget.castle)),
+      Expanded(child: TribeCityMap(castle: widget.castle, royalInterior: true)),
       SafeArea(
         top: false,
         child: Padding(
@@ -221,7 +223,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Material(
-        color: const Color(0xFF2B241C),
+        color: const Color(0xFF350D1A),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Wrap(
@@ -249,6 +251,10 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
         child: TribeCityMap(
           castle: widget.castle,
           city: city,
+          royalInterior: true,
+          onBuild: widget.isLeader
+              ? (building, plot) => _upgrade(building, 0, plot: plot)
+              : null,
           onBuilding: (building) => _openBuilding(building),
         ),
       ),
@@ -258,7 +264,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
           child: _upgradeStatus(upgrade),
         ),
       Material(
-        color: const Color(0xFF25201B),
+        color: const Color(0xFF2D0914),
         child: Row(
           children: [
             for (final item in CitySection.values)
@@ -362,12 +368,20 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     if (mounted && fromLevel != null) await _upgrade(building, fromLevel);
   }
 
-  Future<void> _upgrade(CityBuilding building, int fromLevel) => _confirm(
-    'ترقية ${building.label} إلى المستوى ${fromLevel + 1}',
-    building.upgradeCost(fromLevel),
-    () => _service.upgrade(widget.tribeId, building, fromLevel: fromLevel),
-    duration: building.upgradeDuration(fromLevel),
-  );
+  Future<void> _upgrade(CityBuilding building, int fromLevel, {int? plot}) =>
+      _confirm(
+        fromLevel == 0
+            ? 'بناء ${building.label}'
+            : 'ترقية ${building.label} إلى المستوى ${fromLevel + 1}',
+        building.upgradeCost(fromLevel),
+        () => _service.upgrade(
+          widget.tribeId,
+          building,
+          fromLevel: fromLevel,
+          plot: plot,
+        ),
+        duration: building.upgradeDuration(fromLevel),
+      );
 
   Widget _upgradeStatus(CityUpgrade upgrade) => ValueListenableBuilder(
     valueListenable: _clock,
@@ -434,6 +448,9 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       CityBuilding.quarry => 'ينتج الحجر',
       CityBuilding.stable => 'يدرّب الفرسان من المستوى ٢',
       CityBuilding.workshop => 'تجهّز المجانيق من المستوى ٢',
+      CityBuilding.academy => 'مبنى الأكاديمية داخل القلعة',
+      CityBuilding.market => 'تبادل موارد القبيلة',
+      CityBuilding.watchtower => 'برج مراقبة داخل القلعة',
     };
     final upgradeLocked =
         building != CityBuilding.hall && city.level(CityBuilding.hall) <= level;
@@ -458,6 +475,28 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
               ),
             ),
             Text(description),
+            if (onUpgrade != null &&
+                (building.expansion || building == CityBuilding.warehouse))
+              Image.asset(
+                'assets/tribes/royal-${building.name}.webp',
+                height: 110,
+                excludeFromSemantics: true,
+              ),
+            if (building == CityBuilding.market && level > 0)
+              TextButton(
+                onPressed: () {
+                  if (onUpgrade != null) Navigator.pop(context);
+                  _openSection(CitySection.market);
+                },
+                child: const Text('فتح السوق'),
+              ),
+            if (building == CityBuilding.warehouse && onUpgrade != null)
+              Text('السعة لكل مورد: ${city.storageCapacity}'),
+            if (level == 0)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('اختر أرضًا فارغة من خريطة القلعة للبناء.'),
+              ),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -472,7 +511,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
             Text('المدة ${_durationLabel(building.upgradeDuration(level))}'),
             if (widget.isLeader && upgradeLocked)
               Text('الترقية تتطلب قاعة المدينة بالمستوى ${level + 1}'),
-            if (widget.isLeader) ...[
+            if (widget.isLeader && level > 0) ...[
               const SizedBox(height: 8),
               FilledButton(
                 style: _cityGoldButton,
@@ -607,9 +646,9 @@ class _TrainingDialogState extends State<_TrainingDialog> {
 
   int? get _quantity {
     final text = _amount.text.trim().replaceAllMapped(
-          RegExp('[٠-٩۰-۹]'),
-          (match) => ((match[0]!.codeUnitAt(0) - 0x660) % 16).toString(),
-        );
+      RegExp('[٠-٩۰-۹]'),
+      (match) => ((match[0]!.codeUnitAt(0) - 0x660) % 16).toString(),
+    );
     final count = int.tryParse(text);
     return count != null && count > 0 && count <= widget.maximum ? count : null;
   }
@@ -664,7 +703,8 @@ class _TrainingDialogState extends State<_TrainingDialog> {
                       ),
                   TextButton(
                     onPressed: () => setState(
-                        () => _amount.text = widget.maximum.toString()),
+                      () => _amount.text = widget.maximum.toString(),
+                    ),
                     child: const Text('أقصى عدد'),
                   ),
                 ],

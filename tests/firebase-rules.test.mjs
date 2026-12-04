@@ -1007,6 +1007,53 @@ test('tribe army setup accepts all eight designs and only the current leader can
   await assertSucceeds(setDoc(doc(member, path), {castle: 2, soldiers: [7]}));
 });
 
+test('royal construction locks a plot, validates payment, and preserves existing buildings', async () => {
+  const tribe = 'tribes/royal-construction';
+  const path = tribe + '/game/city';
+  const leader = testEnv.authenticatedContext('royal-leader').firestore();
+  const member = testEnv.authenticatedContext('royal-member').firestore();
+  const city = doc(leader, path);
+  const levels = {hall: 2, barracks: 1, warehouse: 1, farm: 1, lumberyard: 1, quarry: 1, stable: 1, workshop: 1};
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, tribe), {name: 'القلعة الملكية', leaderUid: 'royal-leader', memberUids: ['royal-member']});
+    await setDoc(doc(db, path), {
+      levels, units: {infantry: 0, archers: 0, cavalry: 0, catapults: 0},
+      stock: {food: 300, wood: 300, stone: 300}, lastHarvestAt: serverTimestamp(),
+      action: 'found', target: '',
+    });
+  });
+  const start = (target, plot, stock) => ({
+    action: 'expansionStart', target, stock,
+    expansion: {building: target, fromLevel: 0, startedAt: serverTimestamp(), plot},
+  });
+  const cost = {food: 210, wood: 230, stone: 250};
+  await assertFails(updateDoc(doc(member, path), start('academy', 1, cost)));
+  await assertFails(updateDoc(city, start('academy', 4, cost)));
+  await assertFails(updateDoc(city, start('academy', 1, {food: 300, wood: 300, stone: 300})));
+  await assertSucceeds(updateDoc(city, start('academy', 1, cost)));
+  await assertFails(updateDoc(city, {
+    action: 'upgradeStart', target: 'hall', stock: {food: 30, wood: 90, stone: 150},
+    upgrade: {building: 'hall', fromLevel: 2, startedAt: serverTimestamp()},
+  }));
+  const finish = (plot) => ({
+    action: 'expansionFinish', target: 'academy', expansion: deleteField(),
+    levels: {...levels, academy: 1}, plots: {academy: plot},
+  });
+  await assertFails(updateDoc(city, finish(1)));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), path), {
+      'expansion.startedAt': new Date(Date.now() - 31000),
+    });
+  });
+  await assertFails(updateDoc(city, finish(2)));
+  await assertSucceeds(updateDoc(doc(member, path), finish(1)));
+  const nextCost = {food: 120, wood: 160, stone: 200};
+  await assertFails(updateDoc(city, start('market', 1, nextCost)));
+  await assertSucceeds(updateDoc(city, start('market', 2, nextCost)));
+  assert.equal((await getDoc(city)).data().levels.warehouse, 1);
+});
+
 test('tribe city validates creation, resource collection, building tiers and resource-backed training of 100000 troops', async () => {
   const tribe = 'tribes/city-tribe';
   const path = tribe + '/game/city';

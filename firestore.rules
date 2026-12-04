@@ -1196,7 +1196,7 @@ service cloud.firestore {
         let before = resource.data;
         let after = request.resource.data;
         let level = before.levels[building];
-        return !('upgrade' in before)
+        return !('upgrade' in before) && !('expansion' in before)
           && after.diff(before).affectedKeys().hasOnly(['upgrade', 'stock', 'action', 'target'])
           && after.upgrade == {'building': building, 'fromLevel': level, 'startedAt': request.time}
           && (building == 'hall' || level < before.levels.hall)
@@ -1216,6 +1216,47 @@ service cloud.firestore {
           && after.levels[building] is int && after.levels[building] == upgrade.fromLevel + 1
           && (building != 'hall' || !exists(worldCastle(tribeId))
             || getAfter(worldCastle(tribeId)).data.hallLevel == after.levels.hall);
+      }
+
+      function validExpansionStart(building) {
+        let before = resource.data;
+        let after = request.resource.data;
+        let level = before.levels.get(building, 0);
+        let tier = level == 0 ? 1 : level;
+        let plots = before.get('plots', {});
+        let plot = after.expansion.plot;
+        return !('upgrade' in before) && !('expansion' in before)
+          && after.diff(before).affectedKeys().hasOnly(['expansion', 'stock', 'action', 'target'])
+          && after.expansion == {
+            'building': building, 'fromLevel': level, 'startedAt': request.time, 'plot': plot
+          }
+          && level < before.levels.hall && plot is int && plot >= 0 && plot < 4
+          && ((level == 0
+              && plot != plots.get('academy', -1)
+              && plot != plots.get('market', -1)
+              && plot != plots.get('watchtower', -1))
+            || (level > 0 && plots.get(building, -1) == plot))
+          && spends(90 * tier, 70 * tier, 50 * tier);
+      }
+
+      function validExpansionFinish() {
+        let before = resource.data;
+        let after = request.resource.data;
+        let job = before.expansion;
+        let tier = job.fromLevel == 0 ? 1 : job.fromLevel;
+        let oldPlots = before.get('plots', {});
+        let newPlots = after.get('plots', {});
+        return after.target == job.building
+          && request.time >= job.startedAt + duration.value(30 * tier, 's')
+          && after.diff(before).affectedKeys().hasOnly(['levels', 'plots', 'expansion', 'action', 'target'])
+          && !('expansion' in after)
+          && after.levels.diff(before.levels).affectedKeys().hasOnly([job.building])
+          && after.levels[job.building] is int
+          && after.levels[job.building] == job.fromLevel + 1
+          && (job.fromLevel == 0
+            ? newPlots.diff(oldPlots).affectedKeys().hasOnly([job.building])
+              && newPlots[job.building] == job.plot
+            : newPlots == oldPlots);
       }
 
       function trades(food, wood, stone) {
@@ -1293,11 +1334,15 @@ service cloud.firestore {
           && request.resource.data.target in ['hall', 'barracks', 'warehouse', 'farm',
             'lumberyard', 'quarry', 'stable', 'workshop']
           && validUpgradeStart(request.resource.data.target))
+        || (request.resource.data.action == 'expansionStart'
+          && request.resource.data.target in ['academy', 'market', 'watchtower']
+          && validExpansionStart(request.resource.data.target))
         || (request.resource.data.action == 'train'
           && request.resource.data.target in ['infantry', 'archers', 'cavalry', 'catapults']
           && validTraining(request.resource.data.target)));
       allow update: if tribeMember(tribeId)
-        && request.resource.data.action == 'upgradeFinish' && validUpgradeFinish();
+        && ((request.resource.data.action == 'upgradeFinish' && validUpgradeFinish())
+          || (request.resource.data.action == 'expansionFinish' && validExpansionFinish()));
     }
 
     match /reports/{reportId} {
