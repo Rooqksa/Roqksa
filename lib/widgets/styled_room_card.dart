@@ -21,112 +21,318 @@ enum RoomStyle {
   final Color? interfaceAccent;
 }
 
-enum _RoomStyleMenu { burgundy, terrain, film, interface }
-
 class RoomStylePicker extends StatelessWidget {
   const RoomStylePicker({super.key, required this.style});
 
   final ValueNotifier<RoomStyle> style;
 
   @override
-  Widget build(BuildContext context) => ValueListenableBuilder<RoomStyle>(
-        valueListenable: style,
-        builder: (context, current, child) => Padding(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
-          child: Align(
-            alignment: Alignment.centerRight,
-            child: PopupMenuButton<_RoomStyleMenu>(
-              tooltip: 'تغيير الشكل',
-              position: PopupMenuPosition.under,
-              constraints: const BoxConstraints(minWidth: 224, maxWidth: 280),
-              onSelected: (option) {
-                switch (option) {
-                  case _RoomStyleMenu.burgundy:
-                    style.value = RoomStyle.burgundy;
-                  case _RoomStyleMenu.terrain:
-                    style.value = RoomStyle.terrain;
-                  case _RoomStyleMenu.film:
-                    style.value = RoomStyle.film;
-                  case _RoomStyleMenu.interface:
-                    _chooseInterface(context);
-                }
-              },
-              itemBuilder: (_) => [
-                CheckedPopupMenuItem(
-                  value: _RoomStyleMenu.burgundy,
-                  checked: current == RoomStyle.burgundy,
-                  child: Text(RoomStyle.burgundy.label),
-                ),
-                CheckedPopupMenuItem(
-                  value: _RoomStyleMenu.terrain,
-                  checked: current == RoomStyle.terrain,
-                  child: Text(RoomStyle.terrain.label),
-                ),
-                CheckedPopupMenuItem(
-                  value: _RoomStyleMenu.film,
-                  checked: current == RoomStyle.film,
-                  child: Text(RoomStyle.film.label),
-                ),
-                const PopupMenuDivider(),
-                CheckedPopupMenuItem(
-                  value: _RoomStyleMenu.interface,
-                  checked:
-                      current == RoomStyle.wave || current == RoomStyle.castle,
-                  child: const Text('تغيير الواجهة'),
-                ),
-              ],
-              child: const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.palette_outlined,
-                      size: 18,
-                      color: Color(0xFFFFC86B),
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(14, 8, 14, 0),
+    child: Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TextButton(
+        onPressed: () => _openPicker(context),
+        style: TextButton.styleFrom(
+          foregroundColor: Theme.of(context).colorScheme.onSurface,
+        ),
+        child: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.palette_outlined, size: 18, color: _previewGold),
+            SizedBox(width: 7),
+            Text('تغيير الشكل'),
+            Icon(Icons.expand_more, size: 18),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Future<void> _openPicker(BuildContext context) async {
+    final selection = await showModalBottomSheet<RoomStyle>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: const Color(0xFF21111F),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+        side: BorderSide(color: Color(0xFF654153)),
+      ),
+      builder: (context) => _RoomStyleSheet(current: style.value),
+    );
+    if (context.mounted && selection != null) style.value = selection;
+  }
+}
+
+const _previewGold = Color(0xFFFFC86B);
+const _roomCardStyles = [RoomStyle.burgundy, RoomStyle.terrain, RoomStyle.film];
+const _roomInterfaceStyles = [RoomStyle.wave, RoomStyle.castle];
+
+class _RoomStyleSheet extends StatefulWidget {
+  const _RoomStyleSheet({required this.current});
+
+  final RoomStyle current;
+
+  @override
+  State<_RoomStyleSheet> createState() => _RoomStyleSheetState();
+}
+
+class _RoomStyleSheetState extends State<_RoomStyleSheet> {
+  RoomStyle? _selected;
+  bool _showInterfaces = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final options = _showInterfaces ? _roomInterfaceStyles : _roomCardStyles;
+    final selected = _selected ?? widget.current;
+    final title = _showInterfaces ? 'تغيير الواجهة' : 'تغيير الشكل';
+
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: SafeArea(
+        top: false,
+        child: Align(
+          alignment: Alignment.bottomCenter,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      if (_showInterfaces)
+                        IconButton(
+                          tooltip: 'رجوع',
+                          onPressed: () =>
+                              setState(() => _showInterfaces = false),
+                          icon: const BackButtonIcon(),
+                          color: BurgundyTheme.ink,
+                        ),
+                      Expanded(
+                        child: Text(
+                          title,
+                          style: Theme.of(context).textTheme.titleLarge
+                              ?.copyWith(
+                                color: BurgundyTheme.ink,
+                                fontWeight: FontWeight.bold,
+                              ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'إغلاق',
+                        onPressed: () => Navigator.of(context).pop(),
+                        icon: const Icon(Icons.close),
+                        color: BurgundyTheme.ink,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  GridView.count(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 10,
+                    mainAxisSpacing: 10,
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    children: [
+                      for (final option in options)
+                        _RoomPreviewTile(
+                          option: option,
+                          selected: selected == option,
+                          showInterface: _showInterfaces,
+                          onTap: () => setState(() => _selected = option),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (!_showInterfaces) ...[
+                    OutlinedButton.icon(
+                      onPressed: () => setState(() => _showInterfaces = true),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: BurgundyTheme.ink,
+                        side: const BorderSide(color: BurgundyTheme.line),
+                      ),
+                      icon: const Icon(Icons.grid_view_rounded, size: 18),
+                      label: const Text('تغيير الواجهة'),
                     ),
-                    SizedBox(width: 7),
-                    Text('تغيير الشكل'),
-                    Icon(Icons.expand_more, size: 18),
+                    const SizedBox(height: 8),
                   ],
-                ),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: _previewGold,
+                      foregroundColor: BurgundyTheme.background,
+                    ),
+                    onPressed: options.contains(selected)
+                        ? () => Navigator.of(context).pop(selected)
+                        : null,
+                    child: const Text('تطبيق'),
+                  ),
+                ],
               ),
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
+}
 
-  Future<void> _chooseInterface(BuildContext context) async {
-    final selected = await showDialog<RoomStyle>(
-      context: context,
-      builder: (dialogContext) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SimpleDialog(
-          title: const Text('تغيير الواجهة'),
+class _RoomPreviewTile extends StatelessWidget {
+  const _RoomPreviewTile({
+    required this.option,
+    required this.selected,
+    required this.showInterface,
+    required this.onTap,
+  });
+
+  final RoomStyle option;
+  final bool selected;
+  final bool showInterface;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    selected: selected,
+    child: Material(
+      color: const Color(0xFF2D1728),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(
+          color: selected ? _previewGold : const Color(0xFF654153),
+          width: selected ? 2 : 1,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onTap,
+        child: Stack(
           children: [
-            for (final option in [RoomStyle.wave, RoomStyle.castle])
-              SimpleDialogOption(
-                onPressed: () => Navigator.of(dialogContext).pop(option),
-                child: Row(
-                  children: [
-                    Icon(
-                      option == RoomStyle.wave
-                          ? Icons.graphic_eq
-                          : Icons.castle,
-                      color: option.interfaceAccent,
+            Padding(
+              padding: const EdgeInsets.all(6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(9),
+                      child: ExcludeSemantics(
+                        child: IgnorePointer(
+                          child: _RoomStylePreview(
+                            option: option,
+                            showInterface: showInterface,
+                          ),
+                        ),
+                      ),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(child: Text(option.label)),
-                    if (option == style.value) const Icon(Icons.check_rounded),
-                  ],
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    option.label,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: selected ? _previewGold : BurgundyTheme.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (selected)
+              const PositionedDirectional(
+                top: 9,
+                end: 9,
+                child: CircleAvatar(
+                  radius: 11,
+                  backgroundColor: _previewGold,
+                  foregroundColor: BurgundyTheme.background,
+                  child: Icon(Icons.check_rounded, size: 15),
                 ),
               ),
           ],
         ),
       ),
+    ),
+  );
+}
+
+class _RoomStylePreview extends StatelessWidget {
+  const _RoomStylePreview({required this.option, required this.showInterface});
+
+  final RoomStyle option;
+  final bool showInterface;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = option.interfaceAccent ?? _previewGold;
+    final castle = option == RoomStyle.castle;
+    return ColoredBox(
+      color: switch (option) {
+        RoomStyle.wave => const Color(0xFF0C353F),
+        RoomStyle.castle => const Color(0xFF38213E),
+        _ => const Color(0xFF180E19),
+      },
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: 306,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (showInterface)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 10, 12, 13),
+                      child: Row(
+                        children: [
+                          Icon(
+                            castle ? Icons.castle_outlined : Icons.graphic_eq,
+                            color: accent,
+                            size: 26,
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            'الغرف',
+                            style: TextStyle(
+                              color: accent,
+                              fontSize: 23,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  _sampleCard('مجلس نجدي', 0, 32),
+                  if (showInterface) _sampleCard('ليل الرياض', 1, 75),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
-    if (context.mounted && selected != null) style.value = selected;
   }
+
+  Widget _sampleCard(String title, int palette, int listeners) =>
+      StyledRoomCard(
+        style: AlwaysStoppedAnimation(option),
+        palette: palette,
+        room: const {'description': 'غرفة صوتية'},
+        listeners: listeners,
+        support: null,
+        title: title,
+        featured: palette == 0,
+        onOpen: () {},
+      );
 }
 
 class StyledRoomCard extends StatelessWidget {
@@ -159,9 +365,9 @@ class StyledRoomCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder<RoomStyle>(
-        valueListenable: style,
-        builder: (context, current, child) => _buildCard(current),
-      );
+    valueListenable: style,
+    builder: (context, current, child) => _buildCard(current),
+  );
 
   Widget _buildCard(RoomStyle current) {
     if (current == RoomStyle.burgundy) return _burgundyCard();
@@ -201,8 +407,9 @@ class StyledRoomCard extends StatelessWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    begin:
-                        cinematic ? Alignment.topCenter : Alignment.centerLeft,
+                    begin: cinematic
+                        ? Alignment.topCenter
+                        : Alignment.centerLeft,
                     end: cinematic
                         ? Alignment.bottomCenter
                         : Alignment.centerRight,
@@ -310,8 +517,10 @@ class StyledRoomCard extends StatelessWidget {
                                 fit: BoxFit.cover,
                                 excludeFromSemantics: true,
                               ),
-                              _roomPhoto(room['photoBytes'],
-                                  photo is String ? photo : null),
+                              _roomPhoto(
+                                room['photoBytes'],
+                                photo is String ? photo : null,
+                              ),
                             ],
                           ),
                         ),
@@ -329,7 +538,7 @@ class StyledRoomCard extends StatelessWidget {
                         colors: [
                           Color(0x07350E13),
                           Color(0x88350E13),
-                          Color(0xFF350E13)
+                          Color(0xFF350E13),
                         ],
                         stops: [.1, .46, .72],
                       ),
@@ -340,7 +549,9 @@ class StyledRoomCard extends StatelessWidget {
                   widthFactor: .59,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 12, vertical: 14),
+                      horizontal: 12,
+                      vertical: 14,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -349,16 +560,22 @@ class StyledRoomCard extends StatelessWidget {
                         DecoratedBox(
                           decoration: ShapeDecoration(
                             color: const Color(0xFF5B1723),
-                            shape:
-                                StadiumBorder(side: BorderSide(color: accent)),
+                            shape: StadiumBorder(
+                              side: BorderSide(color: accent),
+                            ),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                                horizontal: 12, vertical: 5),
-                            child: Text('انضمام',
-                                style: TextStyle(
-                                    color: accent,
-                                    fontWeight: FontWeight.w700)),
+                              horizontal: 12,
+                              vertical: 5,
+                            ),
+                            child: Text(
+                              'انضمام',
+                              style: TextStyle(
+                                color: accent,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
                           ),
                         ),
                       ],
@@ -476,8 +693,9 @@ class StyledRoomCard extends StatelessWidget {
     final description = room['description'] as String? ?? '';
     final level = room['level'];
     return Column(
-      crossAxisAlignment:
-          cinematic ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+      crossAxisAlignment: cinematic
+          ? CrossAxisAlignment.end
+          : CrossAxisAlignment.start,
       children: [
         Text(
           title,
@@ -565,23 +783,23 @@ class _FilmEdge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 14,
-        child: ColoredBox(
-          color: color.withValues(alpha: .65),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-            children: [
-              for (var i = 0; i < 6; i++)
-                Container(
-                  width: 7,
-                  height: 6,
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF1A1121),
-                    borderRadius: BorderRadius.circular(1.5),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      );
+    width: 14,
+    child: ColoredBox(
+      color: color.withValues(alpha: .65),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+        children: [
+          for (var i = 0; i < 6; i++)
+            Container(
+              width: 7,
+              height: 6,
+              decoration: BoxDecoration(
+                color: const Color(0xFF1A1121),
+                borderRadius: BorderRadius.circular(1.5),
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
 }
