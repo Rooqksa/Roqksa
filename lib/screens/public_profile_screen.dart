@@ -137,7 +137,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                           ),
                         if (viewer != null) ...[
                           ProfileBadges(
-                            key: ValueKey(widget.userId),
+                            key: ValueKey(('badges', widget.userId)),
                             uid: widget.userId,
                             showEmpty: true,
                             action: viewer.uid != widget.userId && data != null
@@ -150,7 +150,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                 : null,
                           ),
                           ReceivedProfileGifts(
-                            key: ValueKey(widget.userId),
+                            key: ValueKey(('gifts', widget.userId)),
                             uid: widget.userId,
                             gallery: true,
                             onSend:
