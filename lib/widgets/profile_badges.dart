@@ -27,9 +27,16 @@ CollectionReference<Map<String, dynamic>> _badges(String uid) =>
         .collection('awards');
 
 class ProfileBadges extends StatefulWidget {
-  const ProfileBadges({super.key, required this.uid});
+  const ProfileBadges({
+    super.key,
+    required this.uid,
+    this.showEmpty = false,
+    this.action,
+  });
 
   final String uid;
+  final bool showEmpty;
+  final Widget? action;
 
   @override
   State<ProfileBadges> createState() => _ProfileBadgesState();
@@ -45,7 +52,9 @@ class _ProfileBadgesState extends State<ProfileBadges> {
     stream: _awards,
     builder: (context, snapshot) {
       final awards = snapshot.data?.docs;
-      if (awards == null || awards.isEmpty) return const SizedBox.shrink();
+      if (!widget.showEmpty && (awards == null || awards.isEmpty)) {
+        return const SizedBox.shrink();
+      }
       return Card(
         margin: const EdgeInsets.only(top: 12),
         child: Padding(
@@ -58,13 +67,25 @@ class _ProfileBadgesState extends State<ProfileBadges> {
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final award in awards) _BadgeLabel(data: award.data()),
-                ],
-              ),
+              if (snapshot.hasError)
+                const Text('تعذر عرض الشارات الآن.')
+              else if (awards == null)
+                const LinearProgressIndicator()
+              else if (awards.isEmpty)
+                const Text('لا توجد شارات موهوبة بعد.')
+              else
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    for (final award in awards) _BadgeLabel(data: award.data()),
+                  ],
+                ),
+              if (widget.action != null)
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: widget.action,
+                ),
             ],
           ),
         ),

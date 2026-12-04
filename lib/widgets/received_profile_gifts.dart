@@ -6,9 +6,16 @@ import 'package:flutter/material.dart';
 import '../services/room_gift_service.dart';
 
 class ReceivedProfileGifts extends StatefulWidget {
-  const ReceivedProfileGifts({super.key, required this.uid});
+  const ReceivedProfileGifts({
+    super.key,
+    required this.uid,
+    this.gallery = false,
+    this.onSend,
+  });
 
   final String uid;
+  final bool gallery;
+  final VoidCallback? onSend;
 
   @override
   State<ReceivedProfileGifts> createState() => _ReceivedProfileGiftsState();
@@ -54,6 +61,19 @@ class _ReceivedProfileGiftsState extends State<ReceivedProfileGifts> {
                 const LinearProgressIndicator()
               else if (gifts.isEmpty)
                 const Text('لا توجد هدايا مستلمة حتى الآن.')
+              else if (widget.gallery)
+                GridView.count(
+                  crossAxisCount: 3,
+                  crossAxisSpacing: 6,
+                  mainAxisSpacing: 6,
+                  childAspectRatio: 0.88,
+                  physics: const NeverScrollableScrollPhysics(),
+                  shrinkWrap: true,
+                  children: [
+                    for (final gift in gifts.take(3))
+                      _GiftPreview(symbol: gift.data()['gift'] as String),
+                  ],
+                )
               else
                 Wrap(
                   spacing: 8,
@@ -68,12 +88,64 @@ class _ReceivedProfileGiftsState extends State<ReceivedProfileGifts> {
                       ),
                   ],
                 ),
+              if (widget.onSend != null) ...[
+                const SizedBox(height: 9),
+                FilledButton.icon(
+                  icon: const Icon(Icons.card_giftcard),
+                  label: const Text('إرسال هدية'),
+                  onPressed: widget.onSend,
+                ),
+              ],
             ],
           );
         },
       ),
     ),
   );
+}
+
+class _GiftPreview extends StatelessWidget {
+  const _GiftPreview({required this.symbol});
+
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = switch (symbol) {
+      '🌹' => 'rose',
+      '🚗' => 'car',
+      '👑' => 'crown',
+      _ => null,
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: image == null
+                ? ColoredBox(
+                    color: const Color(0xFF4D1424),
+                    child: Center(
+                      child: Text(symbol, style: const TextStyle(fontSize: 24)),
+                    ),
+                  )
+                : Image.asset(
+                    'assets/profile/gift-$image.webp',
+                    fit: BoxFit.cover,
+                    excludeFromSemantics: true,
+                  ),
+          ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          roomGiftName(symbol),
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 12),
+        ),
+      ],
+    );
+  }
 }
 
 void openReceivedProfileGifts(BuildContext context, String uid) {

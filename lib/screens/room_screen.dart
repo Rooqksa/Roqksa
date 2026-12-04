@@ -1359,6 +1359,8 @@ class _RoomScreenState extends State<RoomScreen> {
     final page = PublicProfileScreen(
       userId: uid,
       onJoinRoom: widget.onJoinTrackedRoom,
+      onSendGift: _roomGifts == null ? null
+          : (profileContext) => _giftSheet(contextOverride: profileContext, recipient: uid),
       fallbackName: name,
       fallbackPhoto: photo,
       roomName: _roomData?['title'] as String? ?? widget.roomName,
@@ -2049,11 +2051,11 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  void _giftSheet() {
-    if (_sendingGift) return;
-    String? selectedRecipient;
+  void _giftSheet({BuildContext? contextOverride, String? recipient}) {
+    if (_sendingGift || !mounted) return;
+    String? selectedRecipient = recipient;
     showModalBottomSheet<void>(
-      context: context,
+      context: contextOverride ?? context,
       backgroundColor: _darkCopper,
       builder: (sheet) => Directionality(
         textDirection: TextDirection.rtl,

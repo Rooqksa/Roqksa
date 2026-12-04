@@ -1448,3 +1448,44 @@ test('only the app owner can grant a custom title and emblem on an existing memb
   assert.equal((await assertSucceeds(getDocs(collection(viewer, path)))).size, 2);
   await assertFails(getDocs(collection(anonymous, path)));
 });
+
+test('profile designs 2, 3 and 4 require the member’s active appearance subscription', async () => {
+  const uid = 'profile-appearance-member';
+  const owner = testEnv.authenticatedContext('profile-appearance-owner', {roqksaOwner: true}).firestore();
+  const subscriber = testEnv.authenticatedContext(uid).firestore();
+  const viewer = testEnv.authenticatedContext('profile-appearance-viewer').firestore();
+  const subscriptionPath = `roomAppearanceSubscriptions/${uid}`;
+  const appearancePath = `profileAppearances/${uid}`;
+  const style = doc(subscriber, appearancePath);
+  const subscription = doc(owner, subscriptionPath);
+  const config = doc(owner, 'appConfig/roomAppearances');
+
+  await assertFails(setDoc(style, {design: 2, activatedAt: serverTimestamp()}));
+  await assertSucceeds(setDoc(subscription, {activatedAt: serverTimestamp()}));
+  const {activatedAt} = (await getDoc(subscription)).data();
+  await assertFails(setDoc(style, {design: 3, activatedAt: serverTimestamp()}));
+  await assertFails(setDoc(style, {design: 5, activatedAt}));
+  await assertFails(setDoc(doc(viewer, appearancePath), {design: 2, activatedAt}));
+  for (const design of [2, 3, 4]) {
+    await assertSucceeds(setDoc(style, {design, activatedAt}));
+  }
+  assert.equal((await assertSucceeds(getDoc(doc(viewer, appearancePath)))).data().design, 4);
+  await assertFails(getDoc(doc(viewer, subscriptionPath)));
+  await assertFails(updateDoc(doc(owner, appearancePath), {activatedAt: serverTimestamp()}));
+
+  const renewal = writeBatch(owner);
+  renewal.update(subscription, {activatedAt: serverTimestamp()});
+  renewal.update(doc(owner, appearancePath), {activatedAt: serverTimestamp()});
+  await assertSucceeds(renewal.commit());
+  assert.equal((await getDoc(doc(viewer, appearancePath))).data().design, 4);
+
+  await assertSucceeds(setDoc(config, {visible: false}));
+  await assertFails(updateDoc(style, {design: 2}));
+  await assertSucceeds(setDoc(config, {visible: true}));
+  const expired = Timestamp.fromMillis(Date.now() - 31 * 86400000);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), subscriptionPath), {activatedAt: expired});
+  });
+  await assertFails(setDoc(style, {design: 2, activatedAt: expired}));
+  await assertSucceeds(deleteDoc(style));
+});
