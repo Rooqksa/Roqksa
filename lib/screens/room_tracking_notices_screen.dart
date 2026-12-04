@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -33,7 +35,7 @@ class RoomTrackingNoticesScreen extends StatelessWidget {
           return ListView.separated(
             padding: const EdgeInsets.all(12),
             itemCount: docs.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 6),
+            separatorBuilder: (_, index) => const SizedBox(height: 6),
             itemBuilder: (_, index) => _TrackingNotice(
               key: ValueKey(docs[index].id),
               uid: uid,
