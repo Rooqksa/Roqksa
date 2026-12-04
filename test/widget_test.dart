@@ -318,7 +318,8 @@ void main() {
     expect(find.textContaining('غرفة الاختبار'), findsOneWidget);
     expect(find.byTooltip('مستوى الروم'), findsOneWidget);
     expect(find.text('المستوى 1'), findsOneWidget);
-    final mic = find.byTooltip('اختر مقعد مايك فارغاً');
+    final mic = find.byWidgetPredicate((widget) =>
+        widget is IconButton && widget.tooltip == 'اختر مقعد مايك فارغاً');
     expect(tester.widget<IconButton>(mic).onPressed, isNull);
     expect(find.byTooltip('إعادة توصيل صوت الروم'), findsOneWidget);
 
