@@ -7,7 +7,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 import '../services/coin_store_service.dart';
 import '../services/coin_top_up_service.dart';
-import 'coin_top_up_screen.dart';
 import '../widgets/burgundy_theme.dart';
 
 const _gold = Color(0xFFFFDEA0);
