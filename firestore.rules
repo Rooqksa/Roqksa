@@ -194,6 +194,29 @@ service cloud.firestore {
       allow create, update: if isSelf(uid) && micSubscriptionVisible() && validStyle();
     }
 
+    function validLastChairSetting() {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['enabled', 'revision', 'name'])
+        && data.enabled is bool
+        && data.revision is string && data.revision.matches('^[A-Za-z0-9]{20}$')
+        && (resource == null || data.revision != resource.data.revision);
+    }
+
+    match /appConfig/lastChair {
+      allow get: if signedIn();
+      allow create, update: if isAppOwner() && validLastChairSetting()
+        && !('name' in request.resource.data);
+    }
+
+    match /lastChairRooms/{roomId} {
+      allow get: if isAppOwner() || canReadRoom(roomId);
+      allow list: if isAppOwner();
+      allow create, update: if isAppOwner() && validLastChairSetting()
+        && exists(/databases/$(database)/documents/rooms/$(roomId))
+        && request.resource.data.name is string
+        && request.resource.data.name.size() <= 100;
+    }
+
     function roomAppearancesVisible() {
       let config = /databases/$(database)/documents/appConfig/roomAppearances;
       return !exists(config) || get(config).data.visible == true;
@@ -818,6 +841,123 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
           && request.resource.data.createdAt == request.time;
+      }
+
+      function chairPath() {
+        return /databases/$(database)/documents/rooms/$(roomId)/lastChair/current;
+      }
+
+      function chairVisible(state) {
+        let global = get(/databases/$(database)/documents/appConfig/lastChair).data;
+        let assigned = get(/databases/$(database)/documents/lastChairRooms/$(roomId)).data;
+        return global.enabled && assigned.enabled
+          && global.revision == state.globalRevision && assigned.revision == state.roomRevision;
+      }
+
+      function chairPlayingMember() {
+        let room = /databases/$(database)/documents/rooms/$(roomId);
+        let presence = /databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid);
+        return canReadRoom(roomId) && notKicked() && get(room).data.active == true
+          && exists(presence)
+          && get(presence).data.lastSeenAt > request.time - duration.value(100, 's');
+      }
+
+      function chairBallotPath(turn, uid) {
+        let key = turn + '_' + uid;
+        return /databases/$(database)/documents/rooms/$(roomId)/lastChair/current/ballots/$(key);
+      }
+
+      match /lastChair/current {
+        function validRound() {
+          let data = request.resource.data;
+          return data.keys().hasOnly([
+              'globalRevision', 'roomRevision', 'turn', 'contestant', 'queue',
+              'phase', 'startedAt', 'prompt', 'keep', 'change'
+            ])
+            && data.turn is string && data.turn.matches('^[A-Za-z0-9]{20}$')
+            && data.contestant is string && data.contestant.size() > 0
+            && data.contestant.size() <= 128 && !(data.contestant in data.queue)
+            && data.queue is list && data.queue.size() <= 24
+            && data.prompt is string && data.prompt.size() > 0 && data.prompt.size() <= 160
+            && data.phase == 'speaking' && data.startedAt == request.time
+            && data.keep is int && data.keep == 0 && data.change is int && data.change == 0;
+        }
+
+        function startsRound() {
+          let next = request.resource.data;
+          return roomRank(request.auth.uid) == 3 && validRound()
+            && (resource == null || next.globalRevision != resource.data.globalRevision
+                || next.roomRevision != resource.data.roomRevision)
+            && next.contestant == request.auth.uid && next.queue.size() == 0;
+        }
+
+        function nextRound() {
+          let old = resource.data;
+          let next = request.resource.data;
+          let stays = old.keep >= old.change;
+          return roomRank(request.auth.uid) == 3 && old.phase == 'result'
+            && validRound() && old.turn != next.turn
+            && next.globalRevision == old.globalRevision && next.roomRevision == old.roomRevision
+            && (stays
+              ? next.contestant == old.contestant && next.queue == old.queue
+              : old.queue.size() > 0 && next.contestant == old.queue[0]
+                && next.queue == old.queue.removeAll([old.queue[0]]));
+        }
+
+        function changesQueue() {
+          let old = resource.data.queue;
+          let next = request.resource.data.queue;
+          let uid = request.auth.uid;
+          return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['queue'])
+            && uid != resource.data.contestant && next is list && next.size() <= 24
+            && ((!(uid in old) && next == old.concat([uid]))
+              || (uid in old && next == old.removeAll([uid])));
+        }
+
+        function movesClock() {
+          let old = resource.data;
+          let next = request.resource.data;
+          return next.diff(old).affectedKeys().hasOnly(['phase', 'startedAt'])
+            && next.startedAt == request.time
+            && ((old.phase == 'speaking' && next.phase == 'voting'
+              && request.time >= old.startedAt + duration.value(60, 's'))
+            || (old.phase == 'voting' && next.phase == 'result'
+              && request.time >= old.startedAt + duration.value(15, 's')));
+        }
+
+        function countsBallot() {
+          let old = resource.data;
+          let next = request.resource.data;
+          let ballot = chairBallotPath(old.turn, request.auth.uid);
+          return old.phase == 'voting' && old.contestant != request.auth.uid
+            && request.time < old.startedAt + duration.value(15, 's')
+            && next.diff(old).affectedKeys().hasOnly(['keep', 'change'])
+            && !exists(ballot) && existsAfter(ballot)
+            && ((getAfter(ballot).data.choice == 'keep' && next.keep == old.keep + 1 && next.change == old.change)
+              || (getAfter(ballot).data.choice == 'change' && next.change == old.change + 1 && next.keep == old.keep));
+        }
+
+        allow get: if canReadRoom(roomId) && notKicked();
+        allow create: if chairPlayingMember() && chairVisible(request.resource.data) && startsRound();
+        allow update: if chairPlayingMember() && chairVisible(request.resource.data)
+          && (startsRound() || nextRound() || changesQueue() || movesClock() || countsBallot());
+
+        match /ballots/{ballotId} {
+          allow get: if canReadRoom(roomId) && notKicked()
+            && ballotId == get(chairPath()).data.turn + '_' + request.auth.uid;
+          allow create: if signedIn() && validBallot();
+
+          function validBallot() {
+            let old = get(chairPath()).data;
+            let next = getAfter(chairPath()).data;
+            let choice = request.resource.data.choice;
+            return ballotId == old.turn + '_' + request.auth.uid
+              && request.resource.data.keys().hasOnly(['choice'])
+              && old.phase == 'voting' && next.phase == 'voting' && old.turn == next.turn
+              && ((choice == 'keep' && next.keep == old.keep + 1 && next.change == old.change)
+                || (choice == 'change' && next.change == old.change + 1 && next.keep == old.keep));
+          }
+        }
       }
 
       function seatClaim(index) {

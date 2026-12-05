@@ -8,6 +8,7 @@ import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
 import 'alliance_challenge_screen.dart';
 import 'farm_wheel_screen.dart';
+import 'last_chair_admin_screen.dart';
 import 'room_appearance_screen.dart';
 
 class MicSubscriptionScreen extends StatefulWidget {
@@ -261,6 +262,14 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
           const Divider(),
           const RoomAppearanceControl(),
           const AllianceVisibilityControl(),
+          ListTile(
+            leading: const Icon(Icons.chair_alt_outlined),
+            title: const Text('إدارة الكرسي الأخير'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const LastChairAdminScreen()),
+            ),
+          ),
           ListTile(
             leading: const Icon(Icons.casino_outlined),
             title: const Text('إدارة عجلة المزرعة'),
