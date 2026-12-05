@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/widgets/tribe_map_viewport.dart';
 
@@ -29,8 +29,9 @@ void main() {
     addTearDown(controller.dispose);
     var taps = 0;
     await tester.pumpWidget(
-      MaterialApp(
-        home: TribeMapViewport(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: TribeMapViewport(
           transform: controller,
           sceneSize: 1500,
           onInteractionStart: () {},

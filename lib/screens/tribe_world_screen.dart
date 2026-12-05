@@ -623,7 +623,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
           TribeMapViewport(
             transform: _transform,
             sceneSize: _sceneSize,
-            onInteractionStart: (_) => _stopFollowing(),
+            onInteractionStart: _stopFollowing,
             child: SizedBox.square(
               dimension: _sceneSize,
               child: Stack(
