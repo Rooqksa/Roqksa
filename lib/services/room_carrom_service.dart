@@ -73,7 +73,8 @@ class RoomCarromService {
         : null;
   });
 
-  Future<void> close(String id) => _change(id, (_, _) => {'phase': 'closed'});
+  Future<void> close(String id) =>
+      _change(id, (_, actor) => {'phase': 'closed'});
 
   Future<void> shoot(String id, int index, CarromShot shot) =>
       _change(id, (data, actor) {

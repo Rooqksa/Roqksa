@@ -5,7 +5,6 @@ import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 
 import '../games/room_carrom_game.dart';
 import '../services/room_carrom_service.dart';
