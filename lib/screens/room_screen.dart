@@ -1932,23 +1932,33 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  Widget _copperButton(IconData icon, String label, VoidCallback? onPressed, {bool highlighted = false}) =>
-      IconButton(
-        tooltip: label,
-        onPressed: onPressed,
-        icon: Icon(icon, size: 19),
-        style: IconButton.styleFrom(
-          padding: EdgeInsets.zero,
-          fixedSize: const Size(39, 44),
-          shape: const StadiumBorder(),
-          minimumSize: const Size(39, 44),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          foregroundColor: _cream,
-          backgroundColor: highlighted ? const Color(0xFFB56830) : _copperPanel,
-          disabledBackgroundColor: _darkCopper,
-          side: const BorderSide(color: _copper),
-        ),
-      );
+  Widget _chatBarButton(
+    IconData icon,
+    String label,
+    VoidCallback? onPressed, {
+    required double width,
+    Color color = const Color(0xFFFFF1EB),
+    bool highlighted = false,
+  }) => IconButton(
+    tooltip: label,
+    onPressed: onPressed,
+    icon: Icon(icon, size: width < 40 ? 18 : 21),
+    style: IconButton.styleFrom(
+      padding: EdgeInsets.zero,
+      minimumSize: Size(width, 44),
+      maximumSize: Size(width, 44),
+      fixedSize: Size(width, 44),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: const CircleBorder(),
+      foregroundColor: color,
+      disabledForegroundColor: const Color(0xFFA47D8B),
+      backgroundColor: highlighted
+          ? const Color(0xFF85214A)
+          : const Color(0xA64D0928),
+      disabledBackgroundColor: const Color(0x663D1026),
+      side: const BorderSide(color: Color(0x5C9E3860)),
+    ),
+  );
 
   Widget _roomControls() => ListenableBuilder(
     listenable: messageController,
@@ -1957,69 +1967,96 @@ class _RoomScreenState extends State<RoomScreen> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(8, 3, 8, 6),
         child: DecoratedBox(
+          key: const ValueKey('room-chat-bar'),
           decoration: BoxDecoration(
-            gradient: _copperGradient,
-            borderRadius: BorderRadius.circular(17),
-            border: Border.all(color: _copper.withValues(alpha: .65)),
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xFF780A39), Color(0xFF430A23), Color(0xFF270713)],
+            ),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: const Color(0xFF9F2855)),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
-            child: Row(children: [
-              _copperButton(
-                Icons.send_rounded, 'إرسال إلى الروم',
-                _sendingRoomMessage || (_hasSharedChat && _roomMessages == null) ||
-                    messageController.text.trim().isEmpty ? null : sendMessage,
-                highlighted: true,
-              ),
-              const SizedBox(width: 4),
-              Expanded(child: TextField(
-                controller: messageController,
-                focusNode: _messageFocus,
-                maxLength: 500,
-                textInputAction: TextInputAction.send,
-                onSubmitted: (_) => sendMessage(),
-                style: const TextStyle(color: _darkCopper, fontSize: 15),
-                decoration: InputDecoration(
-                  counterText: '',
-                  hintText: !_hasSharedChat ? 'دردشة محلية…' : 'قل شيئًا…',
-                  hintStyle: const TextStyle(color: Color(0xFF704128), fontSize: 14),
-                  filled: true,
-                  fillColor: const Color(0xFFFFDDB3),
-                  isDense: true,
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 9, vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(22),
-                    borderSide: BorderSide.none,
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
+            child: LayoutBuilder(builder: (context, constraints) {
+              final compact = constraints.maxWidth < 350;
+              final buttonWidth = compact ? 34.0 : 42.0;
+              return Row(
+                textDirection: TextDirection.ltr,
+                children: [
+                  if (widget.onMessages != null) _messagesButton(buttonWidth),
+                  _chatBarButton(Icons.card_giftcard_rounded, 'الهدايا', _giftSheet,
+                      width: buttonWidth, color: const Color(0xFFFFA69D)),
+                  _chatBarButton(Icons.menu_rounded, 'خيارات المحادثة', _toolsSheet,
+                      width: buttonWidth),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: _roomChatField(compact: compact),
+                    ),
                   ),
-                ),
-              )),
-              const SizedBox(width: 4),
-              _copperButton(
-                _seatBusy || _micBusy ? Icons.hourglass_top_rounded :
-                  (_publishingMic && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
-                _voiceButtonLabel,
-                _hasMicSeat && !_micBusy && !_moderatorMuted ? _toggleMicrophone : null,
-                highlighted: _publishingMic && !_micMuted,
-              ),
-              _copperButton(
-                speakerEnabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
-                _speakerButtonLabel,
-                _voiceConnecting || _voiceReconnecting ? null : _toggleRoomAudio,
-              ),
-              if (widget.onMessages != null) const SizedBox(width: 3),
-              _copperButton(Icons.card_giftcard_rounded, 'الهدايا', _giftSheet),
-              if (widget.onMessages != null) ...[
-                const SizedBox(width: 3),
-                _messagesButton(),
-              ],
-            ]),
+                  _chatBarButton(Icons.emoji_emotions_outlined, 'الرموز', _emojiSheet,
+                      width: buttonWidth),
+                  _chatBarButton(
+                    _seatBusy || _micBusy ? Icons.hourglass_top_rounded :
+                      (_publishingMic && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
+                    _voiceButtonLabel,
+                    _hasMicSeat && !_micBusy && !_moderatorMuted ? _toggleMicrophone : null,
+                    width: buttonWidth,
+                    highlighted: _publishingMic && !_micMuted,
+                  ),
+                  _chatBarButton(
+                    speakerEnabled ? Icons.volume_up_outlined : Icons.volume_off_outlined,
+                    _speakerButtonLabel,
+                    _voiceConnecting || _voiceReconnecting ? null : _toggleRoomAudio,
+                    width: buttonWidth,
+                  ),
+                ],
+              );
+            }),
           ),
         ),
       ),
     ),
   );
 
-  Widget _messagesButton() => StreamBuilder(
+  Widget _roomChatField({required bool compact}) {
+    final hasText = messageController.text.trim().isNotEmpty;
+    return TextField(
+      controller: messageController,
+      focusNode: _messageFocus,
+      maxLength: 500,
+      textInputAction: TextInputAction.send,
+      onSubmitted: (_) => sendMessage(),
+      style: const TextStyle(color: Color(0xFFFFF1EB), fontSize: 15),
+      decoration: InputDecoration(
+        counterText: '',
+        hintText: _hasSharedChat ? 'قل شيئًا…' : 'دردشة محلية…',
+        hintStyle: TextStyle(color: const Color(0xFFEAC9D4), fontSize: compact ? 12 : 14),
+        filled: true,
+        fillColor: const Color(0xFF270712),
+        isDense: true,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+        border: const OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(24)),
+          borderSide: BorderSide.none,
+        ),
+        suffixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 38),
+        suffixIcon: hasText ? IconButton(
+          tooltip: 'إرسال إلى الروم',
+          onPressed: _sendingRoomMessage || (_hasSharedChat && _roomMessages == null)
+              ? null : sendMessage,
+          icon: const Icon(Icons.send_rounded, size: 16),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints.tightFor(width: 30, height: 38),
+          color: const Color(0xFFFFA69D),
+        ) : null,
+      ),
+    );
+  }
+
+  Widget _messagesButton(double width) => StreamBuilder(
     stream: _inbox,
     builder: (context, snapshot) {
       final uid = _inboxUid;
@@ -2030,8 +2067,9 @@ class _RoomScreenState extends State<RoomScreen> {
         isLabelVisible: unread > 0,
         backgroundColor: const Color(0xFFE3224E),
         label: Text(unread > 99 ? '99+' : '$unread'),
-        child: _copperButton(Icons.chat_bubble_outline_rounded,
-          unread == 0 ? 'الرسائل' : 'الرسائل، $unread غير مقروءة', widget.onMessages),
+        child: _chatBarButton(Icons.chat_bubble_outline_rounded,
+          unread == 0 ? 'الرسائل' : 'الرسائل، $unread غير مقروءة', widget.onMessages,
+          width: width),
       );
     },
   );

@@ -345,6 +345,41 @@ void main() {
     expect(edits, 1);
   });
 
+  testWidgets('room chat bar keeps the approved order and still sends', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var messages = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: RoomScreen(roomName: 'غرفة الاختبار', onMessages: () => messages++),
+    ));
+    await tester.pumpAndSettle();
+
+    final bar = find.byKey(const ValueKey('room-chat-bar'));
+    final composer = find.descendant(of: bar, matching: find.byType(TextField));
+    final controls = [
+      find.byTooltip('الرسائل'),
+      find.byTooltip('الهدايا'),
+      find.byTooltip('خيارات المحادثة'),
+      composer,
+      find.byTooltip('الرموز'),
+      find.byTooltip('اختر مقعد مايك فارغاً'),
+      find.byTooltip('إعادة توصيل صوت الروم'),
+    ];
+    for (var i = 1; i < controls.length; i++) {
+      expect(tester.getCenter(controls[i]).dx, greaterThan(tester.getCenter(controls[i - 1]).dx));
+    }
+    await tester.tap(controls.first);
+    expect(messages, 1);
+    await tester.enterText(composer, 'رسالة تجربة الشريط');
+    await tester.pump();
+    await tester.tap(find.byTooltip('إرسال إلى الروم'));
+    await tester.pumpAndSettle();
+    expect(find.text('رسالة تجربة الشريط'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('room controls separate seat entry from speaker playback', (tester) async {
     tester.view.physicalSize = const Size(390, 1000);
     tester.view.devicePixelRatio = 1;
