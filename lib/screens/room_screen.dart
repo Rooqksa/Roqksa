@@ -24,6 +24,7 @@ import '../widgets/room_member_avatar.dart';
 import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
 import '../widgets/room_thumbnail.dart';
+import '../widgets/room_title_card.dart';
 import '../widgets/room_tribe_badge.dart';
 import '../widgets/room_appearance.dart';
 import '../services/room_appearance_service.dart';
@@ -982,6 +983,8 @@ class _RoomScreenState extends State<RoomScreen> {
     final level = _roomData?['level'];
     final canEdit = host is String && host == _currentUser?.uid;
 
+    final number = _publicRoomNumber;
+
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
@@ -997,45 +1000,14 @@ class _RoomScreenState extends State<RoomScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Material(
+                    RoomTitleCard(
                       key: const ValueKey('room-title-card'),
-                      color: const Color(0xDB281E1C),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: const BorderSide(color: Color(0xA8C18360)),
-                      ),
-                      clipBehavior: Clip.antiAlias,
-                      child: InkWell(
-                        onTap: canEdit ? _showRoomSettings : null,
-                        child: Padding(
-                          padding: const EdgeInsetsDirectional.fromSTEB(4, 4, 9, 4),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              RoomThumbnail(
-                                bytes: photo is Blob ? photo.bytes : null,
-                                url: photoUrl,
-                                size: 36,
-                                radius: 8,
-                                color: _copperPanel,
-                              ),
-                              const SizedBox(width: 7),
-                              Flexible(
-                                child: Text(
-                                  name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    color: _cream,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      name: name,
+                      number: number,
+                      photoBytes: photo is Blob ? photo.bytes : null,
+                      photoUrl: photoUrl,
+                      onEdit: canEdit ? _showRoomSettings : null,
+                      onCopy: number == null ? null : () => _copyRoomNumber(number),
                     ),
                     Row(children: [
                       if (host is String && host.isNotEmpty)
@@ -1055,31 +1027,6 @@ class _RoomScreenState extends State<RoomScreen> {
                           child: SizedBox(height: 15, child: VerticalDivider(width: 1, color: _cream)),
                         ),
                       _roomLevelBadge(level is int && level > 0 ? level : 1),
-                      if (_publicRoomNumber case final number?)
-                        Padding(
-                          padding: const EdgeInsetsDirectional.only(start: 6),
-                          child: Tooltip(
-                            message: 'نسخ معرّف الروم',
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: () => _copyRoomNumber(number),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  textDirection: TextDirection.ltr,
-                                  children: [
-                                    Text('ID $number', textDirection: TextDirection.ltr,
-                                      style: const TextStyle(color: _cream, fontSize: 11)),
-                                    const SizedBox(width: 3),
-                                    const Icon(Icons.copy_outlined, size: 12, color: _cream),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-
                     ]),
                   ],
                 ),

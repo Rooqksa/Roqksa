@@ -11,6 +11,7 @@ import 'package:roqksa/screens/game_screen.dart';
 import 'package:roqksa/screens/room_screen.dart';
 import 'package:roqksa/screens/home_screen.dart';
 import 'package:roqksa/services/room_photo.dart';
+import 'package:roqksa/widgets/room_title_card.dart';
 
 void main() {
   test('a room photo larger than 12 MiB is resized for storage', () async {
@@ -308,6 +309,40 @@ void main() {
     expect(find.byTooltip('الرسائل'), findsOneWidget);
     expect(find.byIcon(Icons.add), findsNWidgets(12));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('room title card puts its copyable ID under the name', (tester) async {
+    var copies = 0;
+    var edits = 0;
+    const name = 'غرفة روقكسا بعنوان أطول من عرض المربع';
+    const id = '48371952';
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topRight,
+          child: SizedBox(
+            width: 180,
+            child: RoomTitleCard(
+              name: name,
+              number: id,
+              onCopy: () => copies++,
+              onEdit: () => edits++,
+            ),
+          ),
+        ),
+      ),
+    ));
+
+    final card = find.byType(RoomTitleCard);
+    final title = find.descendant(of: card, matching: find.text(name));
+    final number = find.descendant(of: card, matching: find.text('ID $id'));
+    expect(tester.getTopLeft(number).dy, greaterThan(tester.getBottomLeft(title).dy));
+    expect(tester.takeException(), isNull);
+    await tester.tap(number);
+    expect(copies, 1);
+    expect(edits, 0);
+    await tester.tap(title);
+    expect(edits, 1);
   });
 
   testWidgets('room controls separate seat entry from speaker playback', (tester) async {
