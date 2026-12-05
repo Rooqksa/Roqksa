@@ -86,7 +86,8 @@ class _ProfileVisitorsScreenState extends State<ProfileVisitorsScreen> {
                           );
                           return index < 0 ? null : index;
                         },
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        separatorBuilder: (_, index) =>
+                            const SizedBox(height: 10),
                         itemBuilder: (context, index) {
                           final document = visitors[index];
                           final visit = document.data();
