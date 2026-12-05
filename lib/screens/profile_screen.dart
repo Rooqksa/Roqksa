@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'profile_visitors_screen.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
+import 'coin_store_screen.dart';
 import 'mic_subscription_screen.dart';
 import '../services/friends_service.dart';
 import '../services/tribe_service.dart';
@@ -203,6 +204,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  void _openCoinStore() {
+    if (_currentUser == null) {
+      _showInfo('متجر الكونزات', 'سجّل الدخول لعرض الباقات.');
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const CoinStoreScreen()),
+    );
+  }
+
   void _openVisitors() {
     if (_currentUser == null) {
       _showInfo('الزوار', 'سجّل الدخول لعرض زوار ملفك.');
@@ -312,8 +323,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       (
         Icons.local_offer_outlined,
         'مركز العروض',
-        () => _showInfo('مركز العروض', 'لا توجد عروض متاحة حالياً.')
+        _openCoinStore
       ),
+      (Icons.monetization_on_outlined, 'متجر الكونزات', _openCoinStore),
       (
         Icons.shopping_bag_outlined,
         'المركز التجاري',

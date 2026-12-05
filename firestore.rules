@@ -170,6 +170,42 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    match /appConfig/coinStore {
+      function validPackage(pack) {
+        return pack is map && pack.keys().hasOnly(['coins', 'priceHalalas'])
+          && pack.coins is int && pack.coins >= 1 && pack.coins <= 1000000000
+          && pack.priceHalalas is int && pack.priceHalalas >= 0
+          && pack.priceHalalas <= 9999999;
+      }
+
+      function validOffer(offer) {
+        return offer is map
+          && offer.keys().hasOnly(['enabled', 'title', 'packageIndex', 'discount', 'startsAt', 'endsAt'])
+          && offer.enabled is bool
+          && offer.title is string && offer.title.size() <= 60
+          && offer.title.matches('.*[^\\s].*')
+          && offer.packageIndex is int && offer.packageIndex >= -1 && offer.packageIndex < 7
+          && offer.discount is int && offer.discount >= 1 && offer.discount <= 99
+          && (offer.startsAt == null || offer.startsAt is timestamp)
+          && (offer.endsAt == null || offer.endsAt is timestamp)
+          && (!offer.enabled || (offer.startsAt is timestamp && offer.endsAt is timestamp
+            && offer.startsAt < offer.endsAt));
+      }
+
+      function validCatalog(data) {
+        let packs = data.packages;
+        return data.keys().hasOnly(['packages', 'offer', 'updatedAt'])
+          && packs is list && packs.size() == 7
+          && validPackage(packs[0]) && validPackage(packs[1])
+          && validPackage(packs[2]) && validPackage(packs[3])
+          && validPackage(packs[4]) && validPackage(packs[5]) && validPackage(packs[6])
+          && validOffer(data.offer) && data.updatedAt == request.time;
+      }
+
+      allow get: if signedIn();
+      allow create, update: if isAppOwner() && validCatalog(request.resource.data);
+    }
+
     function micSubscriptionVisible() {
       let config = /databases/$(database)/documents/appConfig/micSubscription;
       return !exists(config) || get(config).data.visible == true;
