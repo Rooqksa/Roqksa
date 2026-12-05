@@ -54,6 +54,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   bool _reduceCameraMotion = false;
   double _followAngle = 0;
   double _followDepth = 1;
+  double _followBearingOffset = 0;
+  double _followTiltOffset = 0;
+  double? _manualFollowScale;
   static const _terrainRepeat = 1260.0;
   static const _citySpacing = 340.0;
   late final _attacks = _service.worldAttacks();
@@ -106,6 +109,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     _cameraTicker.stop();
     _lastCameraFrame = Duration.zero;
     _trackedMovingArmy = false;
+    _behindArmy();
+    _manualFollowScale = null;
     _reduceCameraMotion = MediaQuery.disableAnimationsOf(context);
     setState(() => _followingOrigin = origin);
     _cameraTicker.start();
@@ -122,6 +127,30 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     _followAngle = 0;
     _followDepth = 1;
     setState(() => _followingOrigin = null);
+  }
+
+  void _behindArmy() {
+    _followBearingOffset = 0;
+    _followTiltOffset = 0;
+  }
+
+  double _defaultFollowScale(Size viewport) =>
+      (viewport.shortestSide / 170).clamp(1.45, 2.6);
+
+  void _adjustFollowCamera(({Offset orbitDelta, double zoomFactor}) gesture) {
+    _followBearingOffset =
+        (_followBearingOffset + gesture.orbitDelta.dx / 115) % (2 * math.pi);
+    _followTiltOffset = (_followTiltOffset + gesture.orbitDelta.dy / 390).clamp(
+      -.17,
+      .35,
+    );
+    final viewport = _viewport;
+    if (viewport != null && gesture.zoomFactor != 1) {
+      _manualFollowScale =
+          ((_manualFollowScale ?? _defaultFollowScale(viewport)) *
+                  gesture.zoomFactor)
+              .clamp(tribeMapMinScale, tribeMapMaxScale);
+    }
   }
 
   void _advanceCamera(Duration frame) {
@@ -162,15 +191,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     final screenCenter = viewport.center(Offset.zero);
     final currentCenter = _transform.toScene(screenCenter);
     final currentScale = _transform.value.getMaxScaleOnAxis();
-    final followScale = (viewport.shortestSide / 170).clamp(1.45, 2.6);
+    final followScale = _manualFollowScale ?? _defaultFollowScale(viewport);
     final across = _reduceCameraMotion ? 1.0 : 1 - math.exp(-6 * seconds);
-    const depth = .62;
-    // Aim ahead of the convoy so it remains in the lower half of the view.
-    final lead = viewport.height * .2 / (depth * followScale);
-    final target = center + heading * lead;
-    _followAngle +=
-        tribeMarchAngleDelta(_followAngle, tribeMarchCameraAngle(heading)) *
-        across;
+    final depth = .62 + _followTiltOffset;
+    final angle = tribeMarchCameraAngle(heading) + _followBearingOffset;
+    // Looking ahead in camera coordinates keeps the convoy in frame as the
+    // player orbits it, even when facing the opposite way from its heading.
+    final lead = viewport.height * .16 / (depth * followScale);
+    final target = center + Offset(-math.sin(angle), -math.cos(angle)) * lead;
+    _followAngle += tribeMarchAngleDelta(_followAngle, angle) * across;
     _followDepth += (depth - _followDepth) * across;
     _transform.value = tribeMarchCameraTransform(
       center: Offset.lerp(currentCenter, target, across)!,
@@ -676,6 +705,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             transform: _transform,
             sceneSize: _sceneSize,
             onInteractionStart: _stopFollowing,
+            onFollowGesture: _followingOrigin == null
+                ? null
+                : _adjustFollowCamera,
             child: SizedBox.square(
               dimension: _sceneSize,
               child: Stack(
@@ -935,6 +967,10 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   void _zoom(double factor) {
     final viewport = _viewport;
     if (viewport == null) return;
+    if (_followingOrigin != null) {
+      _adjustFollowCamera((orbitDelta: Offset.zero, zoomFactor: factor));
+      return;
+    }
     final point = _transform.toScene(viewport.center(Offset.zero));
     final scale = _transform.value.getMaxScaleOnAxis();
     _stopFollowing();
@@ -950,10 +986,27 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     DateTime now,
   ) {
     if (_followingOrigin != null) {
-      return FilledButton.tonalIcon(
-        onPressed: _stopFollowing,
-        icon: const Icon(Icons.stop_circle_outlined),
-        label: const Text('إيقاف المتابعة'),
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          FilledButton.tonalIcon(
+            onPressed: _behindArmy,
+            icon: const Icon(Icons.videocam_outlined),
+            label: const Text('خلف الجيش'),
+          ),
+          const SizedBox(width: 4),
+          DecoratedBox(
+            decoration: _royalPanel,
+            child: IconButton(
+              tooltip: 'إيقاف المتابعة',
+              onPressed: _stopFollowing,
+              icon: const Icon(
+                Icons.stop_circle_outlined,
+                color: Color(0xFFFFE9B3),
+              ),
+            ),
+          ),
+        ],
       );
     }
 
