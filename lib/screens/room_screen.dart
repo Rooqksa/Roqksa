@@ -16,6 +16,7 @@ import '../services/friends_service.dart';
 import '../services/last_chair_service.dart';
 import '../services/mic_style_service.dart';
 import '../widgets/mic_seat_style.dart';
+import '../services/room_carrom_service.dart';
 import '../services/room_service.dart';
 import '../services/room_gift_service.dart';
 import '../widgets/room_gift_ranking.dart';
@@ -28,6 +29,7 @@ import '../widgets/room_title_card.dart';
 import '../widgets/room_tribe_badge.dart';
 import '../widgets/room_appearance.dart';
 import '../services/room_appearance_service.dart';
+import 'room_carrom_screen.dart';
 import 'room_appearance_screen.dart';
 import 'public_profile_screen.dart';
 import 'game_screen.dart';
@@ -108,6 +110,9 @@ class _RoomScreenState extends State<RoomScreen> {
       if (mounted) _notifyRoom('تعذر نسخ معرّف الروم');
     }
   }
+
+  late final _carrom = RoomCarromService(_roomDocumentId);
+  late final _carromTable = _carrom.watch();
 
   late final _lastChair = LastChairService(_roomDocumentId);
   late final _lastChairOwner = _currentUser?.getIdTokenResult();
@@ -971,6 +976,26 @@ class _RoomScreenState extends State<RoomScreen> {
             _roomControls(),
           ])),
         ),
+        if (_hasSharedChat && !_kicked && !typing)
+          Positioned(
+            left: 8,
+            top: MediaQuery.paddingOf(context).top + 76,
+            child: StreamBuilder<DocumentSnapshot<CarromData>>(
+              stream: _carromTable,
+              builder: (context, snapshot) {
+                final table = snapshot.data?.data();
+                if (!RoomCarromService.available(table)) return const SizedBox.shrink();
+                final count = RoomCarromService.players(table!).length;
+                return ActionChip(
+                  backgroundColor: const Color(0xEF57132D),
+                  side: const BorderSide(color: Color(0xFFA9476A)),
+                  label: Text('كيرم · $count/4', style: const TextStyle(color: _cream)),
+                  avatar: const Icon(Icons.adjust_rounded, color: _cream, size: 17),
+                  onPressed: _openCarrom,
+                );
+              },
+            ),
+          ),
       ]),
     );
   }
@@ -2311,6 +2336,10 @@ class _RoomScreenState extends State<RoomScreen> {
                   ),
                 for (var i = 0; i < games.length; i++)
                   _toolTile(games[i], icons[i], actions[i % actions.length].color, () {
+                    if (i == 0 && _hasSharedChat) {
+                      run(() => unawaited(_openCarrom()));
+                      return;
+                    }
                     final page = GameScreen(gameName: games[i], gameIndex: i);
                     run(() {
                       final browse = widget.onBrowse;
@@ -2328,6 +2357,14 @@ class _RoomScreenState extends State<RoomScreen> {
       );
     },
   );
+
+  Future<void> _openCarrom() async {
+    await _joinRoomPresence();
+    if (!mounted || _kicked) return;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => RoomCarromScreen(service: _carrom)),
+    );
+  }
 
   void _openLastChair() {
     unawaited(Navigator.of(context).push<void>(MaterialPageRoute(
