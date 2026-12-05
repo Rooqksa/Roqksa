@@ -101,7 +101,10 @@ service cloud.firestore {
       allow update: if isSelf(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nameColor'])
         && request.resource.data.nameColor is string
-        && (request.resource.data.nameColor in ['', 'fantasy']
+        && (request.resource.data.nameColor in [
+            '', 'fantasy', 'rose-shine', 'violet-shine', 'ice-shine',
+            'mint-shine', 'gold-shine', 'sunset-shine'
+          ]
           || request.resource.data.nameColor.matches('^[0-9A-Fa-f]{6}$')
           || (request.resource.data.nameColor == 'owner' && isAppOwner()));
 

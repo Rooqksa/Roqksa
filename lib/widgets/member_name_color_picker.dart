@@ -96,8 +96,10 @@ class _MemberNameColorPickerState extends State<MemberNameColorPicker> {
             runSpacing: 4,
             children: [
               _option('', 'الافتراضي'),
-              _option(fantasyNameColor, 'تدرّج خيالي'),
-              if (widget.isOwner) _option(ownerNameColor, 'تدرّج المالك'),
+              if (widget.isOwner)
+                _option(ownerNameColor, 'تدرّج المالك', gradient: true),
+              for (final gradient in nameGradientLabels.entries)
+                _option(gradient.key, gradient.value, gradient: true),
               for (final preset in _presets.entries)
                 _option(preset.key, preset.value),
               ChoiceChip(
@@ -177,11 +179,11 @@ class _MemberNameColorPickerState extends State<MemberNameColorPicker> {
     ],
   );
 
-  Widget _option(String value, String label) {
+  Widget _option(String value, String label, {bool gradient = false}) {
     final color = MemberName.solidColor(value);
     return ChoiceChip(
       avatar: color == null ? null : CircleAvatar(backgroundColor: color),
-      label: Text(label),
+      label: gradient ? MemberName(label, appearance: value) : Text(label),
       selected: !_custom && _choice == value,
       onSelected: (_) => setState(() {
         _custom = false;
