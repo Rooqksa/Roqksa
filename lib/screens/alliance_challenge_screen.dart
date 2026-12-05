@@ -549,7 +549,7 @@ class _AllianceChallengeScreenState extends State<AllianceChallengeScreen> {
                   : const Duration(milliseconds: 1600),
               curve: Curves.easeInOutCubic,
               width: bounds.maxWidth * .74,
-              left: moved && left ? 0 : bounds.maxWidth * (moved ? .26 : .13),
+              left: bounds.maxWidth * (moved ? (left ? .26 : 0) : .13),
               top: 0,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,

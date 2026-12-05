@@ -6,9 +6,9 @@ import 'package:flutter/material.dart';
 import '../services/mic_style_service.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
-import 'room_appearance_screen.dart';
 import 'alliance_challenge_screen.dart';
 import 'farm_wheel_screen.dart';
+import 'room_appearance_screen.dart';
 
 class MicSubscriptionScreen extends StatefulWidget {
   const MicSubscriptionScreen({super.key, required this.uid});
