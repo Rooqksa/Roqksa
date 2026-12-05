@@ -7,6 +7,9 @@ import 'profile_visitors_screen.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
 import 'coin_store_screen.dart';
+import 'vip_screen.dart';
+import '../services/vip_service.dart';
+import '../widgets/vip_color.dart';
 import 'mic_subscription_screen.dart';
 import '../services/friends_service.dart';
 import '../services/tribe_service.dart';
@@ -38,7 +41,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String memberId = '';
   bool _loadingMemberId = true;
   String? _photoUrl;
-  int? _vipLevel;
+  late final _vipProfile = switch (_currentUser?.uid) {
+    final String uid => const VipService().watchProfile(uid),
+    _ => null,
+  };
   Tribe? _tribe;
   static final _memberIdPattern = RegExp(r'^[0-9]{8}$');
 
@@ -90,8 +96,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         }
         final photo = publicData['photoUrl'] ?? privateData['photoUrl'] ?? user.photoURL;
         _photoUrl = photo is String ? photo : null;
-        final vip = publicData['vipLevel'];
-        _vipLevel = vip is int && vip > 0 ? vip : null;
         age = privateData['age'] as int?;
         gender = privateData['gender'] as String?;
       });
@@ -225,11 +229,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _openVip() {
-    _showInfo(
-      'VIP',
-      _vipLevel == null
-          ? 'لا يوجد اشتراك VIP نشط في حسابك.'
-          : 'مستوى VIP الحالي: $_vipLevel.',
+    final user = _currentUser;
+    if (user == null) {
+      _showInfo('الزينة', 'سجّل الدخول لعرض زينة حسابك.');
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => VipDecorationsScreen(uid: user.uid)),
     );
   }
 
@@ -325,6 +331,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'مركز العروض',
         _openCoinStore
       ),
+      (Icons.auto_awesome_outlined, 'الزينة', _openVip),
       (Icons.monetization_on_outlined, 'متجر الكونزات', _openCoinStore),
       (
         Icons.shopping_bag_outlined,
@@ -367,7 +374,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _accountCard(user, tribe),
+                        StreamBuilder<Map<String, dynamic>?>(
+                          stream: _vipProfile,
+                          builder: (context, snapshot) {
+                            final profile = snapshot.data;
+                            final vip = VipService.levelOf(profile);
+                            return VipService.wearsFrame(profile)
+                                ? VipColor(
+                                    level: vip,
+                                    builder: (color) =>
+                                        _accountCard(user, tribe, vip, frameColor: color),
+                                  )
+                                : _accountCard(user, tribe, vip);
+                          },
+                        ),
                         if (user != null) ...[
                           Align(
                             alignment: AlignmentDirectional.centerEnd,
@@ -448,7 +468,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _accountCard(User? user, Tribe? tribe) {
+  Widget _accountCard(User? user, Tribe? tribe, int vip, {Color? frameColor}) {
     final photo = _photoUrl;
     return Material(
       borderRadius: BorderRadius.circular(18),
@@ -462,7 +482,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             end: Alignment.bottomLeft,
           ),
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: BurgundyTheme.line),
+          border: Border.all(
+            color: frameColor ?? BurgundyTheme.line,
+            width: frameColor == null ? 1 : 3,
+          ),
         ),
         child: LayoutBuilder(
           builder: (context, constraints) {
@@ -548,7 +571,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         const SizedBox(height: 8),
                         _AccountBadge(
                           icon: Icons.workspace_premium_outlined,
-                          label: _vipLevel == null ? 'VIP' : 'VIP $_vipLevel',
+                          label: vip == 0 ? 'VIP' : 'VIP $vip',
                           onTap: _openVip,
                         ),
                         if (tribe != null) ...[

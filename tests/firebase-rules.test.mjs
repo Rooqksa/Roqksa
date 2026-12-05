@@ -1814,3 +1814,36 @@ test('only the owner can publish seven valid coin packages and a scheduled offer
   await assertFails(updateDoc(shop(member), {'offer.enabled': false, updatedAt: serverTimestamp()}));
   await assertSucceeds(updateDoc(shop(owner), {'offer.enabled': false, updatedAt: serverTimestamp()}));
 });
+
+test('VIP grants and colors are owner-controlled and only a member can wear their frame', async () => {
+  const owner = testEnv.authenticatedContext('vip-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('vip-member').firestore();
+  const other = testEnv.authenticatedContext('vip-other').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const profile = (db) => doc(db, 'publicProfiles', 'vip-member');
+  const color = (db, level) => doc(db, 'vipColors', String(level));
+
+  await assertSucceeds(setDoc(profile(member), {uid: 'vip-member', giftsCount: 0, postsCount: 0}));
+  await assertFails(updateDoc(profile(member), {vipFrameEquipped: true}));
+  await assertFails(updateDoc(profile(member), {vipLevel: 1}));
+  await assertFails(updateDoc(profile(owner), {vipLevel: 18}));
+  await assertFails(updateDoc(profile(owner), {vipLevel: 3, vipFrameEquipped: true}));
+  await assertSucceeds(updateDoc(profile(owner), {vipLevel: 3}));
+  await assertFails(updateDoc(profile(other), {vipFrameEquipped: true}));
+  await assertSucceeds(updateDoc(profile(member), {vipFrameEquipped: true}));
+  await assertSucceeds(updateDoc(profile(member), {vipFrameEquipped: false}));
+  assert.equal((await getDoc(profile(other))).data().vipLevel, 3);
+  await assertSucceeds(updateDoc(profile(member), {vipFrameEquipped: true}));
+  await assertSucceeds(updateDoc(profile(owner), {vipLevel: 17}));
+  assert.equal((await getDoc(profile(other))).data().vipFrameEquipped, true);
+  await assertFails(updateDoc(profile(owner), {vipLevel: 0}));
+  await assertSucceeds(updateDoc(profile(owner), {vipLevel: 0, vipFrameEquipped: false}));
+  await assertFails(updateDoc(profile(member), {vipFrameEquipped: true}));
+
+  await assertFails(setDoc(color(member, 3), {rgb: 0xffddaa}));
+  await assertFails(setDoc(color(owner, 18), {rgb: 0}));
+  await assertFails(setDoc(color(owner, 3), {rgb: 0x1000000}));
+  await assertSucceeds(setDoc(color(owner, 3), {rgb: 0xffddaa}));
+  assert.equal((await assertSucceeds(getDoc(color(member, 3)))).data().rgb, 0xffddaa);
+  await assertFails(getDoc(color(guest, 3)));
+});

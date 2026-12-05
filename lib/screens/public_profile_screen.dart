@@ -13,6 +13,8 @@ import '../widgets/profile_identity.dart';
 import '../widgets/profile_reference_panel.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/room_tracking_panel.dart';
+import '../services/vip_service.dart';
+import '../widgets/vip_color.dart';
 
 class PublicProfileScreen extends StatefulWidget {
   const PublicProfileScreen({
@@ -39,7 +41,7 @@ class PublicProfileScreen extends StatefulWidget {
 }
 
 class _PublicProfileScreenState extends State<PublicProfileScreen> {
-  late final Future<DocumentSnapshot<Map<String, dynamic>>> _profile;
+  late final Stream<DocumentSnapshot<Map<String, dynamic>>> _profile;
   final _appearances = const RoomAppearanceService();
   late final _visible = _appearances.visibility();
   late final _design = _appearances.watchProfileAppearance(widget.userId);
@@ -52,7 +54,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     _profile = FirebaseFirestore.instance
         .collection('publicProfiles')
         .doc(widget.userId)
-        .get();
+        .snapshots();
     ProfileVisitService().recordVisit(widget.userId);
   }
 
@@ -84,8 +86,8 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 23),
           ),
         ),
-        body: FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-          future: _profile,
+        body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: _profile,
           builder: (context, snapshot) {
             final data = snapshot.data?.data();
             final name =
@@ -100,7 +102,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                 : data?['country'] as String?;
             final viewer = FirebaseAuth.instance.currentUser;
             final uid = viewer?.uid;
-            final vip = data?['vipLevel'];
+            final vip = VipService.levelOf(data);
             final level = data?['accountLevel'];
             return StreamBuilder<bool>(
               stream: _visible,
@@ -111,6 +113,17 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                       ? appearance.data ?? officialProfileAppearance
                       : officialProfileAppearance;
                   final reference = design == officialProfileAppearance;
+                  Widget identity([Color? frameColor]) => ProfileIdentity(
+                    design: design,
+                    name: name,
+                    id: id,
+                    photo: photo,
+                    role: widget.roomRole,
+                    vip: vip == 0 ? null : vip,
+                    level: level is int && level >= 0 ? level : null,
+                    vipFrameColor: frameColor,
+                  );
+
                   return DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -136,15 +149,13 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                         110,
                       ),
                       children: [
-                        ProfileIdentity(
-                          design: design,
-                          name: name,
-                          id: id,
-                          photo: photo,
-                          role: widget.roomRole,
-                          vip: vip is int && vip > 0 ? vip : null,
-                          level: level is int && level >= 0 ? level : null,
-                        ),
+                        if (VipService.wearsFrame(data))
+                          VipColor(
+                            level: vip,
+                            builder: identity,
+                          )
+                        else
+                          identity(),
                         if (snapshot.connectionState == ConnectionState.waiting)
                           const LinearProgressIndicator(),
                         if (snapshot.hasError)
@@ -238,8 +249,8 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           },
         ),
         bottomNavigationBar:
-            FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-              future: _profile,
+            StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: _profile,
               builder: (context, snapshot) {
                 final id = snapshot.data?.data()?['memberId'] as String?;
                 if (id == null ||
