@@ -15,6 +15,30 @@ void main() {
     expect(controller.value.getMaxScaleOnAxis(), closeTo(.5, .0001));
   });
 
+  test('initial overview fits the castle and neighboring markers', () {
+    const viewport = Size(390, 768);
+    const home = Offset(1000, 1000);
+    const neighbors = [
+      Offset(660, 1000),
+      Offset(1340, 1000),
+      Offset(1000, 660),
+    ];
+    final matrix = tribeMapOverview(
+      viewport: viewport,
+      home: home,
+      neighbors: neighbors,
+      topOverlay: 145,
+    );
+    expect(matrix.getMaxScaleOnAxis(), lessThan(1));
+    for (final castle in [home, ...neighbors]) {
+      final point = MatrixUtils.transformPoint(matrix, castle);
+      expect(point.dx, inInclusiveRange(90, 372));
+      expect(point.dy, inInclusiveRange(145, 704));
+    }
+    expect(matrix.entry(1, 0), 0);
+    expect(matrix.entry(0, 1), 0);
+  });
+
   testWidgets('map pans and zooms without rotating', (tester) async {
     final controller = TransformationController();
     addTearDown(controller.dispose);
