@@ -5,8 +5,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/widgets/member_name.dart';
 
 void main() {
+  test('the catalog has 50 effects and the fifth is royal', () {
+    expect(animatedNameStyles.length, 50);
+    expect(animatedNameStyles['effect:5']?.label, 'ملكي');
+  });
+
   testWidgets('name presets and custom colors render a moving shader', (tester) async {
-    for (final appearance in [...animatedNameLabels.keys, 'motion:FF8732']) {
+    for (final appearance in ['effect:1', 'effect:5', 'effect:6', 'effect:50', 'motion:FF8732']) {
       await tester.pumpWidget(MaterialApp(
         home: Center(
           child: MemberName('روق', appearance: appearance),
@@ -27,7 +32,7 @@ void main() {
     await tester.pumpWidget(const MaterialApp(
       home: MediaQuery(
         data: MediaQueryData(disableAnimations: true),
-        child: Center(child: MemberName('روق', appearance: 'flame-motion')),
+        child: Center(child: MemberName('روق', appearance: 'effect:1')),
       ),
     ));
     final before = tester.widget<ShaderMask>(find.byType(ShaderMask));

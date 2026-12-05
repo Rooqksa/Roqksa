@@ -184,7 +184,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                 stream: _peerProfile,
                 builder: (context, snapshot) => MemberName(
                   widget.name,
-                  appearance: snapshot.data?.data()?['nameColor'],
+                  appearance: MemberName.appearanceOf(snapshot.data?.data()),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),

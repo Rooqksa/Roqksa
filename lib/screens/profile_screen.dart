@@ -7,6 +7,7 @@ import 'profile_visitors_screen.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
 import 'coin_store_screen.dart';
+import 'coin_top_up_screen.dart';
 import 'vip_screen.dart';
 import '../services/vip_service.dart';
 import '../widgets/vip_color.dart';
@@ -417,13 +418,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           builder: (context, snapshot) {
                             final profile = snapshot.data;
                             final vip = VipService.levelOf(profile);
+                            final assigned = MemberName.assignedEffect(profile);
                             return VipService.wearsFrame(profile)
                                 ? VipColor(
                                     level: vip,
                                     builder: (color) =>
-                                        _accountCard(user, tribe, vip, frameColor: color),
+                                        _accountCard(user, tribe, vip, frameColor: color, assignedEffect: assigned),
                                   )
-                                : _accountCard(user, tribe, vip);
+                                : _accountCard(user, tribe, vip, assignedEffect: assigned);
                           },
                         ),
                         if (user != null) ...[
@@ -462,10 +464,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           icon: Icons.account_balance_wallet_outlined,
                           label: 'محفظتي',
                           prominent: true,
-                          onTap: () => _showInfo(
-                            'محفظتي',
-                            'خدمة الرصيد والعمليات غير متاحة حالياً.',
-                          ),
+                          onTap: () {
+                            if (user == null) {
+                              _showInfo('محفظتي', 'سجّل الدخول لعرض رصيدك وطلبات الشحن.');
+                              return;
+                            }
+                            Navigator.of(context).push<void>(
+                              MaterialPageRoute(builder: (_) => CoinTopUpScreen(uid: user.uid)),
+                            );
+                          },
                         ),
                         const SizedBox(height: 10),
                         for (final (icon, label, tap) in entries)
@@ -506,7 +513,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _accountCard(User? user, Tribe? tribe, int vip, {Color? frameColor}) {
+  Widget _accountCard(User? user, Tribe? tribe, int vip, {Color? frameColor, String? assignedEffect}) {
     return NeonAccountCard(
       photo: _photoUrl,
       vipFrameColor: frameColor,
@@ -515,7 +522,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
         MemberName(
           displayName,
-          appearance: _nameColor,
+          appearance: assignedEffect ?? _nameColor,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(
@@ -601,10 +608,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         if (user != null)
           TextButton.icon(
-            onPressed: _editingNameColor ? null : _editNameColor,
+            onPressed: _editingNameColor || assignedEffect != null ? null : _editNameColor,
             style: TextButton.styleFrom(foregroundColor: NeonAccountCard.cyan),
             icon: const Icon(Icons.palette_outlined, size: 16),
-            label: const Text('لون الاسم'),
+            label: Text(assignedEffect == null ? 'لون الاسم' : 'لون معيّن من المالك'),
           ),
         ],
       ),

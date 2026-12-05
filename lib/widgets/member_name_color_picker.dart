@@ -11,11 +11,13 @@ class MemberNameColorPicker extends StatefulWidget {
     required this.name,
     required this.initialColor,
     required this.isOwner,
+    this.assigning = false,
   });
 
   final String name;
   final String initialColor;
   final bool isOwner;
+  final bool assigning;
 
   @override
   State<MemberNameColorPicker> createState() => _MemberNameColorPickerState();
@@ -73,7 +75,7 @@ class _MemberNameColorPickerState extends State<MemberNameColorPicker> {
     final valid = !_custom ||
         MemberName.solidColor(MemberName.hexForChoice(_choice)) != null;
     return AlertDialog(
-      title: const Text('لون الاسم'),
+      title: Text(widget.assigning ? 'تعيين لون الاسم' : 'لون الاسم'),
       scrollable: true,
       content: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -103,21 +105,24 @@ class _MemberNameColorPickerState extends State<MemberNameColorPicker> {
             ),
           ),
           const SizedBox(height: 12),
-          const Text('الألوان المتحركة'),
+          if (widget.assigning) ...[
+            const Text('الألوان المتحركة'),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                for (final (index, effect) in animatedNameStyles.entries.indexed)
+                  _option(effect.key, '${index + 1} · ${effect.value.label}',
+                    swatch: effect.value.colors.first),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
           Wrap(
             spacing: 6,
             runSpacing: 4,
             children: [
-              for (final effect in animatedNameLabels.entries)
-                _option(effect.key, effect.value),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              _option('', 'الافتراضي'),
+              _option('', widget.assigning ? 'إزالة اللون المعيّن' : 'الافتراضي'),
               if (widget.isOwner)
                 _option(ownerNameColor, 'تدرّج المالك', gradient: true),
               for (final gradient in nameGradientLabels.entries)
@@ -138,7 +143,7 @@ class _MemberNameColorPickerState extends State<MemberNameColorPicker> {
             ],
           ),
           if (_custom) ...[
-            SwitchListTile(
+            if (widget.assigning) SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('لمعة متحركة'),
               value: _customMotion,
@@ -210,8 +215,8 @@ class _MemberNameColorPickerState extends State<MemberNameColorPicker> {
     ],
   );
 
-  Widget _option(String value, String label, {bool gradient = false}) {
-    final color = MemberName.solidColor(value);
+  Widget _option(String value, String label, {bool gradient = false, Color? swatch}) {
+    final color = swatch ?? MemberName.solidColor(value);
     return ChoiceChip(
       avatar: color == null ? null : CircleAvatar(backgroundColor: color),
       label: gradient ? MemberName(label, appearance: value) : Text(label),
