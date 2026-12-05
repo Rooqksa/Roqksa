@@ -1783,3 +1783,34 @@ test('room games allow spectators and automatically start at the selected player
   await assertSucceeds(changeGame(alice, 'candy', {shots: [{choice: 5}]}));
 
 });
+
+test('only the owner can publish seven valid coin packages and a scheduled offer', async () => {
+  const owner = testEnv.authenticatedContext('coin-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('coin-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const shop = (db) => doc(db, 'appConfig', 'coinStore');
+  const packages = [500, 1000, 3000, 10000, 20000, 50000, 100000]
+    .map((coins, index) => ({coins, priceHalalas: index * 500}));
+  const offer = {
+    enabled: true,
+    title: 'عروض الجمعة',
+    packageIndex: 4,
+    discount: 20,
+    startsAt: Timestamp.fromMillis(100000),
+    endsAt: Timestamp.fromMillis(200000),
+  };
+  const catalog = {packages, offer, updatedAt: serverTimestamp()};
+  await assertFails(setDoc(shop(member), catalog));
+  await assertFails(setDoc(shop(owner), {...catalog, packages: packages.slice(0, 6)}));
+  await assertFails(setDoc(shop(owner), {...catalog, packages: [
+    ...packages.slice(0, 6), {...packages[6], priceHalalas: -1},
+  ]}));
+  await assertFails(setDoc(shop(owner), {...catalog, offer: {...offer, discount: 100}}));
+  await assertFails(setDoc(shop(owner), {...catalog, offer: {...offer, endsAt: offer.startsAt}}));
+  await assertSucceeds(setDoc(shop(owner), catalog));
+  const published = await assertSucceeds(getDoc(shop(member)));
+  assert.equal(published.data().offer.title, 'عروض الجمعة');
+  await assertFails(getDoc(shop(guest)));
+  await assertFails(updateDoc(shop(member), {'offer.enabled': false, updatedAt: serverTimestamp()}));
+  await assertSucceeds(updateDoc(shop(owner), {'offer.enabled': false, updatedAt: serverTimestamp()}));
+});
