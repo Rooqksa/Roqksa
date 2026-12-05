@@ -10,6 +10,7 @@ import 'package:flutter/scheduler.dart';
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
+import '../widgets/tribe_march_camera.dart';
 import '../widgets/tribe_march_formation.dart';
 import '../widgets/tribe_march_path.dart';
 import 'tribe_city_sections.dart';
@@ -51,6 +52,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   Duration _lastCameraFrame = Duration.zero;
   bool _trackedMovingArmy = false;
   bool _reduceCameraMotion = false;
+  double _followAngle = 0;
+  double _followDepth = 1;
   static const _terrainRepeat = 1260.0;
   static const _citySpacing = 340.0;
   late final _attacks = _service.worldAttacks();
@@ -111,6 +114,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   void _stopFollowing() {
     if (_followingOrigin == null) return;
     _cameraTicker.stop();
+    final viewport = _viewport;
+    if (viewport != null) {
+      final center = _transform.toScene(viewport.center(Offset.zero));
+      _focus(center, scale: _transform.value.getMaxScaleOnAxis());
+    }
+    _followAngle = 0;
+    _followDepth = 1;
     setState(() => _followingOrigin = null);
   }
 
@@ -140,19 +150,35 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
 
     final progress = march.progressAt(now);
     _trackedMovingArmy = true;
-    final center = TribeMarchPath(from, to).pointAt(progress);
-    final target = progress == 1 ? center : center - const Offset(0, 28);
-    final currentCenter = _transform.toScene(viewport.center(Offset.zero));
+    final route = TribeMarchPath(from, to);
+    final center = route.pointAt(progress);
+    if (progress == 1) {
+      _stopFollowing();
+      _focus(center);
+      return;
+    }
+
+    final heading = route.directionAt(progress);
+    final screenCenter = viewport.center(Offset.zero);
+    final currentCenter = _transform.toScene(screenCenter);
     final currentScale = _transform.value.getMaxScaleOnAxis();
-    final followScale = (viewport.shortestSide / 240).clamp(1.05, 1.65);
-    final across = _reduceCameraMotion || progress == 1
-        ? 1.0
-        : 1 - math.exp(-6 * seconds);
-    _focus(
-      Offset.lerp(currentCenter, target, across)!,
+    final followScale = (viewport.shortestSide / 170).clamp(1.45, 2.6);
+    final across = _reduceCameraMotion ? 1.0 : 1 - math.exp(-6 * seconds);
+    const depth = .62;
+    // Aim ahead of the convoy so it remains in the lower half of the view.
+    final lead = viewport.height * .2 / (depth * followScale);
+    final target = center + heading * lead;
+    _followAngle +=
+        tribeMarchAngleDelta(_followAngle, tribeMarchCameraAngle(heading)) *
+        across;
+    _followDepth += (depth - _followDepth) * across;
+    _transform.value = tribeMarchCameraTransform(
+      center: Offset.lerp(currentCenter, target, across)!,
+      screenCenter: screenCenter,
       scale: currentScale + (followScale - currentScale) * across,
+      angle: _followAngle,
+      depth: _followDepth,
     );
-    if (progress == 1) _stopFollowing();
   }
 
   void _select(WorldCastle castle, {bool focus = false}) {
@@ -647,6 +673,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                                     to: _locations[route.value.target]!,
                                     march: route.value,
                                     now: now,
+                                    camera: _followingOrigin == null
+                                        ? null
+                                        : _transform,
                                   ),
                                 ),
                           ],
@@ -941,80 +970,91 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     final home = castle.id == widget.tribeId;
     final active = castle.id == _selectedId;
     final accent = home ? const Color(0xFF88E5BC) : const Color(0xFFFFD98D);
+    final marker = Semantics(
+      button: true,
+      selected: active,
+      label: home ? 'قلعتك، ${castle.name}' : castle.name,
+      child: GestureDetector(
+        onTap: () => _select(castle),
+        behavior: HitTestBehavior.opaque,
+        child: Column(
+          children: [
+            SizedBox(
+              width: 104,
+              height: 87,
+              child: Stack(
+                alignment: Alignment.bottomCenter,
+                children: [
+                  Container(
+                    width: 85,
+                    height: 21,
+                    decoration: const BoxDecoration(
+                      gradient: RadialGradient(
+                        colors: [Color(0xA623170D), Color(0x0023170D)],
+                      ),
+                    ),
+                  ),
+                  if (home || active)
+                    Container(
+                      width: 79,
+                      height: 28,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(40),
+                        border: Border.all(color: accent, width: 2),
+                        color: accent.withOpacity(.22),
+                      ),
+                    ),
+                  Image.asset(
+                    'assets/tribes/world-castle-${castle.style}.webp',
+                    width: 103,
+                    height: 86,
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
+                    errorBuilder: (_, error, stack) =>
+                        Icon(Icons.castle, color: accent, size: 64),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xED18241A),
+                borderRadius: BorderRadius.circular(6),
+                border: Border.all(
+                  color: accent.withOpacity(home || active ? 1 : .55),
+                ),
+              ),
+              child: Text(
+                castle.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: accent,
+                  fontSize: 12,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
     return Positioned(
       left: at.dx - 53,
       top: at.dy - 86,
       width: 106,
-      child: Semantics(
-        button: true,
-        selected: active,
-        label: home ? 'قلعتك، ${castle.name}' : castle.name,
-        child: GestureDetector(
-          onTap: () => _select(castle),
-          behavior: HitTestBehavior.opaque,
-          child: Column(
-            children: [
-              SizedBox(
-                width: 104,
-                height: 87,
-                child: Stack(
-                  alignment: Alignment.bottomCenter,
-                  children: [
-                    Container(
-                      width: 85,
-                      height: 21,
-                      decoration: const BoxDecoration(
-                        gradient: RadialGradient(
-                          colors: [Color(0xA623170D), Color(0x0023170D)],
-                        ),
-                      ),
-                    ),
-                    if (home || active)
-                      Container(
-                        width: 79,
-                        height: 28,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(40),
-                          border: Border.all(color: accent, width: 2),
-                          color: accent.withOpacity(.22),
-                        ),
-                      ),
-                    Image.asset(
-                      'assets/tribes/world-castle-${castle.style}.webp',
-                      width: 103,
-                      height: 86,
-                      fit: BoxFit.contain,
-                      excludeFromSemantics: true,
-                      errorBuilder: (_, error, stack) =>
-                          Icon(Icons.castle, color: accent, size: 64),
-                    ),
-                  ],
-                ),
+      child: _followingOrigin == null
+          ? marker
+          : ValueListenableBuilder<Matrix4>(
+              valueListenable: _transform,
+              child: marker,
+              builder: (_, camera, child) => Transform(
+                origin: const Offset(53, 86),
+                transform: tribeMarchBillboard(camera),
+                child: child,
               ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xED18241A),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(
-                    color: accent.withOpacity(home || active ? 1 : .55),
-                  ),
-                ),
-                child: Text(
-                  castle.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: accent,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
+            ),
     );
   }
 }
@@ -1134,12 +1174,14 @@ class _MarchOverlay extends StatelessWidget {
     required this.to,
     required this.march,
     required this.now,
+    required this.camera,
   });
 
   final Offset from;
   final Offset to;
   final TribeMarch march;
   final DateTime now;
+  final TransformationController? camera;
 
   @override
   Widget build(BuildContext context) {
@@ -1182,6 +1224,7 @@ class _MarchOverlay extends StatelessWidget {
             route: route,
             march: march,
             now: now,
+            camera: camera,
             fallback: Stack(
               children: [
                 if (!march.isAttack || (march.units['cavalry'] ?? 0) > 0)
@@ -1212,25 +1255,28 @@ class _MarchOverlay extends StatelessWidget {
             left: center.dx - 70,
             top: center.dy - 106,
             width: 140,
-            child: Center(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: const Color(0xE6282119),
-                  border: Border.all(color: const Color(0xFFAD8953)),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
+            child: _uprightAt(
+              const Offset(70, 106),
+              Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: const Color(0xE6282119),
+                    border: Border.all(color: const Color(0xFFAD8953)),
+                    borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(
-                    '${MaterialLocalizations.of(context).formatDecimal(march.totalUnits)} وحدة',
-                    maxLines: 1,
-                    style: const TextStyle(
-                      color: Color(0xFFFFE6B3),
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    child: Text(
+                      '${MaterialLocalizations.of(context).formatDecimal(march.totalUnits)} وحدة',
+                      maxLines: 1,
+                      style: const TextStyle(
+                        color: Color(0xFFFFE6B3),
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ),
@@ -1238,6 +1284,20 @@ class _MarchOverlay extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  Widget _uprightAt(Offset anchor, Widget child) {
+    final view = camera;
+    if (view == null) return child;
+    return ValueListenableBuilder<Matrix4>(
+      valueListenable: view,
+      child: child,
+      builder: (_, matrix, child) => Transform(
+        transform: tribeMarchBillboard(matrix),
+        origin: anchor,
+        child: child,
+      ),
     );
   }
 
