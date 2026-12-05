@@ -1574,3 +1574,74 @@ test('profile designs 2, 3 and 4 require the member’s active appearance subscr
   await assertFails(setDoc(style, {design: 2, activatedAt: expired}));
   await assertSucceeds(deleteDoc(style));
 });
+
+
+test('Last Chair is owner-assigned and enforces timed rounds, queue order and one ballot per attendee', async () => {
+  const room = 'last-chair-test';
+  const globalRevision = 'A'.repeat(20);
+  const roomRevision = 'B'.repeat(20);
+  const turn = 'C'.repeat(20);
+  const nextTurn = 'D'.repeat(20);
+  const host = testEnv.authenticatedContext('chairHost').firestore();
+  const viewer = testEnv.authenticatedContext('chairViewer').firestore();
+  const outsider = testEnv.authenticatedContext('chairOutsider').firestore();
+  const owner = testEnv.authenticatedContext('chairOwner', {roqksaOwner: true}).firestore();
+  const state = (db) => doc(db, 'rooms', room, 'lastChair', 'current');
+  const config = (db) => doc(db, 'appConfig/lastChair');
+  const assigned = (db) => doc(db, 'lastChairRooms', room);
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'rooms', room), {
+      active: true, visibility: 'private', hostId: 'chairHost', memberIds: ['chairHost', 'chairViewer'],
+    });
+    for (const uid of ['chairHost', 'chairViewer']) {
+      await setDoc(doc(db, 'rooms', room, 'participants', uid), {lastSeenAt: serverTimestamp()});
+    }
+  });
+  const round = {
+    globalRevision, roomRevision, turn, contestant: 'chairHost', queue: [],
+    phase: 'speaking', startedAt: serverTimestamp(), prompt: 'بع لنا جوال ما يشحن', keep: 0, change: 0,
+  };
+  await assertFails(setDoc(state(host), round));
+  await assertFails(setDoc(config(host), {enabled: true, revision: globalRevision}));
+  await assertSucceeds(setDoc(config(owner), {enabled: true, revision: globalRevision}));
+  await assertFails(setDoc(assigned(host), {enabled: true, revision: roomRevision, name: room}));
+  await assertSucceeds(setDoc(assigned(owner), {enabled: true, revision: roomRevision, name: room}));
+  await assertFails(setDoc(state(viewer), {...round, contestant: 'chairViewer'}));
+  await assertSucceeds(setDoc(state(host), round));
+  await assertFails(getDoc(state(outsider)));
+  await assertFails(updateDoc(state(viewer), {queue: ['chairOutsider']}));
+  await assertSucceeds(updateDoc(state(viewer), {queue: ['chairViewer']}));
+  await assertFails(updateDoc(state(viewer), {phase: 'voting', startedAt: serverTimestamp()}));
+
+  const ageClock = async (seconds) => testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(state(context.firestore()), {
+      startedAt: Timestamp.fromMillis(Date.now() - seconds * 1000),
+    });
+  });
+  await ageClock(61);
+  await assertSucceeds(updateDoc(state(viewer), {phase: 'voting', startedAt: serverTimestamp()}));
+  const ballot = (db, uid) => doc(db, 'rooms', room, 'lastChair', 'current', 'ballots', turn + '_' + uid);
+  const vote = (db, uid) => {
+    const batch = writeBatch(db);
+    batch.set(ballot(db, uid), {choice: 'change'});
+    batch.update(state(db), {change: increment(1)});
+    return batch.commit();
+  };
+  await assertFails(updateDoc(state(viewer), {change: increment(1)}));
+  await assertFails(vote(host, 'chairHost'));
+  await assertSucceeds(vote(viewer, 'chairViewer'));
+  await assertFails(vote(viewer, 'chairViewer'));
+  await assertFails(getDoc(ballot(host, 'chairViewer')));
+
+  await ageClock(16);
+  await assertSucceeds(updateDoc(state(viewer), {phase: 'result', startedAt: serverTimestamp()}));
+  await assertFails(setDoc(state(host), {...round, turn: nextTurn}));
+  await assertSucceeds(setDoc(state(host), {...round, turn: nextTurn, contestant: 'chairViewer'}));
+  await assertSucceeds(setDoc(assigned(owner), {enabled: false, revision: 'E'.repeat(20), name: room}));
+  await assertFails(updateDoc(state(host), {queue: ['chairHost']}));
+  await assertSucceeds(setDoc(assigned(owner), {enabled: true, revision: 'F'.repeat(20), name: room}));
+  await assertFails(updateDoc(state(host), {queue: ['chairHost']}));
+  await assertSucceeds(setDoc(state(host), {...round, roomRevision: 'F'.repeat(20)}));
+});

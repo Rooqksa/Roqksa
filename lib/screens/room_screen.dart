@@ -12,6 +12,7 @@ import '../services/direct_chat_service.dart';
 import '../services/room_tracking_service.dart';
 import '../services/room_photo.dart';
 import '../services/friends_service.dart';
+import '../services/last_chair_service.dart';
 import '../services/mic_style_service.dart';
 import '../widgets/mic_seat_style.dart';
 import '../services/room_service.dart';
@@ -28,6 +29,8 @@ import '../services/room_appearance_service.dart';
 import 'room_appearance_screen.dart';
 import 'public_profile_screen.dart';
 import 'game_screen.dart';
+import 'last_chair_admin_screen.dart';
+import 'last_chair_screen.dart';
 import 'mic_subscription_screen.dart';
 import 'tribe_screen.dart';
 
@@ -81,6 +84,8 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _changingVoiceEffects = false;
   late final _inboxUid = _currentUser?.uid;
   late final _inbox = _inboxUid == null ? null : DirectChatService().conversations(_inboxUid);
+  late final _lastChair = LastChairService(_roomDocumentId);
+  late final _lastChairOwner = _currentUser?.getIdTokenResult();
   final _speaking = <int, Timer>{};
   final _micStyles = <String, Stream<({int design, int? rgb})?>>{};
   late final _subscriptionVisible = const MicStyleService().visibility();
@@ -2257,6 +2262,14 @@ class _RoomScreenState extends State<RoomScreen> {
               ]),
               const ListTile(title: Text('الألعاب', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
               Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 10, children: [
+                if (_hasSharedChat)
+                  LastChairAvailability(
+                    service: _lastChair,
+                    builder: (context, global, room) => room == null
+                        ? const SizedBox.shrink()
+                        : _toolTile('الكرسي الأخير', Icons.chair_alt_outlined,
+                            const Color(0xFF6D2238), () => run(_openLastChair)),
+                  ),
                 for (var i = 0; i < games.length; i++)
                   _toolTile(games[i], icons[i], actions[i % actions.length].color, () {
                     final page = GameScreen(gameName: games[i], gameIndex: i);
@@ -2276,6 +2289,23 @@ class _RoomScreenState extends State<RoomScreen> {
       );
     },
   );
+
+  void _openLastChair() {
+    unawaited(Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => LastChairScreen(
+        service: _lastChair,
+        canHost: () => _currentUser != null && _roomData?['hostId'] == _currentUser?.uid,
+        openMic: () async {
+          if (_publishingMic && !_micMuted && _voiceService.isJoined) return;
+          if (_hasMicSeat) {
+            await _toggleMicrophone();
+          } else {
+            await _takeMicSeat(-1);
+          }
+        },
+      ),
+    )));
+  }
 
   Widget _toolTile(String name, IconData icon, Color color, VoidCallback action) => SizedBox(
     width: 76,
@@ -2760,6 +2790,13 @@ class _RoomScreenState extends State<RoomScreen> {
         title: const Text('الأدوات والألعاب'),
         onTap: () { Navigator.pop(ctx); _toolsSheet(); },
       ),
+      if (_hasSharedChat && _roomData?['active'] == true)
+        FutureBuilder<IdTokenResult>(
+          future: _lastChairOwner,
+          builder: (context, snapshot) => snapshot.data?.claims?['roqksaOwner'] == true
+              ? LastChairRoomSetting(service: _lastChair, name: widget.roomName)
+              : const SizedBox.shrink(),
+        ),
       if (_currentUser case final User user)
         StreamBuilder<bool>(
           stream: _appearanceVisible,
