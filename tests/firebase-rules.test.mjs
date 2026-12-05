@@ -106,11 +106,14 @@ test('members can set their own name color and only the app owner can use the ow
   for (const nameColor of [
     'fantasy', 'rose-shine', 'violet-shine', 'ice-shine',
     'mint-shine', 'gold-shine', 'sunset-shine',
+    'flame-motion', 'ice-motion', 'violet-motion', 'emerald-motion',
+    'rainbow-motion', 'motion:045AF9',
   ]) {
     await assertSucceeds(updateDoc(profile(member, memberUid), {nameColor}));
   }
   await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'owner'}));
   await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'invalid'}));
+  await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'motion:045AZ9'}));
   await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'FFFFFF', vipLevel: 17}));
   await assertSucceeds(updateDoc(profile(member, memberUid), {nameColor: ''}));
   await assertFails(updateDoc(profile(owner, memberUid), {nameColor: 'owner'}));

@@ -103,9 +103,10 @@ service cloud.firestore {
         && request.resource.data.nameColor is string
         && (request.resource.data.nameColor in [
             '', 'fantasy', 'rose-shine', 'violet-shine', 'ice-shine',
-            'mint-shine', 'gold-shine', 'sunset-shine'
+            'mint-shine', 'gold-shine', 'sunset-shine', 'flame-motion',
+            'ice-motion', 'violet-motion', 'emerald-motion', 'rainbow-motion'
           ]
-          || request.resource.data.nameColor.matches('^[0-9A-Fa-f]{6}$')
+          || request.resource.data.nameColor.matches('^(motion:)?[0-9A-Fa-f]{6}$')
           || (request.resource.data.nameColor == 'owner' && isAppOwner()));
 
       allow read: if signedIn();

@@ -1,8 +1,29 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
 
 const ownerNameColor = 'owner';
+const customNameMotionPrefix = 'motion:';
+const animatedNameLabels = {
+  'flame-motion': 'ناري',
+  'ice-motion': 'أزرق ثلجي',
+  'violet-motion': 'بنفسجي وردي',
+  'emerald-motion': 'زمردي',
+  'rainbow-motion': 'قوس قزح',
+};
+
+const _motionPalettes = <String, List<Color>>{
+  'flame-motion': [Color(0xFFFF424A), Color(0xFFFF8630), Color(0xFFFFDB68)],
+  'ice-motion': [Color(0xFF538BFF), Color(0xFF56DDFF), Color(0xFFEDF9FF)],
+  'violet-motion': [Color(0xFFA66AFF), Color(0xFFE87DFF), Color(0xFFFFBCE8)],
+  'emerald-motion': [Color(0xFF32DB92), Color(0xFF63F8D4), Color(0xFFD9FFCA)],
+  'rainbow-motion': [
+    Color(0xFFE98CFF), Color(0xFFFF88A6), Color(0xFFFFCA66),
+    Color(0xFF80F7B4), Color(0xFF6ECBFF), Color(0xFFB28AFF),
+  ],
+};
 const nameGradientLabels = {
   'fantasy': 'خيالي',
   'rose-shine': 'وردي لؤلؤي',
@@ -46,10 +67,31 @@ class MemberName extends StatelessWidget {
       ? Color(0xFF000000 | int.parse(value, radix: 16))
       : null;
 
+  static String hexForChoice(String choice) =>
+      choice.startsWith(customNameMotionPrefix)
+      ? choice.substring(customNameMotionPrefix.length)
+      : choice;
+
+  List<Color>? get _motionColors {
+    final preset = _motionPalettes[appearance];
+    if (preset != null) return preset;
+    final choice = appearance;
+    if (choice is! String || !choice.startsWith(customNameMotionPrefix)) {
+      return null;
+    }
+    final base = solidColor(hexForChoice(choice));
+    if (base == null) return null;
+    final gleam = base.computeLuminance() > .7
+        ? const Color(0xFF7D96BB)
+        : Colors.white;
+    return [base, Color.lerp(base, gleam, .42)!, gleam];
+  }
+
   @override
   Widget build(BuildContext context) {
     final color = solidColor(appearance);
-    final colors = _gradientColors[appearance];
+    final motion = _motionColors;
+    final colors = motion ?? _gradientColors[appearance];
     final textStyle = style ?? const TextStyle();
 
     Widget label(TextStyle style) => Text(
@@ -65,7 +107,7 @@ class MemberName extends StatelessWidget {
       begin: AlignmentDirectional.topStart.resolve(Directionality.of(context)),
       end: AlignmentDirectional.bottomEnd.resolve(Directionality.of(context)),
       colors: colors,
-      stops: const [0, .45, 1],
+      stops: colors.length == 3 ? const [0, .45, 1] : null,
     );
 
     return Stack(
@@ -79,12 +121,69 @@ class MemberName extends StatelessWidget {
             ],
           )),
         ),
-        ShaderMask(
-          blendMode: BlendMode.srcIn,
-          shaderCallback: gradient.createShader,
-          child: label(textStyle.copyWith(color: Colors.white, shadows: const [])),
-        ),
+        if (motion != null && !MediaQuery.disableAnimationsOf(context))
+          _NameSweep(
+            colors: motion,
+            child: label(textStyle.copyWith(color: Colors.white, shadows: const [])),
+          )
+        else
+          ShaderMask(
+            blendMode: BlendMode.srcIn,
+            shaderCallback: gradient.createShader,
+            child: label(textStyle.copyWith(color: Colors.white, shadows: const [])),
+          ),
       ],
     );
   }
+}
+
+
+class _NameSweep extends StatefulWidget {
+  const _NameSweep({required this.colors, required this.child});
+
+  final List<Color> colors;
+  final Widget child;
+
+  @override
+  State<_NameSweep> createState() => _NameSweepState();
+}
+
+class _NameSweepState extends State<_NameSweep>
+    with SingleTickerProviderStateMixin {
+  late final _animation = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 2400),
+  )..repeat();
+
+  @override
+  void dispose() {
+    _animation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _animation,
+    child: widget.child,
+    builder: (context, child) => ShaderMask(
+      blendMode: BlendMode.srcIn,
+      shaderCallback: (bounds) {
+        final width = bounds.width.clamp(1.0, double.infinity).toDouble();
+        final halfSweep = width * (widget.colors.length == 3 ? .27 : .48);
+        final right = bounds.right + halfSweep;
+        final left = bounds.left - halfSweep;
+        final center = right + (left - right) * _animation.value;
+        return ui.Gradient.linear(
+          Offset(center - halfSweep, 0),
+          Offset(center + halfSweep, 0),
+          [...widget.colors, widget.colors.first],
+          [
+            for (var index = 0; index <= widget.colors.length; index++)
+              index / widget.colors.length,
+          ],
+        );
+      },
+      child: child,
+    ),
+  );
 }
