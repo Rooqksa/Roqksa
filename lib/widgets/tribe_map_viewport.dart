@@ -61,12 +61,14 @@ class TribeMapViewport extends StatefulWidget {
     required this.transform,
     required this.sceneSize,
     required this.onInteractionStart,
+    this.onFollowGesture,
     required this.child,
   });
 
   final TransformationController transform;
   final double sceneSize;
   final VoidCallback onInteractionStart;
+  final ValueChanged<({Offset orbitDelta, double zoomFactor})>? onFollowGesture;
   final Widget child;
 
   @override
@@ -76,14 +78,53 @@ class TribeMapViewport extends StatefulWidget {
 class _TribeMapViewportState extends State<TribeMapViewport> {
   Offset _anchor = Offset.zero;
   double _startScale = 1;
+  Offset _previousFocalPoint = Offset.zero;
+  double _previousScale = 1;
+  int _pointerCount = 0;
+  bool _wasFollowing = false;
 
   void _start(ScaleStartDetails details) {
+    _previousFocalPoint = details.localFocalPoint;
+    _previousScale = 1;
+    _pointerCount = details.pointerCount;
+    _wasFollowing = widget.onFollowGesture != null;
+    if (_wasFollowing) return;
     widget.onInteractionStart();
     _anchor = widget.transform.toScene(details.localFocalPoint);
     _startScale = widget.transform.value.getMaxScaleOnAxis();
   }
 
   void _update(ScaleUpdateDetails details) {
+    final followGesture = widget.onFollowGesture;
+    if (followGesture != null) {
+      // A pointer being added or lifted changes the focal point abruptly.
+      if (details.pointerCount == _pointerCount) {
+        if (_pointerCount == 1) {
+          followGesture((
+            orbitDelta: details.localFocalPoint - _previousFocalPoint,
+            zoomFactor: 1,
+          ));
+        } else if (_pointerCount > 1 &&
+            _previousScale > 0 &&
+            details.scale > 0) {
+          followGesture((
+            orbitDelta: Offset.zero,
+            zoomFactor: details.scale / _previousScale,
+          ));
+        }
+      }
+      _previousFocalPoint = details.localFocalPoint;
+      _previousScale = details.scale;
+      _pointerCount = details.pointerCount;
+      return;
+    }
+    if (_wasFollowing) {
+      _anchor = widget.transform.toScene(details.localFocalPoint);
+      _startScale =
+          widget.transform.value.getMaxScaleOnAxis() /
+          math.max(details.scale, .001);
+      _wasFollowing = false;
+    }
     widget.transform.value = tribeMapTransform(
       worldPoint: _anchor,
       screenPoint: details.localFocalPoint,
@@ -97,11 +138,15 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
   void _scroll(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+      final factor = math.exp(-event.scrollDelta.dy / 200);
+      final followGesture = widget.onFollowGesture;
+      if (followGesture != null) {
+        followGesture((orbitDelta: Offset.zero, zoomFactor: factor));
+        return;
+      }
       widget.onInteractionStart();
       final controller = widget.transform;
-      final current = controller.value;
-      final scale =
-          current.getMaxScaleOnAxis() * math.exp(-event.scrollDelta.dy / 200);
+      final scale = controller.value.getMaxScaleOnAxis() * factor;
       controller.value = tribeMapTransform(
         worldPoint: controller.toScene(event.localPosition),
         screenPoint: event.localPosition,

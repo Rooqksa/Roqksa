@@ -100,4 +100,50 @@ void main() {
     await tester.tapAt(const Offset(100, 100), kind: PointerDeviceKind.touch);
     expect(taps, 1);
   });
+
+  testWidgets(
+    'following delegates drag and pinch without stopping the camera',
+    (tester) async {
+      final controller = TransformationController();
+      addTearDown(controller.dispose);
+      final gestures = <({Offset orbitDelta, double zoomFactor})>[];
+      var stopped = false;
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.rtl,
+          child: TribeMapViewport(
+            transform: controller,
+            sceneSize: 1500,
+            onInteractionStart: () => stopped = true,
+            onFollowGesture: gestures.add,
+            child: const SizedBox.expand(),
+          ),
+        ),
+      );
+
+      final drag = await tester.startGesture(const Offset(310, 290));
+      await drag.moveBy(const Offset(40, 45));
+      await drag.moveBy(const Offset(85, -38));
+      await drag.up();
+      expect(
+        gestures.any((g) => g.orbitDelta.dx > 0 && g.orbitDelta.dy < 0),
+        isTrue,
+      );
+      expect(gestures.every((g) => g.zoomFactor == 1), isTrue);
+
+      gestures.clear();
+      final first = await tester.startGesture(const Offset(245, 275));
+      final second = await tester.startGesture(const Offset(395, 275));
+      await first.moveBy(const Offset(-28, 0));
+      await second.moveBy(const Offset(30, 0));
+      await first.moveBy(const Offset(-31, 0));
+      await second.moveBy(const Offset(33, 0));
+      await first.up();
+      await second.up();
+      expect(gestures.any((g) => g.zoomFactor > 1), isTrue);
+      expect(gestures.every((g) => g.orbitDelta == Offset.zero), isTrue);
+      expect(controller.value.isIdentity(), isTrue);
+      expect(stopped, isFalse);
+    },
+  );
 }
