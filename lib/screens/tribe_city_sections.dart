@@ -13,7 +13,8 @@ enum CitySection {
   missions('المهام', Icons.task_alt),
   tribe('القبيلة', Icons.groups_outlined),
   rankings('الترتيب', Icons.emoji_events_outlined),
-  events('الفعاليات', Icons.event_outlined);
+  events('الفعاليات', Icons.event_outlined),
+  inventory('المخزون', Icons.inventory_2_outlined);
 
   const CitySection(this.label, this.icon);
 
@@ -114,7 +115,9 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
         ],
       ),
       body: switch (widget.section) {
-        CitySection.market || CitySection.missions => StreamBuilder<TribeCity?>(
+        CitySection.market ||
+        CitySection.missions ||
+        CitySection.inventory => StreamBuilder<TribeCity?>(
           stream: _city,
           builder: (context, snapshot) {
             if (snapshot.hasError) return _message('تعذر تحميل المدينة.');
@@ -123,9 +126,31 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
             }
             final city = snapshot.data;
             if (city == null) return _message('أسّس المدينة أولًا.');
-            return widget.section == CitySection.market
-                ? _market(city)
-                : _missions(city);
+            return switch (widget.section) {
+              CitySection.market => _market(city),
+              CitySection.missions => _missions(city),
+              _ => ListView(
+                padding: const EdgeInsets.all(16),
+                children: [
+                  ListTile(
+                    title: const Text('قمح'),
+                    trailing: Text('${city.stock.food}'),
+                  ),
+                  ListTile(
+                    title: const Text('خشب'),
+                    trailing: Text('${city.stock.wood}'),
+                  ),
+                  ListTile(
+                    title: const Text('حجر'),
+                    trailing: Text('${city.stock.stone}'),
+                  ),
+                  ListTile(
+                    title: const Text('السعة لكل مورد'),
+                    trailing: Text('${city.storageCapacity}'),
+                  ),
+                ],
+              ),
+            };
           },
         ),
         CitySection.rankings ||
