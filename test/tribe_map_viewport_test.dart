@@ -1,30 +1,21 @@
-import 'dart:math' as math;
-
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/widgets/tribe_map_viewport.dart';
 
 void main() {
-  test('rotated camera keeps the world anchor under the focal point', () {
+  test('zoom keeps the world anchor under the focal point', () {
     const world = Offset(1400, -2100);
     const screen = Offset(120, 180);
     final controller = TransformationController(
-      tribeMapTransform(
-        worldPoint: world,
-        screenPoint: screen,
-        scale: .5,
-        rotation: math.pi / 2,
-      ),
+      tribeMapTransform(worldPoint: world, screenPoint: screen, scale: .5),
     );
     addTearDown(controller.dispose);
     expect((controller.toScene(screen) - world).distance, lessThan(.0001));
     expect(controller.value.getMaxScaleOnAxis(), closeTo(.5, .0001));
   });
 
-  testWidgets('map pans diagonally and rotates with two fingers', (
-    tester,
-  ) async {
+  testWidgets('map pans and zooms without rotating', (tester) async {
     final controller = TransformationController();
     addTearDown(controller.dispose);
     var taps = 0;
@@ -67,7 +58,12 @@ void main() {
     await first.moveTo(const Offset(300, 100));
     await second.moveTo(const Offset(300, 300));
     await tester.pump();
-    expect(tribeMapRotation(controller.value).abs(), greaterThan(.5));
+    expect(controller.value.entry(0, 1), 0);
+    expect(controller.value.entry(1, 0), 0);
+    await first.moveTo(const Offset(300, 50));
+    await second.moveTo(const Offset(300, 350));
+    await tester.pump();
+    expect(controller.value.getMaxScaleOnAxis(), greaterThan(1.2));
     await first.up();
     await second.up();
 
@@ -75,7 +71,6 @@ void main() {
       worldPoint: const Offset(522, 422),
       screenPoint: const Offset(100, 100),
       scale: .75,
-      rotation: math.pi / 4,
     );
     await tester.pump();
     await tester.tapAt(const Offset(100, 100), kind: PointerDeviceKind.touch);

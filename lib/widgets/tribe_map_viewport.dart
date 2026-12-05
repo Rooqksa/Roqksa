@@ -6,21 +6,16 @@ import 'package:flutter/widgets.dart';
 const tribeMapMinScale = .32;
 const tribeMapMaxScale = 3.0;
 
-double tribeMapRotation(Matrix4 matrix) =>
-    math.atan2(matrix.entry(1, 0), matrix.entry(0, 0));
-
 Matrix4 tribeMapTransform({
   required Offset worldPoint,
   required Offset screenPoint,
   required double scale,
-  required double rotation,
-}) {
-  final matrix = Matrix4.diagonal3Values(scale, scale, scale)
-    ..rotateZ(rotation);
-  final projected = MatrixUtils.transformPoint(matrix, worldPoint);
-  final offset = screenPoint - projected;
-  return matrix..setTranslationRaw(offset.dx, offset.dy, 0);
-}
+}) => Matrix4.diagonal3Values(scale, scale, scale)
+  ..setTranslationRaw(
+    screenPoint.dx - worldPoint.dx * scale,
+    screenPoint.dy - worldPoint.dy * scale,
+    0,
+  );
 
 /// The viewport and terrain share one world-to-screen matrix. Only the
 /// transformed scene participates in map gestures, leaving the HUD fixed.
@@ -45,13 +40,11 @@ class TribeMapViewport extends StatefulWidget {
 class _TribeMapViewportState extends State<TribeMapViewport> {
   Offset _anchor = Offset.zero;
   double _startScale = 1;
-  double _startRotation = 0;
 
   void _start(ScaleStartDetails details) {
     widget.onInteractionStart();
     _anchor = widget.transform.toScene(details.localFocalPoint);
     _startScale = widget.transform.value.getMaxScaleOnAxis();
-    _startRotation = tribeMapRotation(widget.transform.value);
   }
 
   void _update(ScaleUpdateDetails details) {
@@ -62,7 +55,6 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
         tribeMapMinScale,
         tribeMapMaxScale,
       ),
-      rotation: _startRotation + details.rotation,
     );
   }
 
@@ -78,7 +70,6 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
         worldPoint: controller.toScene(event.localPosition),
         screenPoint: event.localPosition,
         scale: scale.clamp(tribeMapMinScale, tribeMapMaxScale),
-        rotation: tribeMapRotation(current),
       );
     });
   }
