@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import '../services/friends_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/burgundy_theme.dart';
+import '../widgets/member_name.dart';
+import '../widgets/member_name_color_picker.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/vip_color.dart';
 
@@ -178,6 +180,23 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
     }
   }
 
+  Future<void> _chooseNameEffect(Map<String, dynamic> member) async {
+    final result = await showDialog<String>(
+      context: context,
+      builder: (context) => MemberNameColorPicker(
+        name: member['displayName'] as String? ?? 'عضو روقكسا',
+        initialColor: MemberName.assignedEffect(member) ?? '',
+        isOwner: false,
+        assigning: true,
+      ),
+    );
+    if (!mounted || result == null) return;
+    await _run(() async {
+      await _vip.setNameEffect(member['uid'] as String, result);
+      if (mounted) setState(() => _member = {...member, 'ownerNameEffect': result});
+    }, result.isEmpty ? 'تمت إزالة اللون المعيّن.' : 'تم تعيين لون الاسم.');
+  }
+
   Future<void> _chooseColor(int level, Color initial) async {
     var hsv = HSVColor.fromColor(initial);
     final result = await showDialog<Color>(
@@ -233,7 +252,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
 
   @override
   Widget build(BuildContext context) => _VipPage(
-    title: 'إدارة VIP',
+    title: 'إدارة VIP وألوان الأسماء',
     child: ListView(
       padding: const EdgeInsets.all(14),
       children: [
@@ -243,7 +262,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('تفعيل VIP للعضو', style: TextStyle(fontWeight: FontWeight.bold)),
+                const Text('VIP ولون اسم العضو', style: TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _memberId,
@@ -261,7 +280,11 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
                 OutlinedButton(onPressed: _busy ? null : _lookup, child: const Text('بحث')),
                 if (_member case final member?) ...[
                   const SizedBox(height: 8),
-                  Text(member['displayName'] as String? ?? 'عضو روقكسا'),
+                  MemberName(
+                    member['displayName'] as String? ?? 'عضو روقكسا',
+                    appearance: MemberName.appearanceOf(member),
+                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                  ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<int>(
                     key: ValueKey(member['uid']),
@@ -283,6 +306,11 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
                             _level == 0 ? 'تم إلغاء VIP.' : 'تم تفعيل مستوى VIP.',
                           ),
                     child: const Text('حفظ المستوى'),
+                  ),
+                  OutlinedButton.icon(
+                    onPressed: _busy ? null : () => _chooseNameEffect(member),
+                    icon: const Icon(Icons.palette_outlined),
+                    label: const Text('تعيين لون الاسم'),
                   ),
                 ],
               ],

@@ -10,6 +10,7 @@ import '../services/room_appearance_service.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
 import '../widgets/profile_identity.dart';
+import '../widgets/member_name.dart';
 import '../widgets/profile_reference_panel.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/room_tracking_panel.dart';
@@ -116,7 +117,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                   Widget identity([Color? frameColor]) => ProfileIdentity(
                     design: design,
                     name: name,
-                    nameColor: data?['nameColor'],
+                    nameColor: MemberName.appearanceOf(data),
                     id: id,
                     photo: photo,
                     role: widget.roomRole,

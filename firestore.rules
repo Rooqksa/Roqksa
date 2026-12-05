@@ -98,15 +98,24 @@ service cloud.firestore {
       allow update: if isSelf(uid)
         && changesVipFrame(request.resource.data, resource.data);
 
+      function basicNameColor(value) {
+        return value is string && (value in [
+          '', 'fantasy', 'rose-shine', 'violet-shine', 'ice-shine',
+          'mint-shine', 'gold-shine', 'sunset-shine'
+        ] || value.matches('^[0-9A-Fa-f]{6}$'));
+      }
+
       allow update: if isSelf(uid)
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nameColor'])
-        && request.resource.data.nameColor is string
-        && (request.resource.data.nameColor in [
-            '', 'fantasy', 'rose-shine', 'violet-shine', 'ice-shine',
-            'mint-shine', 'gold-shine', 'sunset-shine'
-          ]
-          || request.resource.data.nameColor.matches('^[0-9A-Fa-f]{6}$')
+        && (basicNameColor(request.resource.data.nameColor)
           || (request.resource.data.nameColor == 'owner' && isAppOwner()));
+
+      allow update: if isAppOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerNameEffect'])
+        && request.resource.data.ownerNameEffect is string
+        && (basicNameColor(request.resource.data.ownerNameEffect)
+          || request.resource.data.ownerNameEffect.matches('^motion:[0-9A-Fa-f]{6}$')
+          || request.resource.data.ownerNameEffect.matches('^effect:([1-9]|[1-4][0-9]|50)$'));
 
       allow read: if signedIn();
       allow create: if isSelf(uid)
@@ -251,6 +260,58 @@ service cloud.firestore {
 
       allow get: if signedIn();
       allow create, update: if isAppOwner() && validCatalog(request.resource.data);
+    }
+
+    match /appConfig/coinTopUp {
+      allow get: if signedIn();
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['instructions'])
+        && request.resource.data.instructions is string
+        && request.resource.data.instructions.size() <= 500;
+    }
+
+    // Approved top-up orders remain immutable and form the credited balance.
+    match /coinTopUpOrders/{orderId} {
+      function validOrderPrice(data) {
+        let catalog = get(/databases/$(database)/documents/appConfig/coinStore).data;
+        let pack = catalog.packages[data.packageIndex];
+        let offer = catalog.offer;
+        let discounted = offer.enabled
+          && offer.startsAt <= request.time && request.time < offer.endsAt
+          && (offer.packageIndex == -1 || offer.packageIndex == data.packageIndex);
+        let scaledPrice = pack.priceHalalas * (100 - offer.discount) + 50;
+        return data.coins == pack.coins && pack.priceHalalas > 0
+          && (discounted
+            ? (scaledPrice < 100 ? data.priceHalalas == 1
+              : data.priceHalalas * 100 <= scaledPrice
+                && scaledPrice < (data.priceHalalas + 1) * 100)
+            : data.priceHalalas == pack.priceHalalas);
+      }
+
+      allow read: if isAppOwner() || isSelf(resource.data.uid);
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly([
+          'uid', 'packageIndex', 'coins', 'priceHalalas', 'reference', 'status', 'createdAt'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.packageIndex is int
+        && request.resource.data.packageIndex >= 0
+        && request.resource.data.packageIndex < 7
+        && request.resource.data.coins is int
+        && request.resource.data.priceHalalas is int
+        && request.resource.data.priceHalalas > 0
+        && request.resource.data.reference is string
+        && request.resource.data.reference.size() <= 80
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && validOrderPrice(request.resource.data);
+
+      allow update: if isAppOwner() && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'reviewedAt'])
+        && request.resource.data.status in ['approved', 'rejected']
+        && request.resource.data.reviewedAt == request.time;
+      allow delete: if false;
     }
 
     function micSubscriptionVisible() {

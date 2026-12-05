@@ -43,6 +43,9 @@ class VipService {
     if (level == 0) 'vipFrameEquipped': false,
   });
 
+  Future<void> setNameEffect(String uid, String effect) =>
+      _profile(uid).update({'ownerNameEffect': effect});
+
   Future<void> setFrame(String uid, bool equipped) =>
       _profile(uid).update({'vipFrameEquipped': equipped});
 }

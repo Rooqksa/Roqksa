@@ -111,6 +111,15 @@ test('members can set their own name color and only the app owner can use the ow
   }
   await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'owner'}));
   await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'invalid'}));
+  await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'effect:5'}));
+  await assertFails(updateDoc(profile(member, memberUid), {ownerNameEffect: 'effect:5'}));
+  await assertSucceeds(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'effect:5'}));
+  await assertSucceeds(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'effect:50'}));
+  await assertFails(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'effect:51'}));
+  await assertFails(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'motion:045AZ9'}));
+  await assertFails(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'owner'}));
+  await assertSucceeds(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'motion:045AF9'}));
+  await assertSucceeds(updateDoc(profile(owner, memberUid), {ownerNameEffect: ''}));
   await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'FFFFFF', vipLevel: 17}));
   await assertSucceeds(updateDoc(profile(member, memberUid), {nameColor: ''}));
   await assertFails(updateDoc(profile(owner, memberUid), {nameColor: 'owner'}));
@@ -1875,4 +1884,47 @@ test('VIP grants and colors are owner-controlled and only a member can wear thei
   await assertSucceeds(setDoc(color(owner, 3), {rgb: 0xffddaa}));
   assert.equal((await assertSucceeds(getDoc(color(member, 3)))).data().rgb, 0xffddaa);
   await assertFails(getDoc(color(guest, 3)));
+});
+
+
+test('only the owner can review top-ups and approved credits are immutable', async () => {
+  const uid = 'top-up-member';
+  const owner = testEnv.authenticatedContext('top-up-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext(uid).firestore();
+  const stranger = testEnv.authenticatedContext('top-up-stranger').firestore();
+  const settings = (db) => doc(db, 'appConfig', 'coinTopUp');
+  const order = (db, id = 'valid-order') => doc(db, 'coinTopUpOrders', id);
+
+  await assertFails(setDoc(settings(member), {instructions: 'unauthorized'}));
+  await assertSucceeds(setDoc(settings(owner), {instructions: 'Contact the owner.'}));
+  await assertSucceeds(getDoc(settings(member)));
+  await assertSucceeds(setDoc(doc(owner, 'appConfig', 'coinStore'), {
+    packages: Array.from({length: 7}, (_, i) => ({coins: 500 * (i + 1), priceHalalas: 1001})),
+    offer: {
+      enabled: true, title: 'Offer', packageIndex: 0, discount: 25,
+      startsAt: Timestamp.fromMillis(Date.now() - 60000),
+      endsAt: Timestamp.fromMillis(Date.now() + 60000),
+    },
+    updatedAt: serverTimestamp(),
+  }));
+
+  const draft = {
+    uid, packageIndex: 0, coins: 500, priceHalalas: 751,
+    reference: '', status: 'pending', createdAt: serverTimestamp(),
+  };
+  await assertFails(setDoc(order(member, 'wrong-price'), {...draft, priceHalalas: 750}));
+  await assertFails(setDoc(order(member, 'wrong-coins'), {...draft, coins: 900}));
+  await assertFails(setDoc(order(member, 'wrong-user'), {...draft, uid: 'top-up-stranger'}));
+  await assertFails(setDoc(order(member, 'false-approval'), {...draft, status: 'approved'}));
+  await assertSucceeds(setDoc(order(member), draft));
+  await assertSucceeds(getDoc(order(member)));
+  await assertFails(getDoc(order(stranger)));
+  const approval = {status: 'approved', reviewedAt: serverTimestamp()};
+  await assertFails(updateDoc(order(member), approval));
+  await assertFails(updateDoc(order(owner), {...approval, coins: 800}));
+  await assertSucceeds(updateDoc(order(owner), approval));
+  await assertFails(updateDoc(order(owner), {status: 'rejected', reviewedAt: serverTimestamp()}));
+  const data = (await getDoc(order(member))).data();
+  assert.equal(data.status, 'approved');
+  assert.equal(data.coins, 500);
 });

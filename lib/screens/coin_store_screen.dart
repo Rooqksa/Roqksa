@@ -3,14 +3,17 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import '../services/coin_store_service.dart';
+import '../services/coin_top_up_service.dart';
 import '../widgets/burgundy_theme.dart';
 
 const _gold = Color(0xFFFFDEA0);
 const _wine = Color(0xFF390812);
 const _coinArt = 'assets/games/farm-coin.webp';
 const _service = CoinStoreService();
+const _topUp = CoinTopUpService();
 
 String _riyalAmount(int halalas) {
   final riyals = halalas ~/ 100;
@@ -36,6 +39,56 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
   late Stream<CoinStoreConfig> _catalog = _service.watch();
   Timer? _offerTimer;
   DateTime? _nextBoundary;
+
+  late final _instructions = _topUp.watchInstructions();
+  bool _ordering = false;
+
+  Future<void> _request(int index, CoinPackage pack, int price) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (_ordering || user == null) return;
+    setState(() => _ordering = true);
+    try {
+      var reference = '';
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('طلب شحن يدوي'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('${_coins(pack.coins)} كونز · ${_riyalAmount(price)} ر.س'),
+              const Text('يراجع المالك الطلب ويعتمده بعد التحقق من الدفع.'),
+              TextField(
+                maxLength: 80,
+                onChanged: (value) => reference = value,
+                decoration: const InputDecoration(labelText: 'مرجع التحويل إن توفر'),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(context), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('إرسال الطلب')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || FirebaseAuth.instance.currentUser?.uid != user.uid) return;
+      await _topUp.request(uid: user.uid, index: index, coins: pack.coins,
+          priceHalalas: price, reference: reference);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم إرسال الطلب. تابع حالته في محفظتي.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذّر إرسال الطلب. حدّث المتجر وتحقق من سعر الباقة.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _ordering = false);
+    }
+  }
 
   void _updateOfferSchedule(CoinOffer offer, DateTime now) {
     final starts = offer.startsAt;
@@ -109,13 +162,17 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                   ],
                 ),
               ),
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'الدفع غير متاح حاليًا',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: BurgundyTheme.muted),
-              ),
+            StreamBuilder<String>(
+              stream: _instructions,
+              builder: (context, snapshot) {
+                final instructions = snapshot.data ?? '';
+                return ListTile(
+                  title: const Text('الشحن بطلب يدوي'),
+                  subtitle: Text(instructions.isEmpty
+                      ? 'أرسل طلب الباقة وتابع حالته من محفظتي.'
+                      : instructions),
+                );
+              },
             ),
             LayoutBuilder(
               builder: (context, bounds) {
@@ -134,9 +191,10 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                             : bounds.maxWidth,
                         child: _PackageCard(
                           pack: pack,
-                          offer: showOffer && offer.appliesTo(index)
-                              ? offer
-                              : null,
+                          offer: showOffer && offer.appliesTo(index) ? offer : null,
+                          onRequest: _ordering || pack.priceHalalas == 0
+                              ? null
+                              : (price) => _request(index, pack, price),
                         ),
                       ),
                   ],
@@ -151,10 +209,11 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
 }
 
 class _PackageCard extends StatelessWidget {
-  const _PackageCard({required this.pack, required this.offer});
+  const _PackageCard({required this.pack, required this.offer, this.onRequest});
 
   final CoinPackage pack;
   final CoinOffer? offer;
+  final ValueChanged<int>? onRequest;
 
   @override
   Widget build(BuildContext context) {
@@ -195,9 +254,12 @@ class _PackageCard extends StatelessWidget {
             style: const TextStyle(fontWeight: FontWeight.bold, color: _gold),
           ),
           const SizedBox(height: 6),
-          const SizedBox(
+          SizedBox(
             width: double.infinity,
-            child: FilledButton(onPressed: null, child: Text('شراء')),
+            child: FilledButton(
+              onPressed: onRequest == null ? null : () => onRequest!(discounted),
+              child: const Text('طلب شحن'),
+            ),
           ),
         ],
       ),

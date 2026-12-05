@@ -1769,7 +1769,7 @@ class _RoomScreenState extends State<RoomScreen> {
     final vip = data?['vipLevel'];
     return (
       photo: data?['photoUrl'] as String?,
-      nameColor: data?['nameColor'],
+      nameColor: MemberName.appearanceOf(data),
       vip: vip is int && vip > 0 ? vip : null,
       tribe: await tribe,
     );

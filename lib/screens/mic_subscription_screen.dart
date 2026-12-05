@@ -10,6 +10,7 @@ import 'alliance_challenge_screen.dart';
 import 'farm_wheel_screen.dart';
 import 'last_chair_admin_screen.dart';
 import 'coin_store_screen.dart';
+import 'coin_top_up_screen.dart';
 import 'vip_screen.dart';
 import 'room_appearance_screen.dart';
 
@@ -266,7 +267,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
           const AllianceVisibilityControl(),
           ListTile(
             leading: const Icon(Icons.workspace_premium_outlined),
-            title: const Text('إدارة VIP'),
+            title: const Text('إدارة VIP وألوان الأسماء'),
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const VipAdminScreen()),
@@ -278,6 +279,14 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const CoinStoreAdminScreen()),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: const Text('طلبات شحن الكونزات'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const CoinTopUpScreen()),
             ),
           ),
           ListTile(
