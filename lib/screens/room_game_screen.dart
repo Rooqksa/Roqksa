@@ -7,28 +7,39 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../games/room_carrom_game.dart';
-import '../services/room_carrom_service.dart';
+import '../games/room_game_round.dart';
+import '../services/room_game_service.dart';
 
-class RoomCarromScreen extends StatefulWidget {
-  const RoomCarromScreen({super.key, required this.service});
+class RoomGameScreen extends StatefulWidget {
+  const RoomGameScreen({
+    super.key,
+    required this.service,
+    this.watchOnly = false,
+  });
 
-  final RoomCarromService service;
+  final RoomGameService service;
+  final bool watchOnly;
 
   @override
-  State<RoomCarromScreen> createState() => _RoomCarromScreenState();
+  State<RoomGameScreen> createState() => _RoomGameScreenState();
 }
 
-class _RoomCarromScreenState extends State<RoomCarromScreen>
+class _RoomGameScreenState extends State<RoomGameScreen>
     with SingleTickerProviderStateMixin {
   static const _wine = Color(0xFF310713);
   static const _gold = Color(0xFFFFE0A3);
   static const _pink = Color(0xFFC64A74);
   late final _ticker = createTicker(_animate);
   late final Timer _clock;
-  late final StreamSubscription<DocumentSnapshot<CarromData>> _table;
-  final _profiles = <String, Future<CarromData?>>{};
-  CarromData? _data;
+  late final StreamSubscription<DocumentSnapshot<RoomGameData>> _table;
+  final _profiles = <String, Future<RoomGameData?>>{};
+  RoomGameData? _data;
   RoomCarromGame? _game;
+  RoomGameRound? _round;
+  Stream<QuerySnapshot<RoomGameData>>? _viewers;
+  DateTime? _viewedAt;
+  late bool _spectating = widget.watchOnly;
+  RoomGame get _kind => widget.service.game;
   List<CarromShot> _shots = const [];
   Duration _frame = Duration.zero;
   DateTime? _lastSkip;
@@ -53,7 +64,7 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
       },
     );
     _clock = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
-    unawaited(_act(widget.service.open));
+    if (!widget.watchOnly) unawaited(_act(widget.service.open));
   }
 
   @override
@@ -87,15 +98,32 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
     }
   }
 
-  void _sync(DocumentSnapshot<CarromData> snapshot) {
+  void _sync(DocumentSnapshot<RoomGameData> snapshot) {
     if (!mounted) return;
     final next = snapshot.data();
     final playable =
-        next?['phase'] == 'playing' && RoomCarromService.available(next);
+        next?['phase'] == 'playing' && RoomGameService.available(next);
     setState(() {
       _loading = false;
       _failed = false;
-      if (playable) {
+      if (_data?['id'] != next?['id']) {
+        _viewedAt = null;
+        final id = next?['id'];
+        _viewers = id == null
+            ? null
+            : widget.service.viewers
+                  .where('matchId', isEqualTo: id)
+                  .snapshots();
+      }
+      _round = playable && _kind != RoomGame.carrom
+          ? RoomGameRound(
+              _kind,
+              next!['id'] as String,
+              RoomGameService.players(next).length,
+              next['shots'] as List,
+            )
+          : null;
+      if (playable && _kind == RoomGame.carrom) {
         final data = next!;
         _shots = (data['shots'] as List)
             .map(
@@ -105,7 +133,7 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
             .toList(growable: false);
         if (_game == null || _data?['id'] != data['id']) {
           _stopAnimation();
-          _game = RoomCarromGame(RoomCarromService.players(data).length);
+          _game = RoomCarromGame(RoomGameService.players(data).length);
           // A person entering mid-game sees the current board immediately.
           for (final shot in _shots) {
             _game!.replay(shot);
@@ -119,6 +147,7 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
       _data = next;
     });
     _nextShot();
+    _registerView();
   }
 
   void _stopAnimation() {
@@ -173,18 +202,55 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
     );
   }
 
+  void _registerView() {
+    final data = _data;
+    if (data == null ||
+        !RoomGameService.available(data) ||
+        RoomGameService.players(data).contains(widget.service.uid))
+      return;
+    final now = DateTime.now();
+    final lastView = _viewedAt;
+    if (lastView != null && now.difference(lastView).inSeconds < 25) return;
+    _viewedAt = now;
+    unawaited(
+      widget.service
+          .markViewing(data['id'] as String)
+          .catchError((Object error) {}),
+    );
+  }
+
   void _tick() {
+    _registerView();
+    if (_data != null) setState(() {});
+    final round = _round;
+    final table = _data;
+    if (round != null &&
+        table != null &&
+        !round.finished &&
+        _remaining == 0 &&
+        RoomGameService.players(table).contains(widget.service.uid) &&
+        (_lastSkip == null ||
+            DateTime.now().difference(_lastSkip!).inSeconds >= 3)) {
+      _lastSkip = DateTime.now();
+      unawaited(
+        _act(
+          () => widget.service.play(table['id'] as String, round.index, const {
+            'pass': 1,
+          }, pass: true),
+          silent: true,
+        ),
+      );
+    }
     final game = _game;
     final data = _data;
     if (game == null || data == null || game.finished) return;
-    setState(() {});
     final last = _lastSkip;
     final now = DateTime.now();
     if (_remaining != 0 ||
         game.moving ||
         _busy ||
-        !RoomCarromService.available(data) ||
-        !RoomCarromService.players(data).contains(widget.service.uid) ||
+        !RoomGameService.available(data) ||
+        !RoomGameService.players(data).contains(widget.service.uid) ||
         (last != null && now.difference(last).inSeconds < 3))
       return;
     _lastSkip = now;
@@ -200,7 +266,7 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
     );
   }
 
-  Future<CarromData?> _profile(String uid) =>
+  Future<RoomGameData?> _profile(String uid) =>
       _profiles.putIfAbsent(uid, () async {
         return (await FirebaseFirestore.instance
                 .collection('publicProfiles')
@@ -214,7 +280,7 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
     int? score,
     bool active = false,
     bool winner = false,
-  }) => FutureBuilder<CarromData?>(
+  }) => FutureBuilder<RoomGameData?>(
     future: _profile(uid),
     builder: (context, snapshot) {
       final data = snapshot.data;
@@ -262,7 +328,7 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
       child: Scaffold(
         backgroundColor: _wine,
         appBar: AppBar(
-          title: const Text('كيرم'),
+          title: Text(_kind.title),
           centerTitle: true,
           foregroundColor: _gold,
           backgroundColor: _wine,
@@ -279,24 +345,36 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
                   if (_failed)
                     const Center(
                       child: Text(
-                        'تعذّر تحميل طاولة الكيرم.',
+                        'تعذّر تحميل الطاولة.',
                         style: TextStyle(color: _gold),
                       ),
                     ),
-                  if (!_loading &&
-                      !_failed &&
-                      !RoomCarromService.available(data))
-                    FilledButton(
-                      onPressed: _busy ? null : () => _act(widget.service.open),
-                      child: const Text('فتح طاولة كيرم'),
-                    ),
+                  if (!_loading && !_failed && !RoomGameService.available(data))
+                    if (widget.watchOnly)
+                      const Center(
+                        child: Text(
+                          'لا توجد طاولة مفتوحة الآن.',
+                          style: TextStyle(color: _gold),
+                        ),
+                      )
+                    else
+                      FilledButton(
+                        onPressed: _busy
+                            ? null
+                            : () => _act(widget.service.open),
+                        child: const Text('فتح طاولة'),
+                      ),
                   if (!_failed &&
-                      RoomCarromService.available(data) &&
-                      data != null)
+                      RoomGameService.available(data) &&
+                      data != null) ...[
+                    _watchHeader(data),
                     if (data['phase'] == 'lobby')
                       ..._lobby(data)
                     else if (_game case final game?)
-                      ..._match(data, game),
+                      ..._match(data, game)
+                    else if (_round case final round?)
+                      ..._matchOther(data, round),
+                  ],
                 ],
               ),
             ),
@@ -306,50 +384,121 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
     );
   }
 
-  List<Widget> _lobby(CarromData data) {
+  Widget _watchHeader(RoomGameData data) {
+    final players = RoomGameService.players(data);
+    return StreamBuilder<QuerySnapshot<RoomGameData>>(
+      stream: _viewers,
+      builder: (context, snapshot) {
+        final now = DateTime.now();
+        final count = snapshot.data?.docs.where((doc) {
+          final seen = doc.data()['seenAt'];
+          return !players.contains(doc.id) &&
+              seen is Timestamp &&
+              now.difference(seen.toDate()).inSeconds < 65;
+        }).length;
+        return Row(
+          children: [
+            if (count != null)
+              Chip(
+                avatar: const Icon(Icons.visibility_outlined, size: 18),
+                label: Text('$count مشاهدة'),
+              ),
+            if (data['phase'] == 'playing' &&
+                !players.contains(widget.service.uid))
+              const Expanded(
+                child: Text(
+                  'أنت تشاهد المباراة',
+                  textAlign: TextAlign.end,
+                  style: TextStyle(color: _gold),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  List<Widget> _lobby(RoomGameData data) {
     final uid = widget.service.uid;
-    final seated = RoomCarromService.players(data);
+    final seated = RoomGameService.players(data);
+    final joined = seated.contains(uid);
     final seats = data['seats'] as Map;
     final id = data['id'] as String;
+    final target = RoomGameService.target(data);
+    final free = RoomGameService.slots.where((slot) => seats[slot] == '');
+    void join(String slot) {
+      setState(() => _spectating = false);
+      unawaited(_act(() => widget.service.seat(id, slot)));
+    }
+
     return [
-      const _CarromBoardPreview(),
-      const SizedBox(height: 12),
+      if (_kind == RoomGame.carrom)
+        const _CarromBoardPreview()
+      else
+        const Icon(Icons.sports_esports_rounded, size: 112, color: _gold),
+      const SizedBox(height: 16),
       Text(
-        '${seated.length} / 4 لاعبين',
+        _spectating && !joined
+            ? 'أنت تشاهد · ${seated.length} / $target'
+            : '${seated.length} / $target لاعبين',
         textAlign: TextAlign.center,
         style: const TextStyle(color: _gold, fontSize: 18),
       ),
-      const SizedBox(height: 10),
-      for (final (index, slot) in RoomCarromService.slots.indexed) ...[
-        if (seats[slot] == '')
-          OutlinedButton.icon(
-            onPressed: _busy || seated.contains(uid)
-                ? null
-                : () => _act(() => widget.service.seat(id, slot, join: true)),
-            style: OutlinedButton.styleFrom(foregroundColor: _gold),
-            icon: const Icon(Icons.add),
-            label: Text('انضم للمقعد ${index + 1}'),
-          )
-        else ...[
-          _player(seats[slot] as String, active: seats[slot] == uid),
-          if (seats[slot] == uid)
-            TextButton(
-              onPressed: _busy
-                  ? null
-                  : () =>
-                        _act(() => widget.service.seat(id, slot, join: false)),
-              child: const Text('اترك المقعد'),
+      const Text(
+        'تبدأ المباراة تلقائيًا عند اكتمال العدد',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: _gold),
+      ),
+      if (data['owner'] == uid)
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          children: [
+            const Text('عدد اللاعبين', style: TextStyle(color: _gold)),
+            for (final count in [2, 3, 4])
+              ChoiceChip(
+                label: Text(['٢', '٣', '٤'][count - 2]),
+                selected: count == target,
+                onSelected: _busy || count < seated.length
+                    ? null
+                    : (_) => _act(() => widget.service.setTarget(id, count)),
+              ),
+          ],
+        ),
+      const SizedBox(height: 14),
+      Row(
+        children: [
+          for (final (index, slot) in RoomGameService.slots.indexed)
+            Expanded(
+              child: _seat(
+                index,
+                seats[slot] as String,
+                seats[slot] == '' && !_busy ? () => join(slot) : null,
+              ),
             ),
         ],
-        const SizedBox(height: 5),
-      ],
-      if (seated.contains(uid))
+      ),
+      const SizedBox(height: 16),
+      if (!joined && free.isNotEmpty)
         FilledButton(
-          onPressed: _busy || seated.length < 2
-              ? null
-              : () => _act(() => widget.service.start(id)),
-          child: const Text('ابدأ المباراة'),
+          style: FilledButton.styleFrom(
+            backgroundColor: _gold,
+            foregroundColor: _wine,
+          ),
+          onPressed: _busy ? null : () => join(free.first),
+          child: const Text('انضم'),
         ),
+      TextButton.icon(
+        onPressed: _busy || (_spectating && !joined)
+            ? null
+            : () {
+                setState(() => _spectating = true);
+                if (joined) unawaited(_act(() => widget.service.leaveSeat(id)));
+              },
+        icon: const Icon(Icons.visibility_outlined),
+        label: Text(joined ? 'اترك المقعد وشاهد' : 'مشاهدة'),
+      ),
       if (data['owner'] == uid)
         TextButton(
           onPressed: _busy ? null : () => _act(() => widget.service.close(id)),
@@ -358,8 +507,157 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
     ];
   }
 
-  List<Widget> _match(CarromData data, RoomCarromGame game) {
-    final players = RoomCarromService.players(data);
+  Widget _seat(int index, String uid, VoidCallback? onTap) {
+    return FutureBuilder<RoomGameData?>(
+      future: uid.isEmpty ? null : _profile(uid),
+      builder: (context, snapshot) {
+        final name = snapshot.data?['displayName'] as String?;
+        final photo = snapshot.data?['photoUrl'] as String?;
+        final own = uid == widget.service.uid;
+        return Column(
+          children: [
+            Tooltip(
+              message: 'المقعد ${index + 1}',
+              child: InkResponse(
+                onTap: onTap,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: own ? _gold : _pink),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: CircleAvatar(
+                      radius: 22,
+                      backgroundColor: const Color(0xFF4A1024),
+                      foregroundColor: _gold,
+                      foregroundImage: photo != null && photo.isNotEmpty
+                          ? NetworkImage(photo)
+                          : null,
+                      child: Icon(
+                        uid.isEmpty ? Icons.chair_rounded : Icons.person,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              own ? 'مقعدك' : name ?? (uid.isEmpty ? 'فارغ' : 'لاعب'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: _gold),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  List<Widget> _matchOther(RoomGameData data, RoomGameRound round) {
+    final players = RoomGameService.players(data);
+    final active = players[round.turn] == widget.service.uid;
+    final enabled =
+        active && !_busy && (_remaining ?? 0) > 0 && !round.finished;
+    final best = round.scores.reduce(math.max);
+    void send(Map<String, int> value) => unawaited(
+      _act(() => widget.service.play(data['id'] as String, round.index, value)),
+    );
+    const symbols = ['🍒', '🍋', '🍇', '🍊', '🍓', '🥝'];
+    const bubbles = ['🔴', '🟡', '🟣', '🟠', '🔵', '🟢'];
+    final choices = _kind == RoomGame.bubbles ? bubbles : symbols;
+    return [
+      for (final (index, player) in players.indexed)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 7),
+          child: _player(
+            player,
+            score: round.scores[index],
+            active: !round.finished && index == round.turn,
+            winner: round.finished && round.scores[index] == best,
+          ),
+        ),
+      if (round.finished)
+        Text(
+          round.scores.where((score) => score == best).length > 1
+              ? 'انتهت بالتعادل'
+              : 'انتهت المباراة',
+          style: const TextStyle(color: _gold),
+        )
+      else ...[
+        FutureBuilder<RoomGameData?>(
+          future: _profile(players[round.turn]),
+          builder: (context, snapshot) => Padding(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            child: Text(
+              '${active ? 'دورك' : 'دور ${snapshot.data?['displayName'] ?? 'اللاعب التالي'}'} · ${_remaining ?? 0} ث',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _gold),
+            ),
+          ),
+        ),
+        if (_kind.race) ...[
+          for (final score in round.scores)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: LinearProgressIndicator(
+                value: (score / round.goal).clamp(0.0, 1.0),
+                color: _pink,
+              ),
+            ),
+          if (round.lastRoll > 0)
+            Text(
+              'آخر رمية ${round.lastRoll}',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _gold),
+            ),
+          FilledButton(
+            onPressed: enabled ? () => send(const {'play': 1}) : null,
+            child: const Text('ارمِ النرد'),
+          ),
+        ] else if (_kind == RoomGame.quiz) ...[
+          Text(
+            round.question.$1,
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _gold, fontSize: 20),
+          ),
+          for (final (index, answer) in round.question.$2.indexed)
+            OutlinedButton(
+              onPressed: enabled ? () => send({'answer': index}) : null,
+              child: Text(answer),
+            ),
+        ] else ...[
+          Text(
+            'اختر ${choices[round.target]}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _gold, fontSize: 24),
+          ),
+          Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            children: [
+              for (final (index, choice) in choices.indexed)
+                OutlinedButton(
+                  onPressed: enabled ? () => send({'choice': index}) : null,
+                  child: Text(choice, style: const TextStyle(fontSize: 23)),
+                ),
+            ],
+          ),
+        ],
+      ],
+      if (players.contains(widget.service.uid))
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => _act(() => widget.service.close(data['id'] as String)),
+          child: Text(round.finished ? 'إغلاق الطاولة' : 'إنهاء المباراة'),
+        ),
+    ];
+  }
+
+  List<Widget> _match(RoomGameData data, RoomCarromGame game) {
+    final players = RoomGameService.players(data);
     final uid = widget.service.uid;
     final remaining = _remaining;
     final finished = game.finished;
@@ -409,7 +707,7 @@ class _RoomCarromScreenState extends State<RoomCarromScreen>
         ),
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 8),
-        child: FutureBuilder<CarromData?>(
+        child: FutureBuilder<RoomGameData?>(
           future: _profile(current),
           builder: (context, snapshot) => Text(
             finished
