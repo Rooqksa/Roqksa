@@ -81,14 +81,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   Size? _viewport;
   String? _selectedId;
 
-  void _focus(Offset point, {double scale = 1, double? rotation}) {
+  void _focus(Offset point, {double scale = 1}) {
     final viewport = _viewport;
     if (viewport == null) return;
     _transform.value = tribeMapTransform(
       worldPoint: point,
       screenPoint: viewport.center(Offset.zero),
       scale: scale,
-      rotation: rotation ?? tribeMapRotation(_transform.value),
     );
   }
 
@@ -97,7 +96,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     if (_selectedId != null) setState(() => _selectedId = null);
     _focus(
       _locations[widget.tribeId] ?? Offset(_sceneSize / 2, _sceneSize / 2),
-      rotation: 0,
     );
   }
 
