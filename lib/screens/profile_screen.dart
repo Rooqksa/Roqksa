@@ -13,7 +13,7 @@ import '../widgets/vip_color.dart';
 import 'mic_subscription_screen.dart';
 import '../services/friends_service.dart';
 import '../services/tribe_service.dart';
-import '../widgets/room_member_avatar.dart';
+import '../widgets/neon_account_card.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
@@ -507,169 +507,106 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _accountCard(User? user, Tribe? tribe, int vip, {Color? frameColor}) {
-    final photo = _photoUrl;
-    return Material(
-      borderRadius: BorderRadius.circular(18),
-      clipBehavior: Clip.antiAlias,
-      color: const Color(0xFF390D17),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: const LinearGradient(
-            colors: [Color(0xFF601D29), Color(0xFF290710)],
-            begin: Alignment.topRight,
-            end: Alignment.bottomLeft,
+    return NeonAccountCard(
+      photo: _photoUrl,
+      vipFrameColor: frameColor,
+      details: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+        MemberName(
+          displayName,
+          appearance: _nameColor,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+              color: NeonAccountCard.blue,
+              fontSize: 29,
+              fontWeight: FontWeight.w800,
+              height: 1.18),
+        ),
+        const SizedBox(height: 4),
+        if (memberId.isNotEmpty)
+          Semantics(
+            button: true,
+            label: 'نسخ معرّفك الرقمي',
+            child: InkWell(
+              onTap: _copyMemberId,
+              child: Padding(
+                padding:
+                    const EdgeInsets.symmetric(vertical: 5),
+                child: Text('الرقم التعريفي: $memberId',
+                    style: const TextStyle(
+                        color: NeonAccountCard.ink,
+                        fontSize: 12)),
+              ),
+            ),
+          )
+        else if (_loadingMemberId)
+          const Text('جارٍ تحميل المعرّف…',
+              style: TextStyle(color: NeonAccountCard.ink))
+        else if (user != null)
+          TextButton(
+            onPressed: () => _ensureMemberId(user),
+            child: const Text('إعادة تحميل المعرّف',
+                style: TextStyle(color: NeonAccountCard.cyan)),
           ),
-          borderRadius: BorderRadius.circular(18),
-          border: Border.all(
-            color: frameColor ?? BurgundyTheme.line,
-            width: frameColor == null ? 1 : 3,
+        const SizedBox(height: 8),
+        _AccountBadge(
+          icon: Icons.workspace_premium_outlined,
+          label: vip == 0 ? 'VIP' : 'VIP $vip',
+          onTap: _openVip,
+        ),
+        if (tribe != null) ...[
+          const SizedBox(height: 6),
+          _AccountBadge(
+            icon: Icons.shield_outlined,
+            label: tribe.name,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute(
+                  builder: (_) => TribeScreen(id: tribe.id)),
+            ),
+          ),
+        ],
+        if (bio.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(bio,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  color: NeonAccountCard.muted, fontSize: 12)),
+        ],
+        if (!hideCountry && country.isNotEmpty)
+          Text(country,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                  color: NeonAccountCard.muted, fontSize: 11)),
+        const SizedBox(height: 9),
+        Tooltip(
+          message: 'تعديل الملف الشخصي',
+          child: OutlinedButton.icon(
+            onPressed: _editProfile,
+            style: OutlinedButton.styleFrom(
+              foregroundColor: NeonAccountCard.ink,
+              backgroundColor: const Color(0xFF0C1523),
+              side:
+                  const BorderSide(color: NeonAccountCard.cyan),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 9),
+            ),
+            icon: const Icon(Icons.edit_outlined, size: 16),
+            label: const Text('تعديل الملف',
+                style: TextStyle(fontSize: 13)),
           ),
         ),
-        child: LayoutBuilder(
-          builder: (context, constraints) {
-            final portraitWidth = constraints.maxWidth * .45;
-            return Stack(
-              children: [
-                PositionedDirectional(
-                  start: 1,
-                  top: 1,
-                  bottom: 1,
-                  width: portraitWidth,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      if (RoomMemberAvatar.hasPhoto(photo))
-                        Image.network(
-                          photo!,
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
-                          errorBuilder: (_, __, ___) =>
-                              const _AccountPortraitFallback(),
-                        )
-                      else
-                        const _AccountPortraitFallback(),
-                      const DecoratedBox(
-                        decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                          colors: [Color(0xFF350C15), Color(0x00350C15)],
-                          stops: [0, .80],
-                        )),
-                      ),
-                    ],
-                  ),
-                ),
-                Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    portraitWidth - 4,
-                    16,
-                    14,
-                    16,
-                  ),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        MemberName(
-                          displayName,
-                          appearance: _nameColor,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              color: BurgundyTheme.ink,
-                              fontSize: 29,
-                              fontWeight: FontWeight.w800,
-                              height: 1.18),
-                        ),
-                        const SizedBox(height: 4),
-                        if (memberId.isNotEmpty)
-                          Semantics(
-                            button: true,
-                            label: 'نسخ معرّفك الرقمي',
-                            child: InkWell(
-                              onTap: _copyMemberId,
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 5),
-                                child: Text('الرقم التعريفي: $memberId',
-                                    style: const TextStyle(
-                                        color: BurgundyTheme.ink,
-                                        fontSize: 12)),
-                              ),
-                            ),
-                          )
-                        else if (_loadingMemberId)
-                          const Text('جارٍ تحميل المعرّف…',
-                              style: TextStyle(color: BurgundyTheme.ink))
-                        else if (user != null)
-                          TextButton(
-                            onPressed: () => _ensureMemberId(user),
-                            child: const Text('إعادة تحميل المعرّف',
-                                style: TextStyle(color: BurgundyTheme.rose)),
-                          ),
-                        const SizedBox(height: 8),
-                        _AccountBadge(
-                          icon: Icons.workspace_premium_outlined,
-                          label: vip == 0 ? 'VIP' : 'VIP $vip',
-                          onTap: _openVip,
-                        ),
-                        if (tribe != null) ...[
-                          const SizedBox(height: 6),
-                          _AccountBadge(
-                            icon: Icons.shield_outlined,
-                            label: tribe.name,
-                            onTap: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                  builder: (_) => TribeScreen(id: tribe.id)),
-                            ),
-                          ),
-                        ],
-                        if (bio.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(bio,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: BurgundyTheme.rose, fontSize: 12)),
-                        ],
-                        if (!hideCountry && country.isNotEmpty)
-                          Text(country,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  color: BurgundyTheme.rose, fontSize: 11)),
-                        const SizedBox(height: 9),
-                        Tooltip(
-                          message: 'تعديل الملف الشخصي',
-                          child: OutlinedButton.icon(
-                            onPressed: _editProfile,
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: BurgundyTheme.ink,
-                              backgroundColor: const Color(0xFF57222A),
-                              side:
-                                  const BorderSide(color: BurgundyTheme.rose),
-                              padding:
-                                  const EdgeInsets.symmetric(horizontal: 9),
-                            ),
-                            icon: const Icon(Icons.edit_outlined, size: 16),
-                            label: const Text('تعديل الملف',
-                                style: TextStyle(fontSize: 13)),
-                          ),
-                        ),
-                        if (user != null)
-                          TextButton.icon(
-                            onPressed: _editingNameColor ? null : _editNameColor,
-                            icon: const Icon(Icons.palette_outlined, size: 16),
-                            label: const Text('لون الاسم'),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
+        if (user != null)
+          TextButton.icon(
+            onPressed: _editingNameColor ? null : _editNameColor,
+            style: TextButton.styleFrom(foregroundColor: NeonAccountCard.cyan),
+            icon: const Icon(Icons.palette_outlined, size: 16),
+            label: const Text('لون الاسم'),
+          ),
+        ],
       ),
     );
   }
@@ -750,21 +687,6 @@ class _AccountMasthead extends StatelessWidget {
       );
 }
 
-class _AccountPortraitFallback extends StatelessWidget {
-  const _AccountPortraitFallback();
-
-  @override
-  Widget build(BuildContext context) => const DecoratedBox(
-        decoration: BoxDecoration(
-          gradient:
-              RadialGradient(colors: [Color(0xFF934D55), Color(0xFF46131C)]),
-        ),
-        child: Center(
-            child: Icon(Icons.person_outline,
-                size: 88, color: BurgundyTheme.rose)),
-      );
-}
-
 class _AccountBadge extends StatelessWidget {
   const _AccountBadge(
       {required this.icon, required this.label, required this.onTap});
@@ -780,19 +702,19 @@ class _AccountBadge extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
-            color: const Color(0xFF451B1B),
+            color: const Color(0xFF09121F),
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: BurgundyTheme.rose),
+            border: Border.all(color: NeonAccountCard.cyan),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, color: BurgundyTheme.rose, size: 17),
+            Icon(icon, color: NeonAccountCard.cyan, size: 17),
             const SizedBox(width: 5),
             Flexible(
                 child: Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
-                        color: BurgundyTheme.ink,
+                        color: NeonAccountCard.ink,
                         fontWeight: FontWeight.w700))),
           ]),
         ),
