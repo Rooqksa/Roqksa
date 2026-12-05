@@ -16,12 +16,14 @@ class ProfileIdentity extends StatelessWidget {
     this.role,
     this.vip,
     this.level,
+    this.vipFrameColor,
   });
 
   final int design;
   final String name;
   final String? id, photo, role;
   final int? vip, level;
+  final Color? vipFrameColor;
 
   static const gold = Color(0xFFF3CD8E);
 
@@ -58,7 +60,14 @@ class ProfileIdentity extends StatelessWidget {
     );
     final avatar = DecoratedBox(
       decoration: BoxDecoration(
-        border: Border.all(color: accent, width: official || royal ? 2 : 1.2),
+        border: Border.all(
+          color: vipFrameColor ?? accent,
+          width: vipFrameColor != null ? 3.5 : official || royal ? 2 : 1.2,
+        ),
+        boxShadow: [
+          if (vipFrameColor case final color?)
+            BoxShadow(color: color.withValues(alpha: .45), blurRadius: 12),
+        ],
         borderRadius: soft
             ? const BorderRadius.vertical(
                 top: Radius.circular(70),

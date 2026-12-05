@@ -73,6 +73,31 @@ service cloud.firestore {
 
     // Public profile contains only safe display fields; counters are server-owned.
     match /publicProfiles/{uid} {
+      function validVipLevel(level) {
+        return level is int && level >= 0 && level <= 17;
+      }
+
+      function changesVipLevel(next, previous) {
+        let changes = next.diff(previous).affectedKeys();
+        return changes.hasOnly(['vipLevel', 'vipFrameEquipped'])
+          && validVipLevel(next.vipLevel)
+          && (next.vipLevel == 0
+            ? next.vipFrameEquipped == false
+            : !changes.hasAny(['vipFrameEquipped']));
+      }
+
+      function changesVipFrame(next, previous) {
+        let level = previous.get('vipLevel', 0);
+        return next.diff(previous).affectedKeys().hasOnly(['vipFrameEquipped'])
+          && next.vipFrameEquipped is bool
+          && (!next.vipFrameEquipped || (validVipLevel(level) && level > 0));
+      }
+
+      allow update: if isAppOwner()
+        && changesVipLevel(request.resource.data, resource.data);
+      allow update: if isSelf(uid)
+        && changesVipFrame(request.resource.data, resource.data);
+
       allow read: if signedIn();
       allow create: if isSelf(uid)
         && request.resource.data.keys().hasOnly([
@@ -156,6 +181,18 @@ service cloud.firestore {
       allow create: if isAppOwner()
         && exists(/databases/$(database)/documents/publicProfiles/$(uid))
         && validAward();
+    }
+
+    match /vipColors/{level} {
+      function validLevel() {
+        return level.matches('^([1-9]|1[0-7])$');
+      }
+
+      allow get: if signedIn() && validLevel();
+      allow create, update: if isAppOwner() && validLevel()
+        && request.resource.data.keys().hasOnly(['rgb'])
+        && request.resource.data.rgb is int
+        && request.resource.data.rgb >= 0 && request.resource.data.rgb <= 16777215;
     }
 
     match /appConfig/marketplace {
