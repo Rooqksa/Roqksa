@@ -11,6 +11,7 @@ import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_march_formation.dart';
 import '../widgets/tribe_march_path.dart';
+import 'tribe_city_sections.dart';
 import 'tribe_screen.dart';
 
 class TribeWorldScreen extends StatefulWidget {
@@ -239,16 +240,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(
-        title: const Text('خريطة العالم'),
-        actions: [
-          IconButton(
-            tooltip: 'العودة إلى قلعتك',
-            icon: const Icon(Icons.center_focus_strong_outlined),
-            onPressed: _focusHome,
-          ),
-        ],
-      ),
       body: StreamBuilder<WorldCastle?>(
         stream: _home,
         builder: (context, home) => StreamBuilder<List<WorldCastle>>(
@@ -355,26 +346,30 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     ),
   );
 
-  Widget _selector(List<WorldCastle> castles) => SizedBox(
-    height: 56,
-    child: ListView.separated(
-      scrollDirection: Axis.horizontal,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      itemCount: castles.length,
-      separatorBuilder: (_, index) => const SizedBox(width: 8),
-      itemBuilder: (_, index) {
-        final entry = castles[index];
-        return ChoiceChip(
-          label: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 180),
-            child: Text(entry.name, overflow: TextOverflow.ellipsis),
-          ),
-          selected: entry.id == _selectedId,
-          onSelected: (_) => _select(entry, focus: true),
-        );
-      },
-    ),
-  );
+  Widget _selector(List<WorldCastle> castles, {required VoidCallback onPick}) =>
+      SizedBox(
+        height: 56,
+        child: ListView.separated(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          itemCount: castles.length,
+          separatorBuilder: (_, index) => const SizedBox(width: 8),
+          itemBuilder: (_, index) {
+            final entry = castles[index];
+            return ChoiceChip(
+              label: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 180),
+                child: Text(entry.name, overflow: TextOverflow.ellipsis),
+              ),
+              selected: entry.id == _selectedId,
+              onSelected: (_) {
+                onPick();
+                _select(entry, focus: true);
+              },
+            );
+          },
+        ),
+      );
 
   Widget _actions(
     WorldCastle castle, {
@@ -671,66 +666,214 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             ),
           ),
           Positioned(
-            top: 8,
-            left: 12,
-            right: 12,
-            child: StreamBuilder<TribeCity?>(
-              stream: _city,
-              builder: (context, snapshot) {
-                final stock = snapshot.data?.stock;
-                if (stock == null) return const SizedBox.shrink();
-                return Card(
-                  color: const Color(0xEA172218),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 8,
-                    ),
-                    child: Wrap(
-                      alignment: WrapAlignment.spaceEvenly,
-                      spacing: 14,
-                      runSpacing: 4,
-                      children: [
-                        Text('غذاء ${stock.food}'),
-                        Text('خشب ${stock.wood}'),
-                        Text('حجر ${stock.stone}'),
-                      ],
-                    ),
+            top: 0,
+            left: 10,
+            right: 10,
+            child: SafeArea(
+              bottom: false,
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      _mapButton(
+                        'رجوع',
+                        Icons.arrow_forward,
+                        () => Navigator.maybePop(context),
+                      ),
+                      Expanded(
+                        child: Center(
+                          child: DecoratedBox(
+                            decoration: _royalPanel,
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 18,
+                                vertical: 9,
+                              ),
+                              child: Text('خريطة العالم', style: _royalText),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                );
-              },
+                  StreamBuilder<TribeCity?>(
+                    stream: _city,
+                    builder: (context, snapshot) =>
+                        _resources(snapshot.data?.stock),
+                  ),
+                ],
+              ),
             ),
           ),
           Positioned(
-            bottom: 78 + MediaQuery.paddingOf(context).bottom,
-            right: 12,
+            left: MediaQuery.paddingOf(context).left + 10,
+            top: MediaQuery.paddingOf(context).top + 122,
+            bottom: 12,
+            width: 78,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: SingleChildScrollView(
+                child: Material(
+                  color: const Color(0xFF073322),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: const BorderSide(color: Color(0xFFC89D4D)),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _shortcut(CitySection.market, 'market'),
+                      _shortcut(CitySection.missions, 'missions'),
+                      _shortcut(CitySection.events, 'events'),
+                      _shortcut(CitySection.inventory, 'inventory'),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: MediaQuery.paddingOf(context).right + 10,
+            bottom: 10 + MediaQuery.paddingOf(context).bottom,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                _mapButton('تكبير', Icons.add, () => _zoom(1.25)),
+                _mapButton('تصغير', Icons.remove, () => _zoom(0.8)),
+                _mapButton(
+                  'العودة إلى قلعتك',
+                  Icons.center_focus_strong,
+                  _focusHome,
+                ),
+                if (nearby.length > 1)
+                  _mapButton('قلاع القبائل', Icons.castle_outlined, () {
+                    showModalBottomSheet<void>(
+                      context: context,
+                      builder: (context) => SafeArea(
+                        child: _selector(
+                          nearby,
+                          onPick: () => Navigator.pop(context),
+                        ),
+                      ),
+                    );
+                  }),
+              ],
+            ),
+          ),
+          Positioned(
+            bottom: 12 + MediaQuery.paddingOf(context).bottom,
+            left: 10,
             child: ValueListenableBuilder(
               valueListenable: _clock,
               builder: (context, now, _) =>
                   _cameraControl(castles, routes, now),
             ),
           ),
-          Positioned(
-            bottom: 8 + MediaQuery.paddingOf(context).bottom,
-            right: 8,
-            left: 8,
-            child: Card(
-              color: const Color(0xEA172218),
-              child: nearby.length > 1
-                  ? _selector(nearby)
-                  : const Padding(
-                      padding: EdgeInsets.all(10),
-                      child: Text(
-                        'لا تظهر قلاع أخرى حاليًا. تظهر عند انضمام قادة القبائل.',
-                        textAlign: TextAlign.center,
-                      ),
-                    ),
-            ),
-          ),
         ],
       );
     },
   );
+
+  static final _royalPanel = BoxDecoration(
+    color: const Color(0xFF073322),
+    borderRadius: BorderRadius.circular(14),
+    border: Border.all(color: const Color(0xFFC89D4D)),
+  );
+
+  static const _royalText = TextStyle(
+    color: Color(0xFFFFE9B3),
+    fontWeight: FontWeight.w700,
+  );
+
+  Widget _art(String name, {required double size}) => Image.asset(
+    'assets/tribes/world-hud-$name.webp',
+    width: size,
+    height: size,
+    fit: BoxFit.contain,
+    excludeFromSemantics: true,
+  );
+
+  Widget _resources(CityStock? stock) => DecoratedBox(
+    decoration: _royalPanel,
+    child: Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
+      child: Row(
+        children: [
+          _resource('قمح', 'wheat', stock?.food),
+          _resource('خشب', 'wood', stock?.wood),
+          _resource('حجر', 'stone', stock?.stone),
+        ],
+      ),
+    ),
+  );
+
+  Widget _resource(String label, String art, int? amount) => Expanded(
+    child: Row(
+      children: [
+        _art(art, size: 37),
+        Expanded(
+          child: Column(
+            children: [
+              Text(label, style: _royalText, maxLines: 1),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(amount?.toString() ?? '—', style: _royalText),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _shortcut(CitySection section, String art) => InkWell(
+    onTap: () => Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (sectionContext) => TribeCitySectionScreen(
+          tribeId: widget.tribeId,
+          isLeader: widget.canCommand,
+          section: section,
+          onOpenWorld: () => Navigator.pop(sectionContext),
+        ),
+      ),
+    ),
+    child: SizedBox(
+      width: double.infinity,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 3),
+        child: Column(
+          children: [
+            _art(art, size: 49),
+            Text(section.label, style: _royalText, maxLines: 1),
+          ],
+        ),
+      ),
+    ),
+  );
+
+  Widget _mapButton(String label, IconData icon, VoidCallback onPressed) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: DecoratedBox(
+          decoration: _royalPanel,
+          child: IconButton(
+            tooltip: label,
+            icon: Icon(icon, color: _royalText.color),
+            onPressed: onPressed,
+          ),
+        ),
+      );
+
+  void _zoom(double factor) {
+    final viewport = _viewport;
+    if (viewport == null) return;
+    final point = _transform.toScene(viewport.center(Offset.zero));
+    final scale = _transform.value.getMaxScaleOnAxis();
+    _stopFollowing();
+    _focus(point, scale: (scale * factor).clamp(.32, 3.0).toDouble());
+  }
 
   Widget _cameraControl(
     List<WorldCastle> castles,
