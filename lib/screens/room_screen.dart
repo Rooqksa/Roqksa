@@ -16,7 +16,8 @@ import '../services/friends_service.dart';
 import '../services/last_chair_service.dart';
 import '../services/mic_style_service.dart';
 import '../widgets/mic_seat_style.dart';
-import '../services/room_carrom_service.dart';
+import '../games/room_game_round.dart';
+import '../services/room_game_service.dart';
 import '../services/room_service.dart';
 import '../services/room_gift_service.dart';
 import '../widgets/room_gift_ranking.dart';
@@ -29,7 +30,7 @@ import '../widgets/room_title_card.dart';
 import '../widgets/room_tribe_badge.dart';
 import '../widgets/room_appearance.dart';
 import '../services/room_appearance_service.dart';
-import 'room_carrom_screen.dart';
+import 'room_game_screen.dart';
 import 'room_appearance_screen.dart';
 import 'public_profile_screen.dart';
 import 'game_screen.dart';
@@ -111,8 +112,12 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
-  late final _carrom = RoomCarromService(_roomDocumentId);
-  late final _carromTable = _carrom.watch();
+  late final _roomGames = {
+    for (final game in RoomGame.values) game: RoomGameService(_roomDocumentId, game),
+  };
+  late final _gameTables = {
+    for (final entry in _roomGames.entries) entry.key: entry.value.watch(),
+  };
 
   late final _lastChair = LastChairService(_roomDocumentId);
   late final _lastChairOwner = _currentUser?.getIdTokenResult();
@@ -980,20 +985,37 @@ class _RoomScreenState extends State<RoomScreen> {
           Positioned(
             left: 8,
             top: MediaQuery.paddingOf(context).top + 76,
-            child: StreamBuilder<DocumentSnapshot<CarromData>>(
-              stream: _carromTable,
-              builder: (context, snapshot) {
-                final table = snapshot.data?.data();
-                if (!RoomCarromService.available(table)) return const SizedBox.shrink();
-                final count = RoomCarromService.players(table!).length;
-                return ActionChip(
-                  backgroundColor: const Color(0xEF57132D),
-                  side: const BorderSide(color: Color(0xFFA9476A)),
-                  label: Text('كيرم · $count/4', style: const TextStyle(color: _cream)),
-                  avatar: const Icon(Icons.adjust_rounded, color: _cream, size: 17),
-                  onPressed: _openCarrom,
-                );
-              },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 150, maxWidth: 176),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    for (final game in RoomGame.values)
+                      StreamBuilder<DocumentSnapshot<RoomGameData>>(
+                        stream: _gameTables[game],
+                        builder: (context, snapshot) {
+                          final table = snapshot.data?.data();
+                          if (table == null || !RoomGameService.available(table)) {
+                            return const SizedBox.shrink();
+                          }
+                          final count = RoomGameService.players(table).length;
+                          final target = RoomGameService.target(table);
+                          return ActionChip(
+                            backgroundColor: const Color(0xEF57132D),
+                            side: const BorderSide(color: Color(0xFFA9476A)),
+                            label: Text('${game.title} · $count/$target',
+                              maxLines: 1, overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: _cream)),
+                            avatar: const Icon(Icons.visibility_outlined, color: _cream, size: 17),
+                            tooltip: 'مشاهدة ${game.title}',
+                            onPressed: () => unawaited(_openRoomGame(game, watchOnly: true)),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
       ]),
@@ -2292,8 +2314,8 @@ class _RoomScreenState extends State<RoomScreen> {
         (name: 'خيارات الروم', icon: Icons.tune_rounded, color: const Color(0xFF3C617F), action: _roomMenu),
         (name: 'مؤثرات الصوت', icon: Icons.graphic_eq_rounded, color: const Color(0xFF426C77), action: _showVoiceEffects),
       ];
-      const games = ['كيرم', 'لودو', 'جاكارو مجنونة', 'جاكارو عادية', 'كاندي', 'من سيربح المليون؟'];
-      const icons = [Icons.album_outlined, Icons.casino, Icons.bolt, Icons.style, Icons.icecream_outlined, Icons.emoji_events_outlined];
+      const games = RoomGame.values;
+      const icons = [Icons.album_outlined, Icons.casino, Icons.bolt, Icons.style, Icons.icecream_outlined, Icons.emoji_events_outlined, Icons.bubble_chart_outlined];
       return Directionality(
         textDirection: TextDirection.rtl,
         child: SafeArea(child: ConstrainedBox(
@@ -2334,13 +2356,13 @@ class _RoomScreenState extends State<RoomScreen> {
                         : _toolTile('الكرسي الأخير', Icons.chair_alt_outlined,
                             const Color(0xFF6D2238), () => run(_openLastChair)),
                   ),
-                for (var i = 0; i < games.length; i++)
-                  _toolTile(games[i], icons[i], actions[i % actions.length].color, () {
-                    if (i == 0 && _hasSharedChat) {
-                      run(() => unawaited(_openCarrom()));
+                for (var i = 0; i < (_hasSharedChat ? games.length : games.length - 1); i++)
+                  _toolTile(games[i].title, icons[i], actions[i % actions.length].color, () {
+                    if (_hasSharedChat) {
+                      run(() => unawaited(_openRoomGame(games[i])));
                       return;
                     }
-                    final page = GameScreen(gameName: games[i], gameIndex: i);
+                    final page = GameScreen(gameName: games[i].title, gameIndex: i);
                     run(() {
                       final browse = widget.onBrowse;
                       if (browse != null) {
@@ -2358,11 +2380,11 @@ class _RoomScreenState extends State<RoomScreen> {
     },
   );
 
-  Future<void> _openCarrom() async {
+  Future<void> _openRoomGame(RoomGame game, {bool watchOnly = false}) async {
     await _joinRoomPresence();
     if (!mounted || _kicked) return;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => RoomCarromScreen(service: _carrom)),
+      MaterialPageRoute(builder: (_) => RoomGameScreen(service: _roomGames[game]!, watchOnly: watchOnly)),
     );
   }
 

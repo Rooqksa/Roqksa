@@ -877,7 +877,13 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time;
       }
 
-      match /carrom/live {
+      match /{gameCollection}/{gameId} {
+        function validGame() {
+          return (gameCollection == 'carrom' && gameId == 'live')
+            || (gameCollection == 'roomGames'
+              && gameId in ['ludo', 'jackarooWild', 'jackaroo', 'candy', 'quiz', 'bubbles']);
+        }
+
         function members(seats) {
           return [seats.s0, seats.s1, seats.s2, seats.s3].removeAll(['']);
         }
@@ -890,31 +896,72 @@ service cloud.firestore {
             && get(participant).data.lastSeenAt > request.time - duration.value(100, 's');
         }
 
+        function chosenTarget(game) {
+          return game.get('target', 2);
+        }
+
         function initialLobby(next) {
-          return next.keys().hasOnly(['id', 'owner', 'phase', 'seats', 'shots', 'updatedAt'])
+          return next.keys().hasOnly(['id', 'owner', 'phase', 'target', 'seats', 'shots', 'updatedAt'])
             && next.id is string && next.id.matches('^[A-Za-z0-9]{20}$')
             && next.owner == request.auth.uid && next.phase == 'lobby'
+            && chosenTarget(next) == 2
             && next.seats == {'s0': '', 's1': '', 's2': '', 's3': ''}
             && next.shots == [] && next.updatedAt == request.time;
         }
 
+        function phaseMatchesSeats(next) {
+          let count = members(next.seats).size();
+          let target = chosenTarget(next);
+          return count <= target && next.phase == (count == target ? 'playing' : 'lobby');
+        }
+
+        function canChangeSeat(next, old) {
+          return old.phase == 'lobby'
+            && next.diff(old).affectedKeys().hasOnly(['seats', 'phase', 'updatedAt'])
+            && phaseMatchesSeats(next);
+        }
+
         function changesSeat(next, old, slot) {
           let uid = request.auth.uid;
-          return old.phase == 'lobby'
-            && next.diff(old).affectedKeys().hasOnly(['seats', 'updatedAt'])
-            && next.seats.diff(old.seats).affectedKeys().hasOnly([slot])
+          return next.seats.diff(old.seats).affectedKeys().hasOnly([slot])
             && ((old.seats[slot] == '' && next.seats[slot] == uid && !(uid in members(old.seats)))
               || (old.seats[slot] == uid && next.seats[slot] == ''));
         }
 
-        function changesPhase(next, old) {
+        function movesSeat(next, old, to) {
           let uid = request.auth.uid;
-          let players = members(old.seats);
+          let from = old.seats.s0 == uid ? 's0' : old.seats.s1 == uid ? 's1'
+            : old.seats.s2 == uid ? 's2' : old.seats.s3 == uid ? 's3' : '';
+          return from != '' && old.seats[to] == ''
+            && next.seats[to] == uid && next.seats[from] == ''
+            && next.seats.diff(old.seats).affectedKeys().hasOnly([to, from]);
+        }
+
+        function choosesTarget(next, old) {
+          return old.phase == 'lobby' && old.owner == request.auth.uid
+            && next.diff(old).affectedKeys().hasOnly(['target', 'phase', 'updatedAt'])
+            && next.target is int && next.target >= 2 && next.target <= 4
+            && next.target != chosenTarget(old) && phaseMatchesSeats(next);
+        }
+
+        function closes(next, old) {
+          let uid = request.auth.uid;
           return next.diff(old).affectedKeys().hasOnly(['phase', 'updatedAt'])
-            && ((old.phase == 'lobby' && next.phase == 'playing'
-                  && players.size() >= 2 && uid in players)
-              || (next.phase == 'closed'
-                  && (uid in players || (old.phase == 'lobby' && uid == old.owner))));
+            && next.phase == 'closed'
+            && (uid in members(old.seats) || (old.phase == 'lobby' && uid == old.owner));
+        }
+
+        function validAction(shot) {
+          return gameCollection == 'carrom'
+            ? (shot.keys().hasOnly(['x', 'dx', 'dy'])
+              && shot.x is int && shot.x >= 48 && shot.x <= 272
+              && shot.dx is int && shot.dx >= -72 && shot.dx <= 72
+              && shot.dy is int && shot.dy <= -5 && shot.dy >= -72)
+            : (gameId == 'quiz'
+              ? (shot.keys().hasOnly(['answer']) && shot.answer is int && shot.answer >= 0 && shot.answer < 4)
+              : (gameId in ['candy', 'bubbles']
+                ? (shot.keys().hasOnly(['choice']) && shot.choice is int && shot.choice >= 0 && shot.choice < 6)
+                : shot == {'play': 1}));
         }
 
         function sendsShot(next, old) {
@@ -922,33 +969,46 @@ service cloud.firestore {
           let shot = next.shots[index];
           let players = members(old.seats);
           let deadline = old.updatedAt + duration.value(30, 's');
+          let pass = gameCollection == 'carrom' ? {'x': 0, 'dx': 0, 'dy': 0} : {'pass': 1};
           return old.phase == 'playing' && index < 120 && players.size() >= 2
             && request.auth.uid in players
             && next.diff(old).affectedKeys().hasOnly(['shots', 'updatedAt'])
             && next.shots == old.shots.concat([shot])
-            && shot.keys().hasOnly(['x', 'dx', 'dy'])
-            && ((shot == {'x': 0, 'dx': 0, 'dy': 0} && request.time >= deadline)
+            && ((shot == pass && request.time >= deadline)
                 || (request.time < deadline && request.auth.uid == players[index % players.size()]
-                  && shot.x is int && shot.x >= 48 && shot.x <= 272
-                  && shot.dx is int && shot.dx >= -72 && shot.dx <= 72
-                  && shot.dy is int && shot.dy <= -5 && shot.dy >= -72));
+                  && validAction(shot)));
         }
 
-        allow get: if canReadRoom(roomId) && notKicked();
-        allow create: if roomPlayer() && initialLobby(request.resource.data);
-        allow update: if roomPlayer()
+        allow get: if validGame() && canReadRoom(roomId) && notKicked();
+        allow create: if validGame() && roomPlayer() && initialLobby(request.resource.data);
+        allow update: if validGame() && roomPlayer()
           && request.resource.data.updatedAt == request.time
           && ((initialLobby(request.resource.data) && request.resource.data.id != resource.data.id
                 && (resource.data.phase == 'closed'
                     || resource.data.updatedAt <= request.time - duration.value(10, 'm')))
             || (resource.data.phase != 'closed'
                 && resource.data.updatedAt > request.time - duration.value(10, 'm')
-                && (changesSeat(request.resource.data, resource.data, 's0')
-                    || changesSeat(request.resource.data, resource.data, 's1')
-                    || changesSeat(request.resource.data, resource.data, 's2')
-                    || changesSeat(request.resource.data, resource.data, 's3')
-                    || changesPhase(request.resource.data, resource.data)
-                    || sendsShot(request.resource.data, resource.data))));
+                && (choosesTarget(request.resource.data, resource.data)
+                  || closes(request.resource.data, resource.data)
+                  || (canChangeSeat(request.resource.data, resource.data)
+                    && (changesSeat(request.resource.data, resource.data, 's0')
+                      || changesSeat(request.resource.data, resource.data, 's1')
+                      || changesSeat(request.resource.data, resource.data, 's2')
+                      || changesSeat(request.resource.data, resource.data, 's3')
+                      || movesSeat(request.resource.data, resource.data, 's0')
+                      || movesSeat(request.resource.data, resource.data, 's1')
+                      || movesSeat(request.resource.data, resource.data, 's2')
+                      || movesSeat(request.resource.data, resource.data, 's3')))
+                  || sendsShot(request.resource.data, resource.data))));
+
+        match /viewers/{viewer} {
+          allow list: if validGame() && canReadRoom(roomId) && notKicked();
+          allow create, update: if validGame() && isSelf(viewer) && canReadRoom(roomId)
+            && notKicked() && request.resource.data.keys().hasOnly(['matchId', 'seenAt'])
+            && request.resource.data.matchId ==
+              get(/databases/$(database)/documents/rooms/$(roomId)/$(gameCollection)/$(gameId)).data.id
+            && request.resource.data.seenAt == request.time;
+        }
       }
 
       function chairPath() {

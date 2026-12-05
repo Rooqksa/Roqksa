@@ -1689,7 +1689,7 @@ test('Last Chair is owner-assigned and enforces timed rounds, queue order and on
 });
 
 
-test('room carrom admits four uninvited seats, requires two to start, and validates shared turns', async () => {
+test('room games allow spectators and automatically start at the selected player count', async () => {
   const roomId = 'carrom-test';
   const alice = testEnv.authenticatedContext('carromA').firestore();
   const bob = testEnv.authenticatedContext('carromB').firestore();
@@ -1707,27 +1707,43 @@ test('room carrom admits four uninvited seats, requires two to start, and valida
   });
 
   const lobby = {
-    id: 'N'.repeat(20), owner: 'carromA', phase: 'lobby',
+    id: 'N'.repeat(20), owner: 'carromA', phase: 'lobby', target: 2,
     seats: {s0: '', s1: '', s2: '', s3: ''}, shots: [], updatedAt: serverTimestamp(),
   };
-  const sit = (db, seat, uid) => updateDoc(table(db), {
-    ['seats.' + seat]: uid, updatedAt: serverTimestamp(),
+  const update = (db, values) => updateDoc(table(db), {
+    ...values, updatedAt: serverTimestamp(),
   });
-  const start = (db) => updateDoc(table(db), {phase: 'playing', updatedAt: serverTimestamp()});
+  const sit = (db, seat, uid, phase = 'lobby') => update(db, {
+    ['seats.' + seat]: uid, phase,
+  });
+  const viewer = (db, uid) => doc(db, 'rooms', roomId, 'carrom', 'live', 'viewers', uid);
+  const seen = {matchId: lobby.id, seenAt: serverTimestamp()};
   await assertFails(setDoc(table(outsider), {...lobby, owner: 'carromX'}));
   await assertSucceeds(setDoc(table(alice), lobby));
   await assertFails(getDoc(table(outsider)));
   await assertSucceeds(getDoc(table(bob)));
-  await assertSucceeds(sit(alice, 's1', 'carromA'));
-  await assertFails(sit(alice, 's0', 'carromA'));
-  await assertFails(start(alice));
+  await assertSucceeds(setDoc(viewer(chris, 'carromC'), seen));
+  await assertFails(setDoc(viewer(chris, 'carromB'), seen));
+  await assertFails(setDoc(viewer(outsider, 'carromX'), seen));
+  await assertSucceeds(update(alice, {target: 4}));
+  await assertFails(update(bob, {target: 3}));
+  await assertSucceeds(sit(alice, 's0', 'carromA'));
+  await assertFails(sit(alice, 's1', 'carromA'));
+  await assertSucceeds(update(alice, {'seats.s0': '', 'seats.s1': 'carromA'}));
+  await assertFails(update(alice, {phase: 'playing'}));
   await assertFails(sit(bob, 's1', 'carromB'));
   await assertSucceeds(sit(bob, 's3', 'carromB'));
   await assertSucceeds(sit(chris, 's0', 'carromC'));
-  await assertSucceeds(sit(dana, 's2', 'carromD'));
-  await assertSucceeds(sit(chris, 's0', ''));
-  await assertSucceeds(sit(dana, 's2', ''));
-  await assertSucceeds(start(bob));
+  await assertFails(sit(dana, 's2', 'carromD'));
+  await assertSucceeds(sit(dana, 's2', 'carromD', 'playing'));
+  await assertFails(sit(chris, 's0', ''));
+
+  await assertSucceeds(update(alice, {phase: 'closed'}));
+  await assertSucceeds(setDoc(table(alice), {...lobby, id: 'O'.repeat(20)}));
+  await assertSucceeds(sit(alice, 's1', 'carromA'));
+  await assertFails(sit(bob, 's3', 'carromB'));
+  await assertSucceeds(sit(bob, 's3', 'carromB', 'playing'));
+  await assertSucceeds(getDoc(table(chris)));
   await assertFails(sit(chris, 's0', 'carromC'));
 
   const shot = {x: 160, dx: 15, dy: -64};
@@ -1749,4 +1765,21 @@ test('room carrom admits four uninvited seats, requires two to start, and valida
   await assertFails(updateDoc(table(chris), {phase: 'closed', updatedAt: serverTimestamp()}));
   await assertSucceeds(updateDoc(table(bob), {phase: 'closed', updatedAt: serverTimestamp()}));
   await assertSucceeds(setDoc(table(bob), {...lobby, id: 'P'.repeat(20), owner: 'carromB'}));
+
+  const match = (db, game) => doc(db, 'rooms', roomId, 'roomGames', game);
+  const changeGame = (db, game, values) => updateDoc(match(db, game), {
+    ...values, updatedAt: serverTimestamp(),
+  });
+  for (const game of ['ludo', 'jackarooWild', 'jackaroo', 'candy', 'quiz', 'bubbles']) {
+    await assertSucceeds(setDoc(match(alice, game), lobby));
+    await assertSucceeds(getDoc(match(chris, game)));
+    await assertFails(getDoc(match(outsider, game)));
+  }
+  await assertFails(setDoc(match(alice, 'unknown'), lobby));
+  await assertSucceeds(changeGame(alice, 'candy', {'seats.s0': 'carromA'}));
+  await assertSucceeds(changeGame(bob, 'candy', {'seats.s2': 'carromB', phase: 'playing'}));
+  await assertFails(changeGame(chris, 'candy', {shots: [{choice: 0}]}));
+  await assertFails(changeGame(alice, 'candy', {shots: [{choice: 6}]}));
+  await assertSucceeds(changeGame(alice, 'candy', {shots: [{choice: 5}]}));
+
 });

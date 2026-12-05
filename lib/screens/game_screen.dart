@@ -3,6 +3,8 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 
+import '../games/room_game_round.dart';
+
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, required this.gameName, required this.gameIndex});
   final String gameName;
@@ -16,13 +18,7 @@ class _GameScreenState extends State<GameScreen> {
   final random = Random();
   int score = 0, turn = 0, dice = 1, a = 0, b = 0, power = 50, question = 0;
   String message = 'ابدأ اللعب واستمتع!';
-  static const quiz = [
-    ('ما عاصمة المملكة العربية السعودية؟', ['جدة','الرياض','مكة','الدمام'], 1),
-    ('كم عدد أيام السنة الكبيسة؟', ['364','365','366','367'], 2),
-    ('ما الكوكب الأحمر؟', ['الزهرة','المشتري','المريخ','زحل'], 2),
-    ('كم ضلعاً للمثلث؟', ['2','3','4','5'], 1),
-    ('ما أكبر محيط في العالم؟', ['الأطلسي','الهندي','المتجمد','الهادئ'], 3),
-  ];
+  static const quiz = roomQuizQuestions;
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
