@@ -3,18 +3,16 @@ import 'package:firebase_auth/firebase_auth.dart';
 
 /// Firestore-backed profile visit tracking.
 class ProfileVisitService {
-  ProfileVisitService({
-    FirebaseFirestore? firestore,
-    FirebaseAuth? auth,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
-        _auth = auth ?? FirebaseAuth.instance;
+  ProfileVisitService({FirebaseFirestore? firestore, FirebaseAuth? auth})
+    : _firestore = firestore ?? FirebaseFirestore.instance,
+      _auth = auth ?? FirebaseAuth.instance;
 
   final FirebaseFirestore _firestore;
   final FirebaseAuth _auth;
 
   /// Call when the signed-in user opens another member's public profile.
   /// A stable visitor document prevents duplicate rows; each visit refreshes
-  /// lastVisitedAt instead of creating unlimited records.
+  /// lastVisitedAt and increments the total instead of creating another row.
   Future<void> recordVisit(String ownerUid) async {
     final visitor = _auth.currentUser;
     if (visitor == null || ownerUid.isEmpty || visitor.uid == ownerUid) return;
@@ -29,6 +27,7 @@ class ProfileVisitService {
       'ownerId': ownerUid,
       'visitorId': visitor.uid,
       'lastVisitedAt': FieldValue.serverTimestamp(),
+      'visitCount': FieldValue.increment(1),
     }, SetOptions(merge: true));
   }
 

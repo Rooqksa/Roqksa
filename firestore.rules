@@ -100,23 +100,28 @@ service cloud.firestore {
     // Friendship records are trusted-server managed. Clients cannot grant
     // themselves friend status by writing an "accepted" relationship.
     // Profile visits: each signed-in visitor has one document per profile.
-    // Only the visitor can create/update their own visit timestamp; only the
+    // Only the visitor can record their own visits; only the
     // profile owner can read the visitor list. Clients cannot delete records.
     match /profileVisits/{ownerUid}/visitors/{visitorUid} {
       allow read: if isSelf(ownerUid);
       allow create: if signedIn()
         && request.auth.uid == visitorUid
         && ownerUid != visitorUid
-        && request.resource.data.keys().hasOnly(['ownerId', 'visitorId', 'lastVisitedAt'])
+        && request.resource.data.keys().hasOnly(['ownerId', 'visitorId', 'lastVisitedAt', 'visitCount'])
         && request.resource.data.ownerId == ownerUid
         && request.resource.data.visitorId == request.auth.uid
+        && request.resource.data.get('visitCount', 1) is int
+        && request.resource.data.get('visitCount', 1) == 1
         && request.resource.data.lastVisitedAt == request.time;
       allow update: if signedIn()
         && request.auth.uid == visitorUid
         && ownerUid != visitorUid
         && resource.data.ownerId == ownerUid
         && resource.data.visitorId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastVisitedAt'])
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastVisitedAt', 'visitCount'])
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['visitCount'])
+          || (request.resource.data.visitCount is int
+            && request.resource.data.visitCount == resource.data.get('visitCount', 0) + 1))
         && request.resource.data.lastVisitedAt == request.time;
       allow delete: if false;
     }

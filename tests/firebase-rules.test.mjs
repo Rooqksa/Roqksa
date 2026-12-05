@@ -15,6 +15,7 @@ import {
   getCountFromServer,
   getDoc,
   getDocs,
+  increment,
   limit,
   query,
   setDoc,
@@ -86,6 +87,43 @@ test('users can create only their own profile with the allowed fields', async ()
   await assertFails(updateDoc(doc(db, 'publicProfiles/alice'), {
     giftsCount: 500,
   }));
+});
+
+test('profile visit counts increment per visitor and remain private to the profile owner', async () => {
+  const owner = testEnv.authenticatedContext('visitedProfile').firestore();
+  const visitor = testEnv.authenticatedContext('returningVisitor').firestore();
+  const stranger = testEnv.authenticatedContext('unrelatedVisitor').firestore();
+  const path = 'profileVisits/visitedProfile/visitors/returningVisitor';
+  const ownVisit = doc(visitor, path);
+  const visit = {
+    ownerId: 'visitedProfile',
+    visitorId: 'returningVisitor',
+    lastVisitedAt: serverTimestamp(),
+  };
+
+  await assertSucceeds(setDoc(ownVisit, visit));
+  assert.equal((await getDoc(doc(owner, path))).data().visitCount, undefined);
+  await assertFails(getDoc(ownVisit));
+  await assertFails(getDocs(collection(stranger, 'profileVisits/visitedProfile/visitors')));
+  await assertFails(setDoc(doc(stranger, path), {...visit, visitCount: 1}, {merge: true}));
+  await assertFails(setDoc(ownVisit, {...visit, visitCount: 8}, {merge: true}));
+
+  await assertSucceeds(setDoc(ownVisit, {...visit, visitCount: increment(1)}, {merge: true}));
+  await Promise.all([
+    assertSucceeds(setDoc(ownVisit, {...visit, visitCount: increment(1)}, {merge: true})),
+    assertSucceeds(setDoc(ownVisit, {...visit, visitCount: increment(1)}, {merge: true})),
+  ]);
+  // An older client may update the timestamp without changing the count.
+  await assertSucceeds(setDoc(ownVisit, visit, {merge: true}));
+  await assertFails(updateDoc(ownVisit, {visitCount: deleteField(), lastVisitedAt: serverTimestamp()}));
+  assert.equal((await getDoc(doc(owner, path))).data().visitCount, 3);
+
+  const newPath = 'profileVisits/secondProfile/visitors/returningVisitor';
+  const newVisit = {...visit, ownerId: 'secondProfile', visitCount: increment(1)};
+  await assertFails(setDoc(doc(visitor, newPath), {...newVisit, visitCount: 2}));
+  await assertSucceeds(setDoc(doc(visitor, newPath), newVisit));
+  const secondOwner = testEnv.authenticatedContext('secondProfile').firestore();
+  assert.equal((await getDoc(doc(secondOwner, newPath))).data().visitCount, 1);
 });
 
 test('conversation data and messages are limited to members', async () => {
