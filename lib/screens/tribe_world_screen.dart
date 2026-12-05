@@ -9,6 +9,7 @@ import 'package:flutter/scheduler.dart';
 
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
+import '../widgets/tribe_map_viewport.dart';
 import '../widgets/tribe_march_formation.dart';
 import '../widgets/tribe_march_path.dart';
 import 'tribe_city_sections.dart';
@@ -80,21 +81,23 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   Size? _viewport;
   String? _selectedId;
 
-  void _focus(Offset point, {double scale = 1}) {
+  void _focus(Offset point, {double scale = 1, double? rotation}) {
     final viewport = _viewport;
     if (viewport == null) return;
-    _transform.value = Matrix4.diagonal3Values(scale, scale, 1)
-      ..setTranslationRaw(
-        viewport.width / 2 - point.dx * scale,
-        viewport.height / 2 - point.dy * scale,
-        0,
-      );
+    _transform.value = tribeMapTransform(
+      worldPoint: point,
+      screenPoint: viewport.center(Offset.zero),
+      scale: scale,
+      rotation: rotation ?? tribeMapRotation(_transform.value),
+    );
   }
 
   void _focusHome() {
     _stopFollowing();
+    if (_selectedId != null) setState(() => _selectedId = null);
     _focus(
       _locations[widget.tribeId] ?? Offset(_sceneSize / 2, _sceneSize / 2),
+      rotation: 0,
     );
   }
 
@@ -593,18 +596,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             _focusHome();
             return;
           }
-          final matrix = _transform.value.clone();
-          final scale = matrix.getMaxScaleOnAxis();
-          final shift =
-              viewport.center(Offset.zero) -
-              previousViewport.center(Offset.zero) -
-              ((origin ?? Offset.zero) - (previousHome ?? Offset.zero)) * scale;
-          matrix.setTranslationRaw(
-            matrix.entry(0, 3) + shift.dx,
-            matrix.entry(1, 3) + shift.dy,
-            0,
+          final point = _transform.toScene(
+            previousViewport.center(Offset.zero),
           );
-          _transform.value = matrix;
+          _focus(
+            point + (origin ?? Offset.zero) - (previousHome ?? Offset.zero),
+            scale: _transform.value.getMaxScaleOnAxis(),
+          );
         });
       }
       final routes = {...attacks, if (march != null) widget.tribeId: march};
@@ -622,12 +620,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         fit: StackFit.expand,
         children: [
           _WorldTerrain(transform: _transform, tileSize: _terrainRepeat),
-          InteractiveViewer(
-            transformationController: _transform,
-            boundaryMargin: const EdgeInsets.all(double.infinity),
-            minScale: .32,
-            maxScale: 3,
-            constrained: false,
+          TribeMapViewport(
+            transform: _transform,
+            sceneSize: _sceneSize,
             onInteractionStart: (_) => _stopFollowing(),
             child: SizedBox.square(
               dimension: _sceneSize,
@@ -741,11 +736,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
               children: [
                 _mapButton('تكبير', Icons.add, () => _zoom(1.25)),
                 _mapButton('تصغير', Icons.remove, () => _zoom(0.8)),
-                _mapButton(
-                  'العودة إلى قلعتك',
-                  Icons.center_focus_strong,
-                  _focusHome,
-                ),
                 if (nearby.length > 1)
                   _mapButton('قلاع القبائل', Icons.castle_outlined, () {
                     showModalBottomSheet<void>(
@@ -762,7 +752,28 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             ),
           ),
           Positioned(
-            bottom: 12 + MediaQuery.paddingOf(context).bottom,
+            bottom: 10 + MediaQuery.paddingOf(context).bottom,
+            left: 0,
+            right: 0,
+            child: Center(
+              child: DecoratedBox(
+                decoration: _royalPanel,
+                child: IconButton(
+                  tooltip: 'العودة لقلعتي',
+                  onPressed: _focusHome,
+                  icon: Image.asset(
+                    'assets/tribes/world-castle-${widget.castle}.webp',
+                    width: 30,
+                    height: 30,
+                    fit: BoxFit.contain,
+                    excludeFromSemantics: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: 66 + MediaQuery.paddingOf(context).bottom,
             left: 10,
             child: ValueListenableBuilder(
               valueListenable: _clock,
@@ -872,7 +883,10 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     final point = _transform.toScene(viewport.center(Offset.zero));
     final scale = _transform.value.getMaxScaleOnAxis();
     _stopFollowing();
-    _focus(point, scale: (scale * factor).clamp(.32, 3.0).toDouble());
+    _focus(
+      point,
+      scale: (scale * factor).clamp(tribeMapMinScale, tribeMapMaxScale),
+    );
   }
 
   Widget _cameraControl(
@@ -1093,9 +1107,9 @@ class _TerrainPainter extends CustomPainter {
     if (shader == null) return;
     final viewport = Offset.zero & size;
     // Paint only the visible terrain. Mirroring matches the shared tile edges.
-    final visible = Rect.fromPoints(
-      transform.toScene(viewport.topLeft),
-      transform.toScene(viewport.bottomRight),
+    final visible = MatrixUtils.transformRect(
+      Matrix4.inverted(transform.value),
+      viewport,
     );
     canvas.save();
     canvas.clipRect(viewport);
