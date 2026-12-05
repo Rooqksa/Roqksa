@@ -1,4 +1,3 @@
-import 'farm_wheel_screen.dart';
 // ignore_for_file: deprecated_member_use
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -7,6 +6,8 @@ import 'package:flutter/material.dart';
 import '../services/mic_style_service.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
+import 'alliance_challenge_screen.dart';
+import 'farm_wheel_screen.dart';
 import 'room_appearance_screen.dart';
 
 class MicSubscriptionScreen extends StatefulWidget {
@@ -259,6 +260,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
           ),
           const Divider(),
           const RoomAppearanceControl(),
+          const AllianceVisibilityControl(),
           ListTile(
             leading: const Icon(Icons.casino_outlined),
             title: const Text('إدارة عجلة المزرعة'),

@@ -2,6 +2,7 @@ import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
 import { handleFarmWheel } from './farm-wheel.js';
 import { handleTribe } from './tribes.js';
+import { handleAlliance } from './alliances.js';
 const { RtcTokenBuilder, RtcRole } = agoraToken;
 const PROJECT_ID = "roqksa", TOKEN_TTL = 3600;
 const JWKS_URL = "https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com";
@@ -511,13 +512,22 @@ async function changeFriendship(actor, body, env, remove=false) {
   return remove?{success:true}:{status:body.accept?"accepted":"rejected"};
 }
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
-async function tribeStore(env) {
+async function tribeStore(env, transactional = false) {
   const prefix = `projects/${PROJECT_ID}/databases/(default)/documents`;
   const root = 'https://firestore.googleapis.com/v1/' + prefix;
   const headers = {authorization: 'Bearer ' + await firestoreAccessToken(env), 'content-type': 'application/json'};
+  let transaction;
+  if (transactional) {
+    const response = await fetch(root + ':beginTransaction', {
+      method: 'POST', headers, body: JSON.stringify({options: {readWrite: {}}}),
+    });
+    if (!response.ok) throw httpError('تعذر بدء حفظ تحدي الحلفاء.', 503);
+    ({transaction} = await response.json());
+  }
   return {
     async read(path) {
-      const response = await fetch(root + '/' + path, {headers});
+      const query = transaction ? '?transaction=' + encodeURIComponent(transaction) : '';
+      const response = await fetch(root + '/' + path + query, {headers});
       if (response.status === 404) return null;
       if (!response.ok) throw httpError('تعذر تحميل القبيلة.', 503);
       return response.json();
@@ -533,9 +543,19 @@ async function tribeStore(env) {
     remove(doc) {
       return {delete: doc.name, currentDocument: {updateTime: doc.updateTime}};
     },
+    async rollback() {
+      if (transaction) await fetch(root + ':rollback', {
+        method: 'POST', headers, body: JSON.stringify({transaction}),
+      });
+    },
     async commit(writes) {
-      const response = await fetch(root + ':commit', {method: 'POST', headers, body: JSON.stringify({writes})});
-      if (response.ok) return;
+      const response = await fetch(root + ':commit', {
+        method: 'POST', headers, body: JSON.stringify({writes, transaction}),
+      });
+      if (response.ok) {
+        transaction = undefined;
+        return;
+      }
       const body = await response.json().catch(() => ({}));
       if (['ALREADY_EXISTS', 'FAILED_PRECONDITION', 'ABORTED'].includes(body.error?.status)) {
         throw httpError('تغيّرت بيانات القبيلة. أعد المحاولة.', 409);
@@ -551,6 +571,8 @@ export default { async fetch(request,env) {
     "access-control-allow-headers":"authorization, content-type","access-control-max-age":"86400","vary":"Origin"}});
   if (request.method === "GET" && new URL(request.url).pathname === "/rtc/capabilities")
     return reply({listenerTokens:true},200,origin);
+  if (request.method === "GET" && new URL(request.url).pathname === "/alliances/capabilities")
+    return reply({allianceChallenges:true},200,origin);
   if(request.method!=="POST") return reply({error:"استخدم POST فقط."},405,origin);
   try {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
@@ -563,6 +585,27 @@ export default { async fetch(request,env) {
       const handler = action.startsWith('round-') ? handleFarmRounds : handleFarmWheel;
       const result = await handler(action, user, body, await farmWheelStore(env), isOwner);
       return reply(result, 200, origin);
+    }
+    if (path.startsWith('/alliances/')) {
+      const action = path.slice('/alliances/'.length);
+      const isOwner = user.roqksaOwner === true && user.sub === env.ROQKSA_OWNER_UID;
+      const store = await tribeStore(env, !['status', 'visibility', 'voice'].includes(action));
+      let result;
+      try {
+        result = await handleAlliance(action, user, body, store, isOwner);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
+      if (action !== 'voice') return reply(result, 200, origin);
+      if (!env.AGORA_APP_ID || !env.AGORA_APP_CERTIFICATE)
+        throw httpError('إعدادات Agora غير مكتملة.', 503);
+      const uid = await uidFor(user.sub);
+      const role = result.role === 'speaker' ? RtcRole.PUBLISHER : RtcRole.SUBSCRIBER;
+      const ttl = 180;
+      const token = RtcTokenBuilder.buildTokenWithUid(env.AGORA_APP_ID, env.AGORA_APP_CERTIFICATE,
+        result.channel, uid, role, ttl, ttl);
+      return reply({appId: env.AGORA_APP_ID, channelName: result.channel, role: result.role,
+        token, uid, expiresIn: ttl}, 200, origin);
     }
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
