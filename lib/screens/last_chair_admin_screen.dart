@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../services/last_chair_service.dart';
+import '../services/room_service.dart';
 
 class LastChairAdminScreen extends StatefulWidget {
   const LastChairAdminScreen({super.key});
@@ -78,7 +79,13 @@ class _LastChairAdminScreenState extends State<LastChairAdminScreen> {
       ),
     );
     if (mounted && selected != null) {
-      await _save(() => LastChairService(selected).assign(true, selected));
+      await _save(() async {
+        final roomId = RoomService.isRoomNumber(selected)
+            ? await RoomService().resolveRoomNumber(selected)
+            : selected;
+        if (roomId == null) throw StateError('معرّف الروم غير موجود');
+        await LastChairService(roomId).assign(true, selected);
+      });
     }
   }
 

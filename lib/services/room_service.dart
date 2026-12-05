@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
@@ -111,6 +113,70 @@ class RoomService {
     return 'roqksa_room_$hash';
   }
 
+  static final _roomNumberPattern = RegExp(r'^[1-9][0-9]{7}$');
+
+  static bool isRoomNumber(String value) => _roomNumberPattern.hasMatch(value);
+
+  CollectionReference<Map<String, dynamic>> get _roomNumbers =>
+      _firestore.collection('roomPublicIds');
+
+  Future<String?> resolveRoomNumber(String number) async {
+    if (!isRoomNumber(number)) return null;
+    final snapshot = await _roomNumbers.doc(number).get();
+    return snapshot.data()?['roomId'] as String?;
+  }
+
+  Future<String?> ensureRoomNumber(String roomId) {
+    final room = _firestore.collection('rooms').doc(roomId);
+    return _withRoomNumber<String>((transaction, number, reservation) async {
+      final data = (await transaction.get(room)).data();
+      if (data == null) return (done: true, value: null);
+      final existing = data['publicRoomId'];
+      if (existing is String && isRoomNumber(existing)) {
+        return (done: true, value: existing);
+      }
+      if (!await _roomNumberAvailable(transaction, reservation)) {
+        return (done: false, value: null);
+      }
+      transaction.set(reservation, {'roomId': roomId});
+      transaction.update(room, {'publicRoomId': number});
+      return (done: true, value: number);
+    });
+  }
+
+  Future<T?> _withRoomNumber<T>(
+    Future<({bool done, T? value})> Function(
+      Transaction transaction,
+      String number,
+      DocumentReference<Map<String, dynamic>> reservation,
+    )
+    allocate,
+  ) async {
+    final random = math.Random.secure();
+    for (var attempt = 0; attempt < 8; attempt++) {
+      final number = (10000000 + random.nextInt(90000000)).toString();
+      final reservation = _roomNumbers.doc(number);
+      final result = await _firestore.runTransaction(
+        (transaction) => allocate(transaction, number, reservation),
+      );
+      if (result.done) return result.value;
+    }
+    throw StateError('تعذر تخصيص معرّف للروم. حاول مرة ثانية.');
+  }
+
+  Future<bool> _roomNumberAvailable(
+    Transaction transaction,
+    DocumentReference<Map<String, dynamic>> reservation,
+  ) async {
+    try {
+      return !(await transaction.get(reservation)).exists;
+    } on FirebaseException catch (error) {
+      // A reservation belonging to a private room is unreadable to outsiders.
+      if (error.code == 'permission-denied') return false;
+      rethrow;
+    }
+  }
+
   Future<String> createRoom({
     required String name,
     required String description,
@@ -143,21 +209,33 @@ class RoomService {
     // Firestore-generated IDs allow different users to create rooms with the
     // same display name without overwriting or colliding with one another.
     final ref = _firestore.collection('rooms').doc();
-    final roomId = ref.id;
-    await ref.set({
-      'hostId': user.uid,
-      'title': cleanName,
-      'description': description.trim(),
-      'category': category,
-      'visibility': isPrivate ? 'private' : 'public',
-      'micMode': micMode,
-      'seatCount': seatCount,
-      'memberIds': [user.uid],
-      'moderatorIds': <String>[],
-      'createdAt': FieldValue.serverTimestamp(),
-      'updatedAt': FieldValue.serverTimestamp(),
-      'active': true,
+    final roomId = await _withRoomNumber<String>((
+      transaction,
+      number,
+      reservation,
+    ) async {
+      if (!await _roomNumberAvailable(transaction, reservation)) {
+        return (done: false, value: null);
+      }
+      transaction.set(reservation, {'roomId': ref.id});
+      transaction.set(ref, {
+        'publicRoomId': number,
+        'hostId': user.uid,
+        'title': cleanName,
+        'description': description.trim(),
+        'category': category,
+        'visibility': isPrivate ? 'private' : 'public',
+        'micMode': micMode,
+        'seatCount': seatCount,
+        'memberIds': [user.uid],
+        'moderatorIds': <String>[],
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'active': true,
+      });
+      return (done: true, value: ref.id);
     });
+    if (roomId == null) throw StateError('تعذر إنشاء الروم.');
     return roomId;
   }
 }

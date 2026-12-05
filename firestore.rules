@@ -640,6 +640,31 @@ service cloud.firestore {
         );
     }
 
+    function validPublicRoomNumber(number) {
+      return number is string && number.matches('^[1-9][0-9]{7}$');
+    }
+
+    function newPublicRoomNumber(roomId, number) {
+      let reservation = /databases/$(database)/documents/roomPublicIds/$(number);
+      return !exists(reservation) && getAfter(reservation).data.roomId == roomId;
+    }
+
+    match /roomPublicIds/{number} {
+      function roomMatchesReservation() {
+        let id = request.resource.data.roomId;
+        let path = /databases/$(database)/documents/rooms/$(id);
+        return getAfter(path).data.publicRoomId == number
+          && (!exists(path) || !('publicRoomId' in get(path).data));
+      }
+
+      allow get: if signedIn() && (resource == null
+        || isAppOwner() || canReadRoom(resource.data.roomId));
+      allow create: if signedIn() && validPublicRoomNumber(number)
+        && request.resource.data.keys().hasOnly(['roomId'])
+        && request.resource.data.roomId is string
+        && roomMatchesReservation();
+    }
+
     match /rooms/{roomId} {
       function moderationPath(uid) {
         return /databases/$(database)/documents/rooms/$(roomId)/moderation/$(uid);
@@ -695,14 +720,23 @@ service cloud.firestore {
           resource.data.memberIds.toSet().union([request.auth.uid].toSet());
 
 
+      allow update: if canReadRoom(roomId) && notKicked()
+        && !('publicRoomId' in resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publicRoomId'])
+        && validPublicRoomNumber(request.resource.data.publicRoomId)
+        && newPublicRoomNumber(roomId, request.resource.data.publicRoomId);
+
       allow list: if signedIn() && resource.data.visibility == 'public';
       allow read: if canReadRoom(roomId);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'hostId', 'title', 'description', 'category', 'visibility',
           'micMode', 'seatCount', 'memberIds', 'moderatorIds',
-          'createdAt', 'updatedAt', 'active'
+          'createdAt', 'updatedAt', 'active', 'publicRoomId'
         ])
+        && (!('publicRoomId' in request.resource.data)
+          || (validPublicRoomNumber(request.resource.data.publicRoomId)
+              && newPublicRoomNumber(roomId, request.resource.data.publicRoomId)))
         && request.resource.data.hostId == request.auth.uid
         && request.resource.data.title is string
         && request.resource.data.title.size() >= 3
