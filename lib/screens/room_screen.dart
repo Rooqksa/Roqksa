@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
 import '../services/direct_chat_service.dart';
@@ -84,6 +85,29 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _changingVoiceEffects = false;
   late final _inboxUid = _currentUser?.uid;
   late final _inbox = _inboxUid == null ? null : DirectChatService().conversations(_inboxUid);
+  bool _triedRoomNumber = false;
+  String? get _publicRoomNumber {
+    final value = _roomData?['publicRoomId'];
+    return value is String && RoomService.isRoomNumber(value) ? value : null;
+  }
+
+  Future<void> _assignRoomNumber() async {
+    try {
+      await RoomService().ensureRoomNumber(_roomDocumentId);
+    } catch (error) {
+      debugPrint('Could not assign room number: $error');
+    }
+  }
+
+  Future<void> _copyRoomNumber(String number) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: number));
+      if (mounted) _notifyRoom('تم نسخ معرّف الروم');
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذر نسخ معرّف الروم');
+    }
+  }
+
   late final _lastChair = LastChairService(_roomDocumentId);
   late final _lastChairOwner = _currentUser?.getIdTokenResult();
   final _speaking = <int, Timer>{};
@@ -182,7 +206,7 @@ class _RoomScreenState extends State<RoomScreen> {
     if (Firebase.apps.isNotEmpty) {
       _roomSubscription = FirebaseFirestore.instance
           .collection('rooms').doc(_roomDocumentId)
-          .snapshots().listen(
+          .snapshots(includeMetadataChanges: true).listen(
         (snapshot) {
           if (mounted) {
             setState(() {
@@ -194,6 +218,11 @@ class _RoomScreenState extends State<RoomScreen> {
               _roomMetadataLoadFailed = false;
             });
             widget.onCardChanged?.call(_roomData);
+            if (snapshot.exists && !snapshot.metadata.isFromCache &&
+                _currentUser != null && _publicRoomNumber == null && !_triedRoomNumber) {
+              _triedRoomNumber = true;
+              unawaited(_assignRoomNumber());
+            }
           }
         },
         onError: (Object error) {
@@ -1026,6 +1055,31 @@ class _RoomScreenState extends State<RoomScreen> {
                           child: SizedBox(height: 15, child: VerticalDivider(width: 1, color: _cream)),
                         ),
                       _roomLevelBadge(level is int && level > 0 ? level : 1),
+                      if (_publicRoomNumber case final number?)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(start: 6),
+                          child: Tooltip(
+                            message: 'نسخ معرّف الروم',
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => _copyRoomNumber(number),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 6),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  textDirection: TextDirection.ltr,
+                                  children: [
+                                    Text('ID $number', textDirection: TextDirection.ltr,
+                                      style: const TextStyle(color: _cream, fontSize: 11)),
+                                    const SizedBox(width: 3),
+                                    const Icon(Icons.copy_outlined, size: 12, color: _cream),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+
                     ]),
                   ],
                 ),

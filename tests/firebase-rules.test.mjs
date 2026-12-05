@@ -270,6 +270,48 @@ test('room participants can publish only their own live presence', async () => {
   await assertSucceeds(deleteDoc(presence));
 });
 
+test('room IDs are eight digits, atomically reserved, immutable and respect room privacy', async () => {
+  const host = testEnv.authenticatedContext('numberHost').firestore();
+  const guest = testEnv.authenticatedContext('numberGuest').firestore();
+  const owner = testEnv.authenticatedContext('numberOwner', {roqksaOwner: true}).firestore();
+  const room = (db, id) => doc(db, 'rooms', id);
+  const number = (db, id) => doc(db, 'roomPublicIds', id);
+  const details = (visibility) => ({
+    hostId: 'numberHost', title: 'روم الاختبار', description: '', category: 'عام',
+    visibility, micMode: 'open', seatCount: 12, memberIds: ['numberHost'], moderatorIds: [],
+    createdAt: serverTimestamp(), updatedAt: serverTimestamp(), active: true,
+  });
+  const claim = (db, roomId, value, create) => {
+    const batch = writeBatch(db);
+    batch.set(number(db, value), {roomId});
+    if (create) {
+      batch.set(room(db, roomId), {...details('private'), publicRoomId: value});
+    } else {
+      batch.update(room(db, roomId), {publicRoomId: value});
+    }
+    return batch.commit();
+  };
+
+  assert.equal((await assertSucceeds(getDoc(number(guest, '48371952')))).exists(), false);
+  await assertFails(setDoc(room(host, 'unreserved-number'), {...details('public'), publicRoomId: '48371952'}));
+  await assertFails(claim(host, 'short-room-number', '8371952', true));
+  await assertFails(claim(host, 'leading-zero-room-number', '08371952', true));
+  await assertSucceeds(claim(host, 'private-room-number', '48371952', true));
+  await assertFails(claim(host, 'duplicate-room-number', '48371952', true));
+  await assertFails(claim(host, 'private-room-number', '59124686', false));
+  await assertFails(deleteDoc(number(host, '48371952')));
+  await assertFails(getDoc(number(guest, '48371952')));
+  assert.equal((await assertSucceeds(getDoc(number(owner, '48371952')))).data().roomId, 'private-room-number');
+
+  await assertSucceeds(setDoc(room(host, 'legacy-room-number'), details('public')));
+  await assertFails(updateDoc(room(guest, 'legacy-room-number'), {publicRoomId: '59124686'}));
+  await assertFails(setDoc(number(guest, '59124686'), {roomId: 'legacy-room-number'}));
+  await assertSucceeds(claim(guest, 'legacy-room-number', '59124686', false));
+  assert.equal((await getDoc(room(host, 'legacy-room-number'))).data().publicRoomId, '59124686');
+  assert.equal((await getDoc(number(guest, '59124686'))).data().roomId, 'legacy-room-number');
+  await assertFails(getDocs(collection(host, 'roomPublicIds')));
+});
+
 test('room creation validates owner settings and keeps private rooms private', async () => {
   const alice = testEnv.authenticatedContext('alice').firestore();
   const bob = testEnv.authenticatedContext('bob').firestore();
