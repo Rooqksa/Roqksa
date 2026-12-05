@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../services/direct_chat_service.dart';
 import '../services/room_tracking_service.dart';
 import '../widgets/friend_presence.dart';
+import '../widgets/member_name.dart';
 import '../widgets/room_tracking_panel.dart';
 import '../widgets/room_tracking_preferences.dart';
 import 'public_profile_screen.dart';
@@ -36,6 +37,8 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   late final _uid = FirebaseAuth.instance.currentUser!.uid;
   final _tracking = RoomTrackingService();
   late final _settings = _tracking.profile(_uid).snapshots();
+  late final _peerProfile = FirebaseFirestore.instance
+      .collection('publicProfiles').doc(widget.peer).snapshots();
   bool _changingPrivacy = false;
   late Future<Stream<QuerySnapshot<Map<String, dynamic>>>> _messages = _open();
   late DocumentReference<Map<String, dynamic>> _chat;
@@ -177,7 +180,15 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                stream: _peerProfile,
+                builder: (context, snapshot) => MemberName(
+                  widget.name,
+                  appearance: snapshot.data?.data()?['nameColor'],
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
               FriendPresence(uid: widget.peer),
             ],
           ),

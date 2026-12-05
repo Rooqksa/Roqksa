@@ -89,6 +89,30 @@ test('users can create only their own profile with the allowed fields', async ()
   }));
 });
 
+test('members can set their own name color and only the app owner can use the owner gradient', async () => {
+  const memberUid = 'name-color-member';
+  const ownerUid = 'name-color-owner';
+  const member = testEnv.authenticatedContext(memberUid).firestore();
+  const owner = testEnv.authenticatedContext(ownerUid, {roqksaOwner: true}).firestore();
+  const profile = (db, uid) => doc(db, 'publicProfiles', uid);
+
+  for (const [db, uid] of [[member, memberUid], [owner, ownerUid]]) {
+    await assertSucceeds(setDoc(profile(db, uid), {
+      uid, displayName: uid, giftsCount: 0, postsCount: 0,
+    }));
+  }
+
+  await assertSucceeds(updateDoc(profile(member, memberUid), {nameColor: '000000'}));
+  await assertSucceeds(updateDoc(profile(member, memberUid), {nameColor: 'fantasy'}));
+  await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'owner'}));
+  await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'invalid'}));
+  await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'FFFFFF', vipLevel: 17}));
+  await assertSucceeds(updateDoc(profile(member, memberUid), {nameColor: ''}));
+  await assertFails(updateDoc(profile(owner, memberUid), {nameColor: 'owner'}));
+  await assertSucceeds(updateDoc(profile(owner, ownerUid), {nameColor: 'owner'}));
+  assert.equal((await getDoc(profile(member, ownerUid))).data().nameColor, 'owner');
+});
+
 test('profile visit counts increment per visitor and remain private to the profile owner', async () => {
   const owner = testEnv.authenticatedContext('visitedProfile').firestore();
   const visitor = testEnv.authenticatedContext('returningVisitor').firestore();

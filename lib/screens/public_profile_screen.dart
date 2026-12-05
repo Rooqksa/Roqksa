@@ -116,6 +116,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                   Widget identity([Color? frameColor]) => ProfileIdentity(
                     design: design,
                     name: name,
+                    nameColor: data?['nameColor'],
                     id: id,
                     photo: photo,
                     role: widget.roomRole,

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'member_name.dart';
 import 'profile_reference_panel.dart';
 import 'room_member_avatar.dart';
 
@@ -17,6 +18,7 @@ class ProfileIdentity extends StatelessWidget {
     this.vip,
     this.level,
     this.vipFrameColor,
+    this.nameColor,
   });
 
   final int design;
@@ -24,6 +26,7 @@ class ProfileIdentity extends StatelessWidget {
   final String? id, photo, role;
   final int? vip, level;
   final Color? vipFrameColor;
+  final Object? nameColor;
 
   static const gold = Color(0xFFF3CD8E);
 
@@ -93,8 +96,9 @@ class ProfileIdentity extends StatelessWidget {
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
       children: [
-        Text(
+        MemberName(
           name,
+          appearance: nameColor,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(

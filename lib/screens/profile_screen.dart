@@ -17,6 +17,8 @@ import '../widgets/room_member_avatar.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
+import '../widgets/member_name.dart';
+import '../widgets/member_name_color_picker.dart';
 import '../widgets/room_tracking_preferences.dart';
 import 'tribe_screen.dart';
 
@@ -41,6 +43,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String memberId = '';
   bool _loadingMemberId = true;
   String? _photoUrl;
+  String _nameColor = '';
+  bool _editingNameColor = false;
   late final _vipProfile = switch (_currentUser?.uid) {
     final String uid => const VipService().watchProfile(uid),
     _ => null,
@@ -84,6 +88,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final publicId = publicData['memberId'];
       final privateId = privateData['memberId'];
       setState(() {
+        final color = publicData['nameColor'];
+        _nameColor = color is String ? color : '';
         displayName = (privateData['displayName'] ?? publicData['displayName'] ?? displayName) as String;
         bio = (privateData['bio'] ?? publicData['bio'] ?? bio) as String;
         country = (publicData['country'] ?? privateData['country'] ?? country) as String;
@@ -174,6 +180,38 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ بيانات الحساب.')));
     } on FirebaseException catch (error) {
       if (mounted) _showInfo('تعذر الحفظ', 'راجع صلاحيات قاعدة البيانات: ${error.code}');
+    }
+  }
+
+  Future<void> _editNameColor() async {
+    final user = _currentUser;
+    if (user == null || _editingNameColor) return;
+    setState(() => _editingNameColor = true);
+    try {
+      final token = await user.getIdTokenResult();
+      if (!mounted || _currentUser?.uid != user.uid) return;
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (context) => MemberNameColorPicker(
+          name: displayName,
+          initialColor: _nameColor,
+          isOwner: token.claims?['roqksaOwner'] == true,
+        ),
+      );
+      if (choice == null || choice == _nameColor || !mounted ||
+          _currentUser?.uid != user.uid) {
+        return;
+      }
+
+      await FirebaseFirestore.instance.collection('publicProfiles')
+          .doc(user.uid).update({'nameColor': choice});
+      if (mounted && _currentUser?.uid == user.uid) {
+        setState(() => _nameColor = choice);
+      }
+    } catch (_) {
+      if (mounted) _showInfo('لون الاسم', 'تعذّر حفظ لون الاسم. حاول مرة أخرى.');
+    } finally {
+      if (mounted) setState(() => _editingNameColor = false);
     }
   }
 
@@ -532,8 +570,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        MemberName(
                           displayName,
+                          appearance: _nameColor,
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
@@ -617,6 +656,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                 style: TextStyle(fontSize: 13)),
                           ),
                         ),
+                        if (user != null)
+                          TextButton.icon(
+                            onPressed: _editingNameColor ? null : _editNameColor,
+                            icon: const Icon(Icons.palette_outlined, size: 16),
+                            label: const Text('لون الاسم'),
+                          ),
                       ],
                     ),
                   ),

@@ -23,6 +23,7 @@ import '../services/room_gift_service.dart';
 import '../widgets/room_gift_ranking.dart';
 import '../services/room_moderation_service.dart';
 import '../widgets/room_member_avatar.dart';
+import '../widgets/member_name.dart';
 import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
 import '../widgets/room_thumbnail.dart';
@@ -129,7 +130,7 @@ class _RoomScreenState extends State<RoomScreen> {
       ? null
       : const RoomAppearanceService().watch(_inboxUid);
   final _rtcUids = <String, int>{};
-  final _chatMembers = <String, Future<({String? photo, int? vip, Tribe? tribe})>>{};
+  final _chatMembers = <String, Future<({String? photo, int? vip, Tribe? tribe, Object? nameColor})>>{};
   bool _movingSeat = false;
   bool get _allowSeatMoves => _roomData?['allowSeatMoves'] == true;
   bool _voiceReconnecting = false;
@@ -1761,13 +1762,14 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Future<({String? photo, int? vip, Tribe? tribe})> _loadChatMember(String uid) async {
+  Future<({String? photo, int? vip, Tribe? tribe, Object? nameColor})> _loadChatMember(String uid) async {
     final profile = FriendsService().loadPublicProfile(uid).catchError((Object _) => null);
     final tribe = const TribeService().forMember(uid).catchError((Object _) => null);
     final data = await profile;
     final vip = data?['vipLevel'];
     return (
       photo: data?['photoUrl'] as String?,
+      nameColor: data?['nameColor'],
       vip: vip is int && vip > 0 ? vip : null,
       tribe: await tribe,
     );
@@ -1873,9 +1875,14 @@ class _RoomScreenState extends State<RoomScreen> {
                       runSpacing: 3,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        Text(name, style: const TextStyle(
-                          color: _cream, fontWeight: FontWeight.w800, fontSize: 15,
-                          shadows: [Shadow(blurRadius: 5, color: _darkCopper)])),
+                        MemberName(
+                          name,
+                          appearance: member?.nameColor,
+                          style: const TextStyle(
+                            color: _cream, fontWeight: FontWeight.w800, fontSize: 15,
+                            shadows: [Shadow(blurRadius: 5, color: _darkCopper)],
+                          ),
+                        ),
                         if (vip != null)
                           DecoratedBox(
                             decoration: BoxDecoration(
