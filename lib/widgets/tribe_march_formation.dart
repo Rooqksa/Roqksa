@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
+import 'tribe_march_camera.dart';
 import 'tribe_march_path.dart';
 
 class TribeMarchFormation extends StatefulWidget {
@@ -16,12 +17,14 @@ class TribeMarchFormation extends StatefulWidget {
     required this.march,
     required this.now,
     required this.fallback,
+    this.camera,
   });
 
   final TribeMarchPath route;
   final TribeMarch march;
   final DateTime now;
   final Widget fallback;
+  final TransformationController? camera;
 
   @override
   State<TribeMarchFormation> createState() => _TribeMarchFormationState();
@@ -94,6 +97,7 @@ class _TribeMarchFormationState extends State<TribeMarchFormation>
           route: widget.route,
           march: widget.march,
           now: widget.now,
+          camera: widget.camera,
           frames: _frames.isAnimating ? _frames : null,
         ),
       ),
@@ -143,14 +147,16 @@ class _MarchFormationPainter extends CustomPainter {
     required this.march,
     required this.now,
     required this.frames,
+    required this.camera,
   }) : _troops = _formation(march),
-       super(repaint: frames);
+       super(repaint: Listenable.merge([frames, camera]));
 
   final ui.Image atlas;
   final TribeMarchPath route;
   final TribeMarch march;
   final DateTime now;
   final Animation<double>? frames;
+  final TransformationController? camera;
   final List<_Troop> _troops;
 
   // The atlas contains equally sized cells with a shared ground anchor.
@@ -251,21 +257,36 @@ class _MarchFormationPainter extends CustomPainter {
     final opacity = math.min(1.0, edge / 9);
     // Horizontal routes use the side walk cycle. Sloped routes show the
     // front or rear of the same unit without tilting its body on the map.
-    final sloped = direction.dy.abs() >= direction.dx.abs() * .85;
-    final directionRow = direction.dy > 0 ? 11 : 15;
-    final flip = direction.dx < 0;
+    final view = camera?.value;
+    final billboard = view == null ? null : tribeMarchBillboard(view);
+    final visibleDirection = view == null
+        ? direction
+        : MatrixUtils.transformPoint(view, direction) -
+              MatrixUtils.transformPoint(view, Offset.zero);
+    final sloped = visibleDirection.dy.abs() >= visibleDirection.dx.abs() * .85;
+    final directionRow = visibleDirection.dy > 0 ? 11 : 15;
+    final flip = visibleDirection.dx < 0;
     final phaseTime = frames == null ? 0.0 : elapsed;
 
-    final positions = [
-      for (final troop in _troops)
-        (
-          troop: troop,
-          foot:
-              center +
-              direction * (troop.along * spread) +
-              across * (troop.across * spread),
-        ),
-    ]..sort((a, b) => a.foot.dy.compareTo(b.foot.dy));
+    final positions =
+        [
+          for (final troop in _troops)
+            (
+              troop: troop,
+              foot:
+                  center +
+                  direction * (troop.along * spread) +
+                  across * (troop.across * spread),
+            ),
+        ]..sort((a, b) {
+          final first = view == null
+              ? a.foot
+              : MatrixUtils.transformPoint(view, a.foot);
+          final second = view == null
+              ? b.foot
+              : MatrixUtils.transformPoint(view, b.foot);
+          return first.dy.compareTo(second.dy);
+        });
 
     final shadow = Paint()
       ..color = const Color(0xFF251A13).withValues(alpha: .29 * opacity)
@@ -347,6 +368,7 @@ class _MarchFormationPainter extends CustomPainter {
       );
       canvas.save();
       canvas.translate(item.foot.dx, item.foot.dy);
+      if (billboard != null) canvas.transform(billboard.storage);
       if (flip) canvas.scale(-1, 1);
       canvas.drawImageRect(
         atlas,
@@ -381,6 +403,7 @@ class _MarchFormationPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MarchFormationPainter oldDelegate) =>
+      camera != oldDelegate.camera ||
       atlas != oldDelegate.atlas ||
       route.from != oldDelegate.route.from ||
       route.to != oldDelegate.route.to ||
