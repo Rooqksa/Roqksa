@@ -1687,3 +1687,66 @@ test('Last Chair is owner-assigned and enforces timed rounds, queue order and on
   await assertFails(updateDoc(state(host), {queue: ['chairHost']}));
   await assertSucceeds(setDoc(state(host), {...round, roomRevision: 'F'.repeat(20)}));
 });
+
+
+test('room carrom admits four uninvited seats, requires two to start, and validates shared turns', async () => {
+  const roomId = 'carrom-test';
+  const alice = testEnv.authenticatedContext('carromA').firestore();
+  const bob = testEnv.authenticatedContext('carromB').firestore();
+  const chris = testEnv.authenticatedContext('carromC').firestore();
+  const dana = testEnv.authenticatedContext('carromD').firestore();
+  const outsider = testEnv.authenticatedContext('carromX').firestore();
+  const table = (db) => doc(db, 'rooms', roomId, 'carrom', 'live');
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'rooms', roomId), {active: true, visibility: 'private',
+      hostId: 'carromA', memberIds: ['carromA', 'carromB', 'carromC', 'carromD']});
+    for (const uid of ['carromA', 'carromB', 'carromC', 'carromD']) {
+      await setDoc(doc(db, 'rooms', roomId, 'participants', uid), {lastSeenAt: serverTimestamp()});
+    }
+  });
+
+  const lobby = {
+    id: 'N'.repeat(20), owner: 'carromA', phase: 'lobby',
+    seats: {s0: '', s1: '', s2: '', s3: ''}, shots: [], updatedAt: serverTimestamp(),
+  };
+  const sit = (db, seat, uid) => updateDoc(table(db), {
+    ['seats.' + seat]: uid, updatedAt: serverTimestamp(),
+  });
+  const start = (db) => updateDoc(table(db), {phase: 'playing', updatedAt: serverTimestamp()});
+  await assertFails(setDoc(table(outsider), {...lobby, owner: 'carromX'}));
+  await assertSucceeds(setDoc(table(alice), lobby));
+  await assertFails(getDoc(table(outsider)));
+  await assertSucceeds(getDoc(table(bob)));
+  await assertSucceeds(sit(alice, 's1', 'carromA'));
+  await assertFails(sit(alice, 's0', 'carromA'));
+  await assertFails(start(alice));
+  await assertFails(sit(bob, 's1', 'carromB'));
+  await assertSucceeds(sit(bob, 's3', 'carromB'));
+  await assertSucceeds(sit(chris, 's0', 'carromC'));
+  await assertSucceeds(sit(dana, 's2', 'carromD'));
+  await assertSucceeds(sit(chris, 's0', ''));
+  await assertSucceeds(sit(dana, 's2', ''));
+  await assertSucceeds(start(bob));
+  await assertFails(sit(chris, 's0', 'carromC'));
+
+  const shot = {x: 160, dx: 15, dy: -64};
+  const pass = {x: 0, dx: 0, dy: 0};
+  const shots = (db, value) => updateDoc(table(db), {shots: value, updatedAt: serverTimestamp()});
+  await assertFails(shots(bob, [shot]));
+  await assertFails(shots(alice, [{...shot, x: 900}]));
+  await assertFails(shots(alice, [pass]));
+  await assertSucceeds(shots(alice, [shot]));
+  await assertFails(shots(alice, [shot, shot]));
+  await assertFails(shots(bob, [pass, shot]));
+  await assertFails(shots(chris, [shot, pass]));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(table(context.firestore()), {updatedAt: Timestamp.fromMillis(Date.now() - 31_000)});
+  });
+  await assertFails(shots(bob, [shot, shot]));
+  await assertSucceeds(shots(alice, [shot, pass]));
+  await assertSucceeds(shots(alice, [shot, pass, shot]));
+  await assertFails(updateDoc(table(chris), {phase: 'closed', updatedAt: serverTimestamp()}));
+  await assertSucceeds(updateDoc(table(bob), {phase: 'closed', updatedAt: serverTimestamp()}));
+  await assertSucceeds(setDoc(table(bob), {...lobby, id: 'P'.repeat(20), owner: 'carromB'}));
+});
