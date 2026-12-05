@@ -208,7 +208,7 @@ void main() {
     await tester.ensureVisible(find.text('محفظتي'));
     await tester.tap(find.text('محفظتي'));
     await tester.pumpAndSettle();
-    expect(find.text('خدمة الرصيد والعمليات غير متاحة حالياً.'), findsOneWidget);
+    expect(find.text('سجّل الدخول لعرض رصيدك وطلبات الشحن.'), findsOneWidget);
     await tester.tap(find.text('حسناً'));
     await tester.pumpAndSettle();
 
