@@ -13,8 +13,6 @@ import '../widgets/tribe_map_viewport.dart';
 import '../widgets/tribe_march_camera.dart';
 import '../widgets/tribe_march_formation.dart';
 import '../widgets/tribe_march_path.dart';
-import '../widgets/tribe_siege_fire.dart';
-import '../widgets/tribe_sunset_march.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_screen.dart';
 
@@ -56,7 +54,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   bool _reduceCameraMotion = false;
   double _followAngle = 0;
   double _followDepth = 1;
-  static const _arrivalSceneSeconds = 4;
   static const _terrainRepeat = 1260.0;
   static const _citySpacing = 340.0;
   late final _attacks = _service.worldAttacks();
@@ -156,11 +153,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     final route = TribeMarchPath(from, to);
     final center = route.pointAt(progress);
     if (progress == 1) {
-      if (!march.isAttack ||
-          march.elapsed(now) >= march.travelSeconds + _arrivalSceneSeconds) {
-        _stopFollowing();
-        _focus(center);
-      }
+      _stopFollowing();
+      _focus(center);
       return;
     }
 
@@ -646,13 +640,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
           return distance != 0 ? distance : a.id.compareTo(b.id);
         });
 
-      final followedMarch = routes[_followingOrigin];
-      final sceneDestination = followedMarch == null
-          ? null
-          : castles
-                .where((castle) => castle.id == followedMarch.target)
-                .firstOrNull;
-
       return Stack(
         fit: StackFit.expand,
         children: [
@@ -821,22 +808,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                   _cameraControl(castles, routes, now),
             ),
           ),
-          if (sceneDestination != null && followedMarch!.isAttack)
-            Positioned.fill(
-              child: ValueListenableBuilder(
-                valueListenable: _clock,
-                builder: (context, now, _) => TribeSunsetMarch(
-                  key: ValueKey(followedMarch.sentAt),
-                  destination: sceneDestination.name,
-                  progress: followedMarch.progressAt(now),
-                  impactAge:
-                      now.difference(followedMarch.sentAt).inMilliseconds /
-                          1000 -
-                      followedMarch.travelSeconds,
-                  onExit: _stopFollowing,
-                ),
-              ),
-            ),
         ],
       );
     },
@@ -1220,23 +1191,20 @@ class _MarchOverlay extends StatelessWidget {
       if (!march.isAttack ||
           ageMs >= finishMs + TribeMarch.impactSeconds * 1000)
         return const SizedBox.shrink();
+      final size = 24 + 5 * math.sin(ageMs / 170);
       return Stack(
         children: [
-          Positioned(
-            left: to.dx - 58,
-            top: to.dy - 100,
-            width: 116,
-            height: 100,
-            child: TribeSiegeFire(
-              anchors: const [
-                Offset(.50, .77),
-                Offset(.30, .66),
-                Offset(.72, .68),
-              ],
-              age: (ageMs - finishMs) / 1000,
-              size: 32,
+          for (final shift in [-16.0, 12.0])
+            Positioned(
+              left: to.dx + shift - size / 2,
+              top: to.dy - size - 19,
+              child: Icon(
+                Icons.local_fire_department_rounded,
+                color: Colors.deepOrangeAccent,
+                size: size,
+                shadows: const [Shadow(color: Colors.amber, blurRadius: 16)],
+              ),
             ),
-          ),
         ],
       );
     }
