@@ -7,12 +7,14 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
+import '../services/alliance_challenge_service.dart';
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
 import '../widgets/tribe_march_camera.dart';
 import '../widgets/tribe_march_formation.dart';
 import '../widgets/tribe_march_path.dart';
+import 'alliance_challenge_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_screen.dart';
 
@@ -37,6 +39,9 @@ class TribeWorldScreen extends StatefulWidget {
 class _TribeWorldScreenState extends State<TribeWorldScreen>
     with SingleTickerProviderStateMixin {
   final _service = const TribeWorldService();
+  Timer? _allianceTimer;
+  bool _alliancesVisible = false;
+  bool _loadingAllianceVisibility = false;
   late final _city = const TribeCityService().watch(widget.tribeId);
   late final _castles = _service.castles();
   late final _home = _service.castle(widget.tribeId);
@@ -221,9 +226,44 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
 
   bool _working = false;
 
+  Future<void> _loadAllianceVisibility() async {
+    if (_loadingAllianceVisibility) return;
+    _loadingAllianceVisibility = true;
+    try {
+      final data = await const AllianceChallengeService().call('visibility');
+      final visible = data['enabled'] == true;
+      if (mounted && visible != _alliancesVisible) {
+        setState(() => _alliancesVisible = visible);
+      }
+    } catch (_) {
+      if (mounted && _alliancesVisible) {
+        setState(() => _alliancesVisible = false);
+      }
+    } finally {
+      _loadingAllianceVisibility = false;
+    }
+  }
+
+  void _openAlliance([WorldCastle? target]) {
+    Navigator.push<void>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => AllianceChallengeScreen(
+          targetId: target?.id,
+          targetName: target?.name,
+        ),
+      ),
+    );
+  }
+
   @override
   void initState() {
     super.initState();
+    _loadAllianceVisibility();
+    _allianceTimer = Timer.periodic(
+      const Duration(seconds: 30),
+      (_) => _loadAllianceVisibility(),
+    );
     _cameraTicker = createTicker(_advanceCamera);
     _ticker = Timer.periodic(
       const Duration(milliseconds: 150),
@@ -234,6 +274,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   @override
   void dispose() {
     _ticker.cancel();
+    _allianceTimer?.cancel();
     _cameraTicker.dispose();
     _clock.dispose();
     _transform.dispose();
@@ -506,6 +547,12 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                       icon: const Icon(Icons.castle_outlined),
                       label: const Text('زيارة القبيلة'),
                     ),
+                    if (_alliancesVisible && widget.canCommand)
+                      OutlinedButton.icon(
+                        onPressed: () => _openAlliance(castle),
+                        icon: const Icon(Icons.flag_outlined),
+                        label: const Text('تحدي الحلفاء'),
+                      ),
                     if (widget.canCommand) ...[
                       OutlinedButton.icon(
                         onPressed: eligible ? () => _scout(castle) : null,
@@ -778,6 +825,22 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                       ),
                     ],
                   ),
+                  if (_alliancesVisible)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: OutlinedButton.icon(
+                        onPressed: _openAlliance,
+                        icon: const Icon(
+                          Icons.flag_outlined,
+                          color: Color(0xFFFFE9B3),
+                        ),
+                        label: const Text('تحدي الحلفاء', style: _royalText),
+                        style: OutlinedButton.styleFrom(
+                          backgroundColor: const Color(0xFF073322),
+                          side: const BorderSide(color: Color(0xFFC89D4D)),
+                        ),
+                      ),
+                    ),
                   StreamBuilder<TribeCity?>(
                     stream: _city,
                     builder: (context, snapshot) =>
