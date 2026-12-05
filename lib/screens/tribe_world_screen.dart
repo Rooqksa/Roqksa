@@ -232,6 +232,29 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     }
   }
 
+  Future<void> _scout(WorldCastle target) async {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('استطلاع قلعة ${target.name}؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('إرسال الكشّاف'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || accepted != true) return;
+    await _perform(
+      () => _service.dispatch(widget.tribeId, target.id, MarchMode.scout),
+    );
+  }
+
   Future<void> _attack(WorldCastle target) async {
     final accepted = await showDialog<bool>(
       context: context,
@@ -412,7 +435,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         (march?.canReplace(now) ?? true);
     final home = castle.id == widget.tribeId;
     return Material(
-      color: Theme.of(context).colorScheme.surfaceContainer,
+      color: const Color(0xFF073322),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+        side: BorderSide(color: Color(0xFFC89D4D)),
+      ),
       child: SafeArea(
         top: false,
         child: Padding(
@@ -423,14 +450,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
               ListTile(
                 dense: true,
                 title: Text(
-                  home ? 'قلعتك · ${castle.name}' : castle.name,
+                  home ? 'قلعتك · ${castle.name}' : 'قلعة ${castle.name}',
+                  style: _royalText,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
                 trailing: IconButton(
                   tooltip: 'إغلاق تفاصيل القلعة',
                   onPressed: () => setState(() => _selectedId = null),
-                  icon: const Icon(Icons.close),
+                  icon: const Icon(Icons.close, color: Color(0xFFFFE9B3)),
                 ),
               ),
               if (!home)
@@ -451,15 +479,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                     ),
                     if (widget.canCommand) ...[
                       OutlinedButton.icon(
-                        onPressed: eligible
-                            ? () => _perform(
-                                () => _service.dispatch(
-                                  widget.tribeId,
-                                  castle.id,
-                                  MarchMode.scout,
-                                ),
-                              )
-                            : null,
+                        onPressed: eligible ? () => _scout(castle) : null,
                         icon: const Icon(Icons.visibility_outlined),
                         label: const Text('استطلاع'),
                       ),
@@ -610,6 +630,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
       };
       final previousViewport = _viewport;
       final origin = _locations[widget.tribeId];
+      final nearby = [...castles]
+        ..sort((a, b) {
+          final center = origin ?? Offset.zero;
+          final distanceA = (_locations[a.id]! - center).distanceSquared;
+          final distanceB = (_locations[b.id]! - center).distanceSquared;
+          final distance = distanceA.compareTo(distanceB);
+          return distance != 0 ? distance : a.id.compareTo(b.id);
+        });
+      final topOverlay = MediaQuery.paddingOf(context).top + 118;
       if (previousViewport != viewport || previousHome != origin) {
         _viewport = viewport;
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -617,7 +646,14 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             return;
           }
           if (previousViewport == null) {
-            _focusHome();
+            _transform.value = tribeMapOverview(
+              viewport: viewport,
+              home: origin ?? Offset(_sceneSize / 2, _sceneSize / 2),
+              neighbors: nearby
+                  .where((castle) => castle.id != widget.tribeId)
+                  .map((castle) => _locations[castle.id]!),
+              topOverlay: topOverlay,
+            );
             return;
           }
           final point = _transform.toScene(
@@ -631,14 +667,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
       }
       final routes = {...attacks, if (march != null) widget.tribeId: march};
       _routes = routes;
-      final nearby = [...castles]
-        ..sort((a, b) {
-          final center = origin ?? Offset.zero;
-          final distanceA = (_locations[a.id]! - center).distanceSquared;
-          final distanceB = (_locations[b.id]! - center).distanceSquared;
-          final distance = distanceA.compareTo(distanceB);
-          return distance != 0 ? distance : a.id.compareTo(b.id);
-        });
 
       return Stack(
         fit: StackFit.expand,
