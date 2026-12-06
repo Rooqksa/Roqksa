@@ -1011,7 +1011,7 @@ service cloud.firestore {
         && request.resource.data.hostId == resource.data.hostId
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
           'title', 'description', 'category', 'visibility',
-          'micMode', 'seatCount', 'memberIds', 'lockedSeats', 'photoBytes', 'photoUrl', 'allowSeatMoves', 'updatedAt'
+          'micMode', 'seatCount', 'memberIds', 'lockedSeats', 'mutedSeats', 'photoBytes', 'photoUrl', 'allowSeatMoves', 'updatedAt'
         ])
         && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['photoUrl'])
           || !('photoUrl' in request.resource.data))
@@ -1040,6 +1040,12 @@ service cloud.firestore {
         && (!('lockedSeats' in request.resource.data)
           || (request.resource.data.lockedSeats is list
             && request.resource.data.lockedSeats.size() <= 24))
+        && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['mutedSeats'])
+          || (request.resource.data.mutedSeats is list
+            && request.resource.data.mutedSeats.size() <= 24
+            && request.resource.data.mutedSeats.hasOnly([
+              0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23
+            ])))
         && (!('memberIds' in request.resource.data)
           || (request.resource.data.memberIds is list
             && request.resource.data.memberIds.size() >= 1
@@ -1475,13 +1481,15 @@ service cloud.firestore {
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['joinedAt', 'entryId'])
             || validEntry(participantUid))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['displaySeatIndex'])
+            || (request.resource.data.get('seatIndex', null) == null
+              && !('displaySeatIndex' in request.resource.data))
             || (!('displaySeatIndex' in request.resource.data) && validEntry(participantUid))
             || (request.resource.data.seatIndex is int
               && validSeatMove(request.resource.data.displaySeatIndex)
               && getAfter(seatClaim(request.resource.data.displaySeatIndex)).data.uid == request.auth.uid))
           && (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['seatIndex'])
-            || request.resource.data.seatIndex == null
+            || request.resource.data.get('seatIndex', null) == null
             || !exists(/databases/$(database)/documents/rooms/$(roomId))
             || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
             || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats)
@@ -1489,6 +1497,26 @@ service cloud.firestore {
         allow delete: if mayManage(participantUid) || (canReadRoom(roomId)
           && request.auth.uid == participantUid
           && resource.data.uid == request.auth.uid);
+      }
+
+      match /seatInvitations/{memberUid} {
+        function canInviteToSeat() {
+          let room = get(/databases/$(database)/documents/rooms/$(roomId)).data;
+          let member = get(/databases/$(database)/documents/rooms/$(roomId)/participants/$(memberUid)).data;
+          let invite = request.resource.data;
+          return request.auth.uid == room.hostId && room.active == true
+            && memberUid != request.auth.uid && voiceAllowed(memberUid)
+            && member.get('seatIndex', null) == null
+            && member.lastSeenAt > request.time - duration.value(100, 's')
+            && invite.keys().hasOnly(['seatIndex', 'createdAt'])
+            && invite.seatIndex is int && invite.seatIndex >= 0
+            && invite.seatIndex < room.seatCount
+            && !(invite.seatIndex in room.get('lockedSeats', []))
+            && invite.createdAt == request.time;
+        }
+
+        allow get: if isSelf(memberUid) && canReadRoom(roomId) && notKicked();
+        allow create, update: if signedIn() && canInviteToSeat();
       }
 
       match /micGrants/{memberUid} {

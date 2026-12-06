@@ -411,6 +411,9 @@ void main() {
 
     await tester.tap(find.byIcon(Icons.add).first);
     await tester.pumpAndSettle();
+    expect(find.text('اجلس'), findsOneWidget);
+    await tester.tap(find.text('اجلس'));
+    await tester.pumpAndSettle();
     expect(find.text('سجّل الدخول أولاً لاستخدام المايك.'), findsOneWidget);
 
     tester.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).hideCurrentSnackBar();

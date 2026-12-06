@@ -23,6 +23,7 @@ import '../services/room_gift_service.dart';
 import '../widgets/room_gift_ranking.dart';
 import '../services/room_moderation_service.dart';
 import '../widgets/room_member_avatar.dart';
+import '../widgets/room_seat_actions.dart';
 import '../widgets/member_name.dart';
 import '../widgets/vip_color.dart';
 import '../widgets/vip_chat_style.dart';
@@ -197,6 +198,14 @@ class _RoomScreenState extends State<RoomScreen> {
   Map<String, Map<String, dynamic>> _roomControlsByUid = {};
   bool _moderatorMuted = false;
   bool _kicked = false;
+  int? _mySeatIndex;
+  Set<int> get _mutedSeats => ((_roomData?['mutedSeats'] as List?) ?? const [])
+      .whereType<int>().toSet();
+  bool get _mySeatMuted => _hasMicSeat && _mutedSeats.contains(_mySeatIndex);
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _seatAudioSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _seatInvitationSubscription;
+  List<Map<String, dynamic>> _seatAudioParticipants = const [];
+  Timestamp? _seenSeatInvitation;
 
   RoomRole _role(String uid) => _moderation.roleFor(uid, _roomData, _roomControlsByUid[uid]);
   RoomRole get _myRole => _role(_currentUser?.uid ?? '');
@@ -239,6 +248,8 @@ class _RoomScreenState extends State<RoomScreen> {
               _roomMetadataLoadFailed = false;
             });
             widget.onCardChanged?.call(_roomData);
+            if (_mySeatMuted) unawaited(_stopModeratedMicrophone());
+            unawaited(_syncModeratedAudio());
             if (snapshot.exists && !snapshot.metadata.isFromCache &&
                 _currentUser != null && _publicRoomNumber == null && !_triedRoomNumber) {
               _triedRoomNumber = true;
@@ -257,6 +268,40 @@ class _RoomScreenState extends State<RoomScreen> {
         },
       );
       if (_currentUser case final User user when widget.roomId != null) {
+        _seatAudioSubscription = _participantsStream?.listen((snapshot) {
+          if (!mounted) return;
+          _seatAudioParticipants = [
+            for (final doc in snapshot.docs) {...doc.data(), 'uid': doc.id},
+          ];
+          unawaited(_syncModeratedAudio());
+        }, onError: (Object _) {});
+        _seatInvitationSubscription = _roomRef.collection('seatInvitations')
+            .doc(user.uid).snapshots().listen((snapshot) {
+          if (!mounted || snapshot.metadata.hasPendingWrites) return;
+          final data = snapshot.data();
+          final seat = data?['seatIndex'];
+          final sent = data?['createdAt'];
+          if (seat is! int || sent is! Timestamp || sent == _seenSeatInvitation ||
+              DateTime.now().difference(sent.toDate()) >= const Duration(minutes: 2)) {
+            return;
+          }
+          _seenSeatInvitation = sent;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('دعاك مالك الروم إلى المقعد ${seat + 1}.'),
+            duration: const Duration(seconds: 22),
+            action: SnackBarAction(
+              label: 'اجلس',
+              onPressed: () {
+                if (!mounted) return;
+                if (_hasMicSeat) {
+                  unawaited(_moveToSeat(seat));
+                } else {
+                  unawaited(_takeMicSeat(seat));
+                }
+              },
+            ),
+          ));
+        }, onError: (Object _) {});
         _ownModerationSubscription = _moderation.controls.doc(user.uid).snapshots().listen((snapshot) {
           if (!mounted || _kicked || snapshot.metadata.hasPendingWrites) return;
           final controls = snapshot.data();
@@ -421,6 +466,8 @@ class _RoomScreenState extends State<RoomScreen> {
     _ownModerationSubscription?.cancel();
     _moderationSubscription?.cancel();
     _myMicRequestSubscription?.cancel();
+    _seatAudioSubscription?.cancel();
+    _seatInvitationSubscription?.cancel();
     final presence = _presenceRef;
     if (presence != null) {
       unawaited((_hasSharedChat
@@ -483,6 +530,10 @@ class _RoomScreenState extends State<RoomScreen> {
         for (final entry in _roomControlsByUid.entries)
           if (entry.value['muted'] == true || entry.value['kicked'] == true)
             AgoraVoiceService.rtcUidFor(entry.key),
+        for (final member in _seatAudioParticipants)
+          if (member['uid'] is String &&
+              _mutedSeats.contains(member['displaySeatIndex'] ?? member['seatIndex']))
+            AgoraVoiceService.rtcUidFor(member['uid'] as String),
       });
     } catch (error) {
       debugPrint('Room moderation audio update failed: $error');
@@ -599,6 +650,10 @@ class _RoomScreenState extends State<RoomScreen> {
     _movingSeat = true;
     try {
       await _claimSeatPosition(presence, seat);
+      if (mounted) {
+        setState(() => _mySeatIndex = seat);
+        if (_mySeatMuted) unawaited(_stopModeratedMicrophone());
+      }
     } catch (_) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تعذر الانتقال. اختر مقعداً فارغاً ومفتوحاً.')),
@@ -709,8 +764,15 @@ class _RoomScreenState extends State<RoomScreen> {
   Future<void> _occupyMicSeat(int seat) async {
     await _assignMySeat(seat);
     if (!mounted) return;
-    setState(() => _hasMicSeat = true);
-    await _toggleMicrophone();
+    setState(() {
+      _hasMicSeat = true;
+      _mySeatIndex = seat;
+    });
+    if (_mySeatMuted) {
+      _notifyRoom('جلست على مقعد مكتوم.');
+    } else {
+      await _toggleMicrophone();
+    }
   }
 
   Future<void> _decideMicRequest(
@@ -840,7 +902,7 @@ class _RoomScreenState extends State<RoomScreen> {
   }
 
   Future<void> _toggleMicrophone() async {
-    if (_micBusy || _moderatorMuted || _kicked || !_hasMicSeat || !mounted) return;
+    if (_micBusy || _moderatorMuted || _mySeatMuted || _kicked || !_hasMicSeat || !mounted) return;
     _voiceService.preparePlayback();
     setState(() => _micBusy = true);
     try {
@@ -854,11 +916,11 @@ class _RoomScreenState extends State<RoomScreen> {
         } catch (_) {
           // The speaker can still connect after a failed listener connection.
         }
-        if (!mounted || _moderatorMuted || _kicked) return;
+        if (!mounted || _moderatorMuted || _mySeatMuted || _kicked) return;
         await _connectVoice(seated: true);
-        if (!mounted || _moderatorMuted || _kicked) return;
+        if (!mounted || _moderatorMuted || _mySeatMuted || _kicked) return;
         await _voiceService.startMicrophone(_roomDocumentId);
-        if (!mounted || _moderatorMuted || _kicked) {
+        if (!mounted || _moderatorMuted || _mySeatMuted || _kicked) {
           await _voiceService.stopMicrophone();
           return;
         }
@@ -874,7 +936,7 @@ class _RoomScreenState extends State<RoomScreen> {
     } finally {
       if (mounted) {
         setState(() => _micBusy = false);
-        if (_moderatorMuted && _publishingMic) unawaited(_stopModeratedMicrophone());
+        if ((_moderatorMuted || _mySeatMuted) && _publishingMic) unawaited(_stopModeratedMicrophone());
       }
     }
   }
@@ -1644,13 +1706,154 @@ class _RoomScreenState extends State<RoomScreen> {
     }
   }
 
+  Future<void> _leaveMySeat() async {
+    final presence = _presenceRef;
+    if (!_hasMicSeat || _seatBusy || _micBusy || presence == null) return;
+    setState(() => _seatBusy = true);
+    try {
+      await _stopModeratedMicrophone();
+      final batch = presence.firestore.batch();
+      batch.update(presence, {
+        'seatIndex': FieldValue.delete(),
+        'displaySeatIndex': FieldValue.delete(),
+        'lastSeenAt': FieldValue.serverTimestamp(),
+      });
+      batch.delete(_roomRef.collection('micGrants').doc(presence.id));
+      await batch.commit();
+      if (mounted) setState(() {
+        _hasMicSeat = false;
+        _mySeatIndex = null;
+        _micMuted = true;
+      });
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذّر تحرير المقعد. حاول مرة أخرى.');
+    } finally {
+      if (mounted) setState(() => _seatBusy = false);
+    }
+  }
+
+  Future<void> _changeSeatSetting(String field, int index, bool enabled) async {
+    if (_myRole != RoomRole.host) return;
+    try {
+      await _roomRef.update({
+        field: enabled ? FieldValue.arrayUnion([index]) : FieldValue.arrayRemove([index]),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذّر حفظ إعداد المقعد.');
+    }
+  }
+
+  Future<void> _inviteToSeat(int seat) async {
+    if (_myRole != RoomRole.host) return;
+    final uid = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: SizedBox(
+            height: MediaQuery.sizeOf(sheet).height * .45,
+            child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+              stream: _participantsStream,
+              builder: (context, snapshot) {
+                final members = (snapshot.data?.docs ?? []).where((doc) {
+                  final data = doc.data();
+                  final seen = data['lastSeenAt'];
+                  return doc.id != _currentUser?.uid &&
+                      data['seatIndex'] == null && seen is Timestamp &&
+                      DateTime.now().difference(seen.toDate()).inSeconds < 100;
+                }).toList();
+                if (snapshot.hasError) return const Center(child: Text('تعذّر تحميل الحاضرين.'));
+                if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+                return ListView(
+                  children: [
+                    ListTile(title: Text('دعوة إلى المقعد ${seat + 1}')),
+                    if (members.isEmpty)
+                      const ListTile(title: Text('لا يوجد أعضاء حاليًا بدون مقعد.')),
+                    for (final member in members)
+                      ListTile(
+                        leading: RoomMemberAvatar(url: member.data()['photoUrl'] as String?),
+                        title: Text(member.data()['displayName'] as String? ?? 'عضو'),
+                        trailing: const Icon(Icons.send_outlined),
+                        onTap: () => Navigator.pop(sheet, member.id),
+                      ),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+    if (!mounted || uid == null || _myRole != RoomRole.host) return;
+    try {
+      await _resolveSeatIndex(preferred: seat);
+      if (!mounted) return;
+      await _roomRef.collection('seatInvitations').doc(uid).set({
+        'seatIndex': seat,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (mounted) _notifyRoom('تم إرسال دعوة المقعد.');
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذّر إرسال الدعوة. تأكد أن المقعد والعضو ما زالا متاحين.');
+    }
+  }
+
+  void _openSeatActions(int index, String? uid, String name, String photo, bool locked) {
+    final mine = uid != null && uid == _currentUser?.uid;
+    final host = _currentUser != null && _roomData?['hostId'] == _currentUser?.uid;
+    final muted = _mutedSeats.contains(index);
+    if (uid != null && !mine) {
+      _openRoomMember(uid, name, photo);
+      return;
+    }
+
+    final canSit = !locked && !_moderatorMuted && !_kicked &&
+        (!_hasMicSeat || _allowSeatMoves);
+    unawaited(showRoomSeatActions(
+      context,
+      title: mine ? 'مقعدي' : 'المقعد ${index + 1}${locked ? ' · مقفل' : ''}',
+      actions: [
+        if (uid case final String self when mine) ...[
+          (icon: Icons.logout_rounded, label: 'مغادرة المقعد', run: () => unawaited(_leaveMySeat())),
+          (icon: Icons.person_outline_rounded, label: 'فتح ملفي الشخصي',
+              run: () => _openRoomMember(self, name, photo)),
+          if (!_mySeatMuted && !_moderatorMuted)
+            (icon: _publishingMic && !_micMuted ? Icons.mic_off_outlined : Icons.mic_none,
+              label: _publishingMic && !_micMuted ? 'كتم المايك' : 'فتح المايك',
+              run: () => unawaited(_toggleMicrophone())),
+        ] else ...[
+          if (canSit)
+            (icon: Icons.event_seat_outlined,
+              label: _hasMicSeat ? 'انتقل إلى المقعد'
+                  : !host && _roomData?['micMode'] == 'approval' ? 'طلب الصعود' : 'اجلس',
+              run: () => unawaited(_hasMicSeat ? _moveToSeat(index) : _takeMicSeat(index))),
+          if (host && !locked)
+            (icon: Icons.person_add_alt_outlined, label: 'دعوة إلى المقعد',
+                run: () => unawaited(_inviteToSeat(index))),
+        ],
+        if (host) ...[
+          if (!mine)
+            (icon: locked ? Icons.lock_open_outlined : Icons.lock_outline,
+              label: locked ? 'فتح المقعد' : 'قفل المقعد',
+              run: () => unawaited(_changeSeatSetting('lockedSeats', index, !locked))),
+          (icon: muted ? Icons.volume_up_outlined : Icons.volume_off_outlined,
+            label: muted ? 'إلغاء كتم المقعد' : 'كتم المقعد',
+            run: () => unawaited(_changeSeatSetting('mutedSeats', index, !muted))),
+        ],
+      ],
+    ));
+  }
+
   Widget _seat(int index, Map<String, dynamic>? member) {
     final occupied = member != null;
     final name = member?['displayName'] as String? ?? '';
     final photoUrl = member?['photoUrl'] as String? ?? '';
     final memberUid = member?['uid'];
     final isMe = memberUid != null && memberUid == _currentUser?.uid;
-    final speaking = memberUid is String && (!isMe || !_micMuted) &&
+    final speaking = memberUid is String && !_mutedSeats.contains(index) && (!isMe || !_micMuted) &&
         _speaking.containsKey(_rtcUids.putIfAbsent(memberUid, () => AgoraVoiceService.rtcUidFor(memberUid)));
     final lockedSeats = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
     final seatLocked = lockedSeats.contains(index);
@@ -1658,27 +1861,10 @@ class _RoomScreenState extends State<RoomScreen> {
       message: speaking ? '$name يتحدث' : seatLocked ? 'مقعد مقفل' : occupied ? name : 'مقعد فارغ',
       child: InkWell(
         borderRadius: BorderRadius.circular(50),
-        onTap: () {
-          if (seatLocked && !occupied) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('هذا المقعد مقفل من مضيف الغرفة.')),
-            );
-            return;
-          }
-          if (!occupied) {
-            if (_hasMicSeat) {
-              if (_allowSeatMoves) {
-                unawaited(_moveToSeat(index));
-              } else {
-                _notifyRoom('التنقّل بين المقاعد مغلق في هذا الروم.');
-              }
-            } else {
-              unawaited(_takeMicSeat(index));
-            }
-          } else if (memberUid is String && memberUid.isNotEmpty) {
-            _openRoomMember(memberUid, name, photoUrl);
-          }
-        },
+        onTap: () => _openSeatActions(
+          index, memberUid is String && memberUid.isNotEmpty ? memberUid : null,
+          name, photoUrl, seatLocked,
+        ),
         child: LayoutBuilder(builder: (context, box) {
           final d = math.min(box.maxWidth * .76, box.maxHeight - 20)
               .clamp(0.0, 74.0).toDouble();
@@ -2071,7 +2257,7 @@ class _RoomScreenState extends State<RoomScreen> {
                     _seatBusy || _micBusy ? Icons.hourglass_top_rounded :
                       (_publishingMic && !_micMuted ? Icons.mic_rounded : Icons.mic_off_rounded),
                     _voiceButtonLabel,
-                    _hasMicSeat && !_micBusy && !_moderatorMuted ? _toggleMicrophone : null,
+                    _hasMicSeat && !_micBusy && !_moderatorMuted && !_mySeatMuted ? _toggleMicrophone : null,
                     width: buttonWidth,
                     highlighted: _publishingMic && !_micMuted,
                   ),
