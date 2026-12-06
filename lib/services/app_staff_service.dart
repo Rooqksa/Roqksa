@@ -1,6 +1,16 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+enum StaffRoomPermission {
+  kick('طرد عضو من الروم'),
+  unkick('رفع الطرد من الروم'),
+  mute('كتم مايك عضو'),
+  unmute('رفع كتم المايك');
+
+  const StaffRoomPermission(this.label);
+  final String label;
+}
+
 class AppStaffRole {
   const AppStaffRole({
     required this.uid,
@@ -8,6 +18,8 @@ class AppStaffRole {
     required this.active,
     required this.vipLimit,
     required this.vipTarget,
+    required this.roomPermissions,
+    this.ownerUid,
   });
 
   final String uid;
@@ -15,20 +27,29 @@ class AppStaffRole {
   final bool active;
   final int vipLimit;
   final String? vipTarget;
+  final Set<StaffRoomPermission> roomPermissions;
+  final String? ownerUid;
 
   factory AppStaffRole.fromDocument(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
+    final flags = data['roomPermissions'];
     return AppStaffRole(
       uid: doc.id,
       title: data['title'] as String,
       active: data['active'] == true,
       vipLimit: data['vipLimit'] as int,
       vipTarget: data['vipTarget'] as String?,
+      ownerUid: data['ownerUid'] as String?,
+      roomPermissions: {
+        if (flags is List)
+          for (final permission in StaffRoomPermission.values)
+            if (flags.contains(permission.name)) permission,
+      },
     );
   }
 
-  bool canRaiseVipFor(String target, String? owner) =>
-      active && vipLimit > 0 && target != uid && target != owner &&
+  bool canRaiseVipFor(String target) =>
+      active && vipLimit > 0 && target != uid && target != ownerUid &&
       (vipTarget == null || vipTarget == target);
 }
 
@@ -65,6 +86,10 @@ class AppStaffService {
       'active': role.active,
       'vipLimit': role.active ? role.vipLimit : 0,
       'vipTarget': role.active ? role.vipTarget : null,
+      'roomPermissions': [
+        if (role.active)
+          for (final permission in role.roomPermissions) permission.name,
+      ],
       'auditId': audit.id,
     });
     batch.update(_db.collection('publicProfiles').doc(role.uid), {

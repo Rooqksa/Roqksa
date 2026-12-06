@@ -30,6 +30,8 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
   Map<String, dynamic>? _member;
   int _limit = 0;
   bool _restricted = false;
+  bool _vipEnabled = false;
+  final _roomPermissions = <StaffRoomPermission>{};
   bool _busy = false;
   String? _feedback;
 
@@ -71,11 +73,15 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
     _premiumId.clear();
     _limit = 0;
     _restricted = false;
+    _vipEnabled = false;
+    _roomPermissions.clear();
     if (owner) {
       final role = await _service.watchRole(member['uid'] as String).first;
       if (!mounted || role == null || !role.active) return;
       _title.text = role.title;
       _limit = role.vipLimit;
+      _vipEnabled = role.vipLimit > 0;
+      _roomPermissions.addAll(role.roomPermissions);
       _restricted = role.vipTarget != null;
       if (role.vipTarget case final String uid) {
         final target = await FriendsService().loadPublicProfile(uid);
@@ -92,7 +98,8 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
       throw StateError('اختر حسابًا آخر من نتائج البحث.');
     }
     if (title.isEmpty) throw StateError('اكتب اسم الرتبة.');
-    final scoped = active && _limit > 0 && _restricted;
+    final vipLimit = active && _vipEnabled ? _limit : 0;
+    final scoped = vipLimit > 0 && _restricted;
     final target = scoped ? await FriendsService().findByMemberId(_scopeId.text) : null;
     if (target != null && (target['uid'] == uid || target['uid'] == _actor?.uid)) {
       throw StateError('اختر عضوًا غير المالك والمشرف.');
@@ -101,7 +108,8 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
       uid: uid,
       title: title,
       active: active,
-      vipLimit: _limit,
+      vipLimit: vipLimit,
+      roomPermissions: _roomPermissions,
       vipTarget: target?['uid'] as String?,
     ));
     if (mounted) _feedback = active ? 'تم حفظ الرتبة والصلاحية.' : 'تم إلغاء التفويض.';
@@ -134,7 +142,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
 
   Future<void> _raiseVip(AppStaffRole role) => _run(() async {
     final uid = _member?['uid'] as String?;
-    if (uid == null || !role.canRaiseVipFor(uid, null) || _limit == 0) {
+    if (uid == null || !role.canRaiseVipFor(uid) || _limit == 0) {
       throw StateError('اختر عضوًا ومستوى ضمن صلاحيتك.');
     }
     await _service.raiseVip(uid, _limit);
@@ -211,8 +219,32 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
           maxLength: 32,
           decoration: const InputDecoration(labelText: 'اسم الرتبة', hintText: 'مثال نائب أو دعم فني'),
         ),
-        _vipLevel(maximum: 17, label: 'أعلى مستوى VIP يقدر المشرف يمنحه'),
-        if (_limit > 0) ...[
+        const Padding(
+          padding: EdgeInsets.only(top: 8),
+          child: Text('صلاحيات المشرف'),
+        ),
+        for (final permission in StaffRoomPermission.values)
+          CheckboxListTile(
+            title: Text(permission.label),
+            value: _roomPermissions.contains(permission),
+            onChanged: _busy ? null : (enabled) => setState(() {
+              if (enabled == true) {
+                _roomPermissions.add(permission);
+              } else {
+                _roomPermissions.remove(permission);
+              }
+            }),
+          ),
+        CheckboxListTile(
+          title: const Text('رفع VIP'),
+          value: _vipEnabled,
+          onChanged: _busy ? null : (enabled) => setState(() {
+            _vipEnabled = enabled == true;
+            if (_vipEnabled && _limit == 0) _limit = 1;
+          }),
+        ),
+        if (_vipEnabled) ...[
+          _vipLevel(minimum: 1, maximum: 17, label: 'أعلى مستوى VIP يقدر المشرف يمنحه'),
           SwitchListTile(
             title: const Text('السماح برفع VIP لعضو محدد فقط'),
             value: _restricted,
@@ -264,11 +296,16 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
   Widget _staffControls(AppStaffRole role) {
     final uid = _member?['uid'] as String?;
     final current = VipService.levelOf(_member);
-    final allowed = uid != null && role.canRaiseVipFor(uid, null) && current < role.vipLimit;
+    final allowed = uid != null && role.canRaiseVipFor(uid) && current < role.vipLimit;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(role.title, style: Theme.of(context).textTheme.headlineSmall),
+        if (role.roomPermissions.isNotEmpty)
+          const Text('صلاحيات الروم تظهر في قائمة أعضاء الغرفة.'),
+        for (final permission in StaffRoomPermission.values)
+          if (role.roomPermissions.contains(permission))
+            ListTile(leading: const Icon(Icons.check), title: Text(permission.label)),
         if (role.vipLimit > 0) ...[
           const SizedBox(height: 8),
           Text('رفع VIP إلى مستوى ${role.vipLimit} كحد أقصى'),
