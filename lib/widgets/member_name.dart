@@ -112,7 +112,9 @@ class MemberName extends StatelessWidget {
   }
 
   static Object? appearanceOf(Map<String, dynamic>? profile) =>
-      assignedEffect(profile) ?? profile?['nameColor'];
+      profile?.containsKey('ownerNameEffect') == true
+      ? assignedEffect(profile)
+      : profile?['nameColor'];
 
   List<Color>? get _motionColors {
     final preset = animatedNameStyles[appearance];

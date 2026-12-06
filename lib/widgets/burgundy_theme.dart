@@ -2,6 +2,8 @@
 
 import 'package:flutter/material.dart';
 
+import 'roqksa_palette.dart';
+
 abstract final class BurgundyTheme {
   static const background = Color(0xFF24080F);
   static const panel = Color(0xFF3A1119);
@@ -18,9 +20,17 @@ abstract final class BurgundyTheme {
 
   static ThemeData of(BuildContext context) {
     final base = Theme.of(context);
+    final palette = RoqksaPalette.of(context);
+    final background = palette.background;
+    final panel = palette.panel;
+    final field = palette.field;
+    final ink = palette.ink;
+    final rose = palette.accent;
+    final line = palette.line;
+    final muted = palette.muted;
     final border = OutlineInputBorder(
       borderRadius: BorderRadius.circular(16),
-      borderSide: const BorderSide(color: line),
+      borderSide: BorderSide(color: line),
     );
     return base.copyWith(
       scaffoldBackgroundColor: background,
@@ -28,7 +38,7 @@ abstract final class BurgundyTheme {
         brightness: Brightness.dark,
         primary: rose,
         onPrimary: background,
-        primaryContainer: const Color(0xFF713940),
+        primaryContainer: palette.selected,
         onPrimaryContainer: ink,
         secondary: rose,
         onSecondary: background,
@@ -36,20 +46,20 @@ abstract final class BurgundyTheme {
         onSurface: ink,
         onSurfaceVariant: muted,
         outline: line,
-        outlineVariant: const Color(0xFF5D2932),
+        outlineVariant: palette.line,
       ),
       textTheme: base.textTheme.apply(bodyColor: ink, displayColor: ink),
-      iconTheme: const IconThemeData(color: rose),
+      iconTheme: IconThemeData(color: rose),
       iconButtonTheme: IconButtonThemeData(
         style: IconButton.styleFrom(foregroundColor: rose),
       ),
-      appBarTheme: const AppBarTheme(
+      appBarTheme: AppBarTheme(
         backgroundColor: background,
         foregroundColor: ink,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
       ),
-      tabBarTheme: const TabBarThemeData(
+      tabBarTheme: TabBarThemeData(
         labelColor: rose,
         unselectedLabelColor: muted,
         indicatorColor: rose,
@@ -62,19 +72,19 @@ abstract final class BurgundyTheme {
         margin: const EdgeInsets.only(bottom: 8),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(18),
-          side: const BorderSide(color: line),
+          side: BorderSide(color: line),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: field,
-        labelStyle: const TextStyle(color: muted),
-        hintStyle: const TextStyle(color: muted),
+        labelStyle: TextStyle(color: muted),
+        hintStyle: TextStyle(color: muted),
         prefixIconColor: rose,
         enabledBorder: border,
         border: border,
         focusedBorder: border.copyWith(
-          borderSide: const BorderSide(color: rose, width: 1.5),
+          borderSide: BorderSide(color: rose, width: 1.5),
         ),
       ),
       dialogTheme: DialogThemeData(
@@ -82,7 +92,7 @@ abstract final class BurgundyTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(24),
-          side: const BorderSide(color: rose),
+          side: BorderSide(color: rose),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -97,12 +107,12 @@ abstract final class BurgundyTheme {
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(foregroundColor: rose),
       ),
-      dividerTheme: const DividerThemeData(color: line, thickness: 1),
-      listTileTheme: const ListTileThemeData(
+      dividerTheme: DividerThemeData(color: line, thickness: 1),
+      listTileTheme: ListTileThemeData(
         iconColor: rose,
         textColor: ink,
       ),
-      popupMenuTheme: const PopupMenuThemeData(color: panel),
+      popupMenuTheme: PopupMenuThemeData(color: panel),
     );
   }
 }

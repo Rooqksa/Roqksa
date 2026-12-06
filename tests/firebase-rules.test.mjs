@@ -89,11 +89,12 @@ test('users can create only their own profile with the allowed fields', async ()
   }));
 });
 
-test('members can set their own name color and only the app owner can use the owner gradient', async () => {
+test('only the app owner can assign name colors and the owner gradient stays on their account', async () => {
   const memberUid = 'name-color-member';
   const ownerUid = 'name-color-owner';
   const member = testEnv.authenticatedContext(memberUid).firestore();
   const owner = testEnv.authenticatedContext(ownerUid, {roqksaOwner: true}).firestore();
+  const staff = testEnv.authenticatedContext('name-color-staff').firestore();
   const profile = (db, uid) => doc(db, 'publicProfiles', uid);
 
   for (const [db, uid] of [[member, memberUid], [owner, ownerUid]]) {
@@ -101,30 +102,28 @@ test('members can set their own name color and only the app owner can use the ow
       uid, displayName: uid, giftsCount: 0, postsCount: 0,
     }));
   }
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'appStaff/name-color-staff'), {
+      active: true, vipLimit: 17, roomPermissions: ['grantBadge'],
+    });
+  });
 
-  await assertSucceeds(updateDoc(profile(member, memberUid), {nameColor: '000000'}));
-  for (const nameColor of [
-    'fantasy', 'rose-shine', 'violet-shine', 'ice-shine',
-    'mint-shine', 'gold-shine', 'sunset-shine',
-  ]) {
-    await assertSucceeds(updateDoc(profile(member, memberUid), {nameColor}));
-  }
-  await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'owner'}));
-  await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'invalid'}));
-  await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'effect:5'}));
+  await assertFails(updateDoc(profile(member, memberUid), {nameColor: '000000'}));
+  await assertFails(updateDoc(profile(member, memberUid), {nameColor: ''}));
   await assertFails(updateDoc(profile(member, memberUid), {ownerNameEffect: 'effect:5'}));
-  await assertSucceeds(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'effect:5'}));
-  await assertSucceeds(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'effect:50'}));
-  await assertFails(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'effect:51'}));
-  await assertFails(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'motion:045AZ9'}));
-  await assertFails(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'owner'}));
-  await assertSucceeds(updateDoc(profile(owner, memberUid), {ownerNameEffect: 'motion:045AF9'}));
-  await assertSucceeds(updateDoc(profile(owner, memberUid), {ownerNameEffect: ''}));
-  await assertFails(updateDoc(profile(member, memberUid), {nameColor: 'FFFFFF', vipLevel: 17}));
-  await assertSucceeds(updateDoc(profile(member, memberUid), {nameColor: ''}));
-  await assertFails(updateDoc(profile(owner, memberUid), {nameColor: 'owner'}));
-  await assertSucceeds(updateDoc(profile(owner, ownerUid), {nameColor: 'owner'}));
-  assert.equal((await getDoc(profile(member, ownerUid))).data().nameColor, 'owner');
+  await assertFails(updateDoc(profile(staff, memberUid), {ownerNameEffect: 'effect:5'}));
+  for (const ownerNameEffect of [
+    '000000', 'fantasy', 'rose-shine', 'violet-shine', 'ice-shine',
+    'mint-shine', 'gold-shine', 'sunset-shine', 'effect:5', 'effect:50',
+    'motion:045AF9', '',
+  ]) {
+    await assertSucceeds(updateDoc(profile(owner, memberUid), {ownerNameEffect}));
+  }
+  for (const ownerNameEffect of ['invalid', 'effect:51', 'motion:045AZ9', 'owner']) {
+    await assertFails(updateDoc(profile(owner, memberUid), {ownerNameEffect}));
+  }
+  await assertSucceeds(updateDoc(profile(owner, ownerUid), {ownerNameEffect: 'owner'}));
+  assert.equal((await getDoc(profile(member, ownerUid))).data().ownerNameEffect, 'owner');
 });
 
 test('profile visit counts increment per visitor and remain private to the profile owner', async () => {
@@ -2334,4 +2333,17 @@ test('staff room promotion, chat limits and room closure are separately authoriz
   await assertFails(patch({staffPinned: false}));
   await assertSucceeds(patch({active: false}));
   await assertFails(patch({active: true}));
+});
+
+test('the shared app palette accepts supported colors from the owner only', async () => {
+  const owner = testEnv.authenticatedContext('app-palette-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('app-palette-member').firestore();
+  const visitor = testEnv.unauthenticatedContext().firestore();
+  const palette = (db) => doc(db, 'appConfig', 'appPalette');
+  await assertSucceeds(setDoc(palette(owner), {palette: 'lavender'}));
+  await assertSucceeds(getDoc(palette(visitor)));
+  await assertFails(setDoc(palette(member), {palette: 'navy'}));
+  await assertFails(setDoc(palette(owner), {palette: 'unsupported'}));
+  await assertFails(setDoc(palette(owner), {palette: 'navy', extra: true}));
+  await assertSucceeds(setDoc(palette(owner), {palette: 'navy'}));
 });

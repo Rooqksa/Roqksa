@@ -122,15 +122,11 @@ service cloud.firestore {
         ] || value.matches('^[0-9A-Fa-f]{6}$'));
       }
 
-      allow update: if isSelf(uid)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nameColor'])
-        && (basicNameColor(request.resource.data.nameColor)
-          || (request.resource.data.nameColor == 'owner' && isAppOwner()));
-
       allow update: if isAppOwner()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ownerNameEffect'])
         && request.resource.data.ownerNameEffect is string
-        && (basicNameColor(request.resource.data.ownerNameEffect)
+        && ((isSelf(uid) && request.resource.data.ownerNameEffect == 'owner')
+          || basicNameColor(request.resource.data.ownerNameEffect)
           || request.resource.data.ownerNameEffect.matches('^motion:[0-9A-Fa-f]{6}$')
           || request.resource.data.ownerNameEffect.matches('^effect:([1-9]|[1-4][0-9]|50)$'));
 
@@ -233,6 +229,15 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['rgb'])
         && request.resource.data.rgb is int
         && request.resource.data.rgb >= 0 && request.resource.data.rgb <= 16777215;
+    }
+
+    match /appConfig/appPalette {
+      allow get: if true;
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['palette'])
+        && request.resource.data.palette in [
+          'burgundy', 'lavender', 'emerald', 'navy', 'copper', 'charcoal'
+        ];
     }
 
     match /appConfig/homeBanner {

@@ -11,6 +11,7 @@ import '../services/member_presence_service.dart';
 import '../widgets/styled_room_card.dart';
 import '../widgets/home_campaign_banner.dart';
 import '../widgets/burgundy_theme.dart';
+import '../widgets/roqksa_palette.dart';
 import '../widgets/room_thumbnail.dart';
 import 'room_screen.dart';
 import 'room_tracking_notices_screen.dart';
@@ -153,14 +154,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildHome(BuildContext context) {
+    final palette = RoqksaPalette.of(context);
     final isAccount = selectedTab == 3;
     final burgundy = selectedTab == 1 || selectedTab == 4;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: selectedTab == _castleTab || isAccount ? null : AppBar(
-          backgroundColor: burgundy ? BurgundyTheme.background : const Color(0xFF111D2B),
-          foregroundColor: burgundy ? BurgundyTheme.ink : Colors.white,
+          backgroundColor: palette.background,
+          foregroundColor: palette.ink,
           toolbarHeight: 48,
           titleSpacing: 12,
           title: Row(
@@ -170,7 +172,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 35,
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: burgundy ? const [BurgundyTheme.line, BurgundyTheme.panel] : const [purple, Color(0xFF087B91)],
+                    colors: [palette.line, palette.panel],
                   ),
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -194,11 +196,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         extendBody: true,
-        backgroundColor: isAccount ? ProfileScreen.background : burgundy ? BurgundyTheme.background : const Color(0xFF0B1320),
+        backgroundColor: palette.background,
         body: Container(
-          decoration: const BoxDecoration(gradient: LinearGradient(
+          decoration: BoxDecoration(gradient: LinearGradient(
             begin: Alignment.topRight, end: Alignment.bottomLeft,
-            colors: [Color(0xFF172C3D), Color(0xFF0B1320), Color(0xFF111B2A)],
+            colors: [palette.panel, palette.background],
           )),
           child: SafeArea(top: false, child: _buildSelectedPage()),
         ),
@@ -234,18 +236,18 @@ class _HomeScreenState extends State<HomeScreen> {
         bottomNavigationBar: ClipRect(child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: NavigationBar(
-          backgroundColor: isAccount || burgundy ? const Color(0xF235111A) : const Color(0xE6141D2B),
+          backgroundColor: palette.panel.withValues(alpha: .94),
           height: _navigationHeight,
           labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 10)),
-          indicatorColor: isAccount || burgundy ? const Color(0xFF713940) : const Color(0xFF24565C),
+          indicatorColor: palette.selected,
           selectedIndex: selectedTab == _castleTab ? _lastStandardTab : selectedTab,
           onDestinationSelected: (value) => setState(() => selectedTab = value),
           destinations: [
-            const NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore, color: purple), label: 'استكشاف'),
-            NavigationDestination(icon: const Icon(Icons.mic_none_rounded), selectedIcon: Icon(Icons.mic_rounded, color: burgundy ? gold : purple), label: 'الغرف'),
-            const NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_bubble_rounded, color: purple), label: 'الرسائل'),
-            NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded, color: isAccount ? ProfileScreen.accent : purple), label: 'حسابي'),
-            NavigationDestination(icon: const Icon(Icons.sports_esports_outlined), selectedIcon: Icon(Icons.sports_esports, color: burgundy ? gold : purple), label: 'الألعاب والمزيد'),
+            NavigationDestination(icon: Icon(Icons.explore_outlined), selectedIcon: Icon(Icons.explore, color: palette.accent), label: 'استكشاف'),
+            NavigationDestination(icon: const Icon(Icons.mic_none_rounded), selectedIcon: Icon(Icons.mic_rounded, color: palette.accent), label: 'الغرف'),
+            NavigationDestination(icon: Icon(Icons.chat_bubble_outline_rounded), selectedIcon: Icon(Icons.chat_bubble_rounded, color: palette.accent), label: 'الرسائل'),
+            NavigationDestination(icon: Icon(Icons.person_outline_rounded), selectedIcon: Icon(Icons.person_rounded, color: palette.accent), label: 'حسابي'),
+            NavigationDestination(icon: const Icon(Icons.sports_esports_outlined), selectedIcon: Icon(Icons.sports_esports, color: palette.accent), label: 'الألعاب والمزيد'),
           ],
         ))),
       ),
@@ -380,22 +382,20 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  static const _burgundyRoomsBackground = BoxDecoration(
-    color: BurgundyTheme.background,
-    image: DecorationImage(
-      image: AssetImage('assets/profile/burgundy-satin.webp'),
-      fit: BoxFit.cover,
-      alignment: Alignment.topCenter,
-      opacity: .52,
-    ),
-  );
-
   Widget _buildRoomsPage() {
+    final palette = RoqksaPalette.of(context);
+    final roomsBackground = BoxDecoration(
+      gradient: LinearGradient(
+        colors: [palette.panel, palette.background],
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+      ),
+    );
     final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
     if (user == null) {
-      return const DecoratedBox(
-        decoration: _burgundyRoomsBackground,
-        child: Center(child: Text('سجّل الدخول لعرض غرفك.')),
+      return DecoratedBox(
+        decoration: roomsBackground,
+        child: const Center(child: Text('سجّل الدخول لعرض غرفك.')),
       );
     }
     final service = RoomService();
@@ -410,7 +410,7 @@ class _HomeScreenState extends State<HomeScreen> {
         };
         return DecoratedBox(
           decoration: style == RoomStyle.burgundy
-              ? _burgundyRoomsBackground
+              ? roomsBackground
               : colors == null
               ? const BoxDecoration()
               : BoxDecoration(
@@ -431,10 +431,10 @@ class _HomeScreenState extends State<HomeScreen> {
           ValueListenableBuilder<RoomStyle>(
             valueListenable: _roomStyle,
             builder: (context, style, _) {
-              final accent = style.interfaceAccent;
+              final accent = style == RoomStyle.burgundy ? palette.accent : style.interfaceAccent;
               final burgundy = style == RoomStyle.burgundy;
               final tabsColor = switch (style) {
-                RoomStyle.burgundy => BurgundyTheme.panel,
+                RoomStyle.burgundy => palette.panel,
                 RoomStyle.wave => const Color(0xFF0A303A),
                 RoomStyle.castle => const Color(0xFF3A2644),
                 _ => const Color(0xFF20212B),
@@ -484,16 +484,16 @@ class _HomeScreenState extends State<HomeScreen> {
                   decoration: BoxDecoration(
                     color: tabsColor,
                     borderRadius: BorderRadius.circular(28),
-                    border: burgundy ? Border.all(color: BurgundyTheme.line) : null,
+                    border: burgundy ? Border.all(color: palette.line) : null,
                   ),
                   child: TabBar(
                     indicatorSize: TabBarIndicatorSize.tab,
                     indicator: BoxDecoration(
-                      color: burgundy ? BurgundyTheme.field : accent ?? purple,
+                      color: burgundy ? palette.field : accent ?? purple,
                       borderRadius: BorderRadius.circular(28),
                       border: burgundy ? Border.all(color: accent!) : null,
                     ),
-                    labelColor: burgundy ? BurgundyTheme.ink : Colors.black, unselectedLabelColor: Colors.white70,
+                    labelColor: burgundy ? palette.ink : Colors.black, unselectedLabelColor: Colors.white70,
                     labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
                     dividerColor: Colors.transparent,
                     labelPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -602,19 +602,20 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildWelcomeBanner() {
+    final palette = RoqksaPalette.of(context);
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
+        gradient: LinearGradient(
           begin: Alignment.topRight,
           end: Alignment.bottomLeft,
-          colors: [Color(0xFF12AFAE), Color(0xFF087B91), Color(0xFF173C58)],
+          colors: [palette.selected, palette.panel, palette.background],
         ),
         borderRadius: BorderRadius.circular(28),
-        border: Border.all(color: const Color(0xFF7AF4E9).withValues(alpha: .30)),
+        border: Border.all(color: palette.accent.withValues(alpha: .30)),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF16CFC4).withValues(alpha: .20),
+            color: palette.accent.withValues(alpha: .20),
             blurRadius: 28,
             offset: const Offset(0, 12),
           ),

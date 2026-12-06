@@ -14,20 +14,18 @@ import '../widgets/vip_color.dart';
 import 'mic_subscription_screen.dart';
 import '../services/friends_service.dart';
 import '../services/tribe_service.dart';
-import '../widgets/neon_account_card.dart';
+import '../widgets/account_card.dart';
+import '../widgets/roqksa_palette.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
 import '../widgets/member_name.dart';
-import '../widgets/member_name_color_picker.dart';
 import '../widgets/room_tracking_preferences.dart';
 import 'tribe_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key, this.onJoinRoom});
   final JoinTrackedRoom? onJoinRoom;
-  static const background = BurgundyTheme.background;
-  static const accent = BurgundyTheme.rose;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -44,8 +42,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String memberId = '';
   bool _loadingMemberId = true;
   String? _photoUrl;
-  String _nameColor = '';
-  bool _editingNameColor = false;
   late final _vipProfile = switch (_currentUser?.uid) {
     final String uid => const VipService().watchProfile(uid),
     _ => null,
@@ -89,8 +85,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final publicId = publicData['memberId'];
       final privateId = privateData['memberId'];
       setState(() {
-        final color = publicData['nameColor'];
-        _nameColor = color is String ? color : '';
         displayName = (privateData['displayName'] ?? publicData['displayName'] ?? displayName) as String;
         bio = (privateData['bio'] ?? publicData['bio'] ?? bio) as String;
         country = (publicData['country'] ?? privateData['country'] ?? country) as String;
@@ -181,38 +175,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ بيانات الحساب.')));
     } on FirebaseException catch (error) {
       if (mounted) _showInfo('تعذر الحفظ', 'راجع صلاحيات قاعدة البيانات: ${error.code}');
-    }
-  }
-
-  Future<void> _editNameColor() async {
-    final user = _currentUser;
-    if (user == null || _editingNameColor) return;
-    setState(() => _editingNameColor = true);
-    try {
-      final token = await user.getIdTokenResult();
-      if (!mounted || _currentUser?.uid != user.uid) return;
-      final choice = await showDialog<String>(
-        context: context,
-        builder: (context) => MemberNameColorPicker(
-          name: displayName,
-          initialColor: _nameColor,
-          isOwner: token.claims?['roqksaOwner'] == true,
-        ),
-      );
-      if (choice == null || choice == _nameColor || !mounted ||
-          _currentUser?.uid != user.uid) {
-        return;
-      }
-
-      await FirebaseFirestore.instance.collection('publicProfiles')
-          .doc(user.uid).update({'nameColor': choice});
-      if (mounted && _currentUser?.uid == user.uid) {
-        setState(() => _nameColor = choice);
-      }
-    } catch (_) {
-      if (mounted) _showInfo('لون الاسم', 'تعذّر حفظ لون الاسم. حاول مرة أخرى.');
-    } finally {
-      if (mounted) setState(() => _editingNameColor = false);
     }
   }
 
@@ -360,6 +322,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final user = _currentUser;
     final tribe = _tribe;
+    final palette = RoqksaPalette.of(context);
     final entries = <(IconData, String, VoidCallback)>[
       (
         Icons.article_outlined,
@@ -372,8 +335,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'مركز العروض',
         _openCoinStore
       ),
-      (Icons.auto_awesome_outlined, 'الزينة', _openVip),
-      (Icons.monetization_on_outlined, 'متجر الكونزات', _openCoinStore),
       (
         Icons.shopping_bag_outlined,
         'المركز التجاري',
@@ -386,6 +347,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
         () => _showInfo('استثمار المنجم', 'هذه الخدمة غير متاحة حالياً.')
       ),
       (Icons.person_add_alt_1_outlined, 'ادعُ الأصدقاء', _copyInvite),
+      (Icons.auto_awesome_outlined, 'الزينة', _openVip),
+      (Icons.monetization_on_outlined, 'متجر الكونزات', _openCoinStore),
       (
         Icons.help_outline,
         'المساعدة',
@@ -400,7 +363,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: ColoredBox(
-        color: ProfileScreen.background,
+        color: palette.background,
         child: SafeArea(
           bottom: false,
           child: ListView(
@@ -420,19 +383,22 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           builder: (context, snapshot) {
                             final profile = snapshot.data;
                             final vip = VipService.levelOf(profile);
-                            final assigned = MemberName.assignedEffect(profile);
+                            final nameAppearance = MemberName.appearanceOf(profile);
                             return vip > 0
                                 ? VipColor(
                                     level: vip,
                                     builder: (color) =>
                                         _accountCard(
-                                          user, tribe, vip,
+                                          context,
+                                          user,
+                                          tribe,
+                                          vip,
                                           frameColor: VipService.wearsFrame(profile) ? color : null,
                                           vipBadgeColor: color,
-                                          assignedEffect: assigned,
+                                          nameAppearance: nameAppearance,
                                         ),
                                   )
-                                : _accountCard(user, tribe, vip, assignedEffect: assigned);
+                                : _accountCard(context, user, tribe, vip, nameAppearance: nameAppearance);
                           },
                         ),
                         if (user != null) ...[
@@ -520,8 +486,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _accountCard(User? user, Tribe? tribe, int vip, {Color? frameColor, Color? vipBadgeColor, String? assignedEffect}) {
-    return NeonAccountCard(
+  Widget _accountCard(BuildContext context, User? user, Tribe? tribe, int vip,
+      {Color? frameColor, Color? vipBadgeColor, Object? nameAppearance}) {
+    final palette = RoqksaPalette.of(context);
+    return AccountCard(
       photo: _photoUrl,
       vipFrameColor: frameColor,
       details: Column(
@@ -529,11 +497,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         children: [
         MemberName(
           displayName,
-          appearance: assignedEffect ?? _nameColor,
+          appearance: nameAppearance,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
-          style: const TextStyle(
-              color: NeonAccountCard.blue,
+          style: TextStyle(
+              color: palette.ink,
               fontSize: 29,
               fontWeight: FontWeight.w800,
               height: 1.18),
@@ -549,20 +517,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 padding:
                     const EdgeInsets.symmetric(vertical: 5),
                 child: Text('الرقم التعريفي: $memberId',
-                    style: const TextStyle(
-                        color: NeonAccountCard.ink,
+                    style: TextStyle(
+                        color: palette.ink,
                         fontSize: 12)),
               ),
             ),
           )
         else if (_loadingMemberId)
-          const Text('جارٍ تحميل المعرّف…',
-              style: TextStyle(color: NeonAccountCard.ink))
+          Text('جارٍ تحميل المعرّف…',
+              style: TextStyle(color: palette.ink))
         else if (user != null)
           TextButton(
             onPressed: () => _ensureMemberId(user),
-            child: const Text('إعادة تحميل المعرّف',
-                style: TextStyle(color: NeonAccountCard.cyan)),
+            child: Text('إعادة تحميل المعرّف',
+                style: TextStyle(color: palette.accent)),
           ),
         const SizedBox(height: 8),
         if (vipBadgeColor != null)
@@ -596,25 +564,25 @@ class _ProfileScreenState extends State<ProfileScreen> {
           Text(bio,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  color: NeonAccountCard.muted, fontSize: 12)),
+              style: TextStyle(
+                  color: palette.muted, fontSize: 12)),
         ],
         if (!hideCountry && country.isNotEmpty)
           Text(country,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                  color: NeonAccountCard.muted, fontSize: 11)),
+              style: TextStyle(
+                  color: palette.muted, fontSize: 11)),
         const SizedBox(height: 9),
         Tooltip(
           message: 'تعديل الملف الشخصي',
           child: OutlinedButton.icon(
             onPressed: _editProfile,
             style: OutlinedButton.styleFrom(
-              foregroundColor: NeonAccountCard.ink,
-              backgroundColor: const Color(0xFF0C1523),
+              foregroundColor: palette.ink,
+              backgroundColor: palette.field,
               side:
-                  const BorderSide(color: NeonAccountCard.cyan),
+                  BorderSide(color: palette.accent),
               padding:
                   const EdgeInsets.symmetric(horizontal: 9),
             ),
@@ -623,13 +591,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: TextStyle(fontSize: 13)),
           ),
         ),
-        if (user != null)
-          TextButton.icon(
-            onPressed: _editingNameColor || assignedEffect != null ? null : _editNameColor,
-            style: TextButton.styleFrom(foregroundColor: NeonAccountCard.cyan),
-            icon: const Icon(Icons.palette_outlined, size: 16),
-            label: Text(assignedEffect == null ? 'لون الاسم' : 'لون معيّن من المالك'),
-          ),
         ],
       ),
     );
@@ -640,75 +601,17 @@ class _AccountMasthead extends StatelessWidget {
   const _AccountMasthead();
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF4B101C), ProfileScreen.background],
-          ),
-        ),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: Image.asset(
-                'assets/profile/burgundy-satin.webp',
-                fit: BoxFit.cover,
-                excludeFromSemantics: true,
-                errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-              ),
-            ),
-            const Positioned.fill(
-              child: DecoratedBox(
-                  decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0x07310610), ProfileScreen.background],
-              ))),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 16),
-              child: Column(
-                children: [
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.graphic_eq_rounded,
-                          color: BurgundyTheme.rose, size: 28),
-                      SizedBox(width: 5),
-                      Text('روقكسا',
-                          style: TextStyle(
-                            color: BurgundyTheme.rose,
-                            fontSize: 31,
-                            fontWeight: FontWeight.w900,
-                          )),
-                    ],
-                  ),
-                  const SizedBox(height: 10),
-                  Row(children: [
-                    Expanded(
-                        child: Divider(
-                            color: BurgundyTheme.rose.withValues(alpha: .60))),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 14),
-                      child: Text('حسابي',
-                          style: TextStyle(
-                            color: BurgundyTheme.ink,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 25,
-                          )),
-                    ),
-                    Expanded(
-                        child: Divider(
-                            color: BurgundyTheme.rose.withValues(alpha: .60))),
-                  ]),
-                ],
-              ),
-            ),
-          ],
-        ),
-      );
+  Widget build(BuildContext context) {
+    final palette = RoqksaPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+      child: Text(
+        'حسابي',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: palette.ink, fontSize: 25, fontWeight: FontWeight.w800),
+      ),
+    );
+  }
 }
 
 class _AccountBadge extends StatelessWidget {
@@ -720,29 +623,32 @@ class _AccountBadge extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) {
+    final palette = RoqksaPalette.of(context);
+    return InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(8),
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
           decoration: BoxDecoration(
-            color: const Color(0xFF09121F),
+            color: palette.field,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: NeonAccountCard.cyan),
+            border: Border.all(color: palette.accent),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Icon(icon, color: NeonAccountCard.cyan, size: 17),
+            Icon(icon, color: palette.accent, size: 17),
             const SizedBox(width: 5),
             Flexible(
                 child: Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        color: NeonAccountCard.ink,
+                    style: TextStyle(
+                        color: palette.ink,
                         fontWeight: FontWeight.w700))),
           ]),
         ),
       );
+  }
 }
 
 class _AccountAction extends StatelessWidget {
@@ -762,25 +668,20 @@ class _AccountAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = RoqksaPalette.of(context);
     final radius = listRow ? BorderRadius.zero : BorderRadius.circular(13);
     return Material(
       color: Colors.transparent,
       child: Ink(
         decoration: BoxDecoration(
           borderRadius: radius,
-          color: listRow ? null : const Color(0xFF3E1019),
+          color: listRow ? null : palette.panel,
           gradient: prominent
-              ? const LinearGradient(
-                  colors: [
-                    Color(0xFF61272C),
-                    Color(0xFF9A5555),
-                    Color(0xFF793B42)
-                  ],
-                )
+              ? LinearGradient(colors: [palette.field, palette.selected, palette.panel])
               : null,
           border: listRow
-              ? const Border(bottom: BorderSide(color: Color(0xFF5D2932)))
-              : Border.all(color: BurgundyTheme.line),
+              ? Border(bottom: BorderSide(color: palette.line))
+              : Border.all(color: palette.line),
         ),
         child: ListTile(
           onTap: onTap,
@@ -788,15 +689,15 @@ class _AccountAction extends StatelessWidget {
           contentPadding: const EdgeInsets.symmetric(horizontal: 12),
           minLeadingWidth: 24,
           horizontalTitleGap: 8,
-          leading: Icon(icon, color: BurgundyTheme.rose, size: 24),
+          leading: Icon(icon, color: palette.accent, size: 24),
           title: Text(label,
-              style: const TextStyle(
-                color: BurgundyTheme.ink,
+              style: TextStyle(
+                color: palette.ink,
                 fontSize: 16,
                 fontWeight: FontWeight.w700,
               )),
-          trailing: const Icon(Icons.chevron_left,
-              color: BurgundyTheme.rose, size: 20),
+          trailing: Icon(Icons.chevron_left,
+              color: palette.accent, size: 20),
         ),
       ),
     );

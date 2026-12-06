@@ -7,6 +7,7 @@ import '../services/app_staff_service.dart';
 import '../services/mic_style_service.dart';
 import '../widgets/room_reaction_picker.dart';
 import '../widgets/home_campaign_banner.dart';
+import '../widgets/app_palette_control.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
 import 'admin_permissions_screen.dart';
@@ -276,16 +277,26 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
               MaterialPageRoute(builder: (_) => const AdminPermissionsScreen()),
             ),
           ),
+          const AppPaletteControl(),
           const HomeCampaignBannerControl(),
           const RoomAppearanceControl(),
           const RoomReactionPackControl(),
           const AllianceVisibilityControl(),
           ListTile(
             leading: const Icon(Icons.workspace_premium_outlined),
-            title: const Text('إدارة VIP وألوان الأسماء'),
+            title: const Text('إدارة VIP'),
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const VipAdminScreen()),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.color_lens_outlined),
+            title: const Text('ألوان الأسماء'),
+            subtitle: const Text('اختيار لون اسمك ومنح الألوان للأعضاء'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const VipAdminScreen(nameColorsOnly: true)),
             ),
           ),
           ListTile(

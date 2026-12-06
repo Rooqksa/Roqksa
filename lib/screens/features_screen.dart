@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 import '../widgets/burgundy_theme.dart';
+import '../widgets/roqksa_palette.dart';
 import 'bubbles_screen.dart';
 import 'game_screen.dart';
 import 'farm_wheel_screen.dart';
@@ -14,8 +15,7 @@ class FeaturesScreen extends StatefulWidget {
 }
 
 class _FeaturesScreenState extends State<FeaturesScreen> {
-  static const bg = BurgundyTheme.background;
-  static const surface = BurgundyTheme.panel;
+  Color get surface => RoqksaPalette.of(context).panel;
   static const gold = Color(0xFFFFC86B);
   static const turquoise = Color(0xFF27D7D0);
 
@@ -103,15 +103,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
         child: DecoratedBox(
-          decoration: const BoxDecoration(
-            color: bg,
-            image: DecorationImage(
-              image: AssetImage('assets/profile/burgundy-satin.webp'),
-              fit: BoxFit.cover,
-              alignment: Alignment.topCenter,
-              opacity: .5,
-            ),
-          ),
+          decoration: BoxDecoration(color: RoqksaPalette.of(context).background),
           child: SafeArea(
             top: false,
             child: ListView(
