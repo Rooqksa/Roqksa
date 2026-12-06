@@ -954,6 +954,52 @@ test('enabled seat moves reserve one position without changing the approved micr
   await assertFails(move(a, 'move-a', 4));
 });
 
+test('room hosts can mute seats and privately invite an attendee; a listener can leave a moved seat', async () => {
+  const room = 'rooms/seat-actions';
+  const owner = testEnv.authenticatedContext('seat-owner').firestore();
+  const guest = testEnv.authenticatedContext('seat-guest').firestore();
+  const outsider = testEnv.authenticatedContext('seat-other').firestore();
+  const participant = 'seat-guest';
+  const presence = (db) => doc(db, room, 'participants', participant);
+  const invite = (db) => doc(db, room, 'seatInvitations', participant);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, room), {
+      hostId: 'seat-owner', visibility: 'public', active: true, lockedSeats: [5],
+      micMode: 'open', seatCount: 8, allowSeatMoves: true,
+    });
+    await setDoc(presence(db), {
+      uid: participant, displayName: 'Guest', photoUrl: '',
+      lastSeenAt: serverTimestamp(),
+    });
+  });
+  await assertFails(updateDoc(doc(guest, room), {mutedSeats: [4]}));
+  await assertFails(updateDoc(doc(owner, room), {mutedSeats: [24]}));
+  await assertSucceeds(updateDoc(doc(owner, room), {mutedSeats: [4]}));
+
+  const invitation = {seatIndex: 4, createdAt: serverTimestamp()};
+  await assertFails(setDoc(invite(guest), invitation));
+  await assertFails(setDoc(invite(owner), {...invitation, seatIndex: 5}));
+  await assertSucceeds(setDoc(invite(owner), invitation));
+  assert.equal((await assertSucceeds(getDoc(invite(guest)))).data().seatIndex, 4);
+  await assertFails(getDoc(invite(outsider)));
+
+  const takeSeat = writeBatch(guest);
+  takeSeat.set(doc(guest, room, 'seatClaims', '4'), {uid: participant});
+  takeSeat.update(presence(guest), {
+    seatIndex: 4, displaySeatIndex: 4, lastSeenAt: serverTimestamp(),
+  });
+  await assertSucceeds(takeSeat.commit());
+  await assertFails(setDoc(invite(owner), invitation));
+  await assertFails(updateDoc(presence(guest), {
+    displaySeatIndex: deleteField(), lastSeenAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(presence(guest), {
+    seatIndex: deleteField(), displaySeatIndex: deleteField(), lastSeenAt: serverTimestamp(),
+  }));
+  assert.equal((await assertSucceeds(getDoc(presence(guest)))).data().seatIndex, undefined);
+});
+
 test('unread counts advance for an actual message and only the recipient can mark it read', async () => {
   const path = 'directConversations/badge-a~badge-b';
   await testEnv.withSecurityRulesDisabled(async (context) => {
