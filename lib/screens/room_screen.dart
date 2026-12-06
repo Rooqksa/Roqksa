@@ -209,6 +209,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   late final _moderation = RoomModerationService(_roomRef);
   StreamSubscription<AppStaffRole?>? _staffRoleSubscription;
   AppStaffRole? _staffRole;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _staffChatSubscription;
+  Timestamp? _lastStaffWarning;
+  DateTime? _chatBlockedUntil;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _moderationSubscription;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _ownModerationSubscription;
   Map<String, Map<String, dynamic>> _roomControlsByUid = {};
@@ -238,8 +241,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   bool get _canReviewMic => _myRole.index >= RoomRole.moderator.index ||
       _staffCan(StaffPermission.approveMic) || _staffCan(StaffPermission.rejectMic);
 
-  bool _canLockSeat(bool lock) => _myRole == RoomRole.host ||
-      _staffCan(lock ? StaffPermission.lockSeat : StaffPermission.unlockSeat);
+  bool _canLockSeat(bool lock) => _hasSharedChat && (_myRole == RoomRole.host ||
+      _staffCan(lock ? StaffPermission.lockSeat : StaffPermission.unlockSeat));
 
   bool _canModerateAction(String uid, String action) {
     if (_canManageMember(uid)) return true;
@@ -278,6 +281,13 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           .collection('rooms').doc(_roomDocumentId)
           .snapshots(includeMetadataChanges: true).listen(
         (snapshot) {
+          if (mounted && !_kicked && !snapshot.metadata.isFromCache &&
+              !snapshot.metadata.hasPendingWrites && snapshot.data()?['active'] == false) {
+            _kicked = true;
+            _notifyRoom('تم إغلاق الروم.');
+            _exitRoom();
+            return;
+          }
           if (mounted) {
             setState(() {
               _roomData = snapshot.data();
@@ -316,6 +326,23 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             if (mounted) setState(() => _staffRole = null);
           },
         );
+        _staffChatSubscription = _roomRef.collection('staffChat').doc(user.uid)
+            .snapshots().listen((snapshot) {
+          if (!mounted || snapshot.metadata.hasPendingWrites) return;
+          final data = snapshot.data();
+          final timeout = data?['timeoutAt'];
+          final minutes = data?['minutes'];
+          _chatBlockedUntil = timeout is Timestamp && minutes is int
+              ? timeout.toDate().add(Duration(minutes: minutes))
+              : null;
+          final warnedAt = data?['warnedAt'];
+          if (warnedAt is Timestamp && warnedAt != _lastStaffWarning) {
+            _lastStaffWarning = warnedAt;
+            if (DateTime.now().difference(warnedAt.toDate()) < const Duration(minutes: 1)) {
+              _notifyRoom('تنبيه من مشرف الروم. التزم بقواعد الدردشة.');
+            }
+          }
+        }, onError: (Object _) {});
         _seatAudioSubscription = _participantsStream?.listen((snapshot) {
           if (!mounted) return;
           final current = <String>{};
@@ -636,6 +663,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     _roomSubscription?.cancel();
     _ownModerationSubscription?.cancel();
     _staffRoleSubscription?.cancel();
+    _staffChatSubscription?.cancel();
     _moderationSubscription?.cancel();
     _myMicRequestSubscription?.cancel();
     _seatAudioSubscription?.cancel();
@@ -1173,6 +1201,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     final name = _presenceName;
     final value = quickText ?? messageController.text.trim();
     if (value.isEmpty || value.length > 500 || _sendingRoomMessage) return;
+    if (_chatBlockedUntil?.isAfter(DateTime.now()) == true) {
+      _notifyRoom('الكتابة موقوفة مؤقتًا في هذا الروم.');
+      return;
+    }
     if (!_hasSharedChat) {
       setState(() => _localMessages.add(value));
       if (quickText == null) messageController.clear();
@@ -1884,6 +1916,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         final canRemoveMic = presence?['seatIndex'] is int &&
             _canModerateAction(uid, 'removeMic');
         final canAssignRole = _myRole == RoomRole.host && _canManageMember(uid);
+        final canWarn = _staffCan(StaffPermission.warnMember) &&
+            _canModerateAction(uid, 'warnMember');
+        final canTimeout = _staffCan(StaffPermission.chatTimeout) &&
+            _canModerateAction(uid, 'chatTimeout');
         return ListTile(
           leading: RoomMemberAvatar(url: photo),
           title: Text(name),
@@ -1893,7 +1929,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             if (control?['muted'] == true) 'مكتوم',
           ].join(' · ')),
           onTap: () { navigator.pop(); _openRoomMember(uid, name, photo); },
-          trailing: !canAssignRole && !canMute && !canKick && !canRemoveMic ? null : PopupMenuButton<String>(
+          trailing: !canAssignRole && !canMute && !canKick && !canRemoveMic && !canWarn && !canTimeout ? null : PopupMenuButton<String>(
             tooltip: 'إدارة العضو',
             onSelected: (action) => unawaited(_moderateMember(uid, name, action)),
             itemBuilder: (_) => [
@@ -1903,6 +1939,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 if (role.index >= RoomRole.moderator.index)
                   const PopupMenuItem(value: 'member', child: Text('إزالة صلاحيات الإشراف')),
               ],
+              if (canWarn)
+                const PopupMenuItem(value: 'warnMember', child: Text('إرسال تحذير')),
+              if (canTimeout)
+                const PopupMenuItem(value: 'chatTimeout', child: Text('منع الكتابة مؤقتًا')),
               if (canRemoveMic)
                 const PopupMenuItem(value: 'removeMic', child: Text('إنزال من المايك')),
               if (canMute)
@@ -1924,6 +1964,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   Future<void> _moderateMember(String uid, String name, String action) async {
     if (!_canModerateAction(uid, action)) return;
+    if (action == 'warnMember' || action == 'chatTimeout') {
+      await _moderateRoomChat(uid, action);
+      return;
+    }
     if (action == 'kick') {
       final confirm = await showDialog<bool>(
         context: context,
@@ -1950,6 +1994,63 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       if (mounted) _notifyRoom('تم تحديث صلاحيات $name.');
     } catch (_) {
       if (mounted) _notifyRoom('تعذر تحديث صلاحيات العضو.');
+    }
+  }
+
+  Future<void> _moderateRoomChat(String uid, String action) async {
+    final warning = action == 'warnMember';
+    final minutes = warning ? null : await showDialog<int>(
+      context: context,
+      builder: (dialog) => SimpleDialog(
+        title: const Text('مدة منع الكتابة'),
+        children: [
+          for (final duration in [5, 15, 60])
+            SimpleDialogOption(
+              onPressed: () => Navigator.pop(dialog, duration),
+              child: Text(duration == 60 ? 'ساعة' : '$duration دقيقة'),
+            ),
+        ],
+      ),
+    );
+    if (!mounted || (!warning && minutes == null)) return;
+    try {
+      await _roomRef.collection('staffChat').doc(uid).set({
+        if (warning) 'warnedAt': FieldValue.serverTimestamp(),
+        if (!warning) 'timeoutAt': FieldValue.serverTimestamp(),
+        if (minutes != null) 'minutes': minutes,
+      }, SetOptions(merge: true));
+      if (mounted) _notifyRoom(warning ? 'تم إرسال التحذير.' : 'تم منع الكتابة مؤقتًا.');
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذّر تحديث صلاحية الدردشة.');
+    }
+  }
+
+  Future<void> _closeRoomForModeration() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('إغلاق الروم؟'),
+        content: const Text('سيغادر جميع الأعضاء ويختفي الروم من قائمة الغرف النشطة.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('إغلاق')),
+        ],
+      ),
+    );
+    if (!mounted || confirmed != true) return;
+    try {
+      await _roomRef.update({'active': false, 'updatedAt': FieldValue.serverTimestamp()});
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذّر إغلاق الروم.');
+    }
+  }
+
+  Future<void> _setRoomPin(bool pinned) async {
+    try {
+      await _roomRef.update({'staffPinned': pinned, 'updatedAt': FieldValue.serverTimestamp()});
+      if (mounted) _notifyRoom(pinned ? 'تم تثبيت الروم في الشائع.' : 'تم إلغاء تثبيت الروم.');
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذّر تحديث تثبيت الروم.');
     }
   }
 
@@ -3604,6 +3705,21 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         ListTile(leading: const Icon(Icons.person_add_alt_1, color: aqua), title: const Text('دعوة عضو إلى الغرفة الخاصة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showInviteMemberDialog(); }),
       if (_hasSharedChat && _roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.settings, color: aqua), title: const Text('إعدادات الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomSettings(); }),
+      if (_staffCan(StaffPermission.closeRoom))
+        ListTile(
+          leading: const Icon(Icons.block, color: Colors.redAccent),
+          title: const Text('إغلاق الروم'),
+          onTap: () { Navigator.pop(ctx); unawaited(_closeRoomForModeration()); },
+        ),
+      if (_staffCan(StaffPermission.pinRoom) && _roomData?['visibility'] == 'public')
+        ListTile(
+          leading: const Icon(Icons.push_pin_outlined, color: aqua),
+          title: Text(_roomData?['staffPinned'] == true ? 'إلغاء تثبيت الروم في الشائع' : 'تثبيت الروم في الشائع'),
+          onTap: () {
+            Navigator.pop(ctx);
+            unawaited(_setRoomPin(_roomData?['staffPinned'] != true));
+          },
+        ),
       if (_hasSharedChat && _canReviewMic)
         ListTile(leading: const Icon(Icons.mic, color: aqua), title: const Text('طلبات الصعود للمايك', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showMicRequests(); }),
       ListTile(leading: const Icon(Icons.people, color: aqua), title: const Text('أعضاء الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomMembers(); }),

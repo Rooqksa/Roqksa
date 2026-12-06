@@ -19,10 +19,6 @@ class AdminPermissionsScreen extends StatefulWidget {
 
 class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
   static const _pendingOptions = [
-    'إغلاق روم مخالف',
-    'تثبيت روم في قائمة الشائع',
-    'إرسال تحذير لعضو',
-    'منع الكتابة في دردشة الروم لمدة محددة',
     'مراجعة البلاغات والأدلة',
     'حظر حساب من التطبيق لمدة محددة',
     'رفع الحظر عن حساب',

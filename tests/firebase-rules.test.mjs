@@ -2294,3 +2294,44 @@ test('approval and rejection of top-ups cannot be interchanged by app staff', as
   await assertSucceeds(approve(500));
   await assertFails(approve(1000));
 });
+
+test('staff room promotion, chat limits and room closure are separately authorized', async () => {
+  const uid = 'staff-chat-permission';
+  const member = 'member-chat-permission';
+  const room = 'rooms/staff-chat-permission';
+  const staff = testEnv.authenticatedContext(uid).firestore();
+  const memberDb = testEnv.authenticatedContext(member).firestore();
+  const roomRef = doc(staff, room);
+  const chat = doc(staff, room, 'staffChat', member);
+  const assign = (flags) => testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'appStaff', uid), {
+      active: true, ownerUid: 'owner-of-chat-staff', roomPermissions: flags,
+    });
+  });
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, room), {
+      active: true, visibility: 'public', hostId: 'host-of-chat-test', memberIds: [],
+    });
+    await setDoc(doc(db, room, 'participants', member), {uid: member, displayName: 'Member'});
+  });
+  const patch = (data) => updateDoc(roomRef, {...data, updatedAt: serverTimestamp()});
+  const message = (id) => setDoc(doc(memberDb, room, 'messages', id), {
+    senderId: member, senderName: 'Member', text: 'Hello', createdAt: serverTimestamp(),
+  });
+  await assign(['pinRoom']);
+  await assertSucceeds(patch({staffPinned: true}));
+  await assertFails(patch({active: false}));
+  await assign(['warnMember']);
+  await assertSucceeds(setDoc(chat, {warnedAt: serverTimestamp()}, {merge: true}));
+  await assertFails(setDoc(chat, {timeoutAt: serverTimestamp(), minutes: 5}, {merge: true}));
+  await assertSucceeds(message('unblocked'));
+  await assign(['chatTimeout']);
+  await assertFails(setDoc(chat, {timeoutAt: serverTimestamp(), minutes: 600}, {merge: true}));
+  await assertSucceeds(setDoc(chat, {timeoutAt: serverTimestamp(), minutes: 5}, {merge: true}));
+  await assertFails(message('blocked'));
+  await assign(['closeRoom']);
+  await assertFails(patch({staffPinned: false}));
+  await assertSucceeds(patch({active: false}));
+  await assertFails(patch({active: true}));
+});

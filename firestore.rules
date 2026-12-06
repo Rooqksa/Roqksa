@@ -660,10 +660,10 @@ service cloud.firestore {
         let audit = getAfter(auditPath).data;
         let permissions = role.get('roomPermissions', []);
         return role.keys().hasOnly(['ownerUid', 'title', 'active', 'vipLimit', 'vipTarget', 'auditId', 'roomPermissions'])
-          && permissions is list && permissions.size() <= 16
+          && permissions is list && permissions.size() <= 20
           && permissions.toSet().hasOnly(['kick', 'unkick', 'mute', 'unmute',
             'approveMic', 'rejectMic', 'inviteMic', 'removeMic', 'lockSeat', 'unlockSeat',
-            'grantBadge', 'revokeBadge', 'viewAudit', 'approveTopUp', 'rejectTopUp', 'deleteChat'])
+            'grantBadge', 'revokeBadge', 'viewAudit', 'approveTopUp', 'rejectTopUp', 'deleteChat', 'closeRoom', 'pinRoom', 'warnMember', 'chatTimeout'])
           && (role.active || permissions.size() == 0)
           && role.ownerUid == request.auth.uid && uid != request.auth.uid
           && exists(/databases/$(database)/documents/publicProfiles/$(uid))
@@ -1187,6 +1187,15 @@ service cloud.firestore {
 
       allow update: if signedIn() && delegateSeatLock();
 
+      allow update: if signedIn() && staffCanOperateRoom('closeRoom')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'updatedAt'])
+        && request.resource.data.active == false && request.resource.data.updatedAt == request.time;
+
+      allow update: if signedIn() && staffCanOperateRoom('pinRoom') && resource.data.visibility == 'public'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffPinned', 'updatedAt'])
+        && request.resource.data.staffPinned is bool && request.resource.data.updatedAt == request.time;
+
+
       allow update: if signedIn() && notKicked()
         && resource.data.visibility == 'public' && resource.data.active == true
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
@@ -1354,6 +1363,29 @@ service cloud.firestore {
           && canSendReactionPack(request.resource.data.reactionPack);
       }
 
+      function staffChatPath(uid) {
+        return /databases/$(database)/documents/rooms/$(roomId)/staffChat/$(uid);
+      }
+      function mayWriteRoomMessage() {
+        let path = staffChatPath(request.auth.uid);
+        return !exists(path) || get(path).data.get('timeoutAt', request.time)
+          + duration.value(get(path).data.get('minutes', 0) * 60, 's') <= request.time;
+      }
+
+      match /staffChat/{uid} {
+        function changedFields() {
+          return resource == null ? request.resource.data.keys()
+            : request.resource.data.diff(resource.data).affectedKeys();
+        }
+        allow get: if isSelf(uid) && canReadRoom(roomId);
+        allow create, update: if signedIn()
+          && ((staffCanModerate(uid, 'warnMember') && changedFields().hasOnly(['warnedAt'])
+                && request.resource.data.warnedAt == request.time)
+            || (staffCanModerate(uid, 'chatTimeout') && changedFields().hasOnly(['timeoutAt', 'minutes'])
+                && request.resource.data.timeoutAt == request.time
+                && request.resource.data.minutes in [5, 15, 60]));
+      }
+
       match /messages/{messageId} {
         function entryPresence() {
           return getAfter(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid)).data;
@@ -1373,7 +1405,7 @@ service cloud.firestore {
         allow delete: if activeChatRoom()
           && resource.data.get('kind', '') == '' && resource.data.text is string
           && staffCanModerate(resource.data.senderId, 'deleteChat');
-        allow create: if activeChatRoom()
+        allow create: if activeChatRoom() && mayWriteRoomMessage()
           && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.senderName is string
