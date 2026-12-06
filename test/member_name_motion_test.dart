@@ -5,6 +5,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/widgets/member_name.dart';
 
 void main() {
+  test('an owner reset clears legacy member-selected colors', () {
+    expect(MemberName.appearanceOf({'nameColor': 'violet-shine'}), 'violet-shine');
+    expect(MemberName.appearanceOf({
+      'nameColor': 'violet-shine',
+      'ownerNameEffect': 'effect:5',
+    }), 'effect:5');
+    expect(MemberName.appearanceOf({
+      'nameColor': 'violet-shine',
+      'ownerNameEffect': '',
+    }), isNull);
+  });
+
+
   test('the catalog has 50 effects and the fifth is royal', () {
     expect(animatedNameStyles.length, 50);
     expect(animatedNameStyles['effect:5']?.label, 'ملكي');

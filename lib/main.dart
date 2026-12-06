@@ -2,7 +2,10 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+
 import 'screens/auth_screen.dart';
+import 'services/app_palette_service.dart';
+import 'widgets/roqksa_palette.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -29,14 +32,31 @@ Future<void> main() async {
   runApp(const RoqksaApp());
 }
 
-class RoqksaApp extends StatelessWidget {
+class RoqksaApp extends StatefulWidget {
   const RoqksaApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    const aqua = Color(0xFF27D7D0);
-    const deepNavy = Color(0xFF0B1925);
-    const panel = Color(0xFF172B3B);
+  State<RoqksaApp> createState() => _RoqksaAppState();
+}
+
+class _RoqksaAppState extends State<RoqksaApp> {
+  late final _palette = Firebase.apps.isEmpty
+      ? null
+      : const AppPaletteService().watch();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<RoqksaPalette>(
+    stream: _palette,
+    builder: (context, snapshot) {
+      final palette = snapshot.data ?? RoqksaPalette.burgundy;
+      return RoqksaPaletteScope(palette: palette, child: _buildApp(palette));
+    },
+  );
+
+  Widget _buildApp(RoqksaPalette palette) {
+    final aqua = palette.accent;
+    final background = palette.background;
+    final panel = palette.panel;
     final scheme = ColorScheme.fromSeed(
       seedColor: aqua,
       brightness: Brightness.dark,
@@ -47,31 +67,34 @@ class RoqksaApp extends StatelessWidget {
       title: '3ynksa',
       theme: ThemeData(
         brightness: Brightness.dark,
-        scaffoldBackgroundColor: deepNavy,
+        scaffoldBackgroundColor: background,
         colorScheme: scheme,
         useMaterial3: true,
-        appBarTheme: const AppBarTheme(
-          backgroundColor: deepNavy,
+        appBarTheme: AppBarTheme(
+          backgroundColor: background,
           foregroundColor: Colors.white,
           elevation: 0,
           centerTitle: false,
         ),
         navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: const Color(0xFF102333),
+          backgroundColor: panel,
           indicatorColor: aqua.withValues(alpha: .22),
-          labelTextStyle: WidgetStateProperty.resolveWith((states) =>
-            TextStyle(
+          labelTextStyle: WidgetStateProperty.resolveWith(
+            (states) => TextStyle(
               fontSize: 11,
               fontWeight: states.contains(WidgetState.selected)
-                  ? FontWeight.w800 : FontWeight.w500,
+                  ? FontWeight.w800
+                  : FontWeight.w500,
               color: states.contains(WidgetState.selected)
-                  ? aqua : Colors.white60,
+                  ? aqua
+                  : Colors.white60,
             ),
           ),
-          iconTheme: WidgetStateProperty.resolveWith((states) =>
-            IconThemeData(
+          iconTheme: WidgetStateProperty.resolveWith(
+            (states) => IconThemeData(
               color: states.contains(WidgetState.selected)
-                  ? aqua : Colors.white60,
+                  ? aqua
+                  : Colors.white60,
             ),
           ),
         ),
@@ -91,13 +114,13 @@ class RoqksaApp extends StatelessWidget {
           ),
           focusedBorder: OutlineInputBorder(
             borderRadius: BorderRadius.circular(16),
-            borderSide: const BorderSide(color: aqua, width: 1.5),
+            borderSide: BorderSide(color: aqua, width: 1.5),
           ),
         ),
         filledButtonTheme: FilledButtonThemeData(
           style: FilledButton.styleFrom(
             backgroundColor: aqua,
-            foregroundColor: const Color(0xFF09252B),
+            foregroundColor: background,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(15),
             ),

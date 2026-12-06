@@ -9,6 +9,7 @@ import '../services/direct_chat_service.dart';
 import '../services/friends_service.dart';
 import '../services/room_appearance_service.dart';
 import '../widgets/burgundy_theme.dart';
+import '../widgets/roqksa_palette.dart';
 import '../widgets/friend_presence.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
@@ -222,8 +223,8 @@ class _InboxState extends State<_Inbox> {
       data: BurgundyTheme.of(context),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: design.background,
-          image: design == _InboxDesign.free
+          color: design == _InboxDesign.free ? RoqksaPalette.of(context).background : design.background,
+          image: design == _InboxDesign.free && RoqksaPalette.of(context) == RoqksaPalette.burgundy
               ? const DecorationImage(
                   image: AssetImage('assets/profile/burgundy-satin.webp'),
                   alignment: Alignment.topCenter,
@@ -234,7 +235,9 @@ class _InboxState extends State<_Inbox> {
           gradient: RadialGradient(
             center: Alignment.topLeft,
             radius: 1.1,
-            colors: [design.surface, design.background],
+            colors: design == _InboxDesign.free
+              ? [RoqksaPalette.of(context).panel, RoqksaPalette.of(context).background]
+              : [design.surface, design.background],
           ),
         ),
         child: Column(

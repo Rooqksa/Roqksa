@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -179,7 +180,9 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
 }
 
 class VipAdminScreen extends StatefulWidget {
-  const VipAdminScreen({super.key});
+  const VipAdminScreen({super.key, this.nameColorsOnly = false});
+
+  final bool nameColorsOnly;
 
   @override
   State<VipAdminScreen> createState() => _VipAdminScreenState();
@@ -250,20 +253,46 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
     }
   }
 
+  Future<void> _chooseOwnNameEffect() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null || _busy) return;
+    setState(() => _busy = true);
+    Map<String, dynamic>? member;
+    try {
+      member = await FriendsService().loadPublicProfile(user.uid);
+    } catch (_) {
+      if (mounted) _notice('تعذّر تحميل ملفك. حاول مرة أخرى.');
+      return;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted || FirebaseAuth.instance.currentUser?.uid != user.uid) return;
+    if (member == null) {
+      _notice('تعذّر العثور على ملفك.');
+      return;
+    }
+    await _chooseNameEffect(member);
+  }
+
   Future<void> _chooseNameEffect(Map<String, dynamic> member) async {
+    final uid = member['uid'] as String;
+    final editor = FirebaseAuth.instance.currentUser?.uid;
+    if (editor == null) return;
+    final appearance = MemberName.appearanceOf(member);
     final result = await showDialog<String>(
       context: context,
       builder: (context) => MemberNameColorPicker(
         name: member['displayName'] as String? ?? 'عضو روقكسا',
-        initialColor: MemberName.assignedEffect(member) ?? '',
-        isOwner: false,
-        assigning: true,
+        initialColor: appearance is String ? appearance : '',
+        isOwner: uid == editor,
       ),
     );
-    if (!mounted || result == null) return;
+    if (!mounted || result == null || FirebaseAuth.instance.currentUser?.uid != editor) return;
     await _run(() async {
-      await _vip.setNameEffect(member['uid'] as String, result);
-      if (mounted) setState(() => _member = {...member, 'ownerNameEffect': result});
+      await _vip.setNameEffect(uid, result);
+      if (mounted && _member?['uid'] == uid) {
+        setState(() => _member = {...member, 'ownerNameEffect': result});
+      }
     }, result.isEmpty ? 'تمت إزالة اللون المعيّن.' : 'تم تعيين لون الاسم.');
   }
 
@@ -326,26 +355,35 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
 
   @override
   Widget build(BuildContext context) => _VipPage(
-    title: 'إدارة VIP وألوان الأسماء',
+    title: widget.nameColorsOnly ? 'ألوان الأسماء' : 'إدارة VIP',
     child: ListView(
       padding: const EdgeInsets.all(14),
       children: [
-        ListTile(
-          leading: const Icon(Icons.show_chart_rounded),
-          title: const Text('ترقية VIP بالشحن'),
-          subtitle: const Text('تحديد حدود الشحن وألوان الأسماء لكل مستوى'),
-          trailing: const Icon(Icons.chevron_left),
-          onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => const VipChargingAdminScreen()),
+        if (widget.nameColorsOnly)
+          ListTile(
+            leading: const Icon(Icons.palette_outlined),
+            title: const Text('لون اسمي'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: _busy ? null : _chooseOwnNameEffect,
+          )
+        else
+          ListTile(
+            leading: const Icon(Icons.show_chart_rounded),
+            title: const Text('ترقية VIP بالشحن'),
+            subtitle: const Text('تحديد حدود الشحن وألوان الأسماء لكل مستوى'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const VipChargingAdminScreen()),
+            ),
           ),
-        ),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('VIP ولون اسم العضو', style: TextStyle(fontWeight: FontWeight.bold)),
+                Text(widget.nameColorsOnly ? 'لون اسم عضو' : 'مستوى VIP للعضو',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 10),
                 TextField(
                   controller: _memberId,
@@ -369,81 +407,84 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<int>(
-                    key: ValueKey(member['uid']),
-                    initialValue: _level,
-                    decoration: const InputDecoration(labelText: 'مستوى VIP'),
-                    items: [
-                      const DropdownMenuItem(value: 0, child: Text('إلغاء VIP')),
-                      for (var level = 1; level <= VipService.defaultColors.length; level++)
-                        DropdownMenuItem(value: level, child: Text('VIP $level')),
-                    ],
-                    onChanged: _busy ? null : (value) => setState(() => _level = value!),
-                  ),
-                  const SizedBox(height: 10),
-                  FilledButton(
-                    onPressed: _busy
-                        ? null
-                        : () => _run(
-                            () => _vip.setLevel(member['uid'] as String, _level),
-                            _level == 0 ? 'تم إلغاء VIP.' : 'تم تفعيل مستوى VIP.',
-                          ),
-                    child: const Text('حفظ المستوى'),
-                  ),
-                  OutlinedButton.icon(
-                    onPressed: _busy ? null : () => _chooseNameEffect(member),
-                    icon: const Icon(Icons.palette_outlined),
-                    label: const Text('تعيين لون الاسم'),
-                  ),
+                  if (!widget.nameColorsOnly) ...[
+                    DropdownButtonFormField<int>(
+                      key: ValueKey(member['uid']),
+                      initialValue: _level,
+                      decoration: const InputDecoration(labelText: 'مستوى VIP'),
+                      items: [
+                        const DropdownMenuItem(value: 0, child: Text('إلغاء VIP')),
+                        for (var level = 1; level <= VipService.defaultColors.length; level++)
+                          DropdownMenuItem(value: level, child: Text('VIP $level')),
+                      ],
+                      onChanged: _busy ? null : (value) => setState(() => _level = value!),
+                    ),
+                    const SizedBox(height: 10),
+                    FilledButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _run(
+                              () => _vip.setLevel(member['uid'] as String, _level),
+                              _level == 0 ? 'تم إلغاء VIP.' : 'تم تفعيل مستوى VIP.',
+                            ),
+                      child: const Text('حفظ المستوى'),
+                    ),
+                  ] else
+                    OutlinedButton.icon(
+                      onPressed: _busy ? null : () => _chooseNameEffect(member),
+                      icon: const Icon(Icons.palette_outlined),
+                      label: const Text('تعيين لون الاسم'),
+                    ),
                 ],
               ],
             ),
           ),
         ),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text('ألوان الشارات والإطارات وفقاعات الدردشة',
-                    style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 6),
-                const Text('اضغط شارة المستوى لتغيير لونها.'),
-                const SizedBox(height: 8),
-                StreamBuilder<List<int>>(
-                  stream: _palette,
-                  builder: (context, snapshot) {
-                    if (snapshot.hasError) {
-                      return const Text('تعذّر تحميل ألوان VIP.');
-                    }
-                    final palette = snapshot.data;
-                    if (palette == null) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
-                    return Wrap(
-                      spacing: 8,
-                      runSpacing: 4,
-                      children: [
-                        for (final (index, rgb) in palette.indexed)
-                          ActionChip(
-                            tooltip: 'تغيير لون VIP ${index + 1}',
-                            label: VipRankBadge(
-                              level: index + 1,
-                              color: Color(0xFF000000 | rgb),
+        if (!widget.nameColorsOnly)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const Text('ألوان الشارات والإطارات وفقاعات الدردشة',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  const Text('اضغط شارة المستوى لتغيير لونها.'),
+                  const SizedBox(height: 8),
+                  StreamBuilder<List<int>>(
+                    stream: _palette,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Text('تعذّر تحميل ألوان VIP.');
+                      }
+                      final palette = snapshot.data;
+                      if (palette == null) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      return Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          for (final (index, rgb) in palette.indexed)
+                            ActionChip(
+                              tooltip: 'تغيير لون VIP ${index + 1}',
+                              label: VipRankBadge(
+                                level: index + 1,
+                                color: Color(0xFF000000 | rgb),
+                              ),
+                              onPressed: _busy ? null : () => _chooseColor(
+                                index + 1, Color(0xFF000000 | rgb),
+                              ),
                             ),
-                            onPressed: _busy ? null : () => _chooseColor(
-                              index + 1, Color(0xFF000000 | rgb),
-                            ),
-                          ),
-                      ],
-                    );
-                  },
-                ),
-              ],
+                        ],
+                      );
+                    },
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
       ],
     ),
   );
