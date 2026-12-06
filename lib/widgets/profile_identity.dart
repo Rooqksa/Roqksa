@@ -3,7 +3,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/vip_service.dart';
+
 import 'member_name.dart';
+import 'vip_color.dart';
 import 'profile_reference_panel.dart';
 import 'room_member_avatar.dart';
 
@@ -18,6 +21,7 @@ class ProfileIdentity extends StatelessWidget {
     this.vip,
     this.level,
     this.vipFrameColor,
+    this.vipBadgeColor,
     this.nameColor,
   });
 
@@ -26,6 +30,7 @@ class ProfileIdentity extends StatelessWidget {
   final String? id, photo, role;
   final int? vip, level;
   final Color? vipFrameColor;
+  final Color? vipBadgeColor;
   final Object? nameColor;
 
   static const gold = Color(0xFFF3CD8E);
@@ -80,16 +85,20 @@ class ProfileIdentity extends StatelessWidget {
       ),
       child: Padding(padding: const EdgeInsets.all(3), child: silhouette),
     );
-    final vipBadge = vip == null && !official
-        ? null
-        : _Label(
-            icon: official
-                ? Icons.emoji_events_rounded
-                : Icons.workspace_premium_rounded,
-            text: vip == null ? 'VIP —' : 'VIP $vip',
-            color: vip == null ? accent.withValues(alpha: .7) : accent,
+    final rank = vip;
+    final vipBadge = rank != null && rank >= 1 && rank <= VipService.defaultColors.length
+        ? VipRankBadge(
+            level: rank,
+            color: vipBadgeColor ?? Color(0xFF000000 | VipService.defaultColors[rank - 1]),
+          )
+        : official
+        ? _Label(
+            icon: Icons.emoji_events_rounded,
+            text: 'VIP —',
+            color: accent.withValues(alpha: .7),
             direction: TextDirection.ltr,
-          );
+          )
+        : null;
     final identity = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: royal

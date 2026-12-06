@@ -114,7 +114,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                       ? appearance.data ?? officialProfileAppearance
                       : officialProfileAppearance;
                   final reference = design == officialProfileAppearance;
-                  Widget identity([Color? frameColor]) => ProfileIdentity(
+                  Widget identity([Color? vipColor]) => ProfileIdentity(
                     design: design,
                     name: name,
                     nameColor: MemberName.appearanceOf(data),
@@ -123,7 +123,8 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     role: widget.roomRole,
                     vip: vip == 0 ? null : vip,
                     level: level is int && level >= 0 ? level : null,
-                    vipFrameColor: frameColor,
+                    vipBadgeColor: vipColor,
+                    vipFrameColor: VipService.wearsFrame(data) ? vipColor : null,
                   );
 
                   return DecoratedBox(
@@ -151,7 +152,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                         110,
                       ),
                       children: [
-                        if (VipService.wearsFrame(data))
+                        if (vip > 0)
                           VipColor(
                             level: vip,
                             builder: identity,

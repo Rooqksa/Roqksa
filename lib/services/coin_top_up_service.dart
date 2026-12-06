@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'vip_charging_service.dart';
+
 class CoinTopUpOrder {
   const CoinTopUpOrder(this.id, this.uid, this.coins, this.priceHalalas,
       this.reference, this.status, this.createdAt);
@@ -73,9 +75,10 @@ class CoinTopUpService {
     });
   }
 
-  Future<void> decide(String id, {required bool approve}) =>
-      _orders.doc(id).update({
-        'status': approve ? 'approved' : 'rejected',
-        'reviewedAt': FieldValue.serverTimestamp(),
-      });
+  Future<void> decide(String id, {required bool approve}) => approve
+      ? const VipChargingService().countOrder(_orders.doc(id))
+      : _orders.doc(id).update({
+          'status': 'rejected',
+          'reviewedAt': FieldValue.serverTimestamp(),
+        });
 }

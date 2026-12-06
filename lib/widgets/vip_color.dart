@@ -34,3 +34,70 @@ class _VipColorState extends State<VipColor> {
     ),
   );
 }
+
+class VipRankBadge extends StatelessWidget {
+  const VipRankBadge({super.key, required this.level, required this.color});
+
+  final int level;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    if (level < 1 || level > VipService.defaultColors.length) {
+      return const SizedBox.shrink();
+    }
+    final accent = Color.lerp(color, Colors.white, .38)!;
+    final rim = StadiumBorder(side: BorderSide(color: accent, width: .85));
+    return DecoratedBox(
+      decoration: ShapeDecoration(
+        shape: rim,
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.lerp(const Color(0xFF10131C), color, .30)!,
+            const Color(0xFF08090E),
+            Color.lerp(const Color(0xFF10131C), color, .20)!,
+          ],
+          stops: const [0, .48, 1],
+        ),
+        shadows: [
+          if (level >= 9)
+            BoxShadow(color: accent.withValues(alpha: .30), blurRadius: 5),
+        ],
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(2),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: StadiumBorder(
+              side: BorderSide(color: accent.withValues(alpha: .22), width: .6),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: ShaderMask(
+              blendMode: BlendMode.srcIn,
+              shaderCallback: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, accent, const Color(0xFFAAB4C8), Colors.white],
+                stops: const [0, .33, .68, 1],
+              ).createShader,
+              child: Text(
+                'VIP $level',
+                textDirection: TextDirection.ltr,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  height: 1.1,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

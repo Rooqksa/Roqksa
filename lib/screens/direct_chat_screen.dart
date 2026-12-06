@@ -8,6 +8,8 @@ import '../services/direct_chat_service.dart';
 import '../services/room_tracking_service.dart';
 import '../widgets/friend_presence.dart';
 import '../widgets/member_name.dart';
+import '../widgets/vip_color.dart';
+import '../services/vip_service.dart';
 import '../widgets/room_tracking_panel.dart';
 import '../widgets/room_tracking_preferences.dart';
 import 'public_profile_screen.dart';
@@ -182,12 +184,30 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
             children: [
               StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
                 stream: _peerProfile,
-                builder: (context, snapshot) => MemberName(
-                  widget.name,
-                  appearance: MemberName.appearanceOf(snapshot.data?.data()),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+                builder: (context, snapshot) {
+                  final profile = snapshot.data?.data();
+                  final vip = VipService.levelOf(profile);
+                  return Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: MemberName(
+                          widget.name,
+                          appearance: MemberName.appearanceOf(profile),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      if (vip > 0) ...[
+                        const SizedBox(width: 6),
+                        VipColor(
+                          level: vip,
+                          builder: (color) => VipRankBadge(level: vip, color: color),
+                        ),
+                      ],
+                    ],
+                  );
+                },
               ),
               FriendPresence(uid: widget.peer),
             ],

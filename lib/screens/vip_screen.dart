@@ -5,11 +5,14 @@ import 'package:flutter/services.dart';
 
 import '../services/friends_service.dart';
 import '../services/vip_service.dart';
+import '../services/vip_charging_service.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/member_name.dart';
 import '../widgets/member_name_color_picker.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/vip_color.dart';
+import '../widgets/vip_chat_style.dart';
+import 'vip_charging_admin_screen.dart';
 
 const _vip = VipService();
 
@@ -24,6 +27,9 @@ class VipDecorationsScreen extends StatefulWidget {
 
 class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
   late final _profile = _vip.watchProfile(widget.uid);
+  late final _palette = _vip.watchColors();
+  late final _config = const VipChargingService().watchConfig();
+  late final _total = const VipChargingService().watchTotal(widget.uid);
   bool _saving = false;
 
   Future<void> _equip(bool equipped) async {
@@ -41,6 +47,44 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
     }
   }
 
+  Widget _chargingProgress(int level) => StreamBuilder<VipChargingConfig?>(
+    stream: _config,
+    builder: (context, snapshot) {
+      final config = snapshot.data;
+      if (config == null) return const SizedBox.shrink();
+      return StreamBuilder<int>(
+        stream: _total,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return const Text('تعذّر تحميل تقدّم الشحن.');
+          final total = snapshot.data;
+          if (total == null) return const LinearProgressIndicator();
+          final atTop = level >= VipChargingConfig.levelCount;
+          final previous = level == 0 ? 0 : config.thresholds[level - 1];
+          final next = atTop ? previous : config.thresholds[level];
+          final remaining = atTop || total >= next ? 0 : next - total;
+          final progress = atTop ? 1.0
+              : ((total - previous) / (next - previous)).clamp(0.0, 1.0).toDouble();
+          return Card(
+            child: Padding(
+              padding: const EdgeInsets.all(14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(atTop ? 'وصلت إلى VIP 17' : 'التقدّم نحو VIP ${level + 1}'),
+                  const SizedBox(height: 8),
+                  LinearProgressIndicator(value: progress, minHeight: 7),
+                  const SizedBox(height: 8),
+                  Text('إجمالي الشحن المعتمد: $total كونز'),
+                  if (!atTop) Text('المتبقي للمستوى التالي: $remaining كونز'),
+                ],
+              ),
+            ),
+          );
+        },
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) => _VipPage(
     title: 'الزينة',
@@ -55,53 +99,79 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
         }
         final profile = snapshot.data;
         final level = VipService.levelOf(profile);
-        if (level == 0) {
-          return const Center(child: Padding(
-            padding: EdgeInsets.all(20),
-            child: Text('يظهر إطار VIP هنا بعد تفعيل مستواك من المالك.'),
-          ));
-        }
         final equipped = VipService.wearsFrame(profile);
-        return VipColor(
-          level: level,
-          builder: (color) => ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: Column(
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(4),
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: Border.all(color: color, width: 3),
-                          boxShadow: [
-                            BoxShadow(color: color.withValues(alpha: .35), blurRadius: 14),
-                          ],
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _chargingProgress(level),
+            if (level == 0)
+              const Padding(
+                padding: EdgeInsets.all(20),
+                child: Text('يظهر إطار VIP عند حصولك على المستوى الأول.'),
+              )
+            else
+              VipColor(
+                level: level,
+                builder: (color) => Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: Column(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(4),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: color, width: 3),
+                            boxShadow: [
+                              BoxShadow(color: color.withValues(alpha: .35), blurRadius: 14),
+                            ],
+                          ),
+                          child: RoomMemberAvatar(
+                            url: profile?['photoUrl'] as String?,
+                            radius: 38,
+                          ),
                         ),
-                        child: RoomMemberAvatar(
-                          url: profile?['photoUrl'] as String?,
-                          radius: 38,
+                        const SizedBox(height: 12),
+                        VipRankBadge(level: level, color: color),
+                        const SizedBox(height: 8),
+                        Text(equipped ? 'إطار VIP مركّب' : 'إطار VIP متاح'),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: _saving ? null : () => _equip(!equipped),
+                          child: Text(equipped ? 'إزالة الإطار' : 'تركيب الإطار'),
                         ),
-                      ),
-                      const SizedBox(height: 12),
-                      Text('VIP $level', textDirection: TextDirection.ltr,
-                          style: TextStyle(color: color, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 8),
-                      Text(equipped ? 'إطار VIP مركّب' : 'إطار VIP متاح'),
-                      const SizedBox(height: 12),
-                      FilledButton(
-                        onPressed: _saving ? null : () => _equip(!equipped),
-                        child: Text(equipped ? 'إزالة الإطار' : 'تركيب الإطار'),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
-            ],
-          ),
+            ExpansionTile(
+              title: const Text('جميع شارات VIP'),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+                  child: StreamBuilder<List<int>>(
+                    stream: _palette,
+                    initialData: VipService.defaultColors,
+                    builder: (context, snapshot) {
+                      final palette = snapshot.data ?? VipService.defaultColors;
+                      return Wrap(
+                        spacing: 10,
+                        runSpacing: 9,
+                        children: [
+                          for (final (index, rgb) in palette.indexed)
+                            VipRankBadge(
+                              level: index + 1,
+                              color: Color(0xFF000000 | rgb),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ],
         );
       },
     ),
@@ -119,7 +189,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
   final _memberId = TextEditingController();
   Map<String, dynamic>? _member;
   int _level = 0;
-  int _colorLevel = 1;
+  late final _palette = _vip.watchColors();
   bool _busy = false;
 
   @override
@@ -158,7 +228,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
       }
       setState(() {
         _member = member;
-        _level = VipService.levelOf(member);
+        _level = VipService.manualLevelOf(member);
       });
     } catch (_) {
       if (mounted) _notice('تعذّر العثور على العضو. راجع المعرّف والاتصال.');
@@ -205,16 +275,20 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
         builder: (context, update) {
           final color = hsv.toColor();
           return AlertDialog(
-            title: Text('لون إطار VIP $level'),
+            title: Text('لون VIP $level'),
             content: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircleAvatar(
-                    radius: 25,
-                    backgroundColor: color,
-                    child: const Icon(Icons.workspace_premium_outlined),
+                  VipChatAvatarFrame(
+                    level: level,
+                    color: color,
+                    child: const RoomMemberAvatar(radius: 25),
                   ),
+                  const SizedBox(height: 8),
+                  VipRankBadge(level: level, color: color),
+                  const SizedBox(height: 8),
+                  VipChatBubble(level: level, color: color, text: 'معاينة فقاعة الدردشة'),
                   const Text('درجة اللون'),
                   Slider(
                     activeColor: color,
@@ -246,7 +320,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
       ),
     );
     if (mounted && result != null) {
-      await _run(() => _vip.setColor(level, result.toARGB32() & 0xFFFFFF), 'تم حفظ لون إطار VIP.');
+      await _run(() => _vip.setColor(level, result.toARGB32() & 0xFFFFFF), 'تم حفظ لون الشارة والإطار وفقاعة الدردشة.');
     }
   }
 
@@ -256,6 +330,15 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
     child: ListView(
       padding: const EdgeInsets.all(14),
       children: [
+        ListTile(
+          leading: const Icon(Icons.show_chart_rounded),
+          title: const Text('ترقية VIP بالشحن'),
+          subtitle: const Text('تحديد حدود الشحن وألوان الأسماء لكل مستوى'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => const VipChargingAdminScreen()),
+          ),
+        ),
         Card(
           child: Padding(
             padding: const EdgeInsets.all(14),
@@ -323,26 +406,39 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('ألوان إطارات VIP', style: TextStyle(fontWeight: FontWeight.bold)),
-                const SizedBox(height: 10),
-                DropdownButtonFormField<int>(
-                  initialValue: _colorLevel,
-                  decoration: const InputDecoration(labelText: 'اختر مستوى الإطار'),
-                  items: [
-                    for (var level = 1; level <= VipService.defaultColors.length; level++)
-                      DropdownMenuItem(value: level, child: Text('VIP $level')),
-                  ],
-                  onChanged: _busy ? null : (value) => setState(() => _colorLevel = value!),
-                ),
-                VipColor(
-                  level: _colorLevel,
-                  builder: (color) => ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    leading: CircleAvatar(backgroundColor: color, radius: 14),
-                    title: const Text('اختيار لون الإطار'),
-                    trailing: const Icon(Icons.palette_outlined),
-                    onTap: _busy ? null : () => _chooseColor(_colorLevel, color),
-                  ),
+                const Text('ألوان الشارات والإطارات وفقاعات الدردشة',
+                    style: TextStyle(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 6),
+                const Text('اضغط شارة المستوى لتغيير لونها.'),
+                const SizedBox(height: 8),
+                StreamBuilder<List<int>>(
+                  stream: _palette,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return const Text('تعذّر تحميل ألوان VIP.');
+                    }
+                    final palette = snapshot.data;
+                    if (palette == null) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+                    return Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final (index, rgb) in palette.indexed)
+                          ActionChip(
+                            tooltip: 'تغيير لون VIP ${index + 1}',
+                            label: VipRankBadge(
+                              level: index + 1,
+                              color: Color(0xFF000000 | rgb),
+                            ),
+                            onPressed: _busy ? null : () => _chooseColor(
+                              index + 1, Color(0xFF000000 | rgb),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
               ],
             ),
