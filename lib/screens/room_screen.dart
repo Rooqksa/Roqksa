@@ -41,6 +41,7 @@ import '../widgets/room_tribe_badge.dart';
 import '../widgets/room_appearance.dart';
 import '../services/room_appearance_service.dart';
 import 'room_game_screen.dart';
+import 'safety_reports_screen.dart';
 import 'room_appearance_screen.dart';
 import 'public_profile_screen.dart';
 import 'game_screen.dart';
@@ -1268,6 +1269,14 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     viewport.maxHeight * seatFraction);
                 return Column(children: [
                   if (viewport.maxHeight >= 175) _roomHeader(),
+                  if (!typing && viewport.maxHeight >= 330 && _roomData?['visibility'] == 'public')
+                    const Padding(
+                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                      child: Text('قد تراجع الإدارة الصوت والدردشة في الرومات العامة.',
+                        textDirection: TextDirection.rtl,
+                        style: TextStyle(color: Colors.white, fontSize: 11,
+                          shadows: [Shadow(color: Colors.black, blurRadius: 8)])),
+                    ),
                   if (!typing && viewport.maxHeight >= 220)
                     SizedBox(
                       height: seatHeight,
@@ -3656,7 +3665,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   void _roomMenu() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
-    builder: (ctx) => SafeArea(child: Column(mainAxisSize: MainAxisSize.min, children: [
+    builder: (ctx) => SafeArea(child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
       ListTile(
         leading: const Icon(Icons.apps_rounded, color: aqua),
         title: const Text('الأدوات والألعاب'),
@@ -3699,6 +3708,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           title: const Text('مشاركة الروم مع الأصدقاء'),
           onTap: () { Navigator.pop(ctx); _shareRoom(); },
         ),
+      if (_currentUser != null && _roomData != null)
+        ListTile(
+          leading: const Icon(Icons.flag_outlined, color: aqua),
+          title: const Text('الإبلاغ عن الروم'),
+          onTap: () {
+            Navigator.pop(ctx);
+            unawaited(openSafetyReport(context, targetId: _roomDocumentId, targetKind: 'room',
+              targetName: _roomData?['title'] as String? ?? widget.roomName));
+          },
+        ),
       if (_currentUser case final User user)
         if (_roomData?['visibility'] == 'public' && _roomData?['active'] == true)
           StreamBuilder<bool>(
@@ -3739,7 +3758,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       ListTile(leading: const Icon(Icons.people, color: aqua), title: const Text('أعضاء الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomMembers(); }),
       if (_hasSharedChat && _roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.lock, color: aqua), title: const Text('المقاعد والأقفال', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showSeatLocks(); }),
-    ])));
+    ]))));
 }
 
 class _RoomBackdrop extends StatelessWidget {
