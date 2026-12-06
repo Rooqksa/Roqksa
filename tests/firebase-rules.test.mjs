@@ -2089,3 +2089,59 @@ test('reaction packs follow the owner free list and active room subscriptions', 
   });
   await assertFails(send(4));
 });
+
+test('owners can name and revoke staff roles and delegate an audited VIP raise to one member', async () => {
+  const ownerUid = 'staff-owner';
+  const staffUid = 'limited-staff';
+  const targetUid = 'staff-target';
+  const otherUid = 'other-staff-target';
+  const owner = testEnv.authenticatedContext(ownerUid, {roqksaOwner: true}).firestore();
+  const staff = testEnv.authenticatedContext(staffUid).firestore();
+  const roleRef = (db) => doc(db, 'appStaff', staffUid);
+  const profile = (db, uid) => doc(db, 'publicProfiles', uid);
+  const audit = (db, id) => doc(db, 'ownerAudit', id);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    for (const uid of [staffUid, targetUid, otherUid, ownerUid]) {
+      await setDoc(profile(db, uid), {uid, displayName: uid, vipLevel: 1});
+    }
+  });
+  const writeRole = (db, id, active) => {
+    const batch = writeBatch(db);
+    batch.set(roleRef(db), {
+      ownerUid, title: 'نائب', active, vipLimit: active ? 5 : 0,
+      vipTarget: active ? targetUid : null, auditId: id,
+    });
+    batch.update(profile(db, staffUid), {staffTitle: active ? 'نائب' : deleteField()});
+    batch.set(audit(db, id), {
+      actorUid: ownerUid, targetUid: staffUid, title: 'نائب',
+      action: active ? 'saveStaffRole' : 'revokeStaffRole', createdAt: serverTimestamp(),
+    });
+    return batch.commit();
+  };
+  const raise = (target, previousLevel, level, id) => {
+    const batch = writeBatch(staff);
+    batch.update(profile(staff, target), {vipLevel: level, staffVipAuditId: id});
+    batch.set(audit(staff, id), {
+      action: 'raiseStaffVip', actorUid: staffUid, targetUid: target,
+      previousLevel, level, createdAt: serverTimestamp(),
+    });
+    return batch.commit();
+  };
+  await assertFails(writeRole(staff, 'forged-role', true));
+  await assertSucceeds(writeRole(owner, 'create-role', true));
+  await assertSucceeds(getDoc(roleRef(staff)));
+  await assertFails(getDoc(doc(staff, 'appStaff', otherUid)));
+  await assertFails(updateDoc(profile(staff, targetUid), {vipLevel: 4}));
+  await assertFails(raise(otherUid, 1, 4, 'wrong-target'));
+  await assertFails(raise(targetUid, 1, 6, 'over-limit'));
+  await assertFails(raise(staffUid, 1, 5, 'self-raise'));
+  await assertFails(raise(targetUid, 2, 4, 'false-previous-level'));
+  await assertSucceeds(raise(targetUid, 1, 4, 'verified-raise'));
+  await assertSucceeds(getDoc(audit(owner, 'verified-raise')));
+  await assertFails(getDoc(audit(staff, 'verified-raise')));
+  await assertFails(deleteDoc(audit(owner, 'verified-raise')));
+  await assertFails(raise(targetUid, 4, 3, 'lowering-level'));
+  await assertSucceeds(writeRole(owner, 'revoke-role', false));
+  await assertFails(raise(targetUid, 4, 5, 'after-revocation'));
+});

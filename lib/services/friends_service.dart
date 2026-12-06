@@ -67,6 +67,21 @@ class FriendsService {
     return profile;
   }
 
+  Future<String> grantPremiumId(String uid, String premiumId) async {
+    final result = await _memberCall('owner/premium-id/grant', {
+      'targetUid': uid,
+      'premiumId': premiumId.trim(),
+    });
+    final alias = result['displayId'];
+    if (result['ok'] != true || alias is! String) throw StateError('تعذّر منح الآيدي.');
+    return alias;
+  }
+
+  Future<void> revokePremiumId(String uid) async {
+    final result = await _memberCall('owner/premium-id/revoke', {'targetUid': uid});
+    if (result['ok'] != true) throw StateError('تعذّر سحب الآيدي.');
+  }
+
   Future<String> sendRequest(String memberId) async {
     final result = await _memberCall('friends/send', {'memberId': memberId.trim()});
     final status = result['status'];

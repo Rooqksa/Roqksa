@@ -1,9 +1,14 @@
 // ignore_for_file: deprecated_member_use
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-/// واجهة معاينة لإدارة تفويض الإداريين.
-/// لا تحفظ تغييرات فعلية حتى تُربط بوظائف خادم موثوقة وهوية المالك.
+import '../services/app_staff_service.dart';
+import '../services/friends_service.dart';
+import '../services/vip_service.dart';
+import '../widgets/profile_badges.dart';
+
 class AdminPermissionsScreen extends StatefulWidget {
   const AdminPermissionsScreen({super.key});
 
@@ -12,146 +17,337 @@ class AdminPermissionsScreen extends StatefulWidget {
 }
 
 class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
-  static const _gold = Color(0xFFFFC86B);
-  static const _surface = Color(0xFF192A3B);
-
-  final _admins = const ['إداري تجريبي 1', 'مراقب تجريبي 2'];
-  final _permissionGroups = <String, List<String>>{
-    'إدارة الأعضاء': ['عرض ملفات الأعضاء', 'تحذير عضو', 'كتم عضو', 'حظر مؤقت', 'حظر دائم', 'رفع الحظر'],
-    'إدارة الغرف': ['إدارة الغرف العامة', 'إيقاف غرفة', 'حذف محتوى مخالف'],
-    'البلاغات والمحتوى': ['مراجعة البلاغات', 'مراجعة الحالات', 'حذف منشور مخالف'],
-    'VIP والشخصيات': ['منح VIP', 'خفض VIP', 'تحديد مدة VIP', 'منح الشخصيات والألقاب', 'سحب الشخصيات والألقاب'],
-    'المتجر والمحفظة': ['عرض سجل العملات والهدايا', 'تعويض رصيد ضمن حد يحدده المالك'],
-    'الإعلانات': ['إدارة الإعلانات'],
-    'السجلات': ['عرض سجل الإجراءات الإدارية'],
-  };
-
-  String _selectedAdmin = 'إداري تجريبي 1';
-  final Set<String> _selectedPermissions = {'عرض ملفات الأعضاء', 'مراجعة البلاغات'};
+  final _service = const AppStaffService();
+  final _memberId = TextEditingController();
+  final _title = TextEditingController();
+  final _scopeId = TextEditingController();
+  final _premiumId = TextEditingController();
+  late final _actor = FirebaseAuth.instance.currentUser;
+  late final _token = _actor?.getIdTokenResult();
+  late final _myRole = _service.watchRole(_actor!.uid);
+  late final _staff = _service.watchStaff();
+  late final _audit = _service.watchAudit();
+  Map<String, dynamic>? _member;
+  int _limit = 0;
+  bool _restricted = false;
+  bool _busy = false;
+  String? _feedback;
 
   @override
-  Widget build(BuildContext context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: Scaffold(
-          appBar: AppBar(title: const Text('إدارة صلاحيات الإداريين')),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF49351D).withValues(alpha: .45),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: _gold.withValues(alpha: .5)),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.shield_rounded, color: _gold),
-                    SizedBox(width: 10),
-                    Expanded(
-                      child: Text(
-                        'معاينة تصميم فقط: الحسابات المعروضة تجريبية، والتغييرات لا تُحفظ ولا تمنح صلاحيات حقيقية. سيُفعّل الحفظ بعد ربط تحقق المالك بالخادم.',
-                        style: TextStyle(height: 1.5, fontSize: 12),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Text(
-                'اختر الإداري',
-                style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                key: ValueKey(_selectedAdmin),
-                initialValue: _selectedAdmin,
-                decoration: const InputDecoration(
-                  prefixIcon: Icon(Icons.admin_panel_settings_outlined),
-                ),
-                items: _admins
-                    .map((name) => DropdownMenuItem(value: name, child: Text(name)))
-                    .toList(),
-                onChanged: (value) {
-                  if (value != null) {
-                    setState(() {
-                      _selectedAdmin = value;
-                      _selectedPermissions
-                        ..clear()
-                        ..addAll(
-                          value == _admins.first
-                              ? ['عرض ملفات الأعضاء', 'مراجعة البلاغات']
-                              : ['عرض سجل الإجراءات الإدارية'],
-                        );
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 18),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'الصلاحيات المتاحة',
-                      style: TextStyle(fontWeight: FontWeight.w900, fontSize: 17),
-                    ),
-                  ),
-                  Text(
-                    '${_selectedPermissions.length} محددة',
-                    style: const TextStyle(color: _gold, fontSize: 12),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              ..._permissionGroups.entries.map(
-                (group) => Card(
-                  color: _surface,
-                  margin: const EdgeInsets.only(bottom: 10),
-                  child: ExpansionTile(
-                    initiallyExpanded: true,
-                    title: Text(
-                      group.key,
-                      style: const TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    children: group.value
-                        .map(
-                          (permission) => CheckboxListTile(
-                            value: _selectedPermissions.contains(permission),
-                            activeColor: _gold,
-                            checkColor: const Color(0xFF172331),
-                            dense: true,
-                            controlAffinity: ListTileControlAffinity.leading,
-                            title: Text(
-                              permission,
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                            onChanged: (checked) => setState(() {
-                              if (checked == true) {
-                                _selectedPermissions.add(permission);
-                              } else {
-                                _selectedPermissions.remove(permission);
-                              }
-                            }),
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              FilledButton.icon(
-                onPressed: null,
-                icon: const Icon(Icons.lock_outline),
-                label: const Text('حفظ الصلاحيات — غير مفعّل حالياً'),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'حساب المالك لا يظهر ضمن قائمة الإداريين ولا يمكن تعديل صلاحياته من هذه الشاشة. ولا تتضمن قائمة التفويض أي صلاحية لنقل الملكية أو حظر المالك أو تغيير صلاحياته.',
-                style: TextStyle(color: Colors.white54, fontSize: 11, height: 1.5),
-              ),
-            ],
-          ),
+  void dispose() {
+    _memberId.dispose();
+    _title.dispose();
+    _scopeId.dispose();
+    _premiumId.dispose();
+    super.dispose();
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _feedback = null;
+    });
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) {
+        _feedback = error is StateError
+            ? error.message
+            : 'تعذّر إكمال الإجراء. تحقّق من الصلاحية والاتصال ثم حاول مرة أخرى.';
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _findMember({required bool owner}) => _run(() async {
+    _member = null;
+    final member = await FriendsService().findByMemberId(_memberId.text);
+    if (!mounted) return;
+    _member = member;
+    _title.clear();
+    _scopeId.clear();
+    _premiumId.clear();
+    _limit = 0;
+    _restricted = false;
+    if (owner) {
+      final role = await _service.watchRole(member['uid'] as String).first;
+      if (!mounted || role == null || !role.active) return;
+      _title.text = role.title;
+      _limit = role.vipLimit;
+      _restricted = role.vipTarget != null;
+      if (role.vipTarget case final String uid) {
+        final target = await FriendsService().loadPublicProfile(uid);
+        if (mounted) _scopeId.text =
+            (target?['memberId'] ?? '').toString();
+      }
+    }
+  });
+
+  Future<void> _saveRole({required bool active}) => _run(() async {
+    final uid = _member?['uid'] as String?;
+    final title = _title.text.trim();
+    if (uid == null || uid == _actor?.uid) {
+      throw StateError('اختر حسابًا آخر من نتائج البحث.');
+    }
+    if (title.isEmpty) throw StateError('اكتب اسم الرتبة.');
+    final scoped = active && _limit > 0 && _restricted;
+    final target = scoped ? await FriendsService().findByMemberId(_scopeId.text) : null;
+    if (target != null && (target['uid'] == uid || target['uid'] == _actor?.uid)) {
+      throw StateError('اختر عضوًا غير المالك والمشرف.');
+    }
+    await _service.saveRole(AppStaffRole(
+      uid: uid,
+      title: title,
+      active: active,
+      vipLimit: _limit,
+      vipTarget: target?['uid'] as String?,
+    ));
+    if (mounted) _feedback = active ? 'تم حفظ الرتبة والصلاحية.' : 'تم إلغاء التفويض.';
+  });
+
+  Future<void> _savePremiumId({required bool revoke}) => _run(() async {
+    final uid = _member!['uid'] as String;
+    if (revoke) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('سحب الآيدي المميز؟'),
+          content: const Text('سيعود العضو إلى رقمه الأساسي.'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('إلغاء')),
+            FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('سحب')),
+          ],
         ),
       );
+      if (!mounted || confirmed != true) return;
+      await FriendsService().revokePremiumId(uid);
+      if (mounted) _feedback = 'تم سحب الآيدي المميز.';
+      return;
+    }
+    final alias = _premiumId.text.trim();
+    if (alias.isEmpty) throw StateError('اكتب الآيدي المميز أولًا.');
+    final saved = await FriendsService().grantPremiumId(uid, alias);
+    if (mounted) _feedback = 'تم منح الآيدي $saved.';
+  });
+
+  Future<void> _raiseVip(AppStaffRole role) => _run(() async {
+    final uid = _member?['uid'] as String?;
+    if (uid == null || !role.canRaiseVipFor(uid, null) || _limit == 0) {
+      throw StateError('اختر عضوًا ومستوى ضمن صلاحيتك.');
+    }
+    await _service.raiseVip(uid, _limit);
+    if (mounted) {
+      _member = {..._member!, 'vipLevel': _limit};
+      _limit = 0;
+      _feedback = 'تم رفع مستوى VIP وتسجيل الإجراء.';
+    }
+  });
+
+  Widget _vipLevel({required int maximum, int minimum = 0, required String label}) =>
+      DropdownButtonFormField<int>(
+        key: ValueKey((maximum, minimum, _limit)),
+        initialValue: _limit >= minimum && _limit <= maximum ? _limit : null,
+        decoration: InputDecoration(labelText: label),
+        items: [
+          for (var level = minimum; level <= maximum; level++)
+            DropdownMenuItem(value: level, child: Text(level == 0 ? 'بدون صلاحية VIP' : 'VIP $level')),
+        ],
+        onChanged: _busy ? null : (value) => setState(() => _limit = value ?? 0),
+      );
+
+  Widget _memberSearch({required bool owner}) => Row(
+    children: [
+      Expanded(child: TextField(
+        controller: _memberId,
+        maxLength: 24,
+        decoration: const InputDecoration(labelText: 'الرقم التعريفي للعضو', counterText: ''),
+        onSubmitted: (_) => _findMember(owner: owner),
+      )),
+      const SizedBox(width: 8),
+      FilledButton(onPressed: _busy ? null : () => _findMember(owner: owner), child: const Text('بحث')),
+    ],
+  );
+
+  Widget _ownerControls() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      StreamBuilder<List<AppStaffRole>>(
+        stream: _staff,
+        builder: (context, snapshot) => ExpansionTile(
+          title: const Text('طاقم الإدارة'),
+          children: [
+            if (snapshot.hasError) const ListTile(title: Text('تعذّر تحميل الطاقم.')),
+            if (snapshot.data?.isEmpty == true) const ListTile(title: Text('ما تم تعيين أي مشرف.')),
+            for (final role in snapshot.data ?? const <AppStaffRole>[])
+              FutureBuilder<Map<String, dynamic>?>(
+                future: FriendsService().loadPublicProfile(role.uid),
+                builder: (context, profile) => ListTile(
+                  title: Text(role.title),
+                  subtitle: Text((profile.data?['displayName'] ?? role.uid).toString()),
+                  trailing: const Icon(Icons.edit_outlined),
+                  onTap: _busy || profile.data?['memberId'] == null ? null : () {
+                    _memberId.text = profile.data!['memberId'].toString();
+                    _findMember(owner: true);
+                  },
+                ),
+              ),
+          ],
+        ),
+      ),
+      _memberSearch(owner: true),
+      if (_member case final member?) ...[
+        const SizedBox(height: 12),
+        Text((member['displayName'] ?? 'عضو روقكسا').toString()),
+        OwnerBadgeButton(
+          key: ValueKey(member['uid']),
+          viewer: _actor!,
+          recipientUid: member['uid'] as String,
+          recipientName: member['displayName'] as String?,
+        ),
+        TextField(
+          controller: _title,
+          maxLength: 32,
+          decoration: const InputDecoration(labelText: 'اسم الرتبة', hintText: 'مثال نائب أو دعم فني'),
+        ),
+        _vipLevel(maximum: 17, label: 'أعلى مستوى VIP يقدر المشرف يمنحه'),
+        if (_limit > 0) ...[
+          SwitchListTile(
+            title: const Text('السماح برفع VIP لعضو محدد فقط'),
+            value: _restricted,
+            onChanged: _busy ? null : (value) => setState(() => _restricted = value),
+          ),
+          if (_restricted)
+            TextField(
+              controller: _scopeId,
+              maxLength: 24,
+              decoration: const InputDecoration(labelText: 'الرقم التعريفي للعضو المسموح'),
+            ),
+        ],
+        FilledButton(onPressed: _busy ? null : () => _saveRole(active: true), child: const Text('حفظ التفويض')),
+        TextButton(onPressed: _busy ? null : () => _saveRole(active: false), child: const Text('إلغاء التفويض')),
+        ExpansionTile(
+          title: const Text('الآيدي المميز للعضو'),
+          children: [
+            TextField(
+              controller: _premiumId,
+              maxLength: 24,
+              decoration: const InputDecoration(labelText: 'الآيدي المميز'),
+            ),
+            Wrap(
+              spacing: 8,
+              children: [
+                FilledButton(onPressed: _busy ? null : () => _savePremiumId(revoke: false), child: const Text('منح الآيدي')),
+                TextButton(onPressed: _busy ? null : () => _savePremiumId(revoke: true), child: const Text('سحب الآيدي')),
+              ],
+            ),
+          ],
+        ),
+      ],
+      const Divider(),
+      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: _audit,
+        builder: (context, snapshot) => ExpansionTile(
+          title: const Text('سجل الإجراءات الإدارية'),
+          children: [
+            if (snapshot.hasError) const ListTile(title: Text('تعذّر تحميل سجل الإجراءات.')),
+            if (snapshot.data?.docs.isEmpty == true) const ListTile(title: Text('السجل فارغ.')),
+            for (final entry in snapshot.data?.docs ?? const <QueryDocumentSnapshot<Map<String, dynamic>>>[])
+              _AuditEntry(entry.data()),
+          ],
+        ),
+      ),
+    ],
+  );
+
+  Widget _staffControls(AppStaffRole role) {
+    final uid = _member?['uid'] as String?;
+    final current = VipService.levelOf(_member);
+    final allowed = uid != null && role.canRaiseVipFor(uid, null) && current < role.vipLimit;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(role.title, style: Theme.of(context).textTheme.headlineSmall),
+        if (role.vipLimit > 0) ...[
+          const SizedBox(height: 8),
+          Text('رفع VIP إلى مستوى ${role.vipLimit} كحد أقصى'),
+          _memberSearch(owner: false),
+          if (_member != null) ...[
+            const SizedBox(height: 12),
+            Text('${_member?['displayName'] ?? 'عضو روقكسا'} · VIP $current'),
+            if (allowed) ...[
+              _vipLevel(maximum: role.vipLimit, minimum: current + 1, label: 'المستوى الجديد'),
+              FilledButton(
+                onPressed: _busy || _limit <= current || _limit > role.vipLimit ? null : () => _raiseVip(role),
+                child: const Text('رفع مستوى VIP'),
+              ),
+            ] else const Text('رفع VIP لهذا الحساب خارج صلاحيتك أو أنه وصل إلى الحد المسموح.'),
+          ],
+        ],
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('طاقم الإدارة والصلاحيات')),
+    body: FutureBuilder<IdTokenResult>(
+      future: _token,
+      builder: (context, token) {
+        if (_actor == null || token.hasError) return const Center(child: Text('سجّل الدخول بحساب إداري.'));
+        if (!token.hasData) return const Center(child: CircularProgressIndicator());
+        if (token.data?.claims?['roqksaOwner'] == true) return _body(_ownerControls());
+        return StreamBuilder<AppStaffRole?>(
+          stream: _myRole,
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final role = snapshot.data;
+            if (role == null || !role.active) return const Center(child: Text('لا توجد صلاحية إدارية لهذا الحساب.'));
+            return _body(_staffControls(role));
+          },
+        );
+      },
+    ),
+  );
+
+  Widget _body(Widget child) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        child,
+        if (_busy) const LinearProgressIndicator(),
+        if (_feedback case final String message)
+          Padding(padding: const EdgeInsets.only(top: 12), child: Text(message)),
+      ],
+    ),
+  );
+}
+
+class _AuditEntry extends StatelessWidget {
+  const _AuditEntry(this.data);
+  final Map<String, dynamic> data;
+
+  @override
+  Widget build(BuildContext context) {
+    final time = (data['createdAt'] as Timestamp?)?.toDate().toLocal();
+    final label = switch (data['action']) {
+      'saveStaffRole' => 'حفظ رتبة ${data['title']}',
+      'revokeStaffRole' => 'إلغاء تفويض ${data['title']}',
+      'raiseStaffVip' => 'رفع VIP من ${data['previousLevel']} إلى ${data['level']}',
+      'grantPremiumId' => 'منح آيدي مميز',
+      'revokePremiumId' => 'سحب آيدي مميز',
+      _ => 'إجراء إداري',
+    };
+    final localizations = MaterialLocalizations.of(context);
+    final date = time == null ? '' :
+        '\n${localizations.formatShortDate(time)} ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(time))}';
+    return ListTile(
+      title: Text(label),
+      subtitle: Text('بواسطة ${data['actorUid']}\nالحساب ${data['targetUid']}$date'),
+    );
+  }
 }

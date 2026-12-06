@@ -9,6 +9,7 @@ import '../services/room_service.dart';
 import '../services/agora_voice_service.dart';
 import '../services/member_presence_service.dart';
 import '../widgets/styled_room_card.dart';
+import '../widgets/home_campaign_banner.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/room_thumbnail.dart';
 import 'room_screen.dart';
@@ -273,6 +274,7 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(15, 8, 15, 26),
       children: [
         _buildWelcomeBanner(),
+        const HomeCampaignBanner(),
         const SizedBox(height: 20),
         _buildSectionTitle('العب مع أصدقائك', 'كل الألعاب', onTap: () {
           setState(() => selectedTab = 4);
