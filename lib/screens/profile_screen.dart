@@ -263,7 +263,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const ProfileVisitorsScreen()),
+      MaterialPageRoute(
+        builder: (_) => ProfileVisitorsScreen(onJoinRoom: widget.onJoinRoom),
+      ),
     );
   }
 
