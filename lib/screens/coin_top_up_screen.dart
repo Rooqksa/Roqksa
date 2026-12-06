@@ -2,6 +2,7 @@
 
 import 'package:flutter/material.dart';
 
+import '../services/coin_store_service.dart';
 import '../services/coin_top_up_service.dart';
 import '../widgets/burgundy_theme.dart';
 
@@ -32,6 +33,7 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
     null => _service.watchPendingOrders(),
   };
   late final _instructions = _service.watchInstructions();
+  late final _purchaseMode = const CoinPurchaseSettings().watch();
   String? _reviewing;
 
   void _report(String text) => ScaffoldMessenger.of(context)
@@ -140,7 +142,8 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text('${order.coins} كونز · ${(order.priceHalalas / 100).toStringAsFixed(2)} ر.س'),
+                            Text(order.isFree ? '${order.coins} كونز · مجاني'
+                                : '${order.coins} كونز · ${(order.priceHalalas / 100).toStringAsFixed(2)} ر.س'),
                             SelectableText('رقم الطلب: ${order.id}'),
                             if (owner) SelectableText('معرّف الحساب: ${order.uid}'),
                             if (order.reference.isNotEmpty)
@@ -154,9 +157,14 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
                               Wrap(
                                 spacing: 8,
                                 children: [
-                                  if (widget.canApprove) FilledButton(
-                                    onPressed: _reviewing == null ? () => _review(order, true) : null,
-                                    child: const Text('اعتماد الشحن'),
+                                  if (widget.canApprove) StreamBuilder<CoinPurchaseMode>(
+                                    stream: _purchaseMode,
+                                    builder: (context, mode) => FilledButton(
+                                      onPressed: _reviewing == null && mode.data == CoinPurchaseMode.paid
+                                          ? () => _review(order, true) : null,
+                                      child: Text(mode.data == CoinPurchaseMode.free
+                                          ? 'بانتظار تفعيل الشحن المدفوع' : 'اعتماد الشحن'),
+                                    ),
                                   ),
                                   if (widget.canReject) TextButton(
                                     onPressed: _reviewing == null ? () => _review(order, false) : null,

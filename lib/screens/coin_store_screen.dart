@@ -14,6 +14,7 @@ const _wine = Color(0xFF390812);
 const _coinArt = 'assets/games/farm-coin.webp';
 const _service = CoinStoreService();
 const _topUp = CoinTopUpService();
+const _purchaseSettings = CoinPurchaseSettings();
 
 String _riyalAmount(int halalas) {
   final riyals = halalas ~/ 100;
@@ -41,7 +42,26 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
   DateTime? _nextBoundary;
 
   late final _instructions = _topUp.watchInstructions();
+  late final _purchaseMode = _purchaseSettings.watch();
   bool _ordering = false;
+
+  Future<void> _claim(int index, CoinPackage pack) async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (_ordering || user == null) return;
+    setState(() => _ordering = true);
+    try {
+      await _topUp.claimFree(uid: user.uid, index: index, coins: pack.coins);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم الشحن المجاني. تقدر تشوفه في محفظتي.')),
+      );
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذّر الشحن المجاني. تحقّق من وضع المتجر وحاول مرة أخرى.')),
+      );
+    } finally {
+      if (mounted) setState(() => _ordering = false);
+    }
+  }
 
   Future<void> _request(int index, CoinPackage pack, int price) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -122,7 +142,18 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
   @override
   Widget build(BuildContext context) => _StorePage(
     title: 'متجر الكونزات',
-    child: StreamBuilder<CoinStoreConfig>(
+    child: StreamBuilder<CoinPurchaseMode>(
+      stream: _purchaseMode,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) return const Center(child: Text('تعذّر تحميل وضع المتجر.'));
+        final mode = snapshot.data;
+        if (mode == null) return const Center(child: CircularProgressIndicator());
+        return _packages(free: mode == CoinPurchaseMode.free);
+      },
+    ),
+  );
+
+  Widget _packages({required bool free}) => StreamBuilder<CoinStoreConfig>(
       stream: _catalog,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -137,7 +168,7 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
         final now = DateTime.now();
         final offer = config.offer;
         _updateOfferSchedule(offer, now);
-        final showOffer = offer.activeAt(now) && config.hasDiscountedPackage(offer);
+        final showOffer = !free && offer.activeAt(now) && config.hasDiscountedPackage(offer);
         return ListView(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
           children: [
@@ -162,7 +193,12 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                   ],
                 ),
               ),
-            StreamBuilder<String>(
+            if (free)
+              const ListTile(
+                title: Text('الشحن المجاني مفعّل'),
+                subtitle: Text('الكونزات المجانية تظهر في محفظتي. ترقية VIP متوقفة حالياً.'),
+              )
+            else StreamBuilder<String>(
               stream: _instructions,
               builder: (context, snapshot) {
                 final instructions = snapshot.data ?? '';
@@ -191,10 +227,11 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
                             : bounds.maxWidth,
                         child: _PackageCard(
                           pack: pack,
+                          free: free,
                           offer: showOffer && offer.appliesTo(index) ? offer : null,
-                          onRequest: _ordering || pack.priceHalalas == 0
+                          onRequest: _ordering || (!free && pack.priceHalalas == 0)
                               ? null
-                              : (price) => _request(index, pack, price),
+                              : (price) => free ? _claim(index, pack) : _request(index, pack, price),
                         ),
                       ),
                   ],
@@ -204,14 +241,14 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
           ],
         );
       },
-    ),
   );
 }
 
 class _PackageCard extends StatelessWidget {
-  const _PackageCard({required this.pack, required this.offer, this.onRequest});
+  const _PackageCard({required this.pack, required this.free, required this.offer, this.onRequest});
 
   final CoinPackage pack;
+  final bool free;
   final CoinOffer? offer;
   final ValueChanged<int>? onRequest;
 
@@ -249,7 +286,7 @@ class _PackageCard extends StatelessWidget {
               ],
             ),
           Text(
-            price == 0 ? 'السعر قريبًا' : '${_riyalAmount(discounted)} ر.س',
+            free ? 'مجاني' : price == 0 ? 'السعر قريبًا' : '${_riyalAmount(discounted)} ر.س',
             textAlign: TextAlign.center,
             style: const TextStyle(fontWeight: FontWeight.bold, color: _gold),
           ),
@@ -258,7 +295,7 @@ class _PackageCard extends StatelessWidget {
             width: double.infinity,
             child: FilledButton(
               onPressed: onRequest == null ? null : () => onRequest!(discounted),
-              child: const Text('طلب شحن'),
+              child: Text(free ? 'شحن مجاني' : 'طلب شحن'),
             ),
           ),
         ],
@@ -297,6 +334,49 @@ class _CoinStoreAdminScreenState extends State<CoinStoreAdminScreen> {
               );
       },
     ),
+  );
+}
+
+class _StoreModeControl extends StatefulWidget {
+  const _StoreModeControl();
+
+  @override
+  State<_StoreModeControl> createState() => _StoreModeControlState();
+}
+
+class _StoreModeControlState extends State<_StoreModeControl> {
+  late final _mode = _purchaseSettings.watch();
+  bool _saving = false;
+
+  Future<void> _save(bool paid) async {
+    setState(() => _saving = true);
+    try {
+      await _purchaseSettings.save(paid ? CoinPurchaseMode.paid : CoinPurchaseMode.free);
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذّر حفظ وضع المتجر.')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<CoinPurchaseMode>(
+    stream: _mode,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return const ListTile(title: Text('تعذّر تحميل وضع المتجر.'));
+      final mode = snapshot.data;
+      final paid = mode == CoinPurchaseMode.paid;
+      return SwitchListTile(
+        title: const Text('الشحن بفلوس حقيقية'),
+        subtitle: Text(mode == null ? 'جارٍ تحميل الوضع…' : paid
+            ? 'مدفوع · يعتمد الشحن بعد التحقق من الدفع، ويحسب تقدّم VIP.'
+            : 'مجاني · الشحن فوري وتقدّم VIP متوقف.'),
+        value: paid,
+        onChanged: mode == null || _saving ? null : _save,
+      );
+    },
   );
 }
 
@@ -483,6 +563,7 @@ class _CatalogEditorState extends State<_CatalogEditor> {
     child: ListView(
       padding: const EdgeInsets.fromLTRB(14, 10, 14, 28),
       children: [
+        const _StoreModeControl(),
         _GoldPanel(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,

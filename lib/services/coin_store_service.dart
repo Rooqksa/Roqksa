@@ -1,5 +1,22 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+enum CoinPurchaseMode { free, paid }
+
+class CoinPurchaseSettings {
+  const CoinPurchaseSettings();
+
+  DocumentReference<Map<String, dynamic>> get document =>
+      FirebaseFirestore.instance.doc('appConfig/coinPurchaseMode');
+
+  static CoinPurchaseMode fromData(Map<String, dynamic>? data) =>
+      data?['mode'] == 'paid' ? CoinPurchaseMode.paid : CoinPurchaseMode.free;
+
+  Stream<CoinPurchaseMode> watch() =>
+      document.snapshots().map((snapshot) => fromData(snapshot.data()));
+
+  Future<void> save(CoinPurchaseMode mode) => document.set({'mode': mode.name});
+}
+
 class CoinPackage {
   const CoinPackage(this.coins, this.priceHalalas);
 

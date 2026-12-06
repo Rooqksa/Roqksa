@@ -392,6 +392,23 @@ service cloud.firestore {
         && request.resource.data.instructions.size() <= 500;
     }
 
+    function paidCoinStore() {
+      let settings = /databases/$(database)/documents/appConfig/coinPurchaseMode;
+      return exists(settings) && get(settings).data.mode == 'paid';
+    }
+
+    function paidCoinOrder(data) {
+      return data.get('purchaseMode', 'paid') == 'paid'
+        && data.get('priceHalalas', 0) > 0;
+    }
+
+    match /appConfig/coinPurchaseMode {
+      allow get: if signedIn();
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['mode'])
+        && request.resource.data.mode in ['free', 'paid'];
+    }
+
     function vipChargingConfigPath() {
       return /databases/$(database)/documents/appConfig/vipCharging;
     }
@@ -445,7 +462,7 @@ service cloud.firestore {
     function validChargedLevel(uid, level) {
       let total = getAfter(vipProgressPath(uid)).data.total;
       let thresholds = get(vipChargingConfigPath()).data.thresholds;
-      return thresholds[level - 1] <= total
+      return paidCoinStore() && thresholds[level - 1] <= total
         && (level == 17 || total < thresholds[level]);
     }
 
@@ -463,7 +480,8 @@ service cloud.firestore {
         let after = getAfter(orderPath).data;
         let total = request.resource.data.total;
         let profilePath = /databases/$(database)/documents/publicProfiles/$(uid);
-        return before.uid == uid && before.get('vipCounted', false) == false
+        return paidCoinStore() && paidCoinOrder(before)
+          && before.uid == uid && before.get('vipCounted', false) == false
           && after.vipCounted == true && after.status == 'approved'
           && total == previousTotal + before.coins
           && (!exists(vipChargingConfigPath()) || !exists(profilePath)
@@ -489,6 +507,16 @@ service cloud.firestore {
 
     // Approved top-up orders remain immutable and form the credited balance.
     match /coinTopUpOrders/{orderId} {
+      function validFreeOrder(data) {
+        let catalog = /databases/$(database)/documents/appConfig/coinStore;
+        let packageCoins = exists(catalog)
+          ? get(catalog).data.packages[data.packageIndex].coins
+          : [500, 1000, 3000, 10000, 20000, 50000, 100000][data.packageIndex];
+        return !paidCoinStore() && data.purchaseMode == 'free'
+          && data.coins == packageCoins && data.priceHalalas == 0
+          && data.reference == '' && data.status == 'approved';
+      }
+
       function validOrderPrice(data) {
         let catalog = get(/databases/$(database)/documents/appConfig/coinStore).data;
         let pack = catalog.packages[data.packageIndex];
@@ -510,7 +538,7 @@ service cloud.firestore {
         && (staffHasPermission('approveTopUp') || staffHasPermission('rejectTopUp'));
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
-          'uid', 'packageIndex', 'coins', 'priceHalalas', 'reference', 'status', 'createdAt'
+          'uid', 'packageIndex', 'coins', 'priceHalalas', 'reference', 'status', 'createdAt', 'purchaseMode'
         ])
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.packageIndex is int
@@ -518,16 +546,17 @@ service cloud.firestore {
         && request.resource.data.packageIndex < 7
         && request.resource.data.coins is int
         && request.resource.data.priceHalalas is int
-        && request.resource.data.priceHalalas > 0
         && request.resource.data.reference is string
         && request.resource.data.reference.size() <= 80
-        && request.resource.data.status == 'pending'
         && request.resource.data.createdAt == request.time
-        && validOrderPrice(request.resource.data);
+        && ((paidCoinStore() && paidCoinOrder(request.resource.data)
+            && request.resource.data.status == 'pending' && validOrderPrice(request.resource.data))
+          || validFreeOrder(request.resource.data));
 
       function countsVipCredit() {
         let progress = getAfter(vipProgressPath(resource.data.uid)).data;
-        return resource.data.get('vipCounted', false) == false
+        return paidCoinStore() && paidCoinOrder(resource.data)
+          && resource.data.get('vipCounted', false) == false
           && request.resource.data.vipCounted == true
           && progress.orderId == orderId;
       }

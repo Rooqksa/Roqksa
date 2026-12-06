@@ -14,6 +14,7 @@ import '../widgets/room_member_avatar.dart';
 import '../widgets/vip_color.dart';
 import '../widgets/vip_chat_style.dart';
 import 'vip_charging_admin_screen.dart';
+import '../services/coin_store_service.dart';
 
 const _vip = VipService();
 
@@ -31,6 +32,7 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
   late final _palette = _vip.watchColors();
   late final _config = const VipChargingService().watchConfig();
   late final _total = const VipChargingService().watchTotal(widget.uid);
+  late final _purchaseMode = const CoinPurchaseSettings().watch();
   bool _saving = false;
 
   Future<void> _equip(bool equipped) async {
@@ -104,7 +106,17 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            _chargingProgress(level),
+            StreamBuilder<CoinPurchaseMode>(
+              stream: _purchaseMode,
+              builder: (context, mode) => switch (mode.data) {
+                CoinPurchaseMode.paid => _chargingProgress(level),
+                CoinPurchaseMode.free => const ListTile(
+                  title: Text('تقدّم VIP متوقف مؤقتًا'),
+                  subtitle: Text('يُحتسب التقدّم عند تفعيل الشحن المدفوع.'),
+                ),
+                null => const SizedBox.shrink(),
+              },
+            ),
             if (level == 0)
               const Padding(
                 padding: EdgeInsets.all(20),

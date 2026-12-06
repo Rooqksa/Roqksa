@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'coin_store_service.dart';
+
 class VipChargingConfig {
   const VipChargingConfig(this.thresholds, this.nameEffects);
 
@@ -59,6 +61,11 @@ class VipChargingService {
         throw StateError('Order is unavailable for approval.');
       }
       if (order['vipCounted'] == true) return;
+      final mode = await transaction.get(const CoinPurchaseSettings().document);
+      if (CoinPurchaseSettings.fromData(mode.data()) != CoinPurchaseMode.paid ||
+          !_isPaidOrder(order)) {
+        throw StateError('تنشيط الشحن المدفوع مطلوب لاحتساب هذا الطلب.');
+      }
 
       final uid = order['uid'] as String;
       final progressRef = progress(uid);
@@ -94,15 +101,20 @@ class VipChargingService {
   }
 
   Future<void> syncApprovedOrders() async {
+    final settings = await const CoinPurchaseSettings().document.get();
+    if (CoinPurchaseSettings.fromData(settings.data()) != CoinPurchaseMode.paid) return;
     final orders = await _db.collection('coinTopUpOrders')
         .where('status', isEqualTo: 'approved').get();
     for (final order in orders.docs) {
-      if (order.data()['vipCounted'] != true) await countOrder(order.reference);
+      final data = order.data();
+      if (data['vipCounted'] != true && _isPaidOrder(data)) await countOrder(order.reference);
     }
 
     final accounts = await _db.collection('vipChargingProgress').get();
     for (final account in accounts.docs) {
       await _db.runTransaction((transaction) async {
+        final mode = await transaction.get(const CoinPurchaseSettings().document);
+        if (CoinPurchaseSettings.fromData(mode.data()) != CoinPurchaseMode.paid) return;
         final profileRef = _profile(account.id);
         final profile = (await transaction.get(profileRef)).data();
         final total = (await transaction.get(account.reference)).data()?['total'] as int? ?? 0;
@@ -111,4 +123,8 @@ class VipChargingService {
       });
     }
   }
+
+  bool _isPaidOrder(Map<String, dynamic> data) =>
+      (data['purchaseMode'] ?? 'paid') == 'paid' &&
+      (data['priceHalalas'] as int? ?? 0) > 0;
 }
