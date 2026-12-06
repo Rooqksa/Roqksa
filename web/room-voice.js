@@ -38,6 +38,11 @@
       this.rtc = window.AgoraRTC;
       if (!this.rtc) throw new Error("تعذر تحميل خدمة الصوت.");
       this.roomMuted = roomMuted;
+      this.onAudioInterrupted = () => {
+        if (this.connected && !this.closed) onState("AUDIO_INTERRUPTED");
+      };
+      window.addEventListener("pageshow", this.onAudioInterrupted);
+      window.addEventListener("focus", this.onAudioInterrupted);
       const client = this.client = this.rtc.createClient({ mode: "rtc", codec: "vp8" });
       this.rtc.on("autoplay-failed", this.onAutoplayFailed);
       client.on("user-joined", (user) => onRemoteJoined(Number(user.uid)));
@@ -104,6 +109,8 @@
         if (this.closed) throw new Error("تم إغلاق الغرفة.");
         this.microphone = this.capture.getAudioTracks()[0];
         if (!this.microphone) throw new Error("الميكروفون غير متاح.");
+        this.microphone.addEventListener?.("ended", this.onAudioInterrupted);
+        this.microphone.addEventListener?.("mute", this.onAudioInterrupted);
         const processedTrack = await this.buildAudioGraph();
         if (this.closed) {
           processedTrack?.stop();
@@ -121,6 +128,31 @@
       }
     }
 
+    async recoverMicrophone() {
+      this.resume();
+      this.playRemoteAudio();
+      if (this.closed || this.microphoneMuted) return;
+      const rawTrack = this.microphone;
+      const publishedTrack = this.local?.getMediaStreamTrack?.();
+      if (this.local && rawTrack?.readyState === "live" && !rawTrack.muted &&
+          (!publishedTrack || publishedTrack.readyState === "live") &&
+          (!this.graph || this.audio?.state === "running")) {
+        return;
+      }
+      const local = this.local;
+      if (local) {
+        try {
+          if (this.client.connectionState === "CONNECTED") await this.client.unpublish(local);
+        } catch (error) {
+          console.warn("Interrupted microphone could not be unpublished", error);
+        } finally {
+          this.releaseMicrophone();
+        }
+      }
+      if (this.closed) return;
+      await this.startMicrophone();
+    }
+
     async stopMicrophone() {
       const local = this.local;
       if (!local) return;
@@ -133,6 +165,8 @@
     }
 
     releaseMicrophone() {
+      this.microphone?.removeEventListener?.("ended", this.onAudioInterrupted);
+      this.microphone?.removeEventListener?.("mute", this.onAudioInterrupted);
       this.local?.close();
       this.local = null;
       this.capture?.getTracks().forEach((track) => track.stop());
@@ -257,6 +291,10 @@
 
     async close() {
       this.closed = true;
+      if (this.onAudioInterrupted) {
+        window.removeEventListener("pageshow", this.onAudioInterrupted);
+        window.removeEventListener("focus", this.onAudioInterrupted);
+      }
       clearInterval(this.speechTimer);
       this.clearPlaybackRetry();
       this.rtc?.off("autoplay-failed", this.onAutoplayFailed);
