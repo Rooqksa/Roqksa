@@ -106,7 +106,8 @@ service cloud.firestore {
           .hasOnly(['vipLevel', 'staffVipAuditId'])
         && validStaffVipChange(uid);
 
-      allow update: if isAppOwner()
+      allow update: if signedIn()
+        && (isAppOwner() || staffCreditingPendingOrder(uid))
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['chargeVipLevel'])
         && validVipLevel(request.resource.data.chargeVipLevel)
         && request.resource.data.chargeVipLevel > resource.data.get('chargeVipLevel', 0)
@@ -213,9 +214,12 @@ service cloud.firestore {
       }
 
       allow get, list: if signedIn();
-      allow create: if isAppOwner()
+      allow create: if signedIn()
+        && (isAppOwner() || staffMayManageAccount(uid, 'grantBadge'))
         && exists(/databases/$(database)/documents/publicProfiles/$(uid))
         && validAward();
+      allow delete: if signedIn()
+        && (isAppOwner() || staffMayManageAccount(uid, 'revokeBadge'));
     }
 
     match /vipColors/{level} {
@@ -338,6 +342,16 @@ service cloud.firestore {
         && validVipChargingConfig(request.resource.data);
     }
 
+    function staffCreditingPendingOrder(uid) {
+      let progress = getAfter(vipProgressPath(uid)).data;
+      let order = /databases/$(database)/documents/coinTopUpOrders/$(progress.orderId);
+      let before = get(order).data;
+      let after = getAfter(order).data;
+      return staffMayManageAccount(uid, 'approveTopUp') && before.uid == uid
+        && before.status == 'pending' && after.status == 'approved'
+        && after.reviewedAt == request.time;
+    }
+
     function validChargedLevel(uid, level) {
       let total = getAfter(vipProgressPath(uid)).data.total;
       let thresholds = get(vipChargingConfigPath()).data.thresholds;
@@ -373,10 +387,13 @@ service cloud.firestore {
           && request.resource.data.orderId.matches('^[A-Za-z0-9_-]{1,80}$');
       }
 
-      allow get: if isAppOwner() || isSelf(uid);
+      allow get: if signedIn() &&
+        (isAppOwner() || isSelf(uid) || staffMayManageAccount(uid, 'approveTopUp'));
       allow list: if isAppOwner();
-      allow create: if isAppOwner() && validProgressWrite() && creditsExactOrder(0);
-      allow update: if isAppOwner() && validProgressWrite()
+      allow create: if signedIn() && validProgressWrite()
+        && (isAppOwner() || staffCreditingPendingOrder(uid)) && creditsExactOrder(0);
+      allow update: if signedIn() && validProgressWrite()
+        && (isAppOwner() || staffCreditingPendingOrder(uid))
         && creditsExactOrder(resource.data.total);
     }
 
@@ -399,6 +416,8 @@ service cloud.firestore {
       }
 
       allow read: if isAppOwner() || isSelf(resource.data.uid);
+      allow read: if signedIn() && resource.data.status == 'pending'
+        && (staffHasPermission('approveTopUp') || staffHasPermission('rejectTopUp'));
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'uid', 'packageIndex', 'coins', 'priceHalalas', 'reference', 'status', 'createdAt'
@@ -423,19 +442,21 @@ service cloud.firestore {
           && progress.orderId == orderId;
       }
 
-      allow update: if isAppOwner() && (
-        (resource.data.status == 'pending'
+      allow update: if signedIn() && (
+        ((isAppOwner() || staffMayManageAccount(resource.data.uid, 'rejectTopUp'))
+          && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['status', 'reviewedAt'])
           && request.resource.data.status == 'rejected'
           && request.resource.data.reviewedAt == request.time)
-        || (resource.data.status == 'pending'
+        || ((isAppOwner() || staffMayManageAccount(resource.data.uid, 'approveTopUp'))
+          && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['status', 'reviewedAt', 'vipCounted'])
           && request.resource.data.status == 'approved'
           && request.resource.data.reviewedAt == request.time
           && countsVipCredit())
-        || (resource.data.status == 'approved'
+        || (isAppOwner() && resource.data.status == 'approved'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vipCounted'])
           && countsVipCredit())
       );
@@ -596,6 +617,17 @@ service cloud.firestore {
       return /databases/$(database)/documents/appStaff/$(uid);
     }
 
+    function staffHasPermission(permission) {
+      let role = get(staffPath(request.auth.uid)).data;
+      return role.active == true && permission in role.get('roomPermissions', []);
+    }
+
+    function staffMayManageAccount(uid, permission) {
+      let role = get(staffPath(request.auth.uid)).data;
+      return role.active == true && permission in role.get('roomPermissions', [])
+        && uid != request.auth.uid && uid != role.ownerUid;
+    }
+
     function publicStaffTitle(uid) {
       let role = getAfter(staffPath(uid)).data;
       return role.active ? role.title : '';
@@ -628,8 +660,10 @@ service cloud.firestore {
         let audit = getAfter(auditPath).data;
         let permissions = role.get('roomPermissions', []);
         return role.keys().hasOnly(['ownerUid', 'title', 'active', 'vipLimit', 'vipTarget', 'auditId', 'roomPermissions'])
-          && permissions is list && permissions.size() <= 4
-          && permissions.toSet().hasOnly(['kick', 'unkick', 'mute', 'unmute'])
+          && permissions is list && permissions.size() <= 20
+          && permissions.toSet().hasOnly(['kick', 'unkick', 'mute', 'unmute',
+            'approveMic', 'rejectMic', 'inviteMic', 'removeMic', 'lockSeat', 'unlockSeat',
+            'grantBadge', 'revokeBadge', 'viewAudit', 'approveTopUp', 'rejectTopUp', 'deleteChat', 'closeRoom', 'pinRoom', 'warnMember', 'chatTimeout'])
           && (role.active || permissions.size() == 0)
           && role.ownerUid == request.auth.uid && uid != request.auth.uid
           && exists(/databases/$(database)/documents/publicProfiles/$(uid))
@@ -676,7 +710,7 @@ service cloud.firestore {
           && audit.level == after.vipLevel;
       }
 
-      allow read: if isAppOwner();
+      allow read: if signedIn() && (isAppOwner() || staffHasPermission('viewAudit'));
       allow create: if signedIn()
         && request.resource.data.actorUid == request.auth.uid
         && request.resource.data.createdAt == request.time
@@ -1064,12 +1098,51 @@ service cloud.firestore {
           && canReadRoom(roomId) && notKicked() && uid != request.auth.uid
           && roomRank(request.auth.uid) >= 1 && roomRank(request.auth.uid) > roomRank(uid);
       }
-      function staffCanModerate(uid, permission) {
-        let staff = get(staffPath(request.auth.uid)).data;
+      function staffCanOperateRoom(permission) {
         let room = get(/databases/$(database)/documents/rooms/$(roomId)).data;
-        return staff.active == true && permission in staff.get('roomPermissions', [])
-          && canReadRoom(roomId) && room.active == true && notKicked()
-          && uid != request.auth.uid && uid != staff.ownerUid && roomRank(uid) == 0;
+        return staffHasPermission(permission) && canReadRoom(roomId) && room.active == true && notKicked();
+      }
+      function staffCanModerate(uid, permission) {
+        return staffMayManageAccount(uid, permission)
+          && canReadRoom(roomId)
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true
+          && notKicked() && roomRank(uid) == 0;
+      }
+      function delegateSeatLock() {
+        let before = resource.data.get('lockedSeats', []).toSet();
+        let after = request.resource.data.lockedSeats.toSet();
+        let added = after.difference(before);
+        let removed = before.difference(after);
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lockedSeats', 'updatedAt'])
+          && request.resource.data.updatedAt == request.time
+          && after.hasOnly([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11,
+                           12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23])
+          && ((added.size() == 1 && removed.size() == 0 && staffCanOperateRoom('lockSeat'))
+            || (removed.size() == 1 && added.size() == 0 && staffCanOperateRoom('unlockSeat')));
+      }
+      function micRequestPath(id) {
+        return /databases/$(database)/documents/rooms/$(roomId)/micRequests/$(id);
+      }
+      function micGrantPath(uid) {
+        return /databases/$(database)/documents/rooms/$(roomId)/micGrants/$(uid);
+      }
+      function participantPath(uid) {
+        return /databases/$(database)/documents/rooms/$(roomId)/participants/$(uid);
+      }
+      function staffRemovesSeat(uid) {
+        let path = participantPath(uid);
+        return staffCanModerate(uid, 'removeMic')
+          && get(path).data.get('seatIndex', null) is int
+          && getAfter(path).data.get('seatIndex', null) == null;
+      }
+      function matchingStaffApproval(uid, grant) {
+        let path = micRequestPath(grant.requestId);
+        let previous = get(path).data;
+        let after = getAfter(path).data;
+        return staffCanModerate(uid, 'approveMic') && previous.status == 'pending'
+          && previous.uid == uid && previous.seatIndex == grant.seatIndex
+          && after.status == 'accepted' && after.decidedAt == request.time
+          && !(grant.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.get('lockedSeats', []));
       }
       function staffCanChangeControl(uid) {
         let previous = controls(uid);
@@ -1111,6 +1184,17 @@ service cloud.firestore {
             || getAfter(/databases/$(database)/documents/rooms/$(roomId)/participants/$(uid))
               .data.get('seatIndex', null) == null);
       }
+
+      allow update: if signedIn() && delegateSeatLock();
+
+      allow update: if signedIn() && staffCanOperateRoom('closeRoom')
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'updatedAt'])
+        && request.resource.data.active == false && request.resource.data.updatedAt == request.time;
+
+      allow update: if signedIn() && staffCanOperateRoom('pinRoom') && resource.data.visibility == 'public'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffPinned', 'updatedAt'])
+        && request.resource.data.staffPinned is bool && request.resource.data.updatedAt == request.time;
+
 
       allow update: if signedIn() && notKicked()
         && resource.data.visibility == 'public' && resource.data.active == true
@@ -1279,6 +1363,29 @@ service cloud.firestore {
           && canSendReactionPack(request.resource.data.reactionPack);
       }
 
+      function staffChatPath(uid) {
+        return /databases/$(database)/documents/rooms/$(roomId)/staffChat/$(uid);
+      }
+      function mayWriteRoomMessage() {
+        let path = staffChatPath(request.auth.uid);
+        return !exists(path) || get(path).data.get('timeoutAt', request.time)
+          + duration.value(get(path).data.get('minutes', 0) * 60, 's') <= request.time;
+      }
+
+      match /staffChat/{uid} {
+        function changedFields() {
+          return resource == null ? request.resource.data.keys()
+            : request.resource.data.diff(resource.data).affectedKeys();
+        }
+        allow get: if isSelf(uid) && canReadRoom(roomId);
+        allow create, update: if signedIn()
+          && ((staffCanModerate(uid, 'warnMember') && changedFields().hasOnly(['warnedAt'])
+                && request.resource.data.warnedAt == request.time)
+            || (staffCanModerate(uid, 'chatTimeout') && changedFields().hasOnly(['timeoutAt', 'minutes'])
+                && request.resource.data.timeoutAt == request.time
+                && request.resource.data.minutes in [5, 15, 60]));
+      }
+
       match /messages/{messageId} {
         function entryPresence() {
           return getAfter(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid)).data;
@@ -1295,7 +1402,10 @@ service cloud.firestore {
           && request.resource.data.reactionSticker < 12
           && !('targetId' in request.resource.data);
         allow read: if activeChatRoom();
-        allow create: if activeChatRoom()
+        allow delete: if activeChatRoom()
+          && resource.data.get('kind', '') == '' && resource.data.text is string
+          && staffCanModerate(resource.data.senderId, 'deleteChat');
+        allow create: if activeChatRoom() && mayWriteRoomMessage()
           && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.senderName is string
@@ -1645,7 +1755,8 @@ service cloud.firestore {
             || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats)
           );
         allow update: if signedIn()
-          && (mayManage(participantUid) || staffEnforcesControl(participantUid, 'muted', 'mute'))
+          && (mayManage(participantUid) || staffEnforcesControl(participantUid, 'muted', 'mute')
+            || (staffRemovesSeat(participantUid) && !existsAfter(micGrantPath(participantUid))))
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['seatIndex', 'displaySeatIndex'])
           && request.resource.data.get('seatIndex', null) == null
           && request.resource.data.get('displaySeatIndex', null) == null;
@@ -1696,7 +1807,8 @@ service cloud.firestore {
           let room = get(/databases/$(database)/documents/rooms/$(roomId)).data;
           let member = get(/databases/$(database)/documents/rooms/$(roomId)/participants/$(memberUid)).data;
           let invite = request.resource.data;
-          return request.auth.uid == room.hostId && room.active == true
+          return (request.auth.uid == room.hostId || staffCanModerate(memberUid, 'inviteMic'))
+            && room.active == true
             && memberUid != request.auth.uid && voiceAllowed(memberUid)
             && member.get('seatIndex', null) == null
             && member.lastSeenAt > request.time - duration.value(100, 's')
@@ -1718,10 +1830,11 @@ service cloud.firestore {
             || memberUid == request.auth.uid
           );
         allow create, update: if signedIn()
-          && mayManage(memberUid) && voiceAllowed(memberUid)
+          && voiceAllowed(memberUid)
           && request.resource.data.keys().hasOnly([
-            'uid', 'seatIndex', 'active', 'grantedAt'
+            'uid', 'seatIndex', 'active', 'grantedAt', 'requestId'
           ])
+          && (mayManage(memberUid) || matchingStaffApproval(memberUid, request.resource.data))
           && request.resource.data.uid == memberUid
           && request.resource.data.seatIndex is int
           && request.resource.data.seatIndex >= 0
@@ -1734,6 +1847,7 @@ service cloud.firestore {
             || memberUid == request.auth.uid
             || staffEnforcesControl(memberUid, 'kicked', 'kick')
             || staffEnforcesControl(memberUid, 'muted', 'mute')
+            || staffRemovesSeat(memberUid)
           );
       }
 
@@ -1758,10 +1872,18 @@ service cloud.firestore {
         allow read: if signedIn()
           && (
             (canReadRoom(roomId) && notKicked() && roomRank(request.auth.uid) >= 1)
+            || (resource.data.status == 'pending'
+              && (staffCanOperateRoom('approveMic') || staffCanOperateRoom('rejectMic')))
             || resource.data.uid == request.auth.uid
           );
         allow update: if signedIn()
-          && mayManage(resource.data.uid)
+          && (mayManage(resource.data.uid)
+            || (request.resource.data.status == 'accepted'
+              && staffCanModerate(resource.data.uid, 'approveMic')
+              && getAfter(micGrantPath(resource.data.uid)).data.requestId == requestId
+              && getAfter(micGrantPath(resource.data.uid)).data.grantedAt == request.time)
+            || (request.resource.data.status == 'rejected'
+              && staffCanModerate(resource.data.uid, 'rejectMic')))
           && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'decidedAt'])
           && request.resource.data.status in ['accepted', 'rejected']

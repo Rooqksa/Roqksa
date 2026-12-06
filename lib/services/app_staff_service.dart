@@ -1,13 +1,29 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-enum StaffRoomPermission {
+enum StaffPermission {
   kick('طرد عضو من الروم'),
   unkick('رفع الطرد من الروم'),
   mute('كتم مايك عضو'),
-  unmute('رفع كتم المايك');
+  unmute('رفع كتم المايك'),
+  approveMic('الموافقة على طلب الصعود للمايك'),
+  rejectMic('رفض طلب الصعود للمايك'),
+  inviteMic('دعوة عضو للمايك'),
+  removeMic('إنزال عضو من المايك'),
+  lockSeat('قفل مقعد مايك'),
+  unlockSeat('فتح مقعد مايك'),
+  closeRoom('إغلاق روم مخالف'),
+  pinRoom('تثبيت روم في قائمة الشائع'),
+  warnMember('إرسال تحذير لعضو'),
+  chatTimeout('منع الكتابة في دردشة الروم مؤقتًا'),
+  deleteChat('حذف رسالة مخالفة من الروم'),
+  grantBadge('منح شارة'),
+  revokeBadge('سحب شارة'),
+  approveTopUp('اعتماد طلب شحن بعد التحقق من الدفع'),
+  rejectTopUp('رفض طلب شحن'),
+  viewAudit('عرض سجل إجراءات المشرفين');
 
-  const StaffRoomPermission(this.label);
+  const StaffPermission(this.label);
   final String label;
 }
 
@@ -27,7 +43,7 @@ class AppStaffRole {
   final bool active;
   final int vipLimit;
   final String? vipTarget;
-  final Set<StaffRoomPermission> roomPermissions;
+  final Set<StaffPermission> roomPermissions;
   final String? ownerUid;
 
   factory AppStaffRole.fromDocument(DocumentSnapshot<Map<String, dynamic>> doc) {
@@ -42,7 +58,7 @@ class AppStaffRole {
       ownerUid: data['ownerUid'] as String?,
       roomPermissions: {
         if (flags is List)
-          for (final permission in StaffRoomPermission.values)
+          for (final permission in StaffPermission.values)
             if (flags.contains(permission.name)) permission,
       },
     );

@@ -73,7 +73,7 @@ class _PopularRoomsState extends State<PopularRooms> {
         rethrow;
       }
       final present = count.count ?? 0;
-      if (present == 0) return null;
+      if (present == 0 && room.data()['staffPinned'] != true) return null;
       final support = room.data()['supportCount'];
       return (
         room: room,
@@ -90,6 +90,10 @@ class _PopularRoomsState extends State<PopularRooms> {
 
     int score(_Entry room) => room.present * 3 + room.support;
     return entries..sort((a, b) {
+      final pinnedA = a.room.data()['staffPinned'] == true ? 1 : 0;
+      final pinnedB = b.room.data()['staffPinned'] == true ? 1 : 0;
+      final byPin = pinnedB.compareTo(pinnedA);
+      if (byPin != 0) return byPin;
       final byScore = score(b).compareTo(score(a));
       if (byScore != 0) return byScore;
       final byPresence = b.present.compareTo(a.present);

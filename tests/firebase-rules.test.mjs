@@ -2201,3 +2201,137 @@ test('app staff room permissions are independent and cannot alter room ranks', a
   await assign(['kick'], false);
   await assertFails(kick());
 });
+
+test('delegated mic requests and seat locks require the matching permission', async () => {
+  const uid = 'mic-permission-staff';
+  const target = 'mic-permission-target';
+  const roomId = 'room-mic-permissions';
+  const room = 'rooms/' + roomId;
+  const staff = testEnv.authenticatedContext(uid).firestore();
+  const req = doc(staff, room, 'micRequests', 'pending');
+  const grant = doc(staff, room, 'micGrants', target);
+  const seat = doc(staff, room, 'participants', target);
+  const lock = (seats) => updateDoc(doc(staff, room), {lockedSeats: seats, updatedAt: serverTimestamp()});
+  const assign = (flags) => testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'appStaff', uid), {
+      active: true, ownerUid: 'owner-of-mic-staff', roomPermissions: flags,
+    });
+  });
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const seed = context.firestore();
+    await setDoc(doc(seed, room), {
+      active: true, visibility: 'public', hostId: 'host-of-mic-test',
+      memberIds: [], seatCount: 12, lockedSeats: [],
+    });
+    await setDoc(doc(seed, req.path), {uid: target, seatIndex: 2, status: 'pending'});
+    await setDoc(doc(seed, seat.path), {uid: target, lastSeenAt: serverTimestamp()});
+  });
+  await assign(['rejectMic', 'lockSeat']);
+  await assertSucceeds(lock([1]));
+  await assertFails(lock([]));
+  await assertFails(lock([1, 2, 3]));
+  const approved = {status: 'accepted', decidedAt: serverTimestamp()};
+  const grantData = {
+    uid: target, requestId: req.id, seatIndex: 2, active: true, grantedAt: serverTimestamp(),
+  };
+  await assertFails(updateDoc(req, approved));
+  const approve = () => {
+    const batch = writeBatch(staff);
+    batch.update(req, approved);
+    batch.set(grant, grantData);
+    return batch.commit();
+  };
+  await assertFails(approve());
+  await assign(['approveMic', 'unlockSeat']);
+  await assertSucceeds(lock([]));
+  await assertFails(lock([2]));
+  await assertFails(updateDoc(req, {status: 'rejected', decidedAt: serverTimestamp()}));
+  await assertFails(updateDoc(req, approved));
+  await assertFails(setDoc(grant, grantData));
+  await assertSucceeds(approve());
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), seat.path), {seatIndex: 2});
+  });
+  await assign(['removeMic']);
+  await assertFails(deleteDoc(grant));
+  await assertFails(deleteDoc(seat));
+  const remove = writeBatch(staff);
+  remove.update(seat, {seatIndex: deleteField()});
+  remove.delete(grant);
+  await assertSucceeds(remove.commit());
+});
+
+test('approval and rejection of top-ups cannot be interchanged by app staff', async () => {
+  const uid = 'top-up-permission-staff';
+  const member = 'top-up-permission-member';
+  const staff = testEnv.authenticatedContext(uid).firestore();
+  const order = doc(staff, 'coinTopUpOrders', 'delegated-top-up');
+  const progress = doc(staff, 'vipChargingProgress', member);
+  const assign = (flags) => testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'appStaff', uid), {
+      active: true, ownerUid: 'owner-of-top-up-staff', roomPermissions: flags,
+    });
+  });
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), order.path), {
+      uid: member, coins: 500, status: 'pending', createdAt: serverTimestamp(),
+    });
+  });
+  const approve = (total) => {
+    const batch = writeBatch(staff);
+    batch.update(order, {status: 'approved', vipCounted: true, reviewedAt: serverTimestamp()});
+    batch.set(progress, {orderId: order.id, total});
+    return batch.commit();
+  };
+  await assign(['rejectTopUp']);
+  await assertSucceeds(getDocs(query(collection(staff, 'coinTopUpOrders'),
+    where('status', '==', 'pending'), limit(100))));
+  await assertFails(getDocs(collection(staff, 'coinTopUpOrders')));
+  await assertFails(approve(500));
+  await assign(['approveTopUp']);
+  await assertFails(updateDoc(order, {status: 'rejected', reviewedAt: serverTimestamp()}));
+  await assertFails(approve(501));
+  await assertSucceeds(approve(500));
+  await assertFails(approve(1000));
+});
+
+test('staff room promotion, chat limits and room closure are separately authorized', async () => {
+  const uid = 'staff-chat-permission';
+  const member = 'member-chat-permission';
+  const room = 'rooms/staff-chat-permission';
+  const staff = testEnv.authenticatedContext(uid).firestore();
+  const memberDb = testEnv.authenticatedContext(member).firestore();
+  const roomRef = doc(staff, room);
+  const chat = doc(staff, room, 'staffChat', member);
+  const assign = (flags) => testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'appStaff', uid), {
+      active: true, ownerUid: 'owner-of-chat-staff', roomPermissions: flags,
+    });
+  });
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, room), {
+      active: true, visibility: 'public', hostId: 'host-of-chat-test', memberIds: [],
+    });
+    await setDoc(doc(db, room, 'participants', member), {uid: member, displayName: 'Member'});
+  });
+  const patch = (data) => updateDoc(roomRef, {...data, updatedAt: serverTimestamp()});
+  const message = (id) => setDoc(doc(memberDb, room, 'messages', id), {
+    senderId: member, senderName: 'Member', text: 'Hello', createdAt: serverTimestamp(),
+  });
+  await assign(['pinRoom']);
+  await assertSucceeds(patch({staffPinned: true}));
+  await assertFails(patch({active: false}));
+  await assign(['warnMember']);
+  await assertSucceeds(setDoc(chat, {warnedAt: serverTimestamp()}, {merge: true}));
+  await assertFails(setDoc(chat, {timeoutAt: serverTimestamp(), minutes: 5}, {merge: true}));
+  await assertSucceeds(message('unblocked'));
+  await assign(['chatTimeout']);
+  await assertFails(setDoc(chat, {timeoutAt: serverTimestamp(), minutes: 600}, {merge: true}));
+  await assertSucceeds(setDoc(chat, {timeoutAt: serverTimestamp(), minutes: 5}, {merge: true}));
+  await assertFails(message('blocked'));
+  await assign(['closeRoom']);
+  await assertFails(patch({staffPinned: false}));
+  await assertSucceeds(patch({active: false}));
+  await assertFails(patch({active: true}));
+});

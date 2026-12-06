@@ -34,6 +34,16 @@ class RoomModerationService {
     'memberIds': FieldValue.arrayUnion([uid]),
   });
 
+  Future<void> removeFromMic(String uid) async {
+    final batch = room.firestore.batch();
+    batch.update(room.collection('participants').doc(uid), {
+      'seatIndex': FieldValue.delete(),
+      'displaySeatIndex': FieldValue.delete(),
+    });
+    batch.delete(room.collection('micGrants').doc(uid));
+    await batch.commit();
+  }
+
   Future<void> update(String uid, {String? role, bool? muted, bool? kicked}) async {
     final control = controls.doc(uid);
     final participant = room.collection('participants').doc(uid);
