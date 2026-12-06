@@ -6,6 +6,8 @@ class RoomReactionService {
   static const defaultFreePacks = {1};
   static const packCount = 4;
   static const stickersPerPack = 12;
+  static const doubleKissPack = 1;
+  static const doubleKissSticker = stickersPerPack;
 
   DocumentReference<Map<String, dynamic>> get _settings =>
       FirebaseFirestore.instance.doc('appConfig/roomReactions');
@@ -38,15 +40,21 @@ class RoomReaction {
   final int pack;
   final int sticker;
 
+  bool get isDoubleKiss =>
+      pack == RoomReactionService.doubleKissPack &&
+      sticker == RoomReactionService.doubleKissSticker;
+
   static RoomReaction? fromMessage(Map<String, dynamic> data) {
     if (data['kind'] != 'reaction') return null;
     final pack = data['reactionPack'];
     final sticker = data['reactionSticker'];
     if (pack is! int || pack < 1 || pack > RoomReactionService.packCount ||
-        sticker is! int || sticker < 0 ||
-        sticker >= RoomReactionService.stickersPerPack) {
+        sticker is! int || sticker < 0) {
       return null;
     }
-    return RoomReaction(pack, sticker);
+    final reaction = RoomReaction(pack, sticker);
+    return sticker < RoomReactionService.stickersPerPack || reaction.isDoubleKiss
+        ? reaction
+        : null;
   }
 }

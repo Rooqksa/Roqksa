@@ -14,13 +14,35 @@ class RoomReactionSticker extends StatelessWidget {
     super.key,
     required this.reaction,
     required this.size,
+    this.kissFacesLeft,
   });
 
   final RoomReaction reaction;
   final double size;
+  final bool? kissFacesLeft;
 
   @override
   Widget build(BuildContext context) {
+    if (reaction.isDoubleKiss) {
+      final faceSize = kissFacesLeft == null ? size / 2 : size;
+      final face = Image.asset(
+        'assets/reactions/double-kiss-face.webp',
+        width: faceSize,
+        height: faceSize,
+        excludeFromSemantics: true,
+      );
+      if (kissFacesLeft case final bool flip) {
+        return Transform.flip(flipX: flip, child: face);
+      }
+      return SizedBox.square(
+        dimension: size,
+        child: Row(
+          textDirection: TextDirection.ltr,
+          children: [face, Transform.flip(flipX: true, child: face)],
+        ),
+      );
+    }
+
     final column = reaction.sticker % 4;
     final row = reaction.sticker ~/ 4;
     return SizedBox.square(
@@ -75,6 +97,16 @@ class _RoomReactionPickerState extends State<RoomReactionPicker> {
             final free = access.data ?? RoomReactionService.defaultFreePacks;
             final subscribed = plan.data?.active == true;
             final unlocked = free.contains(_pack) || subscribed;
+            final stickers = List.generate(
+              RoomReactionService.stickersPerPack,
+              (index) => RoomReaction(_pack, index),
+            );
+            if (_pack == RoomReactionService.doubleKissPack) {
+              stickers.insert(3, const RoomReaction(
+                RoomReactionService.doubleKissPack,
+                RoomReactionService.doubleKissSticker,
+              ));
+            }
             return SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
               child: Column(
@@ -111,16 +143,16 @@ class _RoomReactionPickerState extends State<RoomReactionPicker> {
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
                     children: [
-                      for (var index = 0; index < RoomReactionService.stickersPerPack; index++)
+                      for (final reaction in stickers)
                         IconButton(
-                          tooltip: 'الفيس ${index + 1}',
-                          onPressed: unlocked ? () => Navigator.pop(
-                            context, RoomReaction(_pack, index),
-                          ) : null,
+                          tooltip: reaction.isDoubleKiss
+                              ? 'البوسة المزدوجة'
+                              : 'الفيس ${reaction.sticker + 1}',
+                          onPressed: unlocked ? () => Navigator.pop(context, reaction) : null,
                           icon: Opacity(
                             opacity: unlocked ? 1 : .55,
                             child: RoomReactionSticker(
-                              reaction: RoomReaction(_pack, index), size: 48,
+                              reaction: reaction, size: 48,
                             ),
                           ),
                         ),

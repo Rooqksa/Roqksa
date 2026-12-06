@@ -2034,6 +2034,7 @@ test('only the owner can review top-ups and approved credits are immutable', asy
 
 test('reaction packs follow the owner free list and active room subscriptions', async () => {
   const uid = 'sticker-user';
+  const partner = 'sticker-partner';
   const user = testEnv.authenticatedContext(uid).firestore();
   const owner = testEnv.authenticatedContext('sticker-owner', {roqksaOwner: true}).firestore();
   const room = 'rooms/sticker-room';
@@ -2042,12 +2043,17 @@ test('reaction packs follow the owner free list and active room subscriptions', 
   await testEnv.withSecurityRulesDisabled(async (context) => {
     const db = context.firestore();
     await setDoc(doc(db, room), {hostId: 'sticker-owner', visibility: 'public', active: true});
-    await setDoc(doc(db, room, 'participants', uid), {uid, displayName: 'Sticker user'});
+    await setDoc(doc(db, room, 'participants', uid), {
+      uid, displayName: 'Sticker user', seatIndex: 0, lastSeenAt: serverTimestamp(),
+    });
+    await setDoc(doc(db, room, 'participants', partner), {
+      uid: partner, displayName: 'Sticker partner', seatIndex: 1, lastSeenAt: serverTimestamp(),
+    });
   });
 
   let count = 0;
   const send = (reactionPack, extra = {}) =>
-    setDoc(doc(user, room, 'messages', 'sticker-' + ++count), {
+    setDoc(doc(user, room, 'reactions', 'sticker-' + ++count), {
       kind: 'reaction',
       senderId: uid,
       senderName: 'Sticker user',
@@ -2058,13 +2064,20 @@ test('reaction packs follow the owner free list and active room subscriptions', 
     });
 
   await assertSucceeds(send(1));
+  await assertSucceeds(send(1, {reactionSticker: 12, targetId: partner}));
+  await assertFails(send(1, {reactionSticker: 12}));
+  await assertFails(send(1, {reactionSticker: 12, targetId: uid}));
+  await assertFails(send(1, {reactionSticker: 12, targetId: 'missing'}));
+  await assertFails(send(1, {targetId: partner}));
+  await assertFails(send(1, {reactionSticker: 13}));
   await assertFails(send(2));
   await assertFails(setDoc(setting(user), {freePacks: [1, 2]}));
   await assertFails(setDoc(setting(owner), {freePacks: [1, 5]}));
   await assertSucceeds(setDoc(setting(owner), {freePacks: [3]}));
   await assertSucceeds(send(3));
   await assertFails(send(1));
-  await assertFails(send(3, {reactionSticker: 12}));
+  await assertFails(send(1, {reactionSticker: 12, targetId: partner}));
+  await assertFails(send(3, {reactionSticker: 12, targetId: partner}));
   await assertFails(send(3, {senderId: 'sticker-owner'}));
 
   await assertSucceeds(setDoc(plan(owner), {activatedAt: serverTimestamp()}));
