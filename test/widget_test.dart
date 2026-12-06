@@ -311,6 +311,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('circular seats leave space for phone chat and its keyboard', (tester) async {
+    tester.view.physicalSize = const Size(390, 650);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetViewInsets);
+
+    await tester.pumpWidget(const MaterialApp(
+      home: RoomScreen(roomName: 'غرفة الاختبار', initialSeatCount: 8),
+    ));
+    await tester.pumpAndSettle();
+
+    final seats = find.byTooltip('مقعد فارغ');
+    expect(seats, findsNWidgets(8));
+    for (final seat in seats.evaluate()) {
+      expect(tester.getBottomLeft(find.byWidget(seat.widget)).dy, lessThan(350));
+    }
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 350);
+    await tester.pumpAndSettle();
+    final chatBar = find.byKey(const ValueKey('room-chat-bar'));
+    expect(seats, findsNothing);
+    expect(tester.getBottomLeft(chatBar).dy, lessThanOrEqualTo(300));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('room title card puts its copyable ID under the name', (tester) async {
     var copies = 0;
     var edits = 0;
