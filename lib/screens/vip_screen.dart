@@ -26,6 +26,7 @@ class VipDecorationsScreen extends StatefulWidget {
 
 class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
   late final _profile = _vip.watchProfile(widget.uid);
+  late final _palette = _vip.watchColors();
   late final _config = const VipChargingService().watchConfig();
   late final _total = const VipChargingService().watchTotal(widget.uid);
   bool _saving = false;
@@ -130,8 +131,7 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
-                        Text('VIP $level', textDirection: TextDirection.ltr,
-                            style: TextStyle(color: color, fontWeight: FontWeight.bold)),
+                        VipRankBadge(level: level, color: color),
                         const SizedBox(height: 8),
                         Text(equipped ? 'إطار VIP مركّب' : 'إطار VIP متاح'),
                         const SizedBox(height: 12),
@@ -144,6 +144,32 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
                   ),
                 ),
               ),
+            ExpansionTile(
+              title: const Text('جميع شارات VIP'),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+                  child: StreamBuilder<List<int>>(
+                    stream: _palette,
+                    initialData: VipService.defaultColors,
+                    builder: (context, snapshot) {
+                      final palette = snapshot.data ?? VipService.defaultColors;
+                      return Wrap(
+                        spacing: 10,
+                        runSpacing: 9,
+                        children: [
+                          for (final (index, rgb) in palette.indexed)
+                            VipRankBadge(
+                              level: index + 1,
+                              color: Color(0xFF000000 | rgb),
+                            ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
           ],
         );
       },

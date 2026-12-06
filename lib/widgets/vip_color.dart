@@ -41,27 +41,77 @@ class VipRankBadge extends StatelessWidget {
   final int level;
   final Color color;
 
+  static const _emblems = [
+    Icons.star_outline_rounded,
+    Icons.eco_rounded,
+    Icons.light_mode_rounded,
+    Icons.water_drop_rounded,
+    Icons.diamond_outlined,
+    Icons.auto_awesome_rounded,
+    Icons.favorite_rounded,
+    Icons.local_fire_department_rounded,
+    Icons.shield_rounded,
+    Icons.military_tech_rounded,
+    Icons.workspace_premium_rounded,
+    Icons.emoji_events_rounded,
+    Icons.hexagon_outlined,
+    Icons.stars_rounded,
+    Icons.ac_unit_rounded,
+    Icons.castle_rounded,
+    Icons.diamond_rounded,
+  ];
+
   @override
   Widget build(BuildContext context) {
-    final dark = ThemeData.estimateBrightnessForColor(color) == Brightness.dark;
+    if (level < 1 || level > _emblems.length) return const SizedBox.shrink();
+    final accent = Color.lerp(color, Colors.white, .27)!;
+    final side = BorderSide(color: accent, width: level >= 13 ? 1.2 : .8);
+    final shape = switch (level) {
+      1 || 2 || 7 || 11 => StadiumBorder(side: side),
+      3 || 8 || 9 || 12 || 16 => RoundedRectangleBorder(
+        side: side,
+        borderRadius: BorderRadius.circular(level >= 12 ? 5 : 3),
+      ),
+      _ => BeveledRectangleBorder(
+        side: side,
+        borderRadius: BorderRadius.circular(level >= 13 ? 8 : 5),
+      ),
+    };
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: color,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: dark ? Colors.white38 : Colors.black38,
+      decoration: ShapeDecoration(
+        shape: shape,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color.alphaBlend(color.withValues(alpha: .28), const Color(0xFF101626)),
+            const Color(0xFF101320),
+            Color.alphaBlend(color.withValues(alpha: .2), const Color(0xFF101626)),
+          ],
         ),
+        shadows: [
+          if (level >= 13)
+            BoxShadow(color: accent.withValues(alpha: .28), blurRadius: level >= 16 ? 8 : 4),
+        ],
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-        child: Text(
-          'VIP $level',
+        padding: EdgeInsets.symmetric(horizontal: level >= 13 ? 8 : 6, vertical: 3),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
           textDirection: TextDirection.ltr,
-          style: TextStyle(
-            color: dark ? Colors.white : Colors.black,
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
-          ),
+          children: [
+            Text(
+              'VIP $level',
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(
+                color: Color(0xFFF7F8FF),
+                fontSize: 10,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(_emblems[level - 1], color: accent, size: level >= 13 ? 14 : 12),
+          ],
         ),
       ),
     );

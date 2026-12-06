@@ -419,11 +419,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             final profile = snapshot.data;
                             final vip = VipService.levelOf(profile);
                             final assigned = MemberName.assignedEffect(profile);
-                            return VipService.wearsFrame(profile)
+                            return vip > 0
                                 ? VipColor(
                                     level: vip,
                                     builder: (color) =>
-                                        _accountCard(user, tribe, vip, frameColor: color, assignedEffect: assigned),
+                                        _accountCard(
+                                          user, tribe, vip,
+                                          frameColor: VipService.wearsFrame(profile) ? color : null,
+                                          vipBadgeColor: color,
+                                          assignedEffect: assigned,
+                                        ),
                                   )
                                 : _accountCard(user, tribe, vip, assignedEffect: assigned);
                           },
@@ -513,7 +518,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _accountCard(User? user, Tribe? tribe, int vip, {Color? frameColor, String? assignedEffect}) {
+  Widget _accountCard(User? user, Tribe? tribe, int vip, {Color? frameColor, Color? vipBadgeColor, String? assignedEffect}) {
     return NeonAccountCard(
       photo: _photoUrl,
       vipFrameColor: frameColor,
@@ -558,11 +563,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 style: TextStyle(color: NeonAccountCard.cyan)),
           ),
         const SizedBox(height: 8),
-        _AccountBadge(
-          icon: Icons.workspace_premium_outlined,
-          label: vip == 0 ? 'VIP' : 'VIP $vip',
-          onTap: _openVip,
-        ),
+        if (vipBadgeColor != null)
+          InkWell(
+            onTap: _openVip,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: VipRankBadge(level: vip, color: vipBadgeColor),
+            ),
+          )
+        else
+          _AccountBadge(
+            icon: Icons.workspace_premium_outlined,
+            label: 'VIP',
+            onTap: _openVip,
+          ),
         if (tribe != null) ...[
           const SizedBox(height: 6),
           _AccountBadge(
