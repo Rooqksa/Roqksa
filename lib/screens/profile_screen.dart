@@ -413,7 +413,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           Expanded(
                             child: _AccountAction(
                               icon: Icons.card_giftcard_outlined,
-                              label: 'الهدايا',
+                              label: 'الهدايا المستلمة',
                               onTap: () {
                                 if (user == null) {
                                   _showInfo('الهدايا المستلمة', 'سجّل الدخول لعرض هدايا حسابك.');

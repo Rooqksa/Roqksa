@@ -20,7 +20,9 @@ enum RoqksaPalette {
   Color get ink => Color.lerp(accent, Colors.white, .76)!;
   Color get muted => Color.lerp(accent, panel, .23)!;
   Color get line => Color.lerp(panel, accent, .28)!;
-  Color get field => Color.lerp(panel, accent, .11)!;
+  Color get field => this == burgundy
+      ? const Color(0xFF4A1721)
+      : Color.lerp(panel, accent, .11)!;
   Color get selected => Color.lerp(panel, accent, .25)!;
 
   static RoqksaPalette fromId(Object? value) => values.firstWhere(
