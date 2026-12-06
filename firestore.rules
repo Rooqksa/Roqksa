@@ -415,10 +415,9 @@ service cloud.firestore {
             : data.priceHalalas == pack.priceHalalas);
       }
 
-      allow read: if signedIn() && (isAppOwner() || isSelf(resource.data.uid)
-        || ((isAppOwner() || staffMayManageAccount(resource.data.uid, 'approveTopUp'))
-          && resource.data.status == 'pending'
-          && (staffHasPermission('approveTopUp') || staffHasPermission('rejectTopUp'))));
+      allow read: if isAppOwner() || isSelf(resource.data.uid);
+      allow read: if signedIn() && resource.data.status == 'pending'
+        && (staffHasPermission('approveTopUp') || staffHasPermission('rejectTopUp'));
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'uid', 'packageIndex', 'coins', 'priceHalalas', 'reference', 'status', 'createdAt'
@@ -450,7 +449,8 @@ service cloud.firestore {
             .hasOnly(['status', 'reviewedAt'])
           && request.resource.data.status == 'rejected'
           && request.resource.data.reviewedAt == request.time)
-        || (resource.data.status == 'pending'
+        || ((isAppOwner() || staffMayManageAccount(resource.data.uid, 'approveTopUp'))
+          && resource.data.status == 'pending'
           && request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['status', 'reviewedAt', 'vipCounted'])
           && request.resource.data.status == 'approved'
