@@ -3,10 +3,13 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../services/app_staff_service.dart';
 import '../services/mic_style_service.dart';
 import '../widgets/room_reaction_picker.dart';
+import '../widgets/home_campaign_banner.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
+import 'admin_permissions_screen.dart';
 import 'alliance_challenge_screen.dart';
 import 'farm_wheel_screen.dart';
 import 'last_chair_admin_screen.dart';
@@ -264,6 +267,16 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             ),
           ),
           const Divider(),
+          ListTile(
+            leading: const Icon(Icons.manage_accounts_outlined),
+            title: const Text('طاقم الإدارة والصلاحيات'),
+            subtitle: const Text('تعيين الرتب وتفويض VIP وسجل الإجراءات'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const AdminPermissionsScreen()),
+            ),
+          ),
+          const HomeCampaignBannerControl(),
           const RoomAppearanceControl(),
           const RoomReactionPackControl(),
           const AllianceVisibilityControl(),
@@ -324,6 +337,7 @@ class SubscriptionMenu extends StatefulWidget {
 
 class _SubscriptionMenuState extends State<SubscriptionMenu> {
   late final _owner = FirebaseAuth.instance.currentUser?.getIdTokenResult();
+  late final _staff = const AppStaffService().watchRole(widget.uid);
 
   @override
   Widget build(BuildContext context) => Column(
@@ -352,7 +366,20 @@ class _SubscriptionMenuState extends State<SubscriptionMenu> {
                   ),
                 ),
               )
-            : const SizedBox.shrink(),
+            : StreamBuilder<AppStaffRole?>(
+                stream: _staff,
+                builder: (context, role) => role.data?.active == true
+                    ? ListTile(
+                        leading: const Icon(Icons.manage_accounts_outlined),
+                        title: const Text('أدوات الإدارة'),
+                        subtitle: Text(role.data!.title),
+                        trailing: const Icon(Icons.chevron_left),
+                        onTap: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(builder: (_) => const AdminPermissionsScreen()),
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
       ),
     ],
   );

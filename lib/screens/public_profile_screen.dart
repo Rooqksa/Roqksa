@@ -159,6 +159,14 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                           )
                         else
                           identity(),
+                        if (data?['staffTitle'] case final String title when title.isNotEmpty)
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: Chip(
+                              avatar: const Icon(Icons.verified_user_outlined, size: 16),
+                              label: Text(title),
+                            ),
+                          ),
                         if (snapshot.connectionState == ConnectionState.waiting)
                           const LinearProgressIndicator(),
                         if (snapshot.hasError)

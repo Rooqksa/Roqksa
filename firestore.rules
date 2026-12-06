@@ -98,6 +98,15 @@ service cloud.firestore {
         && changesVipLevel(request.resource.data, resource.data);
 
       allow update: if isAppOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffTitle'])
+        && request.resource.data.get('staffTitle', '') == publicStaffTitle(uid);
+
+      allow update: if signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['vipLevel', 'staffVipAuditId'])
+        && validStaffVipChange(uid);
+
+      allow update: if isAppOwner()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['chargeVipLevel'])
         && validVipLevel(request.resource.data.chargeVipLevel)
         && request.resource.data.chargeVipLevel > resource.data.get('chargeVipLevel', 0)
@@ -220,6 +229,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['rgb'])
         && request.resource.data.rgb is int
         && request.resource.data.rgb >= 0 && request.resource.data.rgb <= 16777215;
+    }
+
+    match /appConfig/homeBanner {
+      allow read: if signedIn();
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['enabled', 'imageUrl'])
+        && request.resource.data.enabled is bool
+        && request.resource.data.imageUrl is string
+        && request.resource.data.imageUrl.size() <= 1800
+        && (request.resource.data.imageUrl.matches('^https://[^/]+.*$')
+          || (request.resource.data.enabled == false && request.resource.data.imageUrl == ''));
     }
 
     match /appConfig/marketplace {
@@ -572,10 +592,95 @@ service cloud.firestore {
       allow write: if false;
     }
 
-    // Owner actions are audited by the backend, not by the client.
+    function staffPath(uid) {
+      return /databases/$(database)/documents/appStaff/$(uid);
+    }
+
+    function publicStaffTitle(uid) {
+      let role = getAfter(staffPath(uid)).data;
+      return role.active ? role.title : '';
+    }
+
+    function ownerAuditPath(id) {
+      return /databases/$(database)/documents/ownerAudit/$(id);
+    }
+
+    function validStaffVipChange(uid) {
+      let role = get(staffPath(request.auth.uid)).data;
+      let next = request.resource.data;
+      let auditPath = ownerAuditPath(next.staffVipAuditId);
+      let audit = getAfter(auditPath).data;
+      return role.active == true && uid != request.auth.uid && uid != role.ownerUid
+        && (role.vipTarget == null || role.vipTarget == uid)
+        && next.vipLevel is int && next.vipLevel <= role.vipLimit && next.vipLevel <= 17
+        && next.vipLevel > resource.data.get('vipLevel', 0)
+        && next.vipLevel > resource.data.get('chargeVipLevel', 0)
+        && !exists(auditPath)
+        && audit.action == 'raiseStaffVip' && audit.actorUid == request.auth.uid
+        && audit.targetUid == uid && audit.level == next.vipLevel
+        && audit.previousLevel == resource.data.get('vipLevel', 0);
+    }
+
+    match /appStaff/{uid} {
+      function validRole() {
+        let role = request.resource.data;
+        let auditPath = ownerAuditPath(role.auditId);
+        let audit = getAfter(auditPath).data;
+        return role.keys().hasOnly(['ownerUid', 'title', 'active', 'vipLimit', 'vipTarget', 'auditId'])
+          && role.ownerUid == request.auth.uid && uid != request.auth.uid
+          && exists(/databases/$(database)/documents/publicProfiles/$(uid))
+          && role.title is string && role.title.size() >= 1 && role.title.size() <= 32
+          && role.active is bool
+          && getAfter(/databases/$(database)/documents/publicProfiles/$(uid)).data.get('staffTitle', '') ==
+            (role.active ? role.title : '')
+          && role.vipLimit is int && role.vipLimit >= 0 && role.vipLimit <= 17
+          && (role.active || role.vipLimit == 0)
+          && (role.vipTarget == null || (role.vipLimit > 0 && role.vipTarget is string
+            && role.vipTarget != uid && role.vipTarget != request.auth.uid
+            && exists(/databases/$(database)/documents/publicProfiles/$(role.vipTarget))))
+          && !exists(auditPath)
+          && audit.action == (role.active ? 'saveStaffRole' : 'revokeStaffRole')
+          && audit.targetUid == uid && audit.actorUid == request.auth.uid
+          && audit.title == role.title;
+      }
+
+      allow get: if isAppOwner() || isSelf(uid);
+      allow list: if isAppOwner();
+      allow create, update: if isAppOwner() && validRole();
+    }
+
     match /ownerAudit/{entryId} {
+      function roleAudit(audit) {
+        let path = staffPath(audit.targetUid);
+        let after = getAfter(path).data;
+        return isAppOwner()
+          && audit.keys().hasOnly(['action', 'actorUid', 'targetUid', 'title', 'createdAt'])
+          && after.auditId == entryId && after.ownerUid == request.auth.uid
+          && after.title == audit.title
+          && after.active == (audit.action == 'saveStaffRole')
+          && (!exists(path) || get(path).data.auditId != entryId);
+      }
+
+      function vipAudit(audit) {
+        let path = /databases/$(database)/documents/publicProfiles/$(audit.targetUid);
+        let before = get(path).data;
+        let after = getAfter(path).data;
+        return audit.keys().hasOnly(['action', 'actorUid', 'targetUid', 'previousLevel', 'level', 'createdAt'])
+          && after.staffVipAuditId == entryId
+          && before.get('staffVipAuditId', '') != entryId
+          && audit.previousLevel == before.get('vipLevel', 0)
+          && audit.level == after.vipLevel;
+      }
+
       allow read: if isAppOwner();
-      allow write: if false;
+      allow create: if signedIn()
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.targetUid is string
+        && ((request.resource.data.action in ['saveStaffRole', 'revokeStaffRole']
+            && roleAudit(request.resource.data))
+          || (request.resource.data.action == 'raiseStaffVip'
+            && vipAudit(request.resource.data)));
     }
 
     match /wallets/{uid} {
