@@ -1260,18 +1260,25 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: _participantsStream,
             builder: (context, participants) => LayoutBuilder(
-              builder: (context, viewport) => Column(children: [
-                _roomHeader(),
-                if (!typing)
-                  SizedBox(
-                    height: math.min(430.0, viewport.maxHeight * .54),
-                    child: _seatsArea(participants),
-                  )
-                else if (viewport.maxHeight >= 155)
-                  _typingSeats(participants.data),
-                Expanded(child: _chatArea()),
-                _roomControls(),
-              ]),
+              builder: (context, viewport) {
+                final compact = viewport.maxWidth < 600 || viewport.maxHeight < 500;
+                final circular = seatLayout == 2;
+                final seatFraction = !compact ? .54 : circular ? .40 : .45;
+                final seatHeight = math.min(compact ? 330.0 : 430.0,
+                    viewport.maxHeight * seatFraction);
+                return Column(children: [
+                  if (viewport.maxHeight >= 175) _roomHeader(),
+                  if (!typing && viewport.maxHeight >= 220)
+                    SizedBox(
+                      height: seatHeight,
+                      child: _seatsArea(participants, compact: compact),
+                    )
+                  else if (typing && viewport.maxHeight >= 225)
+                    _typingSeats(participants.data),
+                  Expanded(child: _chatArea()),
+                  _roomControls(),
+                ]);
+              },
             ),
           ),
         ),
@@ -1565,8 +1572,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Widget _seatsArea(
-    AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot,
-  ) {
+    AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot, {
+    required bool compact,
+  }) {
     final points = _seatPoints(seatLayout);
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 3),
@@ -1621,12 +1629,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 final areaW = area.maxWidth;
                 final areaH = area.maxHeight;
                 final columns = seatLayout == 3 || seatLayout == 6 || seatLayout == 8 ? 6 : 4;
-                final seatWidth = math.min(70.0, areaW / columns);
+                final seatWidth = math.min(compact ? 58.0 : 70.0, areaW / columns);
                 final seatHeight = math.min(78.0, areaH / (seatLayout == 7 || seatLayout == 0 || seatLayout == 8 ? 4 : 3.5));
+                final circular = seatLayout == 2;
+                final horizontalSpread = compact && circular ? .88 : 1.0;
+                final hubSize = math.min(compact ? 40.0 : 54.0, seatHeight);
                 return Stack(clipBehavior: Clip.hardEdge, children: [
                   for (var i = 0; i < visiblePoints.length; i++)
                     Positioned(
-                      left: (visiblePoints[i].dx * areaW - seatWidth / 2).clamp(0.0, areaW - seatWidth).toDouble(),
+                      left: ((.5 + (visiblePoints[i].dx - .5) * horizontalSpread) * areaW - seatWidth / 2)
+                          .clamp(0.0, areaW - seatWidth).toDouble(),
                       top: (visiblePoints[i].dy * areaH - seatHeight / 2).clamp(0.0, areaH - seatHeight).toDouble(),
                       child: SizedBox(
                         width: seatWidth,
@@ -1639,20 +1651,20 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       child: Text('تعذر تحديث قائمة أعضاء الغرفة',
                         textAlign: TextAlign.center,
                         style: TextStyle(color: Colors.white70, fontSize: 10))),
-                  if (seatLayout == 2)
+                  if (circular)
                 Positioned(
-                  left: areaW / 2 - 27,
-                  top: areaH / 2 - 27,
+                  left: (areaW - hubSize) / 2,
+                  top: (areaH - hubSize) / 2,
                   child: Container(
-                    width: 54,
-                    height: 54,
+                    width: hubSize,
+                    height: hubSize,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: const Color(0xFF102D43),
                       border: Border.all(color: aqua, width: 2),
                       boxShadow: [BoxShadow(color: aqua.withOpacity(.4), blurRadius: 16)],
                     ),
-                    child: const Icon(Icons.mic, color: Colors.white, size: 29),
+                    child: Icon(Icons.mic, color: Colors.white, size: hubSize * .54),
                   ),
                 ),
                 ]);
@@ -2267,7 +2279,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           name, photoUrl, seatLocked,
         ),
         child: LayoutBuilder(builder: (context, box) {
-          final d = math.min(box.maxWidth * .76, box.maxHeight - 20)
+          final labelGap = math.min(3.0, box.maxHeight);
+          final labelSpace = math.max(20.0, MediaQuery.textScalerOf(context).scale(12) + labelGap);
+          final d = math.min(box.maxWidth * .76, box.maxHeight - labelSpace)
               .clamp(0.0, 74.0).toDouble();
           final reactionSize = d * (reaction?.sticker.isDoubleKiss == true ? 1.34 : 1.2);
           final hasPhoto = photoUrl.startsWith('https://') || photoUrl.startsWith('http://');
@@ -2342,16 +2356,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 ],
               ),
             ),
-            const SizedBox(height: 3),
-            Text(
+            SizedBox(height: labelGap),
+            Flexible(child: Text(
               occupied ? (isMe ? '$name (أنت)' : name) : '${index + 1}',
               maxLines: 1, overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 color: isMe ? const Color(0xFF79EDAC) : Colors.white,
-                fontSize: 12, fontWeight: FontWeight.w800,
+                fontSize: 12, height: 1, fontWeight: FontWeight.w800,
                 shadows: const [Shadow(color: Colors.black, blurRadius: 6)],
               ),
-            ),
+            )),
           ]);
         }),
       ),
