@@ -570,14 +570,17 @@ export default { async fetch(request,env) {
     "access-control-allow-origin":origin,"access-control-allow-methods":"POST, OPTIONS",
     "access-control-allow-headers":"authorization, content-type","access-control-max-age":"86400","vary":"Origin"}});
   if (request.method === "GET" && new URL(request.url).pathname === "/rtc/capabilities")
-    return reply({listenerTokens:true},200,origin);
+    return reply({listenerTokens:true,accountBans:true},200,origin);
   if (request.method === "GET" && new URL(request.url).pathname === "/alliances/capabilities")
     return reply({allianceChallenges:true},200,origin);
   if(request.method!=="POST") return reply({error:"استخدم POST فقط."},405,origin);
   try {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
-    const user=await verify(m[1]), body=await request.json();
+    const user=await verify(m[1]);
+    const ban = await firestoreDocument(`accountBans/${encodeURIComponent(user.sub)}`, m[1]);
+    if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
+    const body=await request.json();
     const path = new URL(request.url).pathname;
     if (path.startsWith('/farm-wheel/')) {
       const isOwner = user.roqksaOwner === true && user.sub === env.ROQKSA_OWNER_UID;
