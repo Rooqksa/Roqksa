@@ -74,7 +74,7 @@ class RoomScreen extends StatefulWidget {
   State<RoomScreen> createState() => _RoomScreenState();
 }
 
-class _RoomScreenState extends State<RoomScreen> {
+class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   static const _copper = Color(0xFFE39A62);
   static const _cream = Color(0xFFFFE4BE);
   static const _copperPanel = Color(0xFF6E2916);
@@ -140,6 +140,11 @@ class _RoomScreenState extends State<RoomScreen> {
   bool _movingSeat = false;
   bool get _allowSeatMoves => _roomData?['allowSeatMoves'] == true;
   bool _voiceReconnecting = false;
+  bool _resumingVoice = false;
+  bool _restoreOpenMic = false;
+  int _resumeGeneration = 0;
+  Timer? _voiceRecoveryTimer;
+  final _seenParticipants = <String, Timestamp>{};
   bool speakerEnabled = true;
   late final _voiceService = widget.voiceService ?? AgoraVoiceService();
   Future<void>? _voiceJoin;
@@ -229,6 +234,8 @@ class _RoomScreenState extends State<RoomScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _voiceService.onAudioInterrupted = _scheduleAudioRecovery;
     final configuredLayout = _seatCounts.indexOf(widget.initialSeatCount ?? 12);
     if (configuredLayout >= 0) seatLayout = configuredLayout;
     // Load room permissions before enabling the microphone. A failed read
@@ -270,6 +277,13 @@ class _RoomScreenState extends State<RoomScreen> {
       if (_currentUser case final User user when widget.roomId != null) {
         _seatAudioSubscription = _participantsStream?.listen((snapshot) {
           if (!mounted) return;
+          final current = <String>{};
+          for (final doc in snapshot.docs) {
+            current.add(doc.id);
+            final seen = doc.data()['lastSeenAt'];
+            if (seen is Timestamp) _seenParticipants[doc.id] = seen;
+          }
+          _seenParticipants.removeWhere((uid, _) => !current.contains(uid));
           _seatAudioParticipants = [
             for (final doc in snapshot.docs) {...doc.data(), 'uid': doc.id},
           ];
@@ -338,6 +352,97 @@ class _RoomScreenState extends State<RoomScreen> {
     } else {
       _roomMetadataLoaded = true;
       _roomMetadataLoadFailed = true;
+    }
+  }
+
+  void _scheduleAudioRecovery() {
+    _voiceRecoveryTimer?.cancel();
+    _voiceRecoveryTimer = Timer(const Duration(milliseconds: 550), () {
+      if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        unawaited(_resumeRoom());
+      }
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_resumeRoom());
+    } else {
+      _resumeGeneration++;
+    }
+  }
+
+  Future<void> _resumeRoom() async {
+    if (!mounted || _currentUser == null || _kicked || _resumingVoice) return;
+    _resumingVoice = true;
+    final generation = _resumeGeneration;
+    bool isCurrent() => mounted && !_kicked && generation == _resumeGeneration;
+    if (_presenceRef case final presence? when _presenceName != null) {
+      unawaited(presence.update({
+        'lastSeenAt': FieldValue.serverTimestamp(),
+      }).catchError((Object _) {}));
+    }
+    _voiceService.preparePlayback();
+    try {
+      if (_voiceReconnecting) return;
+      await _connectVoice();
+      if (!isCurrent() || !_hasMicSeat || _moderatorMuted || _mySeatMuted ||
+          _micBusy || _seatBusy) {
+        return;
+      }
+      final restore = _restoreOpenMic;
+      if (!restore && (!_publishingMic || _micMuted)) return;
+
+      setState(() => _micBusy = true);
+      try {
+        if (restore) {
+          await _voiceService.startMicrophone(_roomDocumentId);
+        } else {
+          await _voiceService.recoverMicrophone();
+        }
+        if (!isCurrent() || !_hasMicSeat || _moderatorMuted || _mySeatMuted) {
+          await _voiceService.stopMicrophone();
+          if (mounted) setState(() => _publishingMic = false);
+          return;
+        }
+        setState(() {
+          _restoreOpenMic = false;
+          _publishingMic = true;
+          _micMuted = false;
+        });
+        try {
+          if (_noiseIsolation) await _voiceService.setNoiseIsolation(true);
+          if (_voiceEcho != RoomVoiceEcho.off) await _voiceService.setEcho(_voiceEcho);
+        } catch (error) {
+          debugPrint('Room voice effects could not be restored: $error');
+          if (mounted) setState(() {
+            _noiseIsolation = false;
+            _voiceEcho = RoomVoiceEcho.off;
+          });
+        }
+      } catch (error) {
+        debugPrint('Room microphone recovery failed: $error');
+        if (isCurrent()) {
+          setState(() {
+            _publishingMic = false;
+            _micMuted = true;
+            _restoreOpenMic = false;
+          });
+          _notifyRoom('توقّف المايك. اضغط على زر المايك لإعادة تشغيله.');
+        }
+      } finally {
+        if (mounted) {
+          setState(() => _micBusy = false);
+          if ((_moderatorMuted || _mySeatMuted) && _publishingMic) {
+            unawaited(_stopModeratedMicrophone());
+          }
+        }
+      }
+    } catch (error) {
+      debugPrint('Room audio recovery failed: $error');
+    } finally {
+      _resumingVoice = false;
     }
   }
 
@@ -453,6 +558,9 @@ class _RoomScreenState extends State<RoomScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _voiceRecoveryTimer?.cancel();
+    _voiceService.onAudioInterrupted = null;
     _presenceHeartbeat?.cancel();
     _clearSpeech();
     _trackingSettings?.cancel();
@@ -909,7 +1017,10 @@ class _RoomScreenState extends State<RoomScreen> {
       if (_publishingMic && _voiceService.isJoined) {
         final muted = !_micMuted;
         await _voiceService.setMicrophoneMuted(muted);
-        if (mounted) setState(() => _micMuted = muted);
+        if (mounted) setState(() {
+          _micMuted = muted;
+          if (muted) _restoreOpenMic = false;
+        });
       } else {
         try {
           await _voiceJoin;
@@ -963,11 +1074,13 @@ class _RoomScreenState extends State<RoomScreen> {
         onSpeechDetected: _onSpeechDetected,
         onConnectionStateChanged: (state) {
           if (!mounted) return;
+          final wasReconnecting = _voiceReconnecting;
           final disconnected = state == ConnectionStateType.connectionStateFailed ||
               state == ConnectionStateType.connectionStateDisconnected;
           setState(() {
             _voiceReconnecting = state == ConnectionStateType.connectionStateReconnecting;
             if (disconnected) {
+              _restoreOpenMic = _restoreOpenMic || (_publishingMic && !_micMuted);
               _voiceJoined = false;
               _publishingMic = false;
               _clearSpeech();
@@ -975,6 +1088,10 @@ class _RoomScreenState extends State<RoomScreen> {
               _voiceJoined = true;
             }
           });
+          if (disconnected || (state == ConnectionStateType.connectionStateConnected &&
+              (wasReconnecting || _restoreOpenMic))) {
+            _scheduleAudioRecovery();
+          }
         },
       );
       if (!mounted) return;
@@ -1042,16 +1159,23 @@ class _RoomScreenState extends State<RoomScreen> {
       body: Stack(fit: StackFit.expand, children: [
         _RoomBackdrop(design: design, surface: appearance.surface),
         SafeArea(
-          child: LayoutBuilder(builder: (context, viewport) => Column(children: [
-            _roomHeader(),
-            if (!typing)
-              SizedBox(
-                height: math.min(430.0, viewport.maxHeight * .54),
-                child: _seatsArea(),
-              ),
-            Expanded(child: _chatArea()),
-            _roomControls(),
-          ])),
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _participantsStream,
+            builder: (context, participants) => LayoutBuilder(
+              builder: (context, viewport) => Column(children: [
+                _roomHeader(),
+                if (!typing)
+                  SizedBox(
+                    height: math.min(430.0, viewport.maxHeight * .54),
+                    child: _seatsArea(participants),
+                  )
+                else if (viewport.maxHeight >= 155)
+                  _typingSeats(participants.data),
+                Expanded(child: _chatArea()),
+                _roomControls(),
+              ]),
+            ),
+          ),
         ),
         if (_hasSharedChat && !_kicked && !typing)
           Positioned(
@@ -1342,7 +1466,9 @@ class _RoomScreenState extends State<RoomScreen> {
     ));
   }
 
-  Widget _seatsArea() {
+  Widget _seatsArea(
+    AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot,
+  ) {
     final points = _seatPoints(seatLayout);
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 3),
@@ -1374,9 +1500,8 @@ class _RoomScreenState extends State<RoomScreen> {
           ),
         ),
         const SizedBox(height: 3),
-        Expanded(child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: _participantsStream,
-          builder: (context, snapshot) {
+        Expanded(child: Builder(
+          builder: (context) {
             final members = _activeRoomMembers(snapshot.data);
             final configuredCapacity = (_roomData?['seatCount'] as int?) ?? points.length;
             final visiblePoints = points.take(math.min(points.length, configuredCapacity)).toList();
@@ -1438,11 +1563,36 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
+  Widget _typingSeats(QuerySnapshot<Map<String, dynamic>>? snapshot) {
+    final seated = _activeRoomMembers(snapshot)
+        .where((member) => (member['displaySeatIndex'] ?? member['seatIndex']) is int)
+        .toList();
+    if (seated.isEmpty) return const SizedBox.shrink();
+    return SizedBox(
+      height: 55,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        children: [
+          for (final member in seated)
+            SizedBox(
+              width: 59,
+              child: _seat(
+                (member['displaySeatIndex'] ?? member['seatIndex']) as int,
+                member,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
   List<Map<String, dynamic>> _activeRoomMembers(QuerySnapshot<Map<String, dynamic>>? snapshot) {
     final now = DateTime.now();
     return (snapshot?.docs ?? []).map((doc) => {...doc.data(), 'uid': doc.id})
         .where((member) {
-          final lastSeen = member['lastSeenAt'];
+          if (member['uid'] == _currentUser?.uid && _hasMicSeat) return true;
+          final lastSeen = member['lastSeenAt'] ?? _seenParticipants[member['uid']];
           return lastSeen is Timestamp && now.difference(lastSeen.toDate()).inSeconds <= 100;
         }).toList()
       ..sort((first, second) {
@@ -1722,6 +1872,7 @@ class _RoomScreenState extends State<RoomScreen> {
       await batch.commit();
       if (mounted) setState(() {
         _hasMicSeat = false;
+        _restoreOpenMic = false;
         _mySeatIndex = null;
         _micMuted = true;
       });

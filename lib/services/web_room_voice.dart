@@ -18,6 +18,7 @@ extension type _BrowserRoomVoice._(JSObject _) implements JSObject {
   );
   external JSPromise<JSAny?> renewToken(JSString token);
   external JSPromise<JSAny?> startMicrophone();
+  external JSPromise<JSAny?> recoverMicrophone();
   external JSPromise<JSAny?> stopMicrophone();
   external JSPromise<JSAny?> setMicrophoneMuted(JSBoolean muted);
   external void setModeratedSpeakers(JSArray<JSNumber> uids);
@@ -66,6 +67,10 @@ class WebRoomVoice {
 
   Future<void> startMicrophone() async {
     await _voice.startMicrophone().toDart;
+  }
+
+  Future<void> recoverMicrophone() async {
+    await _voice.recoverMicrophone().toDart;
   }
 
   Future<void> stopMicrophone() async {

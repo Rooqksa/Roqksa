@@ -11,7 +11,7 @@ test('listeners play existing and new speakers, then publish only after taking a
   const publications = [];
   let captures = 0;
   let stopped = 0;
-  const microphone = {stop: () => stopped++};
+  const microphone = {readyState: 'live', muted: false, stop: () => stopped++};
   const local = {close() {}, setMuted: async () => {}};
   const existingSpeaker = {uid: 12, hasAudio: true};
   const client = {
@@ -46,6 +46,7 @@ test('listeners play existing and new speakers, then publish only after taking a
     window,
     navigator: {mediaDevices: {async getUserMedia() {
       captures++;
+      microphone.readyState = 'live';
       return {getAudioTracks: () => [microphone], getTracks: () => [microphone]};
     }}},
     setInterval: () => 0,
@@ -70,9 +71,21 @@ test('listeners play existing and new speakers, then publish only after taking a
   await voice.startMicrophone();
   assert.equal(captures, 1);
   assert.deepEqual(publications, [['published', local]]);
+  await voice.recoverMicrophone();
+  assert.equal(captures, 1, 'a healthy input is preserved');
+  await voice.setMicrophoneMuted(true);
+  microphone.readyState = 'ended';
+  await voice.recoverMicrophone();
+  assert.equal(captures, 1, 'recovery must never reopen a user-muted microphone');
+  await voice.setMicrophoneMuted(false);
+  await voice.recoverMicrophone();
+  assert.equal(captures, 2, 'an interrupted active input is opened again');
   await voice.stopMicrophone();
-  assert.equal(stopped, 1);
-  assert.deepEqual(publications, [['published', local], ['unpublished', local]]);
+  assert.equal(stopped, 2);
+  assert.deepEqual(publications, [
+    ['published', local], ['unpublished', local],
+    ['published', local], ['unpublished', local],
+  ]);
   assert.equal(existingSpeaker.audioTrack.isPlaying, true);
   await voice.close();
 });

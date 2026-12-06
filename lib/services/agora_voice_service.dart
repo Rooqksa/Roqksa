@@ -30,6 +30,7 @@ class AgoraVoiceService {
   bool _publishing = false;
   String _tokenRole = 'listener';
   bool get isJoined => _joined;
+  VoidCallback? onAudioInterrupted;
 
   static int rtcUidFor(String firebaseUid) {
     final digest = sha256.convert(utf8.encode(firebaseUid));
@@ -330,6 +331,8 @@ class AgoraVoiceService {
         onState: (state) {
           if (!identical(_webVoice, session)) return;
           switch (state) {
+            case 'AUDIO_INTERRUPTED':
+              onAudioInterrupted?.call();
             case 'CONNECTED':
               _joined = true;
               if (firstConnection) {
@@ -420,6 +423,17 @@ class AgoraVoiceService {
       }
     }
     _publishing = true;
+  }
+
+  Future<void> recoverMicrophone() async {
+    final web = _webVoice;
+    if (web == null || !_joined || !_publishing) return;
+    try {
+      await web.recoverMicrophone();
+    } catch (_) {
+      if (identical(_webVoice, web)) _publishing = false;
+      rethrow;
+    }
   }
 
   Future<void> stopMicrophone() async {
