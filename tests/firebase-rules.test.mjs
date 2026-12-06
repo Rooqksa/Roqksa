@@ -2145,3 +2145,59 @@ test('owners can name and revoke staff roles and delegate an audited VIP raise t
   await assertSucceeds(writeRole(owner, 'revoke-role', false));
   await assertFails(raise(targetUid, 4, 5, 'after-revocation'));
 });
+
+test('app staff room permissions are independent and cannot alter room ranks', async () => {
+  const uid = 'delegated-room-staff';
+  const target = 'delegated-room-member';
+  const owner = 'delegated-app-owner';
+  const host = 'delegated-room-host';
+  const room = 'rooms/delegated-room-permissions';
+  const staff = testEnv.authenticatedContext(uid).firestore();
+  const control = (member) => doc(staff, room, 'moderation', member);
+  const participant = doc(staff, room, 'participants', target);
+  const grant = doc(staff, room, 'micGrants', target);
+  const flags = (muted, kicked, role = 'member') => ({
+    role, muted, kicked, updatedAt: serverTimestamp(),
+  });
+  const assign = (roomPermissions, active = true) => testEnv.withSecurityRulesDisabled(
+    async (context) => setDoc(doc(context.firestore(), 'appStaff', uid), {
+      ownerUid: owner, title: 'مشرف', active, vipLimit: 0, vipTarget: null, roomPermissions,
+    }),
+  );
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const seed = context.firestore();
+    await setDoc(doc(seed, room), {hostId: host, active: true, visibility: 'public', memberIds: []});
+    await setDoc(doc(seed, participant.path), {uid: target, seatIndex: 1});
+    await setDoc(doc(seed, grant.path), {uid: target, seatIndex: 1, active: true});
+  });
+  const kick = () => {
+    const batch = writeBatch(staff);
+    batch.set(control(target), flags(false, true));
+    batch.delete(participant);
+    batch.delete(grant);
+    return batch.commit();
+  };
+  await assign(['mute']);
+  await assertFails(kick());
+  await assertFails(updateDoc(participant, {seatIndex: deleteField()}));
+  await assertFails(setDoc(control(target), flags(true, false, 'moderator')));
+  await assertFails(setDoc(control(host), flags(true, false)));
+  await assertFails(setDoc(control(owner), flags(true, false)));
+  const mute = writeBatch(staff);
+  mute.set(control(target), flags(true, false));
+  mute.update(participant, {seatIndex: deleteField()});
+  mute.delete(grant);
+  await assertSucceeds(mute.commit());
+  await assertFails(setDoc(control(target), flags(false, false)));
+  await assign(['unmute']);
+  await assertSucceeds(setDoc(control(target), flags(false, false)));
+  await assign(['kick']);
+  await assertFails(setDoc(control(target), flags(true, true)));
+  await assertFails(setDoc(control(target), flags(false, true)));
+  await assertSucceeds(kick());
+  await assertFails(setDoc(control(target), flags(false, false)));
+  await assign(['unkick']);
+  await assertSucceeds(setDoc(control(target), flags(false, false)));
+  await assign(['kick'], false);
+  await assertFails(kick());
+});

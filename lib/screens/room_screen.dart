@@ -23,6 +23,7 @@ import '../services/room_service.dart';
 import '../services/room_gift_service.dart';
 import '../widgets/room_gift_ranking.dart';
 import '../services/room_moderation_service.dart';
+import '../services/app_staff_service.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/room_seat_actions.dart';
 import '../widgets/room_reaction_picker.dart';
@@ -206,6 +207,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   late final _moderation = RoomModerationService(_roomRef);
+  StreamSubscription<AppStaffRole?>? _staffRoleSubscription;
+  AppStaffRole? _staffRole;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _moderationSubscription;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _ownModerationSubscription;
   Map<String, Map<String, dynamic>> _roomControlsByUid = {};
@@ -224,6 +227,15 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   RoomRole get _myRole => _role(_currentUser?.uid ?? '');
   bool _canManageMember(String uid) => _myRole.index >= RoomRole.moderator.index &&
       _myRole.index > _role(uid).index;
+
+  bool _canModerateAction(String uid, String action) {
+    if (_canManageMember(uid)) return true;
+    final staff = _staffRole;
+    return staff != null && staff.active && _roomData?['active'] == true &&
+        uid != staff.uid && uid != staff.ownerUid &&
+        _role(uid).index < RoomRole.moderator.index &&
+        staff.roomPermissions.any((permission) => permission.name == action);
+  }
 
   late final _participantsStream = _watchParticipants();
   late final _roomGifts = _hasSharedChat ? RoomGiftService(_roomRef) : null;
@@ -283,6 +295,14 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         },
       );
       if (_currentUser case final User user when widget.roomId != null) {
+        _staffRoleSubscription = const AppStaffService().watchRole(user.uid).listen(
+          (role) {
+            if (mounted) setState(() => _staffRole = role);
+          },
+          onError: (Object _) {
+            if (mounted) setState(() => _staffRole = null);
+          },
+        );
         _seatAudioSubscription = _participantsStream?.listen((snapshot) {
           if (!mounted) return;
           final current = <String>{};
@@ -592,6 +612,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
     _roomSubscription?.cancel();
     _ownModerationSubscription?.cancel();
+    _staffRoleSubscription?.cancel();
     _moderationSubscription?.cancel();
     _myMicRequestSubscription?.cancel();
     _seatAudioSubscription?.cancel();
@@ -1736,12 +1757,20 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       };
                       final present = _activeRoomMembers(presence.data);
                       final presentIds = present.map((m) => m['uid']).toSet();
-                      final canModerate = _hasSharedChat && uid != null && _moderation.roleFor(uid, room, controls[uid]).index >= RoomRole.moderator.index;
+                      final localModerator = _hasSharedChat && uid != null &&
+                          _moderation.roleFor(uid, room, controls[uid]).index >= RoomRole.moderator.index;
+                      final canReviewKicks = localModerator ||
+                          (_staffRole?.active == true &&
+                            _staffRole!.roomPermissions.contains(StaffRoomPermission.unkick));
+                      final canReviewMutes = localModerator ||
+                          (_staffRole?.active == true &&
+                            _staffRole!.roomPermissions.contains(StaffRoomPermission.unmute));
                       final enrolled = (room?['memberIds'] as List?)?.whereType<String>() ?? const <String>[];
                       final managed = {
                         ...enrolled,
                         for (final item in controls.entries)
-                          if (((item.value['kicked'] == true || item.value['muted'] == true) && canModerate) ||
+                          if ((item.value['kicked'] == true && canReviewKicks) ||
+                              (item.value['muted'] == true && canReviewMutes) ||
                               item.value['role'] == 'super' || item.value['role'] == 'moderator')
                             item.key,
                       }..removeAll(presentIds);
@@ -1782,7 +1811,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                             const ListTile(title: Text('إدارة الأعضاء والمشرفين')),
                           for (final uid in managed)
                             if (nameQuery.isEmpty)
-                            if (controls[uid]?['kicked'] != true || canModerate)
+                            if (controls[uid]?['kicked'] != true || canReviewKicks)
                               _roomMemberRow(uid, null, controls, cancellation),
                         ],
                       );
@@ -1823,6 +1852,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         final photo = member?['photoUrl'] as String?;
         final control = controls[uid];
         final role = _moderation.roleFor(uid, _roomData, control);
+        final muteAction = control?['muted'] == true ? 'unmute' : 'mute';
+        final kickAction = control?['kicked'] == true ? 'unkick' : 'kick';
+        final canMute = _canModerateAction(uid, muteAction);
+        final canKick = _canModerateAction(uid, kickAction);
+        final canAssignRole = _myRole == RoomRole.host && _canManageMember(uid);
         return ListTile(
           leading: RoomMemberAvatar(url: photo),
           title: Text(name),
@@ -1832,24 +1866,26 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             if (control?['muted'] == true) 'مكتوم',
           ].join(' · ')),
           onTap: () { navigator.pop(); _openRoomMember(uid, name, photo); },
-          trailing: !_canManageMember(uid) ? null : PopupMenuButton<String>(
+          trailing: !canAssignRole && !canMute && !canKick ? null : PopupMenuButton<String>(
             tooltip: 'إدارة العضو',
             onSelected: (action) => unawaited(_moderateMember(uid, name, action)),
             itemBuilder: (_) => [
-              if (_myRole == RoomRole.host) ...[
+              if (canAssignRole) ...[
                 if (role != RoomRole.moderator) const PopupMenuItem(value: 'moderator', child: Text('تعيين مشرف')),
                 if (role != RoomRole.superModerator) const PopupMenuItem(value: 'super', child: Text('تعيين سوبر')),
                 if (role.index >= RoomRole.moderator.index)
                   const PopupMenuItem(value: 'member', child: Text('إزالة صلاحيات الإشراف')),
               ],
-              if (control?['muted'] == true)
-                const PopupMenuItem(value: 'unmute', child: Text('رفع كتم المايك'))
-              else
-                const PopupMenuItem(value: 'mute', child: Text('كتم المايك')),
-              if (control?['kicked'] == true)
-                const PopupMenuItem(value: 'unkick', child: Text('رفع الطرد'))
-              else
-                const PopupMenuItem(value: 'kick', child: Text('طرد من الروم')),
+              if (canMute)
+                PopupMenuItem(
+                  value: muteAction,
+                  child: Text(muteAction == 'mute' ? 'كتم المايك' : 'رفع كتم المايك'),
+                ),
+              if (canKick)
+                PopupMenuItem(
+                  value: kickAction,
+                  child: Text(kickAction == 'kick' ? 'طرد من الروم' : 'رفع الطرد'),
+                ),
             ],
           ),
         );
@@ -1858,13 +1894,13 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _moderateMember(String uid, String name, String action) async {
-    if (!_canManageMember(uid)) return;
+    if (!_canModerateAction(uid, action)) return;
     if (action == 'kick') {
       final confirm = await showDialog<bool>(
         context: context,
         builder: (dialog) => AlertDialog(
           title: Text('طرد $name من الروم'),
-          content: const Text('سيغادر العضو فوراً، ويمكنك رفع الطرد من قائمة الأعضاء.'),
+          content: const Text('سيغادر العضو الروم فورًا.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('إلغاء')),
             FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('طرد')),
