@@ -286,40 +286,36 @@ service cloud.firestore {
       return /databases/$(database)/documents/vipChargingProgress/$(uid);
     }
 
-    function validVipThreshold(config, index) {
-      let threshold = config.thresholds[index];
-      let effect = config.nameEffects[index];
-      return threshold is int && threshold > 0 && threshold <= 1000000000000
-        && (index == 0 || threshold > config.thresholds[index - 1])
-        && effect is string && (effect == ''
-          || effect.matches('^effect:([1-9]|[1-4][0-9]|50)$'));
+    function validVipChargingConfig(config) {
+      let levels = config.thresholds;
+      let effects = config.nameEffects;
+      return config.keys().hasOnly(['thresholds', 'nameEffects'])
+        && levels is list && levels.size() == 17
+        && effects is list && effects.size() == 17
+        && levels[0] is int && levels[1] is int && levels[2] is int && levels[3] is int && levels[4] is int
+        && levels[5] is int && levels[6] is int && levels[7] is int && levels[8] is int && levels[9] is int
+        && levels[10] is int && levels[11] is int && levels[12] is int && levels[13] is int && levels[14] is int
+        && levels[15] is int && levels[16] is int
+        && levels[0] > 0 && levels[16] <= 1000000000000
+        && levels[0] < levels[1] && levels[1] < levels[2] && levels[2] < levels[3] && levels[3] < levels[4]
+        && levels[4] < levels[5] && levels[5] < levels[6] && levels[6] < levels[7] && levels[7] < levels[8]
+        && levels[8] < levels[9] && levels[9] < levels[10] && levels[10] < levels[11] && levels[11] < levels[12]
+        && levels[12] < levels[13] && levels[13] < levels[14] && levels[14] < levels[15] && levels[15] < levels[16]
+        && effects.hasOnly([
+          '', 'effect:1', 'effect:2', 'effect:3', 'effect:4', 'effect:5', 'effect:6', 'effect:7',
+          'effect:8', 'effect:9', 'effect:10', 'effect:11', 'effect:12', 'effect:13', 'effect:14', 'effect:15',
+          'effect:16', 'effect:17', 'effect:18', 'effect:19', 'effect:20', 'effect:21', 'effect:22', 'effect:23',
+          'effect:24', 'effect:25', 'effect:26', 'effect:27', 'effect:28', 'effect:29', 'effect:30', 'effect:31',
+          'effect:32', 'effect:33', 'effect:34', 'effect:35', 'effect:36', 'effect:37', 'effect:38', 'effect:39',
+          'effect:40', 'effect:41', 'effect:42', 'effect:43', 'effect:44', 'effect:45', 'effect:46', 'effect:47',
+          'effect:48', 'effect:49', 'effect:50'
+        ]);
     }
 
     match /appConfig/vipCharging {
       allow get: if signedIn();
       allow create, update: if isAppOwner()
-        && request.resource.data.keys().hasOnly(['thresholds', 'nameEffects'])
-        && request.resource.data.thresholds is list
-        && request.resource.data.nameEffects is list
-        && request.resource.data.thresholds.size() == 17
-        && request.resource.data.nameEffects.size() == 17
-        && validVipThreshold(request.resource.data, 0)
-        && validVipThreshold(request.resource.data, 1)
-        && validVipThreshold(request.resource.data, 2)
-        && validVipThreshold(request.resource.data, 3)
-        && validVipThreshold(request.resource.data, 4)
-        && validVipThreshold(request.resource.data, 5)
-        && validVipThreshold(request.resource.data, 6)
-        && validVipThreshold(request.resource.data, 7)
-        && validVipThreshold(request.resource.data, 8)
-        && validVipThreshold(request.resource.data, 9)
-        && validVipThreshold(request.resource.data, 10)
-        && validVipThreshold(request.resource.data, 11)
-        && validVipThreshold(request.resource.data, 12)
-        && validVipThreshold(request.resource.data, 13)
-        && validVipThreshold(request.resource.data, 14)
-        && validVipThreshold(request.resource.data, 15)
-        && validVipThreshold(request.resource.data, 16);
+        && validVipChargingConfig(request.resource.data);
     }
 
     function validChargedLevel(uid, level) {
