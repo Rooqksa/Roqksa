@@ -6,12 +6,16 @@ import 'package:flutter/material.dart';
 
 import '../services/profile_visit_service.dart';
 import '../widgets/burgundy_theme.dart';
+import '../widgets/room_tracking_panel.dart';
+import 'public_profile_screen.dart';
 
 const _gold = Color(0xFFE7BB67);
 const _goldBorder = Color(0xFFB68045);
 
 class ProfileVisitorsScreen extends StatefulWidget {
-  const ProfileVisitorsScreen({super.key});
+  const ProfileVisitorsScreen({super.key, this.onJoinRoom});
+
+  final JoinTrackedRoom? onJoinRoom;
 
   @override
   State<ProfileVisitorsScreen> createState() => _ProfileVisitorsScreenState();
@@ -96,6 +100,7 @@ class _ProfileVisitorsScreenState extends State<ProfileVisitorsScreen> {
                           return _VisitorCard(
                             key: ValueKey(document.id),
                             visitorId: document.id,
+                            onJoinRoom: widget.onJoinRoom,
                             lastVisit: lastVisit is Timestamp
                                 ? lastVisit.toDate()
                                 : null,
@@ -118,11 +123,13 @@ class _VisitorCard extends StatefulWidget {
   const _VisitorCard({
     super.key,
     required this.visitorId,
+    required this.onJoinRoom,
     required this.lastVisit,
     required this.visitCount,
   });
 
   final String visitorId;
+  final JoinTrackedRoom? onJoinRoom;
   final DateTime? lastVisit;
   final int? visitCount;
 
@@ -179,87 +186,103 @@ class _VisitorCardState extends State<_VisitorCard> {
           border: Border.all(color: _goldBorder),
           borderRadius: BorderRadius.circular(15),
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-          child: Row(
-            children: [
-              CircleAvatar(
-                radius: 26,
-                backgroundColor: _gold,
-                child: CircleAvatar(
-                  radius: 24.5,
-                  backgroundColor: const Color(0xFF542235),
-                  foregroundColor: _gold,
-                  foregroundImage: photo is String && photo.isNotEmpty
-                      ? NetworkImage(photo)
-                      : null,
-                  child: const Icon(Icons.person_outline, size: 25),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(15),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => PublicProfileScreen(
+                  userId: widget.visitorId,
+                  fallbackName: name,
+                  fallbackPhoto: photo is String ? photo : null,
+                  onJoinRoom: widget.onJoinRoom,
                 ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: BurgundyTheme.ink,
-                        fontSize: 17,
-                        fontWeight: FontWeight.w800,
-                      ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
+              child: Row(
+                children: [
+                  CircleAvatar(
+                    radius: 26,
+                    backgroundColor: _gold,
+                    child: CircleAvatar(
+                      radius: 24.5,
+                      backgroundColor: const Color(0xFF542235),
+                      foregroundColor: _gold,
+                      foregroundImage: photo is String && photo.isNotEmpty
+                          ? NetworkImage(photo)
+                          : null,
+                      child: const Icon(Icons.person_outline, size: 25),
                     ),
-                    const SizedBox(height: 3),
-                    Text(
-                      _lastVisit(context),
-                      style: const TextStyle(
-                        color: Color(0xFFECCEC2),
-                        fontSize: 12,
-                      ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: BurgundyTheme.ink,
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          _lastVisit(context),
+                          style: const TextStyle(
+                            color: Color(0xFFECCEC2),
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    width: 1,
+                    height: 42,
+                    color: _goldBorder,
+                    margin: const EdgeInsetsDirectional.only(end: 8),
+                  ),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(minWidth: 44, maxWidth: 92),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          counter,
+                          textAlign: TextAlign.center,
+                          semanticsLabel: visits == null ? 'العدد غير مسجّل' : null,
+                          style: const TextStyle(
+                            color: _gold,
+                            fontSize: 23,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          visits == 1
+                              ? 'زيارة'
+                              : visits != null && visits >= 3 && visits <= 10
+                              ? 'زيارات'
+                              : 'زيارة',
+                          style: const TextStyle(
+                            color: BurgundyTheme.ink,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: 8),
-              Container(
-                width: 1,
-                height: 42,
-                color: _goldBorder,
-                margin: const EdgeInsetsDirectional.only(end: 8),
-              ),
-              ConstrainedBox(
-                constraints: const BoxConstraints(minWidth: 44, maxWidth: 92),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      counter,
-                      textAlign: TextAlign.center,
-                      semanticsLabel: visits == null ? 'العدد غير مسجّل' : null,
-                      style: const TextStyle(
-                        color: _gold,
-                        fontSize: 23,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    Text(
-                      visits == 1
-                          ? 'زيارة'
-                          : visits != null && visits >= 3 && visits <= 10
-                          ? 'زيارات'
-                          : 'زيارة',
-                      style: const TextStyle(
-                        color: BurgundyTheme.ink,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       );
