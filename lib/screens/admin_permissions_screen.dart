@@ -8,6 +8,7 @@ import '../services/app_staff_service.dart';
 import '../services/friends_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/profile_badges.dart';
+import 'coin_top_up_screen.dart';
 
 class AdminPermissionsScreen extends StatefulWidget {
   const AdminPermissionsScreen({super.key});
@@ -17,6 +18,19 @@ class AdminPermissionsScreen extends StatefulWidget {
 }
 
 class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
+  static const _pendingOptions = [
+    'إغلاق روم مخالف',
+    'تثبيت روم في قائمة الشائع',
+    'إرسال تحذير لعضو',
+    'منع الكتابة في دردشة الروم لمدة محددة',
+    'مراجعة البلاغات والأدلة',
+    'حظر حساب من التطبيق لمدة محددة',
+    'رفع الحظر عن حساب',
+    'إضافة كونز يدويًا ضمن حد يحدده المالك',
+    'خصم كونز يدويًا ضمن حد يحدده المالك',
+    'عرض سجل الشحن والهدايا',
+  ];
+
   final _service = const AppStaffService();
   final _memberId = TextEditingController();
   final _title = TextEditingController();
@@ -31,7 +45,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
   int _limit = 0;
   bool _restricted = false;
   bool _vipEnabled = false;
-  final _roomPermissions = <StaffRoomPermission>{};
+  final _roomPermissions = <StaffPermission>{};
   bool _busy = false;
   String? _feedback;
 
@@ -214,6 +228,10 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
           recipientUid: member['uid'] as String,
           recipientName: member['displayName'] as String?,
         ),
+        TextButton(
+          onPressed: _busy ? null : () => _revokeBadge(member['uid'] as String),
+          child: const Text('سحب شارة'),
+        ),
         TextField(
           controller: _title,
           maxLength: 32,
@@ -223,7 +241,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
           padding: EdgeInsets.only(top: 8),
           child: Text('صلاحيات المشرف'),
         ),
-        for (final permission in StaffRoomPermission.values)
+        for (final permission in StaffPermission.values)
           CheckboxListTile(
             title: Text(permission.label),
             value: _roomPermissions.contains(permission),
@@ -257,6 +275,13 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
               decoration: const InputDecoration(labelText: 'الرقم التعريفي للعضو المسموح'),
             ),
         ],
+        ExpansionTile(
+          title: const Text('خيارات تحتاج تفعيل'),
+          children: [
+            for (final option in _pendingOptions)
+              CheckboxListTile(title: Text(option), value: false, onChanged: null),
+          ],
+        ),
         FilledButton(onPressed: _busy ? null : () => _saveRole(active: true), child: const Text('حفظ التفويض')),
         TextButton(onPressed: _busy ? null : () => _saveRole(active: false), child: const Text('إلغاء التفويض')),
         ExpansionTile(
@@ -278,7 +303,11 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
         ),
       ],
       const Divider(),
-      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      _auditPanel(),
+    ],
+  );
+
+  Widget _auditPanel() => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: _audit,
         builder: (context, snapshot) => ExpansionTile(
           title: const Text('سجل الإجراءات الإدارية'),
@@ -289,30 +318,72 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
               _AuditEntry(entry.data()),
           ],
         ),
+      );
+
+  Future<void> _revokeBadge(String uid) async {
+    final awards = FirebaseFirestore.instance.collection('profileBadges')
+        .doc(uid).collection('awards');
+    final confirmed = await showDialog<DocumentReference<Map<String, dynamic>>>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('اختر الشارة التي تريد سحبها'),
+        content: SizedBox(
+          width: 320,
+          height: 260,
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: awards.orderBy('awardedAt', descending: true).limit(50).snapshots(),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return const Text('تعذّر تحميل الشارات.');
+              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
+              final docs = snapshot.data!.docs;
+              if (docs.isEmpty) return const Text('لا توجد شارات لهذا العضو.');
+              return ListView.builder(
+                itemCount: docs.length,
+                itemBuilder: (context, index) {
+                  final badge = docs[index];
+                  return ListTile(
+                    title: Text(badge.data()['title'] as String? ?? 'شارة'),
+                    trailing: const Icon(Icons.remove_circle_outline),
+                    onTap: () => Navigator.pop(dialog, badge.reference),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+        actions: [TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('إلغاء'))],
       ),
-    ],
-  );
+    );
+    if (!mounted || confirmed == null) return;
+    await _run(() async {
+      await confirmed.delete();
+      if (mounted) _feedback = 'تم سحب الشارة.';
+    });
+  }
 
   Widget _staffControls(AppStaffRole role) {
     final uid = _member?['uid'] as String?;
     final current = VipService.levelOf(_member);
     final allowed = uid != null && role.canRaiseVipFor(uid) && current < role.vipLimit;
+    final grantBadge = role.roomPermissions.contains(StaffPermission.grantBadge);
+    final revokeBadge = role.roomPermissions.contains(StaffPermission.revokeBadge);
+    final canManageBadges = uid != null && uid != role.uid && uid != role.ownerUid;
+    final approveTopUp = role.roomPermissions.contains(StaffPermission.approveTopUp);
+    final rejectTopUp = role.roomPermissions.contains(StaffPermission.rejectTopUp);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(role.title, style: Theme.of(context).textTheme.headlineSmall),
-        if (role.roomPermissions.isNotEmpty)
-          const Text('صلاحيات الروم تظهر في قائمة أعضاء الغرفة.'),
-        for (final permission in StaffRoomPermission.values)
-          if (role.roomPermissions.contains(permission))
-            ListTile(leading: const Icon(Icons.check), title: Text(permission.label)),
-        if (role.vipLimit > 0) ...[
-          const SizedBox(height: 8),
+        for (final permission in role.roomPermissions)
+          ListTile(leading: const Icon(Icons.check), title: Text(permission.label)),
+        if (role.vipLimit > 0)
           Text('رفع VIP إلى مستوى ${role.vipLimit} كحد أقصى'),
+        if (role.vipLimit > 0 || grantBadge || revokeBadge)
           _memberSearch(owner: false),
-          if (_member != null) ...[
-            const SizedBox(height: 12),
-            Text('${_member?['displayName'] ?? 'عضو روقكسا'} · VIP $current'),
+        if (_member != null) ...[
+          const SizedBox(height: 12),
+          Text('${_member?['displayName'] ?? 'عضو روقكسا'} · VIP $current'),
+          if (role.vipLimit > 0)
             if (allowed) ...[
               _vipLevel(maximum: role.vipLimit, minimum: current + 1, label: 'المستوى الجديد'),
               FilledButton(
@@ -320,8 +391,33 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
                 child: const Text('رفع مستوى VIP'),
               ),
             ] else const Text('رفع VIP لهذا الحساب خارج صلاحيتك أو أنه وصل إلى الحد المسموح.'),
-          ],
+          if (grantBadge && canManageBadges)
+            OwnerBadgeButton(
+              key: ValueKey(uid),
+              viewer: _actor!,
+              recipientUid: uid,
+              recipientName: _member?['displayName'] as String?,
+              delegated: true,
+            ),
+          if (revokeBadge && uid != null && canManageBadges)
+            TextButton(
+              onPressed: _busy ? null : () => _revokeBadge(uid),
+              child: const Text('سحب شارة'),
+            ),
         ],
+        if (approveTopUp || rejectTopUp)
+          ListTile(
+            title: const Text('طلبات شحن الكونزات'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+              builder: (_) => CoinTopUpScreen(
+                staffReview: true,
+                canApprove: approveTopUp,
+                canReject: rejectTopUp,
+              ),
+            )),
+          ),
+        if (role.roomPermissions.contains(StaffPermission.viewAudit)) _auditPanel(),
       ],
     );
   }

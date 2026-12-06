@@ -228,6 +228,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   bool _canManageMember(String uid) => _myRole.index >= RoomRole.moderator.index &&
       _myRole.index > _role(uid).index;
 
+  bool _staffCan(StaffPermission permission) =>
+      _staffRole?.active == true && _roomData?['active'] == true &&
+      _staffRole!.roomPermissions.contains(permission);
+
+  bool _canDecideMic(String uid, {required bool accept}) =>
+      _canModerateAction(uid, accept ? 'approveMic' : 'rejectMic');
+
+  bool get _canReviewMic => _myRole.index >= RoomRole.moderator.index ||
+      _staffCan(StaffPermission.approveMic) || _staffCan(StaffPermission.rejectMic);
+
+  bool _canLockSeat(bool lock) => _myRole == RoomRole.host ||
+      _staffCan(lock ? StaffPermission.lockSeat : StaffPermission.unlockSeat);
+
   bool _canModerateAction(String uid, String action) {
     if (_canManageMember(uid)) return true;
     final staff = _staffRole;
@@ -315,6 +328,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           _seatAudioParticipants = [
             for (final doc in snapshot.docs) {...doc.data(), 'uid': doc.id},
           ];
+          if (_hasMicSeat && _seatAudioParticipants.any((member) =>
+              member['uid'] == user.uid && member['seatIndex'] == null)) {
+            setState(() {
+              _hasMicSeat = false;
+              _restoreOpenMic = false;
+              _mySeatIndex = null;
+              _micMuted = true;
+            });
+            unawaited(_stopModeratedMicrophone());
+          }
           unawaited(_syncModeratedAudio());
         }, onError: (Object _) {});
         _seatInvitationSubscription = _roomRef.collection('seatInvitations')
@@ -931,8 +954,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     final data = request.data();
     final uid = data['uid'] as String?;
     final seatIndex = data['seatIndex'] as int?;
-    if (uid == null || uid.isEmpty || seatIndex == null) return;
+    if (uid == null || uid.isEmpty || seatIndex == null ||
+        !_canDecideMic(uid, accept: accept)) return;
     try {
+      if (accept) await _resolveSeatIndex(preferred: seatIndex);
       final batch = FirebaseFirestore.instance.batch();
       batch.update(request.reference, {
         'status': accept ? 'accepted' : 'rejected',
@@ -945,9 +970,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           'seatIndex': seatIndex,
           'active': true,
           'grantedAt': FieldValue.serverTimestamp(),
+          'requestId': request.id,
         });
-      } else {
-        batch.delete(grantRef);
       }
       await batch.commit();
     } catch (error) {
@@ -987,7 +1011,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     }
                     final requests = snapshot.data!.docs.where((request) {
                       final uid = request.data()['uid'];
-                      return uid is String && _canManageMember(uid) &&
+                      return uid is String && (_canDecideMic(uid, accept: true) || _canDecideMic(uid, accept: false)) &&
                           _roomControlsByUid[uid]?['muted'] != true &&
                           _roomControlsByUid[uid]?['kicked'] != true;
                     }).toList();
@@ -999,18 +1023,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         final data = request.data();
                         final name = data['displayName'] as String? ?? 'عضو';
                         final seat = (data['seatIndex'] as int? ?? 0) + 1;
+                        final uid = data['uid'] as String;
                         return ListTile(
                           title: Text(name, style: const TextStyle(color: Colors.white)),
                           subtitle: Text('طلب المقعد $seat', style: const TextStyle(color: Colors.white70)),
                           trailing: Wrap(
                             spacing: 4,
                             children: [
-                              IconButton(
+                              if (_canDecideMic(uid, accept: true)) IconButton(
                                 tooltip: 'قبول',
                                 icon: const Icon(Icons.check_circle, color: Colors.greenAccent),
                                 onPressed: () => _decideMicRequest(request, accept: true),
                               ),
-                              IconButton(
+                              if (_canDecideMic(uid, accept: false)) IconButton(
                                 tooltip: 'رفض',
                                 icon: const Icon(Icons.cancel, color: Colors.redAccent),
                                 onPressed: () => _decideMicRequest(request, accept: false),
@@ -1761,10 +1786,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                           _moderation.roleFor(uid, room, controls[uid]).index >= RoomRole.moderator.index;
                       final canReviewKicks = localModerator ||
                           (_staffRole?.active == true &&
-                            _staffRole!.roomPermissions.contains(StaffRoomPermission.unkick));
+                            _staffRole!.roomPermissions.contains(StaffPermission.unkick));
                       final canReviewMutes = localModerator ||
                           (_staffRole?.active == true &&
-                            _staffRole!.roomPermissions.contains(StaffRoomPermission.unmute));
+                            _staffRole!.roomPermissions.contains(StaffPermission.unmute));
                       final enrolled = (room?['memberIds'] as List?)?.whereType<String>() ?? const <String>[];
                       final managed = {
                         ...enrolled,
@@ -1856,6 +1881,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         final kickAction = control?['kicked'] == true ? 'unkick' : 'kick';
         final canMute = _canModerateAction(uid, muteAction);
         final canKick = _canModerateAction(uid, kickAction);
+        final canRemoveMic = presence?['seatIndex'] is int &&
+            _canModerateAction(uid, 'removeMic');
         final canAssignRole = _myRole == RoomRole.host && _canManageMember(uid);
         return ListTile(
           leading: RoomMemberAvatar(url: photo),
@@ -1866,7 +1893,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             if (control?['muted'] == true) 'مكتوم',
           ].join(' · ')),
           onTap: () { navigator.pop(); _openRoomMember(uid, name, photo); },
-          trailing: !canAssignRole && !canMute && !canKick ? null : PopupMenuButton<String>(
+          trailing: !canAssignRole && !canMute && !canKick && !canRemoveMic ? null : PopupMenuButton<String>(
             tooltip: 'إدارة العضو',
             onSelected: (action) => unawaited(_moderateMember(uid, name, action)),
             itemBuilder: (_) => [
@@ -1876,6 +1903,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 if (role.index >= RoomRole.moderator.index)
                   const PopupMenuItem(value: 'member', child: Text('إزالة صلاحيات الإشراف')),
               ],
+              if (canRemoveMic)
+                const PopupMenuItem(value: 'removeMic', child: Text('إنزال من المايك')),
               if (canMute)
                 PopupMenuItem(
                   value: muteAction,
@@ -1911,6 +1940,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
     try {
       await switch (action) {
+        'removeMic' => _moderation.removeFromMic(uid),
         'mute' => _moderation.update(uid, muted: true),
         'unmute' => _moderation.update(uid, muted: false),
         'kick' => _moderation.update(uid, kicked: true),
@@ -1951,7 +1981,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _changeSeatSetting(String field, int index, bool enabled) async {
-    if (_myRole != RoomRole.host) return;
+    if (field == 'lockedSeats' ? !_canLockSeat(enabled) : _myRole != RoomRole.host) return;
     try {
       await _roomRef.update({
         field: enabled ? FieldValue.arrayUnion([index]) : FieldValue.arrayRemove([index]),
@@ -1963,7 +1993,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _inviteToSeat(int seat) async {
-    if (_myRole != RoomRole.host) return;
+    if (_myRole != RoomRole.host && !_staffCan(StaffPermission.inviteMic)) return;
     final uid = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -1980,6 +2010,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   final data = doc.data();
                   final seen = data['lastSeenAt'];
                   return doc.id != _currentUser?.uid &&
+                      (_myRole == RoomRole.host || _canModerateAction(doc.id, 'inviteMic')) &&
                       data['seatIndex'] == null && seen is Timestamp &&
                       DateTime.now().difference(seen.toDate()).inSeconds < 100;
                 }).toList();
@@ -2005,7 +2036,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         ),
       ),
     );
-    if (!mounted || uid == null || _myRole != RoomRole.host) return;
+    if (!mounted || uid == null || (_myRole != RoomRole.host && !_canModerateAction(uid, 'inviteMic'))) return;
     try {
       await _resolveSeatIndex(preferred: seat);
       if (!mounted) return;
@@ -2048,19 +2079,18 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               label: _hasMicSeat ? 'انتقل إلى المقعد'
                   : !host && _roomData?['micMode'] == 'approval' ? 'طلب الصعود' : 'اجلس',
               run: () => unawaited(_hasMicSeat ? _moveToSeat(index) : _takeMicSeat(index))),
-          if (host && !locked)
+          if ((host || _staffCan(StaffPermission.inviteMic)) && !locked)
             (icon: Icons.person_add_alt_outlined, label: 'دعوة إلى المقعد',
                 run: () => unawaited(_inviteToSeat(index))),
         ],
-        if (host) ...[
-          if (!mine)
-            (icon: locked ? Icons.lock_open_outlined : Icons.lock_outline,
-              label: locked ? 'فتح المقعد' : 'قفل المقعد',
-              run: () => unawaited(_changeSeatSetting('lockedSeats', index, !locked))),
+        if (!mine && _canLockSeat(!locked))
+          (icon: locked ? Icons.lock_open_outlined : Icons.lock_outline,
+            label: locked ? 'فتح المقعد' : 'قفل المقعد',
+            run: () => unawaited(_changeSeatSetting('lockedSeats', index, !locked))),
+        if (host)
           (icon: muted ? Icons.volume_up_outlined : Icons.volume_off_outlined,
             label: muted ? 'إلغاء كتم المقعد' : 'كتم المقعد',
             run: () => unawaited(_changeSeatSetting('mutedSeats', index, !muted))),
-        ],
       ],
     ));
   }
@@ -2413,6 +2443,29 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       style: const TextStyle(color: Color(0xFFFFF6F0), fontSize: 16, height: 1.34, fontWeight: FontWeight.w600)),
   );
 
+  Future<void> _deleteRoomChatMessage(
+    DocumentReference<Map<String, dynamic>> message,
+  ) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('حذف الرسالة من الروم؟'),
+        content: const Text('ستُحذف الرسالة من دردشة الروم لدى الجميع.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('حذف')),
+        ],
+      ),
+    );
+    if (!mounted || confirm != true) return;
+    try {
+      await message.delete();
+      if (mounted) _notifyRoom('تم حذف الرسالة.');
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذّر حذف الرسالة.');
+    }
+  }
+
   Widget _chatArea() => _hasSharedChat && _roomMessages == null
       ? Center(child: TextButton(onPressed: _joinRoomPresence, child: const Text('تحميل محادثة الروم')))
       : StreamBuilder(
@@ -2436,13 +2489,22 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
             keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
             itemCount: _roomMessages == null ? _localMessages.length : docs.length,
-            itemBuilder: (context, index) => _roomMessage(
-              _roomMessages == null
-                  ? {'text': _localMessages[_localMessages.length - 1 - index]}
-                  : docs[index].data(),
-              palette.data ?? VipService.defaultColors,
-              charging.data,
-            ),
+            itemBuilder: (context, index) {
+              final doc = _roomMessages == null ? null : docs[index];
+              final data = doc?.data() ?? {'text': _localMessages[_localMessages.length - 1 - index]};
+              final message = _roomMessage(data, palette.data ?? VipService.defaultColors, charging.data);
+              final sender = data['senderId'];
+              final staff = _staffRole;
+              final canDelete = _staffCan(StaffPermission.deleteChat) &&
+                  sender is String && sender != staff?.uid && sender != staff?.ownerUid &&
+                  _role(sender).index < RoomRole.moderator.index && data['kind'] == null;
+              if (!canDelete || doc == null) return message;
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onLongPress: () => _deleteRoomChatMessage(doc.reference),
+                child: message,
+              );
+            },
           ),
         ),
       );
@@ -3542,7 +3604,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         ListTile(leading: const Icon(Icons.person_add_alt_1, color: aqua), title: const Text('دعوة عضو إلى الغرفة الخاصة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showInviteMemberDialog(); }),
       if (_hasSharedChat && _roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.settings, color: aqua), title: const Text('إعدادات الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomSettings(); }),
-      if (_hasSharedChat && _myRole.index >= RoomRole.moderator.index)
+      if (_hasSharedChat && _canReviewMic)
         ListTile(leading: const Icon(Icons.mic, color: aqua), title: const Text('طلبات الصعود للمايك', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showMicRequests(); }),
       ListTile(leading: const Icon(Icons.people, color: aqua), title: const Text('أعضاء الغرفة', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showRoomMembers(); }),
       if (_hasSharedChat && _roomData?['hostId'] == _currentUser?.uid)

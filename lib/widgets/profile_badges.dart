@@ -215,10 +215,12 @@ class OwnerBadgeButton extends StatefulWidget {
     this.recipientUid,
     this.recipientName,
     this.reference = false,
+    this.delegated = false,
   });
 
   final User viewer;
   final bool reference;
+  final bool delegated;
   final String? recipientUid;
   final String? recipientName;
 
@@ -233,7 +235,7 @@ class _OwnerBadgeButtonState extends State<OwnerBadgeButton> {
   Widget build(BuildContext context) => FutureBuilder(
     future: _permissions,
     builder: (context, snapshot) {
-      if (snapshot.data?.claims?['roqksaOwner'] != true) {
+      if (!widget.delegated && snapshot.data?.claims?['roqksaOwner'] != true) {
         return const SizedBox.shrink();
       }
       Future<void> grant() async {

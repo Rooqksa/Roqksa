@@ -8,10 +8,19 @@ import '../widgets/burgundy_theme.dart';
 const _service = CoinTopUpService();
 
 class CoinTopUpScreen extends StatefulWidget {
-  const CoinTopUpScreen({super.key, this.uid});
+  const CoinTopUpScreen({
+    super.key,
+    this.uid,
+    this.staffReview = false,
+    this.canApprove = true,
+    this.canReject = true,
+  });
 
   /// A null UID opens the owner review screen.
   final String? uid;
+  final bool staffReview;
+  final bool canApprove;
+  final bool canReject;
 
   @override
   State<CoinTopUpScreen> createState() => _CoinTopUpScreenState();
@@ -56,7 +65,7 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
   }
 
   Future<void> _review(CoinTopUpOrder order, bool approve) async {
-    if (_reviewing != null) return;
+    if (_reviewing != null || (approve ? !widget.canApprove : !widget.canReject)) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -101,7 +110,7 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
               return ListView(
                 padding: const EdgeInsets.all(14),
                 children: [
-                  if (owner)
+                  if (owner && !widget.staffReview)
                     StreamBuilder<String>(
                       stream: _instructions,
                       builder: (context, snapshot) => OutlinedButton.icon(
@@ -112,7 +121,7 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
                         label: const Text('تعليمات الشحن للأعضاء'),
                       ),
                     )
-                  else if (snapshot.hasData)
+                  else if (!owner && snapshot.hasData)
                     ListTile(
                       leading: const Icon(Icons.account_balance_wallet_outlined),
                       title: Text('الرصيد المشحون: $balance كونز'),
@@ -145,11 +154,11 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
                               Wrap(
                                 spacing: 8,
                                 children: [
-                                  FilledButton(
+                                  if (widget.canApprove) FilledButton(
                                     onPressed: _reviewing == null ? () => _review(order, true) : null,
                                     child: const Text('اعتماد الشحن'),
                                   ),
-                                  TextButton(
+                                  if (widget.canReject) TextButton(
                                     onPressed: _reviewing == null ? () => _review(order, false) : null,
                                     child: const Text('رفض'),
                                   ),
