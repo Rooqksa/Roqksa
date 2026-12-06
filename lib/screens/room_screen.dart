@@ -2,6 +2,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
+import 'dart:ui' show ImageFilter;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -168,7 +169,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   late final _reactionFreePacks = _inboxUid == null ? null
       : const RoomReactionService().watchFreePacks();
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _roomReactionSubscription;
-  final _reactionsByMember = <String, ({String id, Timestamp stamp, RoomReaction sticker, Timer expiry})>{};
+  final _reactionsByMember = <String, ({String id, Timestamp stamp, RoomReaction sticker, String? partner, bool isTarget, Timer expiry})>{};
   DocumentReference<Map<String, dynamic>>? _presenceRef;
   Timer? _presenceHeartbeat;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _trackingSettings;
@@ -537,7 +538,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       });
       await _roomReactionSubscription?.cancel();
       if (!mounted) return;
-      _roomReactionSubscription = _roomMessages?.listen(_showLiveReactions, onError: (Object _) {});
+      if (joinedAt != null) {
+        _roomReactionSubscription = _roomRef.collection('reactions')
+            .where('createdAt', isGreaterThanOrEqualTo: joinedAt)
+            .orderBy('createdAt', descending: true).limit(50).snapshots()
+            .listen(_showLiveReactions, onError: (Object _) {});
+      }
       if (widget.roomId != null) {
         final tracking = RoomTrackingService();
         _trackingSession = FirebaseFirestore.instance.collection('roomLocations').doc().id;
@@ -1527,6 +1533,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 seatMembers[rawSeat] = member;
               }
             }
+            final seatColumns = <String, double>{
+              for (var i = 0; i < seatMembers.length; i++)
+                if (seatMembers[i]?['uid'] case final String uid)
+                  uid: visiblePoints[i].dx,
+            };
             return Column(children: [
               Expanded(child: LayoutBuilder(builder: (context, area) {
                 final areaW = area.maxWidth;
@@ -1542,7 +1553,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       child: SizedBox(
                         width: seatWidth,
                         height: seatHeight,
-                        child: _seat(i, seatMembers[i]),
+                        child: _seat(i, seatMembers[i], seatColumns: seatColumns),
                       ),
                     ),
                   if (snapshot.hasError)
@@ -1582,6 +1593,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         .where((member) => (member['displaySeatIndex'] ?? member['seatIndex']) is int)
         .toList();
     if (seated.isEmpty) return const SizedBox.shrink();
+    final seatColumns = <String, double>{
+      for (var i = 0; i < seated.length; i++)
+        seated[i]['uid'] as String:
+            (Directionality.of(context) == TextDirection.rtl ? -i : i).toDouble(),
+    };
     return SizedBox(
       height: 55,
       child: ListView(
@@ -1594,6 +1610,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               child: _seat(
                 (member['displaySeatIndex'] ?? member['seatIndex']) as int,
                 member,
+                seatColumns: seatColumns,
               ),
             ),
         ],
@@ -2027,33 +2044,48 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       if (reaction == null || sender is! String || stamp is! Timestamp) continue;
       final remaining = lifespan - now.difference(stamp.toDate());
       if (remaining <= Duration.zero || remaining > lifespan + const Duration(seconds: 3)) continue;
+      final target = data['targetId'];
+      final partner = reaction.isDoubleKiss && target is String ? target : null;
       final id = change.doc.id;
-      final previous = _reactionsByMember[sender];
-      if (previous != null && (previous.id == id || previous.stamp.compareTo(stamp) > 0)) {
-        continue;
+      for (final uid in [sender, if (partner != null) partner]) {
+        final previous = _reactionsByMember[uid];
+        if (previous != null && (previous.id == id || previous.stamp.compareTo(stamp) > 0)) {
+          continue;
+        }
+        previous?.expiry.cancel();
+        _reactionsByMember[uid] = (
+          id: id,
+          stamp: stamp,
+          sticker: reaction,
+          partner: uid == sender ? partner : sender,
+          isTarget: uid != sender,
+          expiry: Timer(remaining > lifespan ? lifespan : remaining, () {
+            if (mounted && _reactionsByMember[uid]?.id == id) {
+              setState(() => _reactionsByMember.remove(uid));
+            }
+          }),
+        );
+        changed = true;
       }
-      previous?.expiry.cancel();
-      _reactionsByMember[sender] = (
-        id: id,
-        stamp: stamp,
-        sticker: reaction,
-        expiry: Timer(remaining > lifespan ? lifespan : remaining, () {
-          if (mounted && _reactionsByMember[sender]?.id == id) {
-            setState(() => _reactionsByMember.remove(sender));
-          }
-        }),
-      );
-      changed = true;
     }
     if (changed) setState(() {});
   }
 
-  Widget _seat(int index, Map<String, dynamic>? member) {
+  Widget _seat(
+    int index,
+    Map<String, dynamic>? member, {
+    required Map<String, double> seatColumns,
+  }) {
     final occupied = member != null;
     final name = member?['displayName'] as String? ?? '';
     final photoUrl = member?['photoUrl'] as String? ?? '';
     final memberUid = member?['uid'];
     final reaction = _reactionsByMember[memberUid];
+    final myColumn = seatColumns[memberUid];
+    final partnerColumn = seatColumns[reaction?.partner];
+    final facesLeft = myColumn != null && partnerColumn != null && myColumn != partnerColumn
+        ? myColumn > partnerColumn
+        : reaction?.isTarget ?? false;
     final isMe = memberUid != null && memberUid == _currentUser?.uid;
     final speaking = memberUid is String && !_mutedSeats.contains(index) && (!isMe || !_micMuted) &&
         _speaking.containsKey(_rtcUids.putIfAbsent(memberUid, () => AgoraVoiceService.rtcUidFor(memberUid)));
@@ -2070,6 +2102,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         child: LayoutBuilder(builder: (context, box) {
           final d = math.min(box.maxWidth * .76, box.maxHeight - 20)
               .clamp(0.0, 74.0).toDouble();
+          final reactionSize = d * (reaction?.sticker.isDoubleKiss == true ? 1.34 : 1.2);
           final hasPhoto = photoUrl.startsWith('https://') || photoUrl.startsWith('http://');
           return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
             SizedBox(
@@ -2107,20 +2140,26 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   if (reaction != null)
-                    PositionedDirectional(
-                      top: -(d * .22),
+                    Positioned.fill(
                       child: IgnorePointer(
-                        child: TweenAnimationBuilder<double>(
-                          key: ValueKey(reaction.id),
-                          tween: Tween(begin: .6, end: 1),
-                          duration: const Duration(milliseconds: 380),
-                          curve: Curves.easeOutBack,
-                          child: RoomReactionSticker(
-                            reaction: reaction.sticker,
-                            size: d.clamp(27.0, 68.0).toDouble(),
+                        child: OverflowBox(
+                          minWidth: reactionSize,
+                          maxWidth: reactionSize,
+                          minHeight: reactionSize,
+                          maxHeight: reactionSize,
+                          child: TweenAnimationBuilder<double>(
+                            key: ValueKey(reaction.id),
+                            tween: Tween(begin: .7, end: 1),
+                            duration: const Duration(milliseconds: 280),
+                            curve: Curves.easeOutCubic,
+                            child: RoomReactionSticker(
+                              reaction: reaction.sticker,
+                              size: reactionSize,
+                              kissFacesLeft: reaction.partner == null ? null : facesLeft,
+                            ),
+                            builder: (context, scale, child) =>
+                                Transform.scale(scale: scale, child: child),
                           ),
-                          builder: (context, scale, child) =>
-                              Transform.scale(scale: scale, child: child),
                         ),
                       ),
                     ),
@@ -2238,7 +2277,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       );
     }
     final text = data['text'] as String? ?? '';
-    final reaction = RoomReaction.fromMessage(data);
     if (uid is! String || name == null) {
       return Align(
         alignment: Alignment.centerRight,
@@ -2313,9 +2351,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    if (reaction != null)
-                      RoomReactionSticker(reaction: reaction, size: 68)
-                    else if (vipColor != null)
+                    if (vipColor != null)
                       VipChatBubble(level: vip, color: vipColor, text: text)
                     else
                       _messageBubble(text),
@@ -2333,17 +2369,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   Widget _messageBubble(String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
     decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [Color(0xFFFFE2BB), Color(0xFFEFB882)],
-      ),
-      border: Border.all(color: Color(0xFFAC5C37), width: 1.5),
-      borderRadius: BorderRadius.circular(22),
-      boxShadow: const [BoxShadow(color: Color(0x7739160E), blurRadius: 6, offset: Offset(0, 2))],
+      color: const Color(0x9930221E),
+      border: Border.all(color: const Color(0x55FFF0E6)),
+      borderRadius: BorderRadius.circular(17),
     ),
     child: Text(text, textDirection: TextDirection.rtl,
-      style: const TextStyle(color: _darkCopper, fontSize: 16, height: 1.34, fontWeight: FontWeight.w600)),
+      style: const TextStyle(color: Color(0xFFFFF6F0), fontSize: 16, height: 1.34, fontWeight: FontWeight.w600)),
   );
 
   Widget _chatArea() => _hasSharedChat && _roomMessages == null
@@ -2357,7 +2388,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           child: Padding(padding: EdgeInsets.all(12), child: Text('تعذر تحميل دردشة الروم.')),
         );
       }
-      final docs = snapshot.data?.docs ?? const [];
+      final docs = snapshot.data?.docs
+          .where((doc) => doc.data()['kind'] != 'reaction').toList() ?? const [];
       return StreamBuilder<List<int>>(
         stream: _chatVipColors,
         initialData: VipService.defaultColors,
@@ -2430,51 +2462,67 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       shape: const CircleBorder(),
       foregroundColor: color,
-      disabledForegroundColor: const Color(0xFFA47D8B),
-      backgroundColor: highlighted
-          ? const Color(0xFF85214A)
-          : const Color(0xA64D0928),
-      disabledBackgroundColor: const Color(0x663D1026),
-      side: const BorderSide(color: Color(0x5C9E3860)),
+      disabledForegroundColor: const Color(0x99FFF1EB),
+      backgroundColor: highlighted ? const Color(0x44FFF0E4) : const Color(0x12FFFFFF),
+      disabledBackgroundColor: const Color(0x0CFFFFFF),
+      side: const BorderSide(color: Color(0x26FFF0E4)),
     ),
   );
+
+  Widget _chatGlass(Widget child) {
+    const radius = BorderRadius.all(Radius.circular(24));
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            gradient: const LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [Color(0x52473832), Color(0xA6291F1B)],
+            ),
+            border: Border.all(color: const Color(0x79FFF0E6)),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
 
   Widget _roomControls() => ListenableBuilder(
     listenable: messageController,
     builder: (context, _) => Directionality(
       textDirection: TextDirection.rtl,
       child: Padding(
+        key: const ValueKey('room-chat-bar'),
         padding: const EdgeInsets.fromLTRB(8, 3, 8, 6),
-        child: DecoratedBox(
-          key: const ValueKey('room-chat-bar'),
-          decoration: BoxDecoration(
-            gradient: const LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [Color(0xFF780A39), Color(0xFF430A23), Color(0xFF270713)],
-            ),
-            borderRadius: BorderRadius.circular(28),
-            border: Border.all(color: const Color(0xFF9F2855)),
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
-            child: LayoutBuilder(builder: (context, constraints) {
-              final compact = constraints.maxWidth < 350;
-              final buttonWidth = compact ? 34.0 : 42.0;
-              return Row(
+        child: LayoutBuilder(builder: (context, constraints) {
+          final compact = constraints.maxWidth < 350;
+          final buttonWidth = compact ? 32.0 : 40.0;
+          final gap = compact ? 4.0 : 6.0;
+          return Row(
+            textDirection: TextDirection.ltr,
+            children: [
+              _chatGlass(Row(
                 textDirection: TextDirection.ltr,
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   if (widget.onMessages != null) _messagesButton(buttonWidth),
                   _chatBarButton(Icons.card_giftcard_rounded, 'الهدايا', _giftSheet,
-                      width: buttonWidth, color: const Color(0xFFFFA69D)),
+                      width: buttonWidth, color: const Color(0xFFFFB0AD)),
                   _chatBarButton(Icons.menu_rounded, 'خيارات المحادثة', _toolsSheet,
                       width: buttonWidth),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: _roomChatField(compact: compact),
-                    ),
-                  ),
+                ],
+              )),
+              SizedBox(width: gap),
+              Expanded(child: _chatGlass(_roomChatField(compact: compact))),
+              SizedBox(width: gap),
+              _chatGlass(Row(
+                textDirection: TextDirection.ltr,
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   _chatBarButton(Icons.emoji_emotions_outlined, 'الرموز', _emojiSheet,
                       width: buttonWidth),
                   _chatBarButton(
@@ -2492,45 +2540,49 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     width: buttonWidth,
                   ),
                 ],
-              );
-            }),
-          ),
-        ),
+              )),
+            ],
+          );
+        }),
       ),
     ),
   );
 
   Widget _roomChatField({required bool compact}) {
     final hasText = messageController.text.trim().isNotEmpty;
-    return TextField(
-      controller: messageController,
-      focusNode: _messageFocus,
-      maxLength: 500,
-      textInputAction: TextInputAction.send,
-      onSubmitted: (_) => sendMessage(),
-      style: const TextStyle(color: Color(0xFFFFF1EB), fontSize: 15),
-      decoration: InputDecoration(
-        counterText: '',
-        hintText: _hasSharedChat ? 'قل شيئًا…' : 'دردشة محلية…',
-        hintStyle: TextStyle(color: const Color(0xFFEAC9D4), fontSize: compact ? 12 : 14),
-        filled: true,
-        fillColor: const Color(0xFF270712),
-        isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
-        border: const OutlineInputBorder(
-          borderRadius: BorderRadius.all(Radius.circular(24)),
-          borderSide: BorderSide.none,
+    return SizedBox(
+      height: 44,
+      child: TextField(
+        controller: messageController,
+        focusNode: _messageFocus,
+        maxLength: 500,
+        textInputAction: TextInputAction.send,
+        onSubmitted: (_) => sendMessage(),
+        style: const TextStyle(color: Color(0xFFFFF1EB), fontSize: 15),
+        decoration: InputDecoration(
+          counterText: '',
+          hintText: _hasSharedChat ? 'قل شيئًا…' : 'دردشة محلية…',
+          hintStyle: TextStyle(color: const Color(0xDFFFF1EB), fontSize: compact ? 12 : 14),
+          isDense: true,
+          contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          border: const OutlineInputBorder(
+            borderRadius: BorderRadius.all(Radius.circular(24)),
+            borderSide: BorderSide.none,
+          ),
+          suffixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 38),
+          suffixIcon: hasText ? IconButton(
+            tooltip: 'إرسال إلى الروم',
+            onPressed: _sendingRoomMessage || (_hasSharedChat && _roomMessages == null)
+                ? null : sendMessage,
+            icon: const Icon(Icons.send_rounded, size: 17),
+            style: IconButton.styleFrom(
+              foregroundColor: const Color(0xFFFFF7F2),
+              backgroundColor: const Color(0x30FFF8EF),
+              padding: EdgeInsets.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ) : null,
         ),
-        suffixIconConstraints: const BoxConstraints(minWidth: 30, minHeight: 38),
-        suffixIcon: hasText ? IconButton(
-          tooltip: 'إرسال إلى الروم',
-          onPressed: _sendingRoomMessage || (_hasSharedChat && _roomMessages == null)
-              ? null : sendMessage,
-          icon: const Icon(Icons.send_rounded, size: 16),
-          padding: EdgeInsets.zero,
-          constraints: const BoxConstraints.tightFor(width: 30, height: 38),
-          color: const Color(0xFFFFA69D),
-        ) : null,
       ),
     );
   }
@@ -2857,6 +2909,42 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     ),
   );
 
+  Future<String?> _pickKissPartner(String sender) async {
+    final seated = _seatAudioParticipants.where((member) {
+      final seen = member['lastSeenAt'] ?? _seenParticipants[member['uid']];
+      return member['uid'] != sender &&
+          (member['displaySeatIndex'] ?? member['seatIndex']) is int &&
+          seen is Timestamp &&
+          DateTime.now().difference(seen.toDate()).inSeconds < 100;
+    }).toList();
+    if (seated.isEmpty) {
+      _notifyRoom('تحتاج البوسة المزدوجة إلى عضو آخر على المايك.');
+      return null;
+    }
+    if (seated.length == 1) return seated.single['uid'] as String;
+    return showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const ListTile(title: Text('اختر مايك البوسة المزدوجة')),
+              for (final member in seated)
+                ListTile(
+                  leading: RoomMemberAvatar(url: member['photoUrl'] as String?),
+                  title: Text(member['displayName'] as String? ?? 'عضو روقكسا'),
+                  onTap: () => Navigator.pop(sheet, member['uid'] as String),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _emojiSheet() async {
     if (_sendingReaction || _kicked) return;
     final reaction = await showModalBottomSheet<RoomReaction>(
@@ -2872,10 +2960,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       ),
     );
     if (!mounted || reaction == null || _sendingReaction || _kicked) return;
-    if (!_hasSharedChat) {
-      const classic = ['😀', '😂', '😉', '🤩', '😲', '😊', '😘', '😌', '😛', '😢', '😍', '😴'];
-      messageController.text += classic[reaction.sticker];
-      _messageFocus.requestFocus();
+    if (!_hasMicSeat) {
+      _notifyRoom('اجلس على المايك أولاً لإظهار الفيس على مقعدك.');
       return;
     }
     final user = _currentUser;
@@ -2886,12 +2972,17 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
     _sendingReaction = true;
     try {
-      await _roomRef.collection('messages').add({
+      final target = reaction.isDoubleKiss ? await _pickKissPartner(user.uid) : null;
+      if (!mounted || _kicked || !_hasMicSeat || (reaction.isDoubleKiss && target == null)) {
+        return;
+      }
+      await _roomRef.collection('reactions').add({
         'kind': 'reaction',
         'senderId': user.uid,
         'senderName': name,
         'reactionPack': reaction.pack,
         'reactionSticker': reaction.sticker,
+        if (target != null) 'targetId': target,
         'createdAt': FieldValue.serverTimestamp(),
       });
     } catch (_) {

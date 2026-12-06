@@ -1123,12 +1123,30 @@ service cloud.firestore {
           && request.resource.data.createdAt == request.time;
       }
 
+      function activeChatRoom() {
+        return exists(/databases/$(database)/documents/rooms/$(roomId))
+          && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true
+          && canReadRoom(roomId) && notKicked();
+      }
+
+      function validRoomReaction() {
+        return activeChatRoom()
+          && request.resource.data.keys().hasOnly([
+            'kind', 'senderId', 'senderName', 'reactionPack', 'reactionSticker', 'targetId', 'createdAt'
+          ])
+          && request.resource.data.kind == 'reaction'
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName ==
+            get(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid)).data.displayName
+          && request.resource.data.reactionPack is int
+          && request.resource.data.reactionPack in [1, 2, 3, 4]
+          && request.resource.data.reactionSticker is int
+          && request.resource.data.reactionSticker >= 0
+          && request.resource.data.createdAt == request.time
+          && canSendReactionPack(request.resource.data.reactionPack);
+      }
+
       match /messages/{messageId} {
-        function activeChatRoom() {
-          return exists(/databases/$(database)/documents/rooms/$(roomId))
-            && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true
-            && canReadRoom(roomId) && notKicked();
-        }
         function entryPresence() {
           return getAfter(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid)).data;
         }
@@ -1140,20 +1158,9 @@ service cloud.firestore {
           && entryPresence().entryId == messageId
           && entryPresence().joinedAt == request.time
           && request.resource.data.createdAt == request.time;
-        allow create: if activeChatRoom()
-          && request.resource.data.keys().hasOnly([
-            'kind', 'senderId', 'senderName', 'reactionPack', 'reactionSticker', 'createdAt'
-          ])
-          && request.resource.data.kind == 'reaction'
-          && request.resource.data.senderId == request.auth.uid
-          && request.resource.data.senderName ==
-            get(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid)).data.displayName
-          && request.resource.data.reactionPack is int
-          && request.resource.data.reactionPack in [1, 2, 3, 4]
-          && request.resource.data.reactionSticker is int
-          && request.resource.data.reactionSticker >= 0 && request.resource.data.reactionSticker < 12
-          && request.resource.data.createdAt == request.time
-          && canSendReactionPack(request.resource.data.reactionPack);
+        allow create: if validRoomReaction()
+          && request.resource.data.reactionSticker < 12
+          && !('targetId' in request.resource.data);
         allow read: if activeChatRoom();
         allow create: if activeChatRoom()
           && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])
@@ -1164,6 +1171,25 @@ service cloud.firestore {
           && request.resource.data.text is string
           && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 500
           && request.resource.data.createdAt == request.time;
+      }
+
+      match /reactions/{reactionId} {
+        function seated(uid) {
+          let participant = /databases/$(database)/documents/rooms/$(roomId)/participants/$(uid);
+          return get(participant).data.get('seatIndex', null) is int
+            && get(participant).data.lastSeenAt > request.time - duration.value(100, 's');
+        }
+
+        function validKissPartner() {
+          let target = request.resource.data.get('targetId', null);
+          return target is string && target != request.auth.uid && seated(target);
+        }
+
+        allow read: if activeChatRoom();
+        allow create: if validRoomReaction() && seated(request.auth.uid)
+          && ((request.resource.data.reactionSticker < 12 && !('targetId' in request.resource.data))
+            || (request.resource.data.reactionPack == 1
+              && request.resource.data.reactionSticker == 12 && validKissPartner()));
       }
 
       match /{gameCollection}/{gameId} {
