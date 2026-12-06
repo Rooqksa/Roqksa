@@ -50,6 +50,18 @@ after(async () => {
   await testEnv.cleanup();
 });
 
+test('an unconfigured store defaults to free and validates the default package quantities', async () => {
+  const uid = 'starter-free-store-member';
+  const db = testEnv.authenticatedContext(uid).firestore();
+  const draft = {
+    uid, packageIndex: 6, coins: 100000, priceHalalas: 0, reference: '',
+    purchaseMode: 'free', status: 'approved', createdAt: serverTimestamp(),
+  };
+  await assertFails(setDoc(doc(db, 'coinTopUpOrders/default-pack-wrong'), {...draft, coins: 100001}));
+  await assertSucceeds(setDoc(doc(db, 'coinTopUpOrders/default-pack'), draft));
+  assert.equal((await getDoc(doc(db, 'vipChargingProgress', uid))).exists(), false);
+});
+
 test('users can create only their own profile with the allowed fields', async () => {
   const db = testEnv.authenticatedContext('alice').firestore();
   await assertSucceeds(setDoc(doc(db, 'users/alice'), {
@@ -1950,6 +1962,8 @@ test('only the owner can review top-ups and approved credits are immutable', asy
   const nameEffects = Array.from({length: 17}, (_, i) => 'effect:' + (i + 1));
   const vipConfig = {thresholds, nameEffects};
 
+  await assertSucceeds(setDoc(doc(owner, 'appConfig/coinPurchaseMode'), {mode: 'paid'}));
+
   await assertSucceeds(setDoc(profile(member), {uid, giftsCount: 0, postsCount: 0}));
   await assertFails(setDoc(config(member), vipConfig));
   await assertFails(setDoc(config(owner), {...vipConfig, thresholds: [...thresholds].reverse()}));
@@ -2273,7 +2287,7 @@ test('approval and rejection of top-ups cannot be interchanged by app staff', as
   });
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await setDoc(doc(context.firestore(), order.path), {
-      uid: member, coins: 500, status: 'pending', createdAt: serverTimestamp(),
+      uid: member, coins: 500, priceHalalas: 1000, status: 'pending', createdAt: serverTimestamp(),
     });
   });
   const approve = (total) => {
@@ -2292,6 +2306,52 @@ test('approval and rejection of top-ups cannot be interchanged by app staff', as
   await assertFails(approve(501));
   await assertSucceeds(approve(500));
   await assertFails(approve(1000));
+});
+
+test('free store credits only the published package and can never move VIP', async () => {
+  const uid = 'free-store-member';
+  const member = testEnv.authenticatedContext(uid).firestore();
+  const owner = testEnv.authenticatedContext('free-store-owner', {roqksaOwner: true}).firestore();
+  const mode = (db) => doc(db, 'appConfig/coinPurchaseMode');
+  const order = (db, id) => doc(db, 'coinTopUpOrders', id);
+  const progress = (db) => doc(db, 'vipChargingProgress', uid);
+  const draft = {
+    uid, packageIndex: 0, coins: 500, priceHalalas: 0, reference: '',
+    purchaseMode: 'free', status: 'approved', createdAt: serverTimestamp(),
+  };
+  const paid = {...draft, purchaseMode: 'paid', priceHalalas: 1001, status: 'pending'};
+  await assertSucceeds(setDoc(doc(owner, 'appConfig/coinStore'), {
+    packages: Array.from({length: 7}, (_, i) => ({coins: 500 * (i + 1), priceHalalas: 1001})),
+    offer: {enabled: false, title: 'Standard', packageIndex: -1, discount: 10, startsAt: null, endsAt: null},
+    updatedAt: serverTimestamp(),
+  }));
+  await assertFails(setDoc(mode(member), {mode: 'free'}));
+  await assertFails(setDoc(mode(owner), {mode: 'other'}));
+  await assertSucceeds(setDoc(mode(owner), {mode: 'free'}));
+  await assertFails(setDoc(order(member, 'free-unpublished-amount'), {...draft, coins: 501}));
+  await assertFails(setDoc(order(member, 'free-for-another'), {...draft, uid: 'another'}));
+  await assertFails(setDoc(order(member, 'free-fake-vip'), {...draft, vipCounted: true}));
+  await assertFails(setDoc(order(member, 'free-fake-payment'), {...draft, priceHalalas: 1}));
+  await assertSucceeds(setDoc(order(member, 'free-valid'), draft));
+  await assertFails(setDoc(order(member, 'paid-when-free'), paid));
+
+  function creditFree() {
+    const batch = writeBatch(owner);
+    batch.update(order(owner, 'free-valid'), {vipCounted: true});
+    batch.set(progress(owner), {total: 500, orderId: 'free-valid'});
+    return batch.commit();
+  }
+  await assertFails(creditFree());
+  await assertSucceeds(setDoc(mode(owner), {mode: 'paid'}));
+  await assertFails(setDoc(order(member, 'free-when-paid'), draft));
+  await assertFails(creditFree());
+  await assertSucceeds(setDoc(order(member, 'paid-real-pending'), paid));
+  await assertSucceeds(setDoc(mode(owner), {mode: 'free'}));
+  const paused = writeBatch(owner);
+  paused.update(order(owner, 'paid-real-pending'), {status: 'approved', vipCounted: true, reviewedAt: serverTimestamp()});
+  paused.set(progress(owner), {total: 500, orderId: 'paid-real-pending'});
+  await assertFails(paused.commit());
+  assert.equal((await getDoc(progress(member))).exists(), false);
 });
 
 test('staff room promotion, chat limits and room closure are separately authorized', async () => {

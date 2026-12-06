@@ -95,7 +95,7 @@ class _ChargingEditorState extends State<_ChargingEditor> {
       await _service.saveConfig(VipChargingConfig(thresholds, _effects.toList()));
       saved = true;
       await _service.syncApprovedOrders();
-      if (mounted) _notice('حُفظت الألوان والحدود وحُسبت الشحنات السابقة.');
+      if (mounted) _notice('حُفظت الألوان والحدود. تُحتسب الشحنات عند تفعيل الوضع المدفوع.');
     } catch (_) {
       if (mounted) _notice(saved
           ? 'حُفظت الإعدادات. اضغط حفظ مرة أخرى لاستكمال احتساب الشحنات السابقة.'

@@ -26,6 +26,7 @@ class CoinTopUpOrder {
   final String reference;
   final String status;
   final DateTime? createdAt;
+  bool get isFree => priceHalalas == 0;
 }
 
 class CoinTopUpService {
@@ -71,6 +72,23 @@ class CoinTopUpService {
       'priceHalalas': priceHalalas,
       'reference': reference.trim(),
       'status': 'pending',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Future<void> claimFree({
+    required String uid,
+    required int index,
+    required int coins,
+  }) async {
+    await _orders.add({
+      'uid': uid,
+      'packageIndex': index,
+      'coins': coins,
+      'priceHalalas': 0,
+      'reference': '',
+      'status': 'approved',
+      'purchaseMode': 'free',
       'createdAt': FieldValue.serverTimestamp(),
     });
   }
