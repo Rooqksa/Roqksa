@@ -1481,15 +1481,15 @@ service cloud.firestore {
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['joinedAt', 'entryId'])
             || validEntry(participantUid))
           && (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['displaySeatIndex'])
-            || (!('displaySeatIndex' in request.resource.data) && validEntry(participantUid))
             || (request.resource.data.get('seatIndex', null) == null
               && !('displaySeatIndex' in request.resource.data))
+            || (!('displaySeatIndex' in request.resource.data) && validEntry(participantUid))
             || (request.resource.data.seatIndex is int
               && validSeatMove(request.resource.data.displaySeatIndex)
               && getAfter(seatClaim(request.resource.data.displaySeatIndex)).data.uid == request.auth.uid))
           && (
             !request.resource.data.diff(resource.data).affectedKeys().hasAny(['seatIndex'])
-            || request.resource.data.seatIndex == null
+            || request.resource.data.get('seatIndex', null) == null
             || !exists(/databases/$(database)/documents/rooms/$(roomId))
             || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
             || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats)
