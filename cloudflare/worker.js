@@ -577,10 +577,7 @@ export default { async fetch(request,env) {
   try {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
     if(!m) return reply({error:"يجب تسجيل الدخول أولاً."},401,origin);
-    const user=await verify(m[1]);
-    const ban = await firestoreDocument(`accountBans/${encodeURIComponent(user.sub)}`, m[1]);
-    if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
-    const body=await request.json();
+    const user=await verify(m[1]), body=await request.json();
     const path = new URL(request.url).pathname;
     if (path.startsWith('/farm-wheel/')) {
       const isOwner = user.roqksaOwner === true && user.sub === env.ROQKSA_OWNER_UID;

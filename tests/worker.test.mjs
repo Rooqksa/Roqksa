@@ -171,11 +171,6 @@ test('signed-in members without profile documents get a stable public ID', async
     if (url === 'https://oauth2.googleapis.com/token') {
       return Response.json({ access_token: 'test-firestore-token' });
     }
-    if (url.endsWith('/accountBans/legacy-member')) {
-      assert.equal(options.headers.authorization, 'Bearer ' + token);
-      const ban = documents.get('accountBans/legacy-member');
-      return ban ? Response.json(ban) : new Response(null, { status: 404 });
-    }
 
     assert.equal(options.headers.authorization, 'Bearer test-firestore-token');
     if (url.endsWith('/documents:commit')) {
@@ -222,10 +217,6 @@ test('signed-in members without profile documents get a stable public ID', async
     assert.deepEqual(await retry.json(), { memberId });
   }
   assert.equal(fetchMock.mock.calls.filter(({ arguments: [url] }) => url.endsWith(':commit')).length, 1);
-  documents.set('accountBans/legacy-member', { fields: {} });
-  const banned = await ensure();
-  assert.equal(banned.status, 403);
-  assert.deepEqual(await banned.json(), { error: 'هذا الحساب موقوف من روقكسا.' });
 });
 
 test('friend request lists use the authenticated member and optionally include history', async (t) => {
@@ -260,10 +251,6 @@ test('friend request lists use the authenticated member and optionally include h
     }
     if (url === 'https://oauth2.googleapis.com/token') {
       return Response.json({ access_token: 'friend-list-firestore-token' });
-    }
-    if (url.endsWith('/accountBans/member')) {
-      assert.equal(options.headers.authorization, 'Bearer ' + token);
-      return new Response(null, { status: 404 });
     }
     assert.match(url, /\/documents:runQuery$/);
     assert.equal(options.headers.authorization, 'Bearer friend-list-firestore-token');

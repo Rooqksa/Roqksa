@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_selector/file_selector.dart';
@@ -345,7 +347,7 @@ class _ReportDetailState extends State<_ReportDetail> {
                 Image.memory(
                   photo.bytes,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) =>
+                  errorBuilder: (_, __, ___) =>
                       const Text('الصورة غير قابلة للعرض.'),
                 ),
               if (data['audio'] == true) ...[
