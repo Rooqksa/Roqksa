@@ -474,6 +474,23 @@ service cloud.firestore {
       return !exists(config) || get(config).data.visible == true;
     }
 
+    match /appConfig/roomReactions {
+      allow get: if signedIn();
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['freePacks'])
+        && request.resource.data.freePacks is list
+        && request.resource.data.freePacks.size() <= 4
+        && request.resource.data.freePacks.hasOnly([1, 2, 3, 4]);
+    }
+
+    function canSendReactionPack(pack) {
+      let config = /databases/$(database)/documents/appConfig/roomReactions;
+      let subscription = /databases/$(database)/documents/roomAppearanceSubscriptions/$(request.auth.uid);
+      let free = exists(config) ? get(config).data.freePacks : [1];
+      return pack in free || (exists(subscription)
+        && get(subscription).data.activatedAt + duration.value(30, 'd') > request.time);
+    }
+
     match /appConfig/roomAppearances {
       allow get: if signedIn();
       allow create, update: if isAppOwner()
@@ -1123,6 +1140,20 @@ service cloud.firestore {
           && entryPresence().entryId == messageId
           && entryPresence().joinedAt == request.time
           && request.resource.data.createdAt == request.time;
+        allow create: if activeChatRoom()
+          && request.resource.data.keys().hasOnly([
+            'kind', 'senderId', 'senderName', 'reactionPack', 'reactionSticker', 'createdAt'
+          ])
+          && request.resource.data.kind == 'reaction'
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderName ==
+            get(/databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid)).data.displayName
+          && request.resource.data.reactionPack is int
+          && request.resource.data.reactionPack in [1, 2, 3, 4]
+          && request.resource.data.reactionSticker is int
+          && request.resource.data.reactionSticker >= 0 && request.resource.data.reactionSticker < 12
+          && request.resource.data.createdAt == request.time
+          && canSendReactionPack(request.resource.data.reactionPack);
         allow read: if activeChatRoom();
         allow create: if activeChatRoom()
           && request.resource.data.keys().hasOnly(['senderId', 'senderName', 'text', 'createdAt'])

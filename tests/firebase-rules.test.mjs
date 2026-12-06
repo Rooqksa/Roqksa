@@ -2031,3 +2031,48 @@ test('only the owner can review top-ups and approved credits are immutable', asy
   assert.equal(data.status, 'approved');
   assert.equal(data.coins, 500);
 });
+
+test('reaction packs follow the owner free list and active room subscriptions', async () => {
+  const uid = 'sticker-user';
+  const user = testEnv.authenticatedContext(uid).firestore();
+  const owner = testEnv.authenticatedContext('sticker-owner', {roqksaOwner: true}).firestore();
+  const room = 'rooms/sticker-room';
+  const setting = (db) => doc(db, 'appConfig', 'roomReactions');
+  const plan = (db) => doc(db, 'roomAppearanceSubscriptions', uid);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, room), {hostId: 'sticker-owner', visibility: 'public', active: true});
+    await setDoc(doc(db, room, 'participants', uid), {uid, displayName: 'Sticker user'});
+  });
+
+  let count = 0;
+  const send = (reactionPack, extra = {}) =>
+    setDoc(doc(user, room, 'messages', 'sticker-' + ++count), {
+      kind: 'reaction',
+      senderId: uid,
+      senderName: 'Sticker user',
+      reactionPack,
+      reactionSticker: 0,
+      createdAt: serverTimestamp(),
+      ...extra,
+    });
+
+  await assertSucceeds(send(1));
+  await assertFails(send(2));
+  await assertFails(setDoc(setting(user), {freePacks: [1, 2]}));
+  await assertFails(setDoc(setting(owner), {freePacks: [1, 5]}));
+  await assertSucceeds(setDoc(setting(owner), {freePacks: [3]}));
+  await assertSucceeds(send(3));
+  await assertFails(send(1));
+  await assertFails(send(3, {reactionSticker: 12}));
+  await assertFails(send(3, {senderId: 'sticker-owner'}));
+
+  await assertSucceeds(setDoc(plan(owner), {activatedAt: serverTimestamp()}));
+  await assertSucceeds(send(4));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(plan(context.firestore()), {
+      activatedAt: Timestamp.fromMillis(Date.now() - 31 * 24 * 60 * 60 * 1000),
+    });
+  });
+  await assertFails(send(4));
+});

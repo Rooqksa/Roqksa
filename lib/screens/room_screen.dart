@@ -24,6 +24,8 @@ import '../widgets/room_gift_ranking.dart';
 import '../services/room_moderation_service.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/room_seat_actions.dart';
+import '../widgets/room_reaction_picker.dart';
+import '../services/room_reaction_service.dart';
 import '../widgets/member_name.dart';
 import '../widgets/vip_color.dart';
 import '../widgets/vip_chat_style.dart';
@@ -162,6 +164,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   final _localMessages = <String>[];
   String? _presenceName;
   bool _sendingRoomMessage = false;
+  bool _sendingReaction = false;
+  late final _reactionFreePacks = _inboxUid == null ? null
+      : const RoomReactionService().watchFreePacks();
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _roomReactionSubscription;
+  final _reactionsByMember = <String, ({String id, Timestamp stamp, RoomReaction sticker, Timer expiry})>{};
   DocumentReference<Map<String, dynamic>>? _presenceRef;
   Timer? _presenceHeartbeat;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _trackingSettings;
@@ -528,6 +535,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               .orderBy('createdAt', descending: true).limit(50).snapshots();
         }
       });
+      await _roomReactionSubscription?.cancel();
+      if (!mounted) return;
+      _roomReactionSubscription = _roomMessages?.listen(_showLiveReactions, onError: (Object _) {});
       if (widget.roomId != null) {
         final tracking = RoomTrackingService();
         _trackingSession = FirebaseFirestore.instance.collection('roomLocations').doc().id;
@@ -560,6 +570,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _voiceRecoveryTimer?.cancel();
+    _roomReactionSubscription?.cancel();
+    for (final reaction in _reactionsByMember.values) {
+      reaction.expiry.cancel();
+    }
     _voiceService.onAudioInterrupted = null;
     _presenceHeartbeat?.cancel();
     _clearSpeech();
@@ -1998,11 +2012,48 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     ));
   }
 
+  void _showLiveReactions(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    if (!mounted) return;
+    const lifespan = Duration(milliseconds: 2600);
+    final now = DateTime.now();
+    var changed = false;
+    for (final change in snapshot.docChanges) {
+      if (change.type == DocumentChangeType.removed) continue;
+      final data = change.doc.data();
+      if (data == null) continue;
+      final reaction = RoomReaction.fromMessage(data);
+      final sender = data['senderId'];
+      final stamp = data['createdAt'];
+      if (reaction == null || sender is! String || stamp is! Timestamp) continue;
+      final remaining = lifespan - now.difference(stamp.toDate());
+      if (remaining <= Duration.zero || remaining > lifespan + const Duration(seconds: 3)) continue;
+      final id = change.doc.id;
+      final previous = _reactionsByMember[sender];
+      if (previous != null && (previous.id == id || previous.stamp.compareTo(stamp) > 0)) {
+        continue;
+      }
+      previous?.expiry.cancel();
+      _reactionsByMember[sender] = (
+        id: id,
+        stamp: stamp,
+        sticker: reaction,
+        expiry: Timer(remaining > lifespan ? lifespan : remaining, () {
+          if (mounted && _reactionsByMember[sender]?.id == id) {
+            setState(() => _reactionsByMember.remove(sender));
+          }
+        }),
+      );
+      changed = true;
+    }
+    if (changed) setState(() {});
+  }
+
   Widget _seat(int index, Map<String, dynamic>? member) {
     final occupied = member != null;
     final name = member?['displayName'] as String? ?? '';
     final photoUrl = member?['photoUrl'] as String? ?? '';
     final memberUid = member?['uid'];
+    final reaction = _reactionsByMember[memberUid];
     final isMe = memberUid != null && memberUid == _currentUser?.uid;
     final speaking = memberUid is String && !_mutedSeats.contains(index) && (!isMe || !_micMuted) &&
         _speaking.containsKey(_rtcUids.putIfAbsent(memberUid, () => AgoraVoiceService.rtcUidFor(memberUid)));
@@ -2024,6 +2075,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             SizedBox(
               width: box.maxWidth,
               child: Stack(
+                clipBehavior: Clip.none,
                 alignment: Alignment.bottomCenter,
                 children: [
                   _styledMicSeat(
@@ -2054,6 +2106,24 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
+                  if (reaction != null)
+                    PositionedDirectional(
+                      top: -(d * .22),
+                      child: IgnorePointer(
+                        child: TweenAnimationBuilder<double>(
+                          key: ValueKey(reaction.id),
+                          tween: Tween(begin: .6, end: 1),
+                          duration: const Duration(milliseconds: 380),
+                          curve: Curves.easeOutBack,
+                          child: RoomReactionSticker(
+                            reaction: reaction.sticker,
+                            size: d.clamp(27.0, 68.0).toDouble(),
+                          ),
+                          builder: (context, scale, child) =>
+                              Transform.scale(scale: scale, child: child),
+                        ),
+                      ),
+                    ),
                   if (speaking)
                     const PositionedDirectional(
                       top: 0, end: 0,
@@ -2168,6 +2238,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       );
     }
     final text = data['text'] as String? ?? '';
+    final reaction = RoomReaction.fromMessage(data);
     if (uid is! String || name == null) {
       return Align(
         alignment: Alignment.centerRight,
@@ -2242,7 +2313,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    if (vipColor != null)
+                    if (reaction != null)
+                      RoomReactionSticker(reaction: reaction, size: 68)
+                    else if (vipColor != null)
                       VipChatBubble(level: vip, color: vipColor, text: text)
                     else
                       _messageBubble(text),
@@ -2784,11 +2857,49 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     ),
   );
 
-  void _emojiSheet() => showModalBottomSheet<void>(context: context, backgroundColor: const Color(0xFF073A48),
-    builder: (ctx) => SafeArea(child: Padding(padding: const EdgeInsets.all(18), child: Wrap(
-      spacing: 12, runSpacing: 12, children: ['😀','😂','😍','🥰','😎','👏','👍','❤️','🔥','🌹','🙏','🥳'].map((e) =>
-        TextButton(onPressed: () { messageController.text += e; Navigator.pop(ctx); _messageFocus.requestFocus(); },
-          child: Text(e, style: const TextStyle(fontSize: 28)))).toList()))));
+  Future<void> _emojiSheet() async {
+    if (_sendingReaction || _kicked) return;
+    final reaction = await showModalBottomSheet<RoomReaction>(
+      context: context,
+      backgroundColor: const Color(0xFF101929),
+      isScrollControlled: true,
+      showDragHandle: true,
+      useSafeArea: true,
+      constraints: const BoxConstraints(maxWidth: 420),
+      builder: (_) => RoomReactionPicker(
+        freePacks: _reactionFreePacks,
+        subscription: _appearanceSubscription,
+      ),
+    );
+    if (!mounted || reaction == null || _sendingReaction || _kicked) return;
+    if (!_hasSharedChat) {
+      const classic = ['😀', '😂', '😉', '🤩', '😲', '😊', '😘', '😌', '😛', '😢', '😍', '😴'];
+      messageController.text += classic[reaction.sticker];
+      _messageFocus.requestFocus();
+      return;
+    }
+    final user = _currentUser;
+    final name = _presenceName;
+    if (user == null || name == null || _roomMessages == null) {
+      _notifyRoom('تعذّر إرسال الفيس. انتظر اتصال الروم ثم حاول مرة أخرى.');
+      return;
+    }
+    _sendingReaction = true;
+    try {
+      await _roomRef.collection('messages').add({
+        'kind': 'reaction',
+        'senderId': user.uid,
+        'senderName': name,
+        'reactionPack': reaction.pack,
+        'reactionSticker': reaction.sticker,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      if (mounted) _notifyRoom('تعذّر إرسال الفيس. تحقق من الباقة والاتصال.');
+    } finally {
+      _sendingReaction = false;
+    }
+  }
 
   Future<void> _showRoomSettings() async {
     if (_roomData?['hostId'] != _currentUser?.uid) return;
