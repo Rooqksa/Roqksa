@@ -81,7 +81,7 @@ service cloud.firestore {
         let changes = next.diff(previous).affectedKeys();
         return changes.hasOnly(['vipLevel', 'vipFrameEquipped'])
           && validVipLevel(next.vipLevel)
-          && (next.vipLevel == 0
+          && (next.vipLevel == 0 && previous.get('chargeVipLevel', 0) == 0
             ? next.vipFrameEquipped == false
             : !changes.hasAny(['vipFrameEquipped']));
       }

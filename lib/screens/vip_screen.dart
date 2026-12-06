@@ -11,6 +11,7 @@ import '../widgets/member_name.dart';
 import '../widgets/member_name_color_picker.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/vip_color.dart';
+import '../widgets/vip_chat_style.dart';
 import 'vip_charging_admin_screen.dart';
 
 const _vip = VipService();
@@ -279,13 +280,15 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircleAvatar(
-                    radius: 25,
-                    backgroundColor: color,
-                    child: const Icon(Icons.workspace_premium_outlined),
+                  VipChatAvatarFrame(
+                    level: level,
+                    color: color,
+                    child: const RoomMemberAvatar(radius: 25),
                   ),
                   const SizedBox(height: 8),
                   VipRankBadge(level: level, color: color),
+                  const SizedBox(height: 8),
+                  VipChatBubble(level: level, color: color, text: 'معاينة فقاعة الدردشة'),
                   const Text('درجة اللون'),
                   Slider(
                     activeColor: color,
@@ -317,7 +320,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
       ),
     );
     if (mounted && result != null) {
-      await _run(() => _vip.setColor(level, result.toARGB32() & 0xFFFFFF), 'تم حفظ لون شارة وإطار VIP.');
+      await _run(() => _vip.setColor(level, result.toARGB32() & 0xFFFFFF), 'تم حفظ لون الشارة والإطار وفقاعة الدردشة.');
     }
   }
 
@@ -403,7 +406,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text('ألوان VIP في الدردشة والإطارات',
+                const Text('ألوان الشارات والإطارات وفقاعات الدردشة',
                     style: TextStyle(fontWeight: FontWeight.bold)),
                 const SizedBox(height: 6),
                 const Text('اضغط شارة المستوى لتغيير لونها.'),

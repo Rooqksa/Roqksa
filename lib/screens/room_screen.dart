@@ -25,6 +25,7 @@ import '../services/room_moderation_service.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/member_name.dart';
 import '../widgets/vip_color.dart';
+import '../widgets/vip_chat_style.dart';
 import '../services/vip_service.dart';
 import '../services/vip_charging_service.dart';
 import '../services/tribe_service.dart';
@@ -1846,10 +1847,12 @@ class _RoomScreenState extends State<RoomScreen> {
           final profile = profileSnapshot.data;
           final photo = profile?['photoUrl'] as String?;
           final vip = VipService.levelOf(profile);
-          final charged = VipService.chargedLevelOf(profile);
-          final levelEffect = charged == vip ? charging?.effectFor(charged) : null;
-          final nameColor = levelEffect ?? MemberName.appearanceOf(profile);
+          final vipColor = vip > 0 ? Color(0xFF000000 | vipColors[vip - 1]) : null;
+          final nameColor = MemberName.assignedEffect(profile)
+              ?? charging?.effectFor(vip)
+              ?? MemberName.appearanceOf(profile);
           final tribe = tribeSnapshot.data;
+          final avatar = RoomMemberAvatar(radius: 17, url: photo);
           return Directionality(
           textDirection: TextDirection.rtl,
           child: Padding(
@@ -1860,16 +1863,18 @@ class _RoomScreenState extends State<RoomScreen> {
                 InkWell(
                   onTap: () => _openRoomMember(uid, name, photo),
                   customBorder: const CircleBorder(),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: _copper, width: 1.5),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(1.5),
-                      child: RoomMemberAvatar(radius: 17, url: photo),
-                    ),
-                  ),
+                  child: vipColor != null && VipService.wearsFrame(profile)
+                      ? VipChatAvatarFrame(level: vip, color: vipColor, child: avatar)
+                      : DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(color: _copper, width: 1.5),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(1.5),
+                            child: avatar,
+                          ),
+                        ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(child: Column(
@@ -1888,11 +1893,8 @@ class _RoomScreenState extends State<RoomScreen> {
                             shadows: [Shadow(blurRadius: 5, color: _darkCopper)],
                           ),
                         ),
-                        if (vip > 0)
-                          VipRankBadge(
-                            level: vip,
-                            color: Color(0xFF000000 | vipColors[vip - 1]),
-                          ),
+                        if (vipColor != null)
+                          VipRankBadge(level: vip, color: vipColor),
                         if (tribe != null)
                           TribeBadge(
                             tribe: tribe,
@@ -1903,7 +1905,10 @@ class _RoomScreenState extends State<RoomScreen> {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    _messageBubble(text),
+                    if (vipColor != null)
+                      VipChatBubble(level: vip, color: vipColor, text: text)
+                    else
+                      _messageBubble(text),
                   ],
                 )),
               ],

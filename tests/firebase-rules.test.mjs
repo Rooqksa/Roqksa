@@ -1959,6 +1959,10 @@ test('only the owner can review top-ups and approved credits are immutable', asy
   assert.equal((await getDoc(progress(member))).data().total, 500);
   assert.equal((await getDoc(profile(stranger))).data().chargeVipLevel, 2);
   await assertSucceeds(updateDoc(profile(member), {vipFrameEquipped: true}));
+  await assertSucceeds(updateDoc(profile(owner), {vipLevel: 4}));
+  await assertFails(updateDoc(profile(owner), {vipLevel: 0, vipFrameEquipped: false}));
+  await assertSucceeds(updateDoc(profile(owner), {vipLevel: 0}));
+  assert.equal((await getDoc(profile(member))).data().vipFrameEquipped, true);
 
   const historicId = 'historic-approved';
   await testEnv.withSecurityRulesDisabled(async (context) => {
