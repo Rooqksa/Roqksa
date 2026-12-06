@@ -34,3 +34,36 @@ class _VipColorState extends State<VipColor> {
     ),
   );
 }
+
+class VipRankBadge extends StatelessWidget {
+  const VipRankBadge({super.key, required this.level, required this.color});
+
+  final int level;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = ThemeData.estimateBrightnessForColor(color) == Brightness.dark;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: dark ? Colors.white38 : Colors.black38,
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        child: Text(
+          'VIP $level',
+          textDirection: TextDirection.ltr,
+          style: TextStyle(
+            color: dark ? Colors.white : Colors.black,
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ),
+    );
+  }
+}

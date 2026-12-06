@@ -1884,6 +1884,10 @@ test('VIP grants and colors are owner-controlled and only a member can wear thei
   await assertSucceeds(setDoc(color(owner, 3), {rgb: 0xffddaa}));
   assert.equal((await assertSucceeds(getDoc(color(member, 3)))).data().rgb, 0xffddaa);
   await assertFails(getDoc(color(guest, 3)));
+  await assertFails(getDocs(collection(guest, 'vipColors')));
+  const palette = await assertSucceeds(getDocs(collection(member, 'vipColors')));
+  assert.equal(palette.docs.find((entry) => entry.id === '3').data().rgb, 0xffddaa);
+
 });
 
 
@@ -1894,6 +1898,19 @@ test('only the owner can review top-ups and approved credits are immutable', asy
   const stranger = testEnv.authenticatedContext('top-up-stranger').firestore();
   const settings = (db) => doc(db, 'appConfig', 'coinTopUp');
   const order = (db, id = 'valid-order') => doc(db, 'coinTopUpOrders', id);
+  const profile = (db) => doc(db, 'publicProfiles', uid);
+  const progress = (db) => doc(db, 'vipChargingProgress', uid);
+  const config = (db) => doc(db, 'appConfig', 'vipCharging');
+  const thresholds = Array.from({length: 17}, (_, i) => (i + 1) * 200);
+  const nameEffects = Array.from({length: 17}, (_, i) => 'effect:' + (i + 1));
+  const vipConfig = {thresholds, nameEffects};
+
+  await assertSucceeds(setDoc(profile(member), {uid, giftsCount: 0, postsCount: 0}));
+  await assertFails(setDoc(config(member), vipConfig));
+  await assertFails(setDoc(config(owner), {...vipConfig, thresholds: [...thresholds].reverse()}));
+  await assertFails(setDoc(config(owner), {...vipConfig, nameEffects: ['owner', ...nameEffects.slice(1)]}));
+  await assertSucceeds(setDoc(config(owner), vipConfig));
+  await assertFails(updateDoc(profile(member), {chargeVipLevel: 17}));
 
   await assertFails(setDoc(settings(member), {instructions: 'unauthorized'}));
   await assertSucceeds(setDoc(settings(owner), {instructions: 'Contact the owner.'}));
@@ -1922,8 +1939,44 @@ test('only the owner can review top-ups and approved credits are immutable', asy
   const approval = {status: 'approved', reviewedAt: serverTimestamp()};
   await assertFails(updateDoc(order(member), approval));
   await assertFails(updateDoc(order(owner), {...approval, coins: 800}));
-  await assertSucceeds(updateDoc(order(owner), approval));
+  await assertFails(updateDoc(order(owner), {...approval, vipCounted: true}));
+
+  function approveWithProgress(total, level) {
+    const batch = writeBatch(owner);
+    batch.update(order(owner), {...approval, vipCounted: true});
+    batch.set(progress(owner), {total, orderId: 'valid-order'});
+    if (level != null) batch.update(profile(owner), {chargeVipLevel: level});
+    return batch.commit();
+  }
+
+  await assertFails(approveWithProgress(700, 3));
+  await assertFails(approveWithProgress(500, null));
+  await assertFails(approveWithProgress(500, 1));
+  await assertSucceeds(approveWithProgress(500, 2));
+  await assertFails(approveWithProgress(1000, 5));
   await assertFails(updateDoc(order(owner), {status: 'rejected', reviewedAt: serverTimestamp()}));
+  await assertFails(getDoc(progress(stranger)));
+  assert.equal((await getDoc(progress(member))).data().total, 500);
+  assert.equal((await getDoc(profile(stranger))).data().chargeVipLevel, 2);
+  await assertSucceeds(updateDoc(profile(member), {vipFrameEquipped: true}));
+
+  const historicId = 'historic-approved';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(order(context.firestore(), historicId), {
+      ...draft, coins: 650, status: 'approved', reviewedAt: serverTimestamp(),
+    });
+  });
+  const importHistoric = (total) => {
+    const batch = writeBatch(owner);
+    batch.update(order(owner, historicId), {vipCounted: true});
+    batch.set(progress(owner), {total, orderId: historicId});
+    batch.update(profile(owner), {chargeVipLevel: 5});
+    return batch.commit();
+  };
+  await assertSucceeds(importHistoric(1150));
+  await assertFails(importHistoric(1800));
+  assert.equal((await getDoc(profile(stranger))).data().chargeVipLevel, 5);
+
   const data = (await getDoc(order(member))).data();
   assert.equal(data.status, 'approved');
   assert.equal(data.coins, 500);

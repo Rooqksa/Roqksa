@@ -24,6 +24,9 @@ import '../widgets/room_gift_ranking.dart';
 import '../services/room_moderation_service.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/member_name.dart';
+import '../widgets/vip_color.dart';
+import '../services/vip_service.dart';
+import '../services/vip_charging_service.dart';
 import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
 import '../widgets/room_thumbnail.dart';
@@ -130,7 +133,8 @@ class _RoomScreenState extends State<RoomScreen> {
       ? null
       : const RoomAppearanceService().watch(_inboxUid);
   final _rtcUids = <String, int>{};
-  final _chatMembers = <String, Future<({String? photo, int? vip, Tribe? tribe, Object? nameColor})>>{};
+  final _chatProfiles = <String, Stream<Map<String, dynamic>?>>{};
+  final _chatTribes = <String, Future<Tribe?>>{};
   bool _movingSeat = false;
   bool get _allowSeatMoves => _roomData?['allowSeatMoves'] == true;
   bool _voiceReconnecting = false;
@@ -142,6 +146,10 @@ class _RoomScreenState extends State<RoomScreen> {
   Stream<QuerySnapshot<Map<String, dynamic>>>? _roomMessages;
   late final bool _hasSharedChat =
       Firebase.apps.isNotEmpty && widget.roomId != null && _currentUser != null;
+  late final _chatVipColors = _hasSharedChat ? const VipService().watchColors() : null;
+  late final _vipChargingConfig = _hasSharedChat
+      ? const VipChargingService().watchConfig()
+      : null;
   late final _entry = _roomRef.collection('messages').doc();
   Future<void>? _presenceStart;
   final _localMessages = <String>[];
@@ -1762,20 +1770,11 @@ class _RoomScreenState extends State<RoomScreen> {
     );
   }
 
-  Future<({String? photo, int? vip, Tribe? tribe, Object? nameColor})> _loadChatMember(String uid) async {
-    final profile = FriendsService().loadPublicProfile(uid).catchError((Object _) => null);
-    final tribe = const TribeService().forMember(uid).catchError((Object _) => null);
-    final data = await profile;
-    final vip = data?['vipLevel'];
-    return (
-      photo: data?['photoUrl'] as String?,
-      nameColor: MemberName.appearanceOf(data),
-      vip: vip is int && vip > 0 ? vip : null,
-      tribe: await tribe,
-    );
-  }
-
-  Widget _roomMessage(Map<String, dynamic> data) {
+  Widget _roomMessage(
+    Map<String, dynamic> data,
+    List<int> vipColors,
+    VipChargingConfig? charging,
+  ) {
     final uid = data['senderId'];
     final name = data['senderName'] as String?;
     if (data['kind'] == 'entry' && name != null) {
@@ -1838,14 +1837,20 @@ class _RoomScreenState extends State<RoomScreen> {
       );
     }
 
-    return FutureBuilder(
-      future: _chatMembers.putIfAbsent(uid, () => _loadChatMember(uid)),
-      builder: (context, snapshot) {
-        final member = snapshot.data;
-        final photo = member?.photo;
-        final vip = member?.vip;
-        final tribe = member?.tribe;
-        return Directionality(
+    return StreamBuilder<Map<String, dynamic>?>(
+      stream: _chatProfiles.putIfAbsent(uid, () => const VipService().watchProfile(uid)),
+      builder: (context, profileSnapshot) => FutureBuilder<Tribe?>(
+        future: _chatTribes.putIfAbsent(uid, () => const TribeService()
+            .forMember(uid).catchError((Object _) => null)),
+        builder: (context, tribeSnapshot) {
+          final profile = profileSnapshot.data;
+          final photo = profile?['photoUrl'] as String?;
+          final vip = VipService.levelOf(profile);
+          final charged = VipService.chargedLevelOf(profile);
+          final levelEffect = charged == vip ? charging?.effectFor(charged) : null;
+          final nameColor = levelEffect ?? MemberName.appearanceOf(profile);
+          final tribe = tribeSnapshot.data;
+          return Directionality(
           textDirection: TextDirection.rtl,
           child: Padding(
             padding: const EdgeInsets.only(bottom: 10),
@@ -1877,23 +1882,16 @@ class _RoomScreenState extends State<RoomScreen> {
                       children: [
                         MemberName(
                           name,
-                          appearance: member?.nameColor,
+                          appearance: nameColor,
                           style: const TextStyle(
                             color: _cream, fontWeight: FontWeight.w800, fontSize: 15,
                             shadows: [Shadow(blurRadius: 5, color: _darkCopper)],
                           ),
                         ),
-                        if (vip != null)
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFF6B348),
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                              child: Text('VIP $vip', textDirection: TextDirection.ltr,
-                                style: const TextStyle(color: _darkCopper, fontSize: 10, fontWeight: FontWeight.bold)),
-                            ),
+                        if (vip > 0)
+                          VipRankBadge(
+                            level: vip,
+                            color: Color(0xFF000000 | vipColors[vip - 1]),
                           ),
                         if (tribe != null)
                           TribeBadge(
@@ -1911,8 +1909,9 @@ class _RoomScreenState extends State<RoomScreen> {
               ],
             ),
           ),
-        );
-      },
+          );
+        },
+      ),
     );
   }
 
@@ -1944,14 +1943,25 @@ class _RoomScreenState extends State<RoomScreen> {
         );
       }
       final docs = snapshot.data?.docs ?? const [];
-      return ListView.builder(
-        reverse: true,
-        padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        itemCount: _roomMessages == null ? _localMessages.length : docs.length,
-        itemBuilder: (context, index) => _roomMessage(_roomMessages == null
-            ? {'text': _localMessages[_localMessages.length - 1 - index]}
-            : docs[index].data()),
+      return StreamBuilder<List<int>>(
+        stream: _chatVipColors,
+        initialData: VipService.defaultColors,
+        builder: (context, palette) => StreamBuilder<VipChargingConfig?>(
+          stream: _vipChargingConfig,
+          builder: (context, charging) => ListView.builder(
+            reverse: true,
+            padding: const EdgeInsets.fromLTRB(14, 5, 14, 8),
+            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+            itemCount: _roomMessages == null ? _localMessages.length : docs.length,
+            itemBuilder: (context, index) => _roomMessage(
+              _roomMessages == null
+                  ? {'text': _localMessages[_localMessages.length - 1 - index]}
+                  : docs[index].data(),
+              palette.data ?? VipService.defaultColors,
+              charging.data,
+            ),
+          ),
+        ),
       );
     },
   );

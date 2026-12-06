@@ -88,13 +88,20 @@ service cloud.firestore {
 
       function changesVipFrame(next, previous) {
         let level = previous.get('vipLevel', 0);
+        let charged = previous.get('chargeVipLevel', 0);
         return next.diff(previous).affectedKeys().hasOnly(['vipFrameEquipped'])
           && next.vipFrameEquipped is bool
-          && (!next.vipFrameEquipped || (validVipLevel(level) && level > 0));
+          && (!next.vipFrameEquipped || level > 0 || charged > 0);
       }
 
       allow update: if isAppOwner()
         && changesVipLevel(request.resource.data, resource.data);
+
+      allow update: if isAppOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['chargeVipLevel'])
+        && validVipLevel(request.resource.data.chargeVipLevel)
+        && request.resource.data.chargeVipLevel > resource.data.get('chargeVipLevel', 0)
+        && validChargedLevel(uid, request.resource.data.chargeVipLevel);
       allow update: if isSelf(uid)
         && changesVipFrame(request.resource.data, resource.data);
 
@@ -208,6 +215,7 @@ service cloud.firestore {
       }
 
       allow get: if signedIn() && validLevel();
+      allow list: if signedIn();
       allow create, update: if isAppOwner() && validLevel()
         && request.resource.data.keys().hasOnly(['rgb'])
         && request.resource.data.rgb is int
@@ -270,6 +278,92 @@ service cloud.firestore {
         && request.resource.data.instructions.size() <= 500;
     }
 
+    function vipChargingConfigPath() {
+      return /databases/$(database)/documents/appConfig/vipCharging;
+    }
+
+    function vipProgressPath(uid) {
+      return /databases/$(database)/documents/vipChargingProgress/$(uid);
+    }
+
+    function validVipThreshold(config, index) {
+      let threshold = config.thresholds[index];
+      let effect = config.nameEffects[index];
+      return threshold is int && threshold > 0 && threshold <= 1000000000000
+        && (index == 0 || threshold > config.thresholds[index - 1])
+        && effect is string && (effect == ''
+          || effect.matches('^effect:([1-9]|[1-4][0-9]|50)$'));
+    }
+
+    match /appConfig/vipCharging {
+      allow get: if signedIn();
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['thresholds', 'nameEffects'])
+        && request.resource.data.thresholds is list
+        && request.resource.data.nameEffects is list
+        && request.resource.data.thresholds.size() == 17
+        && request.resource.data.nameEffects.size() == 17
+        && validVipThreshold(request.resource.data, 0)
+        && validVipThreshold(request.resource.data, 1)
+        && validVipThreshold(request.resource.data, 2)
+        && validVipThreshold(request.resource.data, 3)
+        && validVipThreshold(request.resource.data, 4)
+        && validVipThreshold(request.resource.data, 5)
+        && validVipThreshold(request.resource.data, 6)
+        && validVipThreshold(request.resource.data, 7)
+        && validVipThreshold(request.resource.data, 8)
+        && validVipThreshold(request.resource.data, 9)
+        && validVipThreshold(request.resource.data, 10)
+        && validVipThreshold(request.resource.data, 11)
+        && validVipThreshold(request.resource.data, 12)
+        && validVipThreshold(request.resource.data, 13)
+        && validVipThreshold(request.resource.data, 14)
+        && validVipThreshold(request.resource.data, 15)
+        && validVipThreshold(request.resource.data, 16);
+    }
+
+    function validChargedLevel(uid, level) {
+      let total = getAfter(vipProgressPath(uid)).data.total;
+      let thresholds = get(vipChargingConfigPath()).data.thresholds;
+      return thresholds[level - 1] <= total
+        && (level == 17 || total < thresholds[level]);
+    }
+
+    function chargingLevelUpToDate(uid, total) {
+      let profile = /databases/$(database)/documents/publicProfiles/$(uid);
+      let level = getAfter(profile).data.get('chargeVipLevel', 0);
+      return level == 17 || total < get(vipChargingConfigPath()).data.thresholds[level];
+    }
+
+    match /vipChargingProgress/{uid} {
+      function creditsExactOrder(previousTotal) {
+        let orderId = request.resource.data.orderId;
+        let orderPath = /databases/$(database)/documents/coinTopUpOrders/$(orderId);
+        let before = get(orderPath).data;
+        let after = getAfter(orderPath).data;
+        let total = request.resource.data.total;
+        let profilePath = /databases/$(database)/documents/publicProfiles/$(uid);
+        return before.uid == uid && before.get('vipCounted', false) == false
+          && after.vipCounted == true && after.status == 'approved'
+          && total == previousTotal + before.coins
+          && (!exists(vipChargingConfigPath()) || !exists(profilePath)
+            || chargingLevelUpToDate(uid, total));
+      }
+
+      function validProgressWrite() {
+        return request.resource.data.keys().hasOnly(['total', 'orderId'])
+          && request.resource.data.total is int
+          && request.resource.data.orderId is string
+          && request.resource.data.orderId.matches('^[A-Za-z0-9_-]{1,80}$');
+      }
+
+      allow get: if isAppOwner() || isSelf(uid);
+      allow list: if isAppOwner();
+      allow create: if isAppOwner() && validProgressWrite() && creditsExactOrder(0);
+      allow update: if isAppOwner() && validProgressWrite()
+        && creditsExactOrder(resource.data.total);
+    }
+
     // Approved top-up orders remain immutable and form the credited balance.
     match /coinTopUpOrders/{orderId} {
       function validOrderPrice(data) {
@@ -306,11 +400,29 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && validOrderPrice(request.resource.data);
 
-      allow update: if isAppOwner() && resource.data.status == 'pending'
-        && request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'reviewedAt'])
-        && request.resource.data.status in ['approved', 'rejected']
-        && request.resource.data.reviewedAt == request.time;
+      function countsVipCredit() {
+        let progress = getAfter(vipProgressPath(resource.data.uid)).data;
+        return resource.data.get('vipCounted', false) == false
+          && request.resource.data.vipCounted == true
+          && progress.orderId == orderId;
+      }
+
+      allow update: if isAppOwner() && (
+        (resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'reviewedAt'])
+          && request.resource.data.status == 'rejected'
+          && request.resource.data.reviewedAt == request.time)
+        || (resource.data.status == 'pending'
+          && request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['status', 'reviewedAt', 'vipCounted'])
+          && request.resource.data.status == 'approved'
+          && request.resource.data.reviewedAt == request.time
+          && countsVipCredit())
+        || (resource.data.status == 'approved'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['vipCounted'])
+          && countsVipCredit())
+      );
       allow delete: if false;
     }
 

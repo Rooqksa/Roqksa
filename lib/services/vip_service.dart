@@ -10,11 +10,19 @@ class VipService {
     0x71DFF4, 0xFFE098,
   ];
 
+  static int _validLevel(Object? level) =>
+      level is int && level >= 1 && level <= defaultColors.length ? level : 0;
+
+  static int manualLevelOf(Map<String, dynamic>? profile) =>
+      _validLevel(profile?['vipLevel']);
+
+  static int chargedLevelOf(Map<String, dynamic>? profile) =>
+      _validLevel(profile?['chargeVipLevel']);
+
   static int levelOf(Map<String, dynamic>? profile) {
-    final level = profile?['vipLevel'];
-    return level is int && level >= 1 && level <= defaultColors.length
-        ? level
-        : 0;
+    final manual = manualLevelOf(profile);
+    final charged = chargedLevelOf(profile);
+    return manual > charged ? manual : charged;
   }
 
   static bool wearsFrame(Map<String, dynamic>? profile) =>
@@ -29,12 +37,29 @@ class VipService {
   Stream<Map<String, dynamic>?> watchProfile(String uid) =>
       _profile(uid).snapshots().map((snapshot) => snapshot.data());
 
+  static bool _validRgb(Object? value) =>
+      value is int && value >= 0 && value <= 0xFFFFFF;
+
   Stream<int> watchColor(int level) => _color(level).snapshots().map((snapshot) {
     final rgb = snapshot.data()?['rgb'];
-    return rgb is int && rgb >= 0 && rgb <= 0xFFFFFF
-        ? rgb
-        : defaultColors[level - 1];
+    return _validRgb(rgb) ? rgb as int : defaultColors[level - 1];
   });
+
+  Stream<List<int>> watchColors() => FirebaseFirestore.instance
+      .collection('vipColors')
+      .snapshots()
+      .map((snapshot) {
+        final palette = [...defaultColors];
+        for (final doc in snapshot.docs) {
+          final level = int.tryParse(doc.id);
+          final rgb = doc.data()['rgb'];
+          if (level != null && level >= 1 && level <= palette.length &&
+              doc.id == '$level' && _validRgb(rgb)) {
+            palette[level - 1] = rgb as int;
+          }
+        }
+        return palette;
+      });
 
   Future<void> setColor(int level, int rgb) => _color(level).set({'rgb': rgb});
 
