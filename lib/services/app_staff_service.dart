@@ -21,6 +21,9 @@ enum StaffPermission {
   revokeBadge('سحب شارة'),
   approveTopUp('اعتماد طلب شحن بعد التحقق من الدفع'),
   rejectTopUp('رفض طلب شحن'),
+  reviewReports('مراجعة البلاغات والأدلة'),
+  manageAccountBans('حظر الحسابات ورفع الحظر'),
+  observePublicRooms('دخول الرومات العامة كمراقب بدون ظهور الاسم'),
   viewAudit('عرض سجل إجراءات المشرفين');
 
   const StaffPermission(this.label);

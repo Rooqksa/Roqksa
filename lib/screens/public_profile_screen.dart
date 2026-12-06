@@ -16,6 +16,7 @@ import '../widgets/received_profile_gifts.dart';
 import '../widgets/room_tracking_panel.dart';
 import '../services/vip_service.dart';
 import '../widgets/vip_color.dart';
+import 'safety_reports_screen.dart';
 
 class PublicProfileScreen extends StatefulWidget {
   const PublicProfileScreen({
@@ -82,6 +83,16 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       child: Scaffold(
         appBar: AppBar(
           centerTitle: true,
+          actions: [
+            if (FirebaseAuth.instance.currentUser case final User viewer when viewer.uid != widget.userId)
+              IconButton(
+                tooltip: 'الإبلاغ عن الحساب', icon: const Icon(Icons.flag_outlined),
+                onPressed: () => openSafetyReport(context,
+                  targetId: widget.userId, targetKind: 'member',
+                  targetName: widget.fallbackName ?? 'بلاغ عن حساب',
+                ),
+              ),
+          ],
           title: const Text(
             'الملف الشخصي',
             style: TextStyle(fontWeight: FontWeight.w800, fontSize: 23),

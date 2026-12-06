@@ -5,6 +5,7 @@ import 'package:firebase_core/firebase_core.dart';
 
 import 'screens/auth_screen.dart';
 import 'services/app_palette_service.dart';
+import 'widgets/account_ban_gate.dart';
 import 'widgets/roqksa_palette.dart';
 
 Future<void> main() async {
@@ -49,7 +50,10 @@ class _RoqksaAppState extends State<RoqksaApp> {
     stream: _palette,
     builder: (context, snapshot) {
       final palette = snapshot.data ?? RoqksaPalette.burgundy;
-      return RoqksaPaletteScope(palette: palette, child: _buildApp(palette));
+      return RoqksaPaletteScope(
+        palette: palette,
+        child: AccountBanGate(child: _buildApp(palette)),
+      );
     },
   );
 

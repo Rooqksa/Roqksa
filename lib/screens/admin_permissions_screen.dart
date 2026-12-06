@@ -5,10 +5,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../services/app_staff_service.dart';
+import '../services/app_safety_service.dart';
 import '../services/friends_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/profile_badges.dart';
 import 'coin_top_up_screen.dart';
+import 'room_observation_screen.dart';
+import 'safety_reports_screen.dart';
 
 class AdminPermissionsScreen extends StatefulWidget {
   const AdminPermissionsScreen({super.key});
@@ -19,9 +22,6 @@ class AdminPermissionsScreen extends StatefulWidget {
 
 class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
   static const _pendingOptions = [
-    'مراجعة البلاغات والأدلة',
-    'حظر حساب من التطبيق لمدة محددة',
-    'رفع الحظر عن حساب',
     'إضافة كونز يدويًا ضمن حد يحدده المالك',
     'خصم كونز يدويًا ضمن حد يحدده المالك',
     'عرض سجل الشحن والهدايا',
@@ -191,6 +191,8 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
   Widget _ownerControls() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      _reportQueue(),
+      _observeRooms(owner: true),
       StreamBuilder<List<AppStaffRole>>(
         stream: _staff,
         builder: (context, snapshot) => ExpansionTile(
@@ -218,6 +220,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
       if (_member case final member?) ...[
         const SizedBox(height: 12),
         Text((member['displayName'] ?? 'عضو روقكسا').toString()),
+        if (member['uid'] != _actor?.uid) _banControl(member['uid'] as String),
         OwnerBadgeButton(
           key: ValueKey(member['uid']),
           viewer: _actor!,
@@ -366,19 +369,23 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
     final canManageBadges = uid != null && uid != role.uid && uid != role.ownerUid;
     final approveTopUp = role.roomPermissions.contains(StaffPermission.approveTopUp);
     final rejectTopUp = role.roomPermissions.contains(StaffPermission.rejectTopUp);
+    final manageBans = role.roomPermissions.contains(StaffPermission.manageAccountBans);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(role.title, style: Theme.of(context).textTheme.headlineSmall),
+        if (role.roomPermissions.contains(StaffPermission.reviewReports)) _reportQueue(),
+        if (role.roomPermissions.contains(StaffPermission.observePublicRooms)) _observeRooms(owner: false),
         for (final permission in role.roomPermissions)
           ListTile(leading: const Icon(Icons.check), title: Text(permission.label)),
         if (role.vipLimit > 0)
           Text('رفع VIP إلى مستوى ${role.vipLimit} كحد أقصى'),
-        if (role.vipLimit > 0 || grantBadge || revokeBadge)
+        if (role.vipLimit > 0 || grantBadge || revokeBadge || manageBans)
           _memberSearch(owner: false),
         if (_member != null) ...[
           const SizedBox(height: 12),
           Text('${_member?['displayName'] ?? 'عضو روقكسا'} · VIP $current'),
+          if (manageBans && uid != null && uid != role.uid && uid != role.ownerUid) _banControl(uid),
           if (role.vipLimit > 0)
             if (allowed) ...[
               _vipLevel(maximum: role.vipLimit, minimum: current + 1, label: 'المستوى الجديد'),
@@ -416,6 +423,36 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
         if (role.roomPermissions.contains(StaffPermission.viewAudit)) _auditPanel(),
       ],
     );
+  }
+
+  Widget _reportQueue() => ListTile(
+    leading: const Icon(Icons.flag_outlined),
+    title: const Text('مراجعة البلاغات'),
+    onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const SafetyReportsScreen())),
+  );
+
+  Widget _observeRooms({required bool owner}) => ListTile(
+    leading: const Icon(Icons.visibility_outlined),
+    title: const Text('مراقبة الرومات العامة'),
+    onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => RoomObservationScreen(owner: owner))),
+  );
+
+  Widget _banControl(String uid) => _AccountBanControl(
+    key: ValueKey(uid), uid: uid, busy: _busy, onChange: (banned) => _changeBan(uid, banned),
+  );
+
+  Future<void> _changeBan(String uid, bool banned) async {
+    final reason = await showDialog<String>(context: context, builder: (_) => _BanDialog(banned: banned));
+    if (!mounted || reason == null) return;
+    await _run(() async {
+      const safety = AppSafetyService();
+      if (banned) {
+        await safety.unbanAccount(uid);
+      } else {
+        await safety.banAccount(uid, reason);
+      }
+      if (mounted) _feedback = banned ? 'تم رفع حظر الحساب.' : 'تم حظر الحساب.';
+    });
   }
 
   @override
@@ -479,4 +516,77 @@ class _AuditEntry extends StatelessWidget {
       subtitle: Text('بواسطة ${data['actorUid']}\nالحساب ${data['targetUid']}$date'),
     );
   }
+}
+
+class _AccountBanControl extends StatefulWidget {
+  const _AccountBanControl({super.key, required this.uid, required this.busy, required this.onChange});
+
+  final String uid;
+  final bool busy;
+  final ValueChanged<bool> onChange;
+
+  @override
+  State<_AccountBanControl> createState() => _AccountBanControlState();
+}
+
+class _AccountBanControlState extends State<_AccountBanControl> {
+  late final _ban = const AppSafetyService().accountBan(widget.uid).snapshots();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+    stream: _ban,
+    builder: (context, snapshot) {
+      final ban = snapshot.data;
+      if (snapshot.hasError) return const ListTile(title: Text('تعذّر تحميل حالة الحظر.'));
+      if (ban == null) return const SizedBox.shrink();
+      return ListTile(
+        leading: const Icon(Icons.block),
+        title: Text(ban.exists ? 'رفع حظر الحساب' : 'حظر الحساب من التطبيق'),
+        subtitle: ban.exists ? Text(ban.data()?['reason'] as String? ?? '') : null,
+        onTap: widget.busy ? null : () => widget.onChange(ban.exists),
+      );
+    },
+  );
+}
+
+class _BanDialog extends StatefulWidget {
+  const _BanDialog({required this.banned});
+
+  final bool banned;
+
+  @override
+  State<_BanDialog> createState() => _BanDialogState();
+}
+
+class _BanDialogState extends State<_BanDialog> {
+  final _form = GlobalKey<FormState>();
+  final _reason = TextEditingController();
+
+  @override
+  void dispose() {
+    _reason.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.banned ? 'رفع حظر الحساب؟' : 'حظر الحساب؟'),
+    content: widget.banned ? const Text('سيتمكن العضو من استخدام روقكسا مجددًا.') : Form(
+      key: _form,
+      child: TextFormField(
+        controller: _reason, maxLength: 300,
+        decoration: const InputDecoration(labelText: 'السبب الذي سيظهر للعضو'),
+        validator: (value) => (value ?? '').trim().length < 3 ? 'اكتب سبب الحظر.' : null,
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('إلغاء')),
+      FilledButton(
+        onPressed: () {
+          if (widget.banned || _form.currentState!.validate()) Navigator.of(context).pop(_reason.text.trim());
+        },
+        child: Text(widget.banned ? 'رفع الحظر' : 'تأكيد الحظر'),
+      ),
+    ],
+  );
 }

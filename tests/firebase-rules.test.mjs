@@ -2347,3 +2347,90 @@ test('the shared app palette accepts supported colors from the owner only', asyn
   await assertFails(setDoc(palette(owner), {palette: 'navy', extra: true}));
   await assertSucceeds(setDoc(palette(owner), {palette: 'navy'}));
 });
+
+test('only authorized admins may stop accounts, and stopped accounts lose app access', async () => {
+  const owner = testEnv.authenticatedContext('safety-owner', { roqksaOwner: true }).firestore();
+  const member = testEnv.authenticatedContext('safety-target').firestore();
+  const outsider = testEnv.authenticatedContext('safety-outsider').firestore();
+  const moderator = testEnv.authenticatedContext('safety-banning-staff').firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'publicProfiles/safety-target'), { displayName: 'Member' });
+    await setDoc(doc(db, 'publicProfiles/safety-owner'), { displayName: 'Owner' });
+    await setDoc(doc(db, 'appStaff/safety-banning-staff'), {
+      active: true, ownerUid: 'safety-owner', roomPermissions: ['manageAccountBans'],
+    });
+  });
+  const banPath = 'accountBans/safety-target';
+  const payload = (actorUid) => ({ actorUid, reason: 'Rule violation', createdAt: serverTimestamp() });
+  await assertFails(setDoc(doc(outsider, banPath), payload('safety-outsider')));
+  await assertFails(setDoc(doc(moderator, 'accountBans/safety-owner'), payload('safety-banning-staff')));
+  await assertSucceeds(setDoc(doc(moderator, banPath), payload('safety-banning-staff')));
+  await assertSucceeds(getDoc(doc(member, banPath)));
+  await assertFails(getDoc(doc(outsider, banPath)));
+  await assertFails(getDoc(doc(member, 'publicProfiles/safety-owner')));
+  await assertFails(deleteDoc(doc(member, banPath)));
+  await assertSucceeds(deleteDoc(doc(owner, banPath)));
+  await assertSucceeds(getDoc(doc(member, 'publicProfiles/safety-owner')));
+});
+
+test('uploaded report evidence is immutable and visible only to the reporter and authorized reviewers', async () => {
+  const reporter = testEnv.authenticatedContext('safety-reporter').firestore();
+  const reviewer = testEnv.authenticatedContext('safety-reviewer').firestore();
+  const target = testEnv.authenticatedContext('safety-report-target').firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'publicProfiles/safety-report-target'), { displayName: 'Reported member' });
+    await setDoc(doc(db, 'appStaff/safety-reviewer'), {
+      active: true, ownerUid: 'safety-owner', roomPermissions: ['reviewReports'],
+    });
+  });
+  const path = 'safetyReports/report-image-audio';
+  const report = {
+    reporterUid: 'safety-reporter', targetId: 'safety-report-target', targetKind: 'member',
+    description: 'Report with evidence', status: 'open', photo: true, audio: true,
+    createdAt: serverTimestamp(),
+  };
+  const bytes = Bytes.fromUint8Array(Uint8Array.from([1, 2, 3]));
+  await assertFails(setDoc(doc(reporter, path), report));
+  const batch = writeBatch(reporter);
+  batch.set(doc(reporter, path), report);
+  batch.set(doc(reporter, `${path}/evidence/photo`), { bytes, mime: 'image/png' });
+  batch.set(doc(reporter, `${path}/evidence/audio`), { bytes, mime: 'audio/mpeg' });
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(getDoc(doc(reporter, `${path}/evidence/photo`)));
+  await assertSucceeds(getDoc(doc(reviewer, `${path}/evidence/audio`)));
+  await assertFails(getDoc(doc(target, `${path}/evidence/photo`)));
+  await assertFails(getDoc(doc(target, path)));
+  await assertFails(setDoc(doc(reporter, `${path}/evidence/photo`), { bytes, mime: 'image/jpeg' }));
+  const decision = { status: 'resolved', reviewerUid: 'safety-reviewer', reviewedAt: serverTimestamp() };
+  await assertFails(updateDoc(doc(reporter, path), decision));
+  await assertSucceeds(updateDoc(doc(reviewer, path), decision));
+});
+
+test('observation access is individually delegated and confined to active public rooms', async () => {
+  const owner = testEnv.authenticatedContext('safety-owner', { roqksaOwner: true }).firestore();
+  const moderator = testEnv.authenticatedContext('safety-observer').firestore();
+  const user = testEnv.authenticatedContext('safety-observer-user').firestore();
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await setDoc(doc(db, 'rooms/safety-public'), { visibility: 'public', active: true });
+    await setDoc(doc(db, 'rooms/safety-private'), { visibility: 'private', active: true });
+    await setDoc(doc(db, 'rooms/safety-closed'), { visibility: 'public', active: false });
+    await setDoc(doc(db, 'appStaff/safety-observer'), {
+      active: true, ownerUid: 'safety-owner', roomPermissions: ['observePublicRooms'],
+    });
+  });
+  const payload = (observerUid) => ({ observerUid, createdAt: serverTimestamp() });
+  await assertSucceeds(setDoc(doc(owner, 'roomReviews/safety-public/sessions/owner'), payload('safety-owner')));
+  await assertSucceeds(setDoc(doc(moderator, 'roomReviews/safety-public/sessions/staff'), payload('safety-observer')));
+  await assertFails(setDoc(doc(user, 'roomReviews/safety-public/sessions/user'), payload('safety-observer-user')));
+  await assertFails(setDoc(doc(moderator, 'roomReviews/safety-private/sessions/staff'), payload('safety-observer')));
+  await assertFails(setDoc(doc(moderator, 'roomReviews/safety-closed/sessions/staff'), payload('safety-observer')));
+  await assertFails(getDoc(doc(user, 'roomReviews/safety-public/sessions/staff')));
+  await assertSucceeds(getDoc(doc(owner, 'roomReviews/safety-public/sessions/staff')));
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'rooms/safety-public/participants/safety-observer'), { lastSeenAt: serverTimestamp() });
+  });
+  await assertFails(setDoc(doc(moderator, 'roomReviews/safety-public/sessions/staff-again'), payload('safety-observer')));
+});

@@ -2,7 +2,92 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function signedIn() {
-      return request.auth != null;
+      return request.auth != null && !exists(/databases/$(database)/documents/accountBans/$(request.auth.uid));
+    }
+
+    function mayReviewReports() {
+      return signedIn() && (isAppOwner() || staffHasPermission('reviewReports'));
+    }
+
+    function mayManageAccountBans(uid) {
+      return signedIn() && uid != request.auth.uid
+        && (isAppOwner() || staffMayManageAccount(uid, 'manageAccountBans'));
+    }
+
+    match /accountBans/{uid} {
+      allow get: if (request.auth != null && request.auth.uid == uid)
+        || mayManageAccountBans(uid);
+      allow create: if mayManageAccountBans(uid)
+        && request.resource.data.keys().hasOnly(['actorUid', 'reason', 'createdAt'])
+        && request.resource.data.actorUid == request.auth.uid
+        && request.resource.data.reason is string
+        && request.resource.data.reason.size() >= 3 && request.resource.data.reason.size() <= 300
+        && request.resource.data.createdAt == request.time
+        && exists(/databases/$(database)/documents/publicProfiles/$(uid));
+      allow delete: if mayManageAccountBans(uid);
+    }
+
+    match /safetyReports/{reportId} {
+      function reportPath() {
+        return /databases/$(database)/documents/safetyReports/$(reportId);
+      }
+
+      function validTarget(data) {
+        return data.targetId is string && data.targetId.size() > 0 && data.targetId.size() <= 128
+          && ((data.targetKind == 'member' && data.targetId != request.auth.uid
+              && exists(/databases/$(database)/documents/publicProfiles/$(data.targetId)))
+            || (data.targetKind == 'room' && canReadRoom(data.targetId)
+              && exists(/databases/$(database)/documents/rooms/$(data.targetId))));
+      }
+
+      allow get: if mayReviewReports() || isSelf(resource.data.reporterUid);
+      allow list: if mayReviewReports();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['reporterUid', 'targetId', 'targetKind', 'description', 'photo', 'audio', 'status', 'createdAt'])
+        && request.resource.data.reporterUid == request.auth.uid
+        && request.resource.data.description is string
+        && request.resource.data.description.size() >= 3 && request.resource.data.description.size() <= 800
+        && request.resource.data.status == 'open' && request.resource.data.createdAt == request.time
+        && validTarget(request.resource.data)
+        && request.resource.data.photo == existsAfter(/databases/$(database)/documents/safetyReports/$(reportId)/evidence/photo)
+        && request.resource.data.audio == existsAfter(/databases/$(database)/documents/safetyReports/$(reportId)/evidence/audio);
+      allow update: if mayReviewReports() && resource.data.status == 'open'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewerUid', 'reviewedAt'])
+        && request.resource.data.status in ['resolved', 'dismissed']
+        && request.resource.data.reviewerUid == request.auth.uid
+        && request.resource.data.reviewedAt == request.time;
+
+      match /evidence/{kind} {
+        allow get: if mayReviewReports() || isSelf(get(reportPath()).data.reporterUid);
+        allow create: if signedIn() && !exists(reportPath())
+          && getAfter(reportPath()).data.reporterUid == request.auth.uid
+          && getAfter(reportPath()).data.createdAt == request.time
+          && request.resource.data.keys().hasOnly(['bytes', 'mime'])
+          && request.resource.data.bytes is bytes
+          && request.resource.data.bytes.size() > 0 && request.resource.data.bytes.size() <= 614400
+          && ((kind == 'photo' && getAfter(reportPath()).data.photo == true
+              && request.resource.data.mime in ['image/jpeg', 'image/png', 'image/webp'])
+            || (kind == 'audio' && getAfter(reportPath()).data.audio == true
+              && request.resource.data.mime in ['audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/ogg']));
+      }
+    }
+
+    match /roomReviews/{roomId}/sessions/{sessionId} {
+      function observerIsNotPresent() {
+        let presence = /databases/$(database)/documents/rooms/$(roomId)/participants/$(request.auth.uid);
+        return !exists(presence) || get(presence).data.lastSeenAt < request.time - duration.value(100, 's');
+      }
+
+      allow get, list: if isAppOwner();
+      allow create: if signedIn() && (isAppOwner() || staffHasPermission('observePublicRooms'))
+        && get(/databases/$(database)/documents/rooms/$(roomId)).data.visibility == 'public'
+        && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true
+        && (!exists(/databases/$(database)/documents/rooms/$(roomId)/moderation/$(request.auth.uid))
+          || !get(/databases/$(database)/documents/rooms/$(roomId)/moderation/$(request.auth.uid)).data.get('kicked', false))
+        && observerIsNotPresent()
+        && request.resource.data.keys().hasOnly(['observerUid', 'createdAt'])
+        && request.resource.data.observerUid == request.auth.uid
+        && request.resource.data.createdAt == request.time;
     }
 
     function isSelf(uid) {
@@ -665,10 +750,11 @@ service cloud.firestore {
         let audit = getAfter(auditPath).data;
         let permissions = role.get('roomPermissions', []);
         return role.keys().hasOnly(['ownerUid', 'title', 'active', 'vipLimit', 'vipTarget', 'auditId', 'roomPermissions'])
-          && permissions is list && permissions.size() <= 20
+          && permissions is list && permissions.size() <= 23
           && permissions.toSet().hasOnly(['kick', 'unkick', 'mute', 'unmute',
             'approveMic', 'rejectMic', 'inviteMic', 'removeMic', 'lockSeat', 'unlockSeat',
-            'grantBadge', 'revokeBadge', 'viewAudit', 'approveTopUp', 'rejectTopUp', 'deleteChat', 'closeRoom', 'pinRoom', 'warnMember', 'chatTimeout'])
+            'grantBadge', 'revokeBadge', 'viewAudit', 'approveTopUp', 'rejectTopUp', 'deleteChat', 'closeRoom', 'pinRoom', 'warnMember', 'chatTimeout',
+            'reviewReports', 'manageAccountBans', 'observePublicRooms'])
           && (role.active || permissions.size() == 0)
           && role.ownerUid == request.auth.uid && uid != request.auth.uid
           && exists(/databases/$(database)/documents/publicProfiles/$(uid))
@@ -1190,20 +1276,21 @@ service cloud.firestore {
               .data.get('seatIndex', null) == null);
       }
 
-      allow update: if signedIn() && delegateSeatLock();
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasAny(['lockedSeats'])
+        && request.resource.data.get('updatedAt', null) == request.time
+        && signedIn() && delegateSeatLock();
 
-      allow update: if signedIn() && staffCanOperateRoom('closeRoom')
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'updatedAt'])
-        && request.resource.data.active == false && request.resource.data.updatedAt == request.time;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['active', 'updatedAt'])
+        && request.resource.data.active == false && request.resource.data.updatedAt == request.time
+        && signedIn() && staffCanOperateRoom('closeRoom');
 
-      allow update: if signedIn() && staffCanOperateRoom('pinRoom') && resource.data.visibility == 'public'
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffPinned', 'updatedAt'])
-        && request.resource.data.staffPinned is bool && request.resource.data.updatedAt == request.time;
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['staffPinned', 'updatedAt'])
+        && request.resource.data.staffPinned is bool && request.resource.data.updatedAt == request.time
+        && resource.data.visibility == 'public' && signedIn() && staffCanOperateRoom('pinRoom');
 
 
-      allow update: if signedIn() && notKicked()
-        && resource.data.visibility == 'public' && resource.data.active == true
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['memberIds'])
+        && signedIn() && notKicked() && resource.data.visibility == 'public' && resource.data.active == true
         && request.resource.data.memberIds is list
         && request.resource.data.memberIds.size() <= 100
         && !(request.auth.uid in resource.data.memberIds)
@@ -1211,9 +1298,8 @@ service cloud.firestore {
           resource.data.memberIds.toSet().union([request.auth.uid].toSet());
 
 
-      allow update: if canReadRoom(roomId) && notKicked()
-        && !('publicRoomId' in resource.data)
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publicRoomId'])
+      allow update: if request.resource.data.diff(resource.data).affectedKeys().hasOnly(['publicRoomId'])
+        && !('publicRoomId' in resource.data) && canReadRoom(roomId) && notKicked()
         && validPublicRoomNumber(request.resource.data.publicRoomId)
         && newPublicRoomNumber(roomId, request.resource.data.publicRoomId);
 
