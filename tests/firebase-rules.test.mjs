@@ -2494,3 +2494,20 @@ test('observation access is individually delegated and confined to active public
   });
   await assertFails(setDoc(doc(moderator, 'roomReviews/safety-public/sessions/staff-again'), payload('safety-observer')));
 });
+
+test('only the owner can assign valid avatar frames across all VIP levels', async () => {
+  const owner = testEnv.authenticatedContext('vip-frames-owner', { roqksaOwner: true }).firestore();
+  const member = testEnv.authenticatedContext('vip-frames-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const config = (db) => doc(db, 'appConfig/vipAvatarFrames');
+  const frames = Array.from({ length: 17 }, (_, index) => index + 1);
+
+  await assertFails(setDoc(config(member), { frames }));
+  await assertFails(setDoc(config(owner), { frames: frames.slice(0, 16) }));
+  await assertFails(setDoc(config(owner), { frames: [18, ...frames.slice(1)] }));
+  await assertSucceeds(setDoc(config(owner), { frames }));
+  await assertFails(getDoc(config(guest)));
+  assert.deepEqual((await assertSucceeds(getDoc(config(member)))).data().frames, frames);
+  await assertFails(setDoc(config(member), { frames: [...frames].reverse() }));
+  await assertSucceeds(setDoc(config(owner), { frames: Array(17).fill(17) }));
+});

@@ -443,6 +443,17 @@ service cloud.firestore {
         ]);
     }
 
+    match /appConfig/vipAvatarFrames {
+      allow get: if signedIn();
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['frames'])
+        && request.resource.data.frames is list
+        && request.resource.data.frames.size() == 17
+        && request.resource.data.frames.hasOnly([
+          1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17
+        ]);
+    }
+
     match /appConfig/vipCharging {
       allow get: if signedIn();
       allow create, update: if isAppOwner()

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../services/vip_service.dart';
 
 import 'member_name.dart';
+import 'vip_avatar_frame.dart';
 import 'vip_color.dart';
 import 'profile_reference_panel.dart';
 import 'room_member_avatar.dart';
@@ -20,7 +21,7 @@ class ProfileIdentity extends StatelessWidget {
     this.role,
     this.vip,
     this.level,
-    this.vipFrameColor,
+    this.vipFrameLevel,
     this.vipBadgeColor,
     this.nameColor,
   });
@@ -29,7 +30,7 @@ class ProfileIdentity extends StatelessWidget {
   final String name;
   final String? id, photo, role;
   final int? vip, level;
-  final Color? vipFrameColor;
+  final int? vipFrameLevel;
   final Color? vipBadgeColor;
   final Object? nameColor;
 
@@ -41,6 +42,17 @@ class ProfileIdentity extends StatelessWidget {
     final official = design == 6;
     final soft = design == 4;
     final accent = soft ? const Color(0xFFFFB7AC) : gold;
+    final size = royal ? 100.0 : official ? 76.0 : 82.0;
+    final portrait = ColoredBox(
+      color: const Color(0xFF591B29),
+      child: RoomMemberAvatar.hasPhoto(photo)
+          ? Image.network(
+              photo!,
+              fit: BoxFit.cover,
+              errorBuilder: (_, error, stack) => const _PortraitFallback(),
+            )
+          : const _PortraitFallback(),
+    );
     final silhouette = ClipRRect(
       borderRadius: soft
           ? const BorderRadius.vertical(
@@ -49,42 +61,32 @@ class ProfileIdentity extends StatelessWidget {
             )
           : BorderRadius.circular(design == 3 ? 17 : 80),
       child: SizedBox.square(
-        dimension: royal
-            ? 100
-            : official
-            ? 76
-            : 82,
-        child: ColoredBox(
-          color: const Color(0xFF591B29),
-          child: RoomMemberAvatar.hasPhoto(photo)
-              ? Image.network(
-                  photo!,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, error, stack) => const _PortraitFallback(),
-                )
-              : const _PortraitFallback(),
-        ),
+        dimension: size,
+        child: portrait,
       ),
     );
-    final avatar = DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border.all(
-          color: vipFrameColor ?? accent,
-          width: vipFrameColor != null ? 3.5 : official || royal ? 2 : 1.2,
-        ),
-        boxShadow: [
-          if (vipFrameColor case final color?)
-            BoxShadow(color: color.withValues(alpha: .45), blurRadius: 12),
-        ],
-        borderRadius: soft
-            ? const BorderRadius.vertical(
-                top: Radius.circular(70),
-                bottom: Radius.circular(10),
-              )
-            : BorderRadius.circular(design == 3 ? 18 : 80),
-      ),
-      child: Padding(padding: const EdgeInsets.all(3), child: silhouette),
-    );
+    final frameLevel = vipFrameLevel;
+    final avatar = frameLevel == null
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: accent,
+                width: official || royal ? 2 : 1.2,
+              ),
+              borderRadius: soft
+                  ? const BorderRadius.vertical(
+                      top: Radius.circular(70),
+                      bottom: Radius.circular(10),
+                    )
+                  : BorderRadius.circular(design == 3 ? 18 : 80),
+            ),
+            child: Padding(padding: const EdgeInsets.all(3), child: silhouette),
+          )
+        : VipAvatarFrame(
+            level: frameLevel,
+            size: size + 6,
+            portrait: portrait,
+          );
     final rank = vip;
     final vipBadge = rank != null && rank >= 1 && rank <= VipService.defaultColors.length
         ? VipRankBadge(

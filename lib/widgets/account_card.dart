@@ -6,18 +6,19 @@ import 'package:flutter/material.dart';
 
 import 'room_member_avatar.dart';
 import 'roqksa_palette.dart';
+import 'vip_avatar_frame.dart';
 
 class AccountCard extends StatelessWidget {
   const AccountCard({
     super.key,
     required this.details,
     this.photo,
-    this.vipFrameColor,
+    this.vipFrameLevel,
   });
 
   final Widget details;
   final String? photo;
-  final Color? vipFrameColor;
+  final int? vipFrameLevel;
 
   @override
   Widget build(BuildContext context) {
@@ -36,44 +37,41 @@ class AccountCard extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final avatarSize = math.min(constraints.maxWidth * .39, 158.0);
+            final portrait = RoomMemberAvatar.hasPhoto(photo)
+                ? Image.network(
+                    photo!,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        _placeholder(palette, avatarSize),
+                  )
+                : _placeholder(palette, avatarSize);
             return Row(
               textDirection: TextDirection.rtl,
               children: [
-                SizedBox.square(
-                  dimension: avatarSize,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: RadialGradient(
-                        colors: [
-                          palette.accent.withValues(alpha: .22),
-                          Colors.transparent,
-                        ],
+                if (vipFrameLevel case final level?)
+                  VipAvatarFrame(
+                    level: level,
+                    size: avatarSize,
+                    portrait: portrait,
+                  )
+                else
+                  SizedBox.square(
+                    dimension: avatarSize,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          colors: [
+                            palette.accent.withValues(alpha: .22),
+                            Colors.transparent,
+                          ],
+                        ),
                       ),
-                    ),
-                    child: Padding(
-                      padding: EdgeInsets.all(avatarSize * .14),
-                      child: DecoratedBox(
-                        position: DecorationPosition.foreground,
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          border: vipFrameColor == null
-                              ? null
-                              : Border.all(color: vipFrameColor!, width: 2),
-                        ),
-                        child: ClipOval(
-                          child: RoomMemberAvatar.hasPhoto(photo)
-                              ? Image.network(
-                                  photo!,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) =>
-                                      _placeholder(palette, avatarSize),
-                                )
-                              : _placeholder(palette, avatarSize),
-                        ),
+                      child: Padding(
+                        padding: EdgeInsets.all(avatarSize * .14),
+                        child: ClipOval(child: portrait),
                       ),
                     ),
                   ),
-                ),
                 const SizedBox(width: 10),
                 Expanded(child: details),
               ],
