@@ -482,3 +482,52 @@ test('shared farm rounds settle once, respect the published pool and authorize m
     id: settled.id, amount: 10, choices: ['tomato'],
   }), { status: 400 });
 });
+
+test('coin gifts use the verified owner role and respect an explicit owner UID', async (t) => {
+  const { publicKey, privateKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const now = Math.floor(Date.now() / 1000);
+  const kid = 'coin-gift-owner-test';
+  const encode = value => Buffer.from(JSON.stringify(value)).toString('base64url');
+  const tokenFor = (sub, roqksaOwner) => {
+    const data = [
+      encode({ alg: 'RS256', kid }),
+      encode({ sub, aud: 'roqksa', iss: 'https://securetoken.google.com/roqksa',
+        iat: now, exp: now + 600, roqksaOwner }),
+    ].join('.');
+    return data + '.' + sign('RSA-SHA256', Buffer.from(data), privateKey).toString('base64url');
+  };
+  const env = {
+    FIRESTORE_CLIENT_EMAIL: 'worker@example.invalid',
+    FIRESTORE_PRIVATE_KEY: privateKey.export({ type: 'pkcs8', format: 'pem' }),
+  };
+  const fetchMock = t.mock.method(globalThis, 'fetch', async url => {
+    if (url.includes('/jwk/')) {
+      return Response.json({ keys: [{ ...publicKey.export({ format: 'jwk' }), kid }] });
+    }
+    if (url === 'https://oauth2.googleapis.com/token') {
+      return Response.json({ access_token: 'test-firestore-token' });
+    }
+    if (url.endsWith('/accountBans/banned-owner')) return Response.json({ fields: {} });
+    if (url.includes('/accountBans/') || url.endsWith('/ownerCoinGiftState/active')) {
+      return new Response(null, { status: 404 });
+    }
+    assert.fail('Unexpected Firestore request: ' + url);
+  });
+  const status = (token, options = env) => worker.fetch(
+    new Request('https://worker.test/owner/coin-gifts/status', {
+      method: 'POST', headers: { authorization: 'Bearer ' + token }, body: '{}',
+    }),
+    options,
+  );
+  assert.equal((await status(tokenFor('member', false))).status, 403);
+  assert.equal((await status(tokenFor('banned-owner', true))).status, 403);
+  const owner = tokenFor('current-owner', true);
+  assert.equal((await status(owner, { ...env, ROQKSA_OWNER_UID: 'other-owner' })).status, 403);
+  assert.equal(fetchMock.mock.calls.filter(({ arguments: [url] }) =>
+    url.endsWith('/ownerCoinGiftState/active')).length, 0);
+
+  const result = await status(owner);
+  assert.equal(result.status, 200);
+  assert.deepEqual(await result.json(), { bulk: null });
+  assert.equal((await status(owner, { ...env, ROQKSA_OWNER_UID: 'current-owner' })).status, 200);
+});

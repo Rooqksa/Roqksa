@@ -598,7 +598,7 @@ export default { async fetch(request,env) {
     const body=await request.json();
     const path = new URL(request.url).pathname;
     if (path.startsWith('/owner/coin-gifts/')) {
-      if (user.roqksaOwner !== true || !env.ROQKSA_OWNER_UID || user.sub !== env.ROQKSA_OWNER_UID)
+      if (user.roqksaOwner !== true || (env.ROQKSA_OWNER_UID && user.sub !== env.ROQKSA_OWNER_UID))
         throw httpError('هذه الصلاحية للمالك فقط.', 403);
       const action = path.slice('/owner/coin-gifts/'.length);
       const store = await tribeStore(env);
