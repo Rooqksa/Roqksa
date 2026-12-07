@@ -63,6 +63,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       (!_shared || (_online && _secondsRemaining > 0));
   Timer? _countdownTimer;
   Timer? _spinTimer;
+  Timer? _holdTimer;
   int _secondsRemaining = _roundSeconds;
   int _points = 100000;
   int _stake = 10;
@@ -111,6 +112,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   void _disconnected(WebSocketChannel socket) {
     if (!mounted || !identical(_socket, socket)) return;
     _socket = null;
+    _stopHold();
     _handshake?.cancel();
     unawaited(_socketEvents?.cancel());
     unawaited(socket.sink.close());
@@ -151,6 +153,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       return;
     }
     if (id == _roundId && responseId is int && responseId < _requestId) return;
+    if (id != _roundId) _stopHold();
     final picks = <int, int>{};
     if (wirePicks is Map<String, dynamic>) {
       for (final entry in wirePicks.entries) {
@@ -333,6 +336,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   void dispose() {
     _countdownTimer?.cancel();
     _spinTimer?.cancel();
+    _stopHold();
     _reconnect?.cancel();
     _handshake?.cancel();
     final socket = _socket;
@@ -342,7 +346,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
     super.dispose();
   }
 
-  void _setPick(int index, int amount) {
+  bool _setPick(int index, int amount) {
     final picks = _canSplit ? Map<int, int>.of(_picks) : <int, int>{};
     if (amount == 0) {
       picks.remove(index);
@@ -352,7 +356,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
     final total = picks.values.fold(0, (sum, value) => sum + value);
     if (picks.length > 4 || total > _points) {
       setState(() => _status = picks.length > 4 ? 'الحد أربع كبائن' : 'الرصيد لا يكفي');
-      return;
+      return false;
     }
     setState(() {
       _picks = picks;
@@ -360,17 +364,32 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       _status = picks.isEmpty ? 'اختر كابينتك' : '${picks.length} من ٤';
     });
     _sendPicks();
+    return true;
   }
 
-  void _select(int index) {
-    if (_canSplit && _picks.containsKey(index)) {
-      unawaited(_editAmount(cabin: index));
-    } else if (_stake > 0) {
-      _setPick(index, _stake);
-    }
+  bool _addStake(int index, int amount) {
+    if (!_canPick || amount <= 0) return false;
+    final previous = _canSplit ? _picks[index] ?? 0 : 0;
+    return _setPick(index, previous + amount);
+  }
+
+  void _startHold(int index) {
+    _stopHold();
+    final amount = _stake;
+    final round = _roundId;
+    if (!_addStake(index, amount) || !_canSplit) return;
+    _holdTimer = Timer.periodic(const Duration(milliseconds: 300), (_) {
+      if (round != _roundId || !_addStake(index, amount)) _stopHold();
+    });
+  }
+
+  void _stopHold() {
+    _holdTimer?.cancel();
+    _holdTimer = null;
   }
 
   void _spin() {
+    _stopHold();
     final stake = _committed;
     final winner = _random.nextInt(_cabins.length);
     final prize = min(9007199254740991,
@@ -405,7 +424,8 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
 
   Widget _cabinButton(int index, {bool showHighlight = true}) {
     final cabin = _cabins[index];
-    final selected = _picks.containsKey(index);
+    final amount = _picks[index];
+    final selected = amount != null;
     final highlighted = _highlight == index;
     final border = highlighted ? _gold : _green;
     final shape = RoundedRectangleBorder(
@@ -418,13 +438,50 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       button: true,
       label: '${cabin.name}، ${cabin.multiplier} أضعاف',
       selected: selected,
-      child: Material(
-        color: Colors.transparent,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: _canPick ? () => _select(index) : null,
-          child: const SizedBox.expand(),
+      value: amount?.toString(),
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        onLongPressStart: _canPick ? (_) => _startHold(index) : null,
+        onLongPressEnd: (_) => _stopHold(),
+        onLongPressCancel: _stopHold,
+        child: Material(
+          color: Colors.transparent,
+          shape: shape,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: _canPick ? () => _addStake(index, _stake) : null,
+            child: SizedBox.expand(
+              child: amount == null || !showHighlight
+                  ? null
+                  : Align(
+                      alignment: Alignment.topCenter,
+                      child: ExcludeSemantics(
+                        child: DecoratedBox(
+                          decoration: const BoxDecoration(
+                            color: Color(0xE5210E3C),
+                            borderRadius: BorderRadius.all(Radius.circular(8)),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 4,
+                              vertical: 2,
+                            ),
+                            child: Text(
+                              '$amount',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: _gold,
+                                fontSize: 11,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+            ),
+          ),
         ),
       ),
     );
@@ -554,7 +611,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
                                   top: height * .888,
                                   width: width * .12,
                                   height: height * .085,
-                                  child: _cabinButton(index),
+                                  child: _cabinButton(index, showHighlight: false),
                                 ),
                               Positioned(
                                 left: width * .594,
