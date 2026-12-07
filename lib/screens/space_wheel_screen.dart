@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../services/wheel_wallet_service.dart';
+
 class SpaceWheelScreen extends StatefulWidget {
   const SpaceWheelScreen({super.key});
 
@@ -41,6 +43,11 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   ];
 
   final _random = Random();
+  static const _wallet = WheelWalletService();
+  bool _walletReady = false;
+  bool _walletBusy = false;
+  int _walletRound = 0;
+  String? _walletError;
   final _serverClock = Stopwatch();
   final _sessionRandom = Random.secure();
   late final _session = List.generate(
@@ -60,7 +67,8 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   bool _online = false;
   bool get _shared => SpaceWheelScreen.roundsUrl.isNotEmpty;
   bool get _canPick => !_spinning &&
-      (!_shared || (_online && _secondsRemaining > 0));
+      (!_shared || (_online && _secondsRemaining > 0 &&
+          _walletReady && !_walletBusy && _walletRound == 0));
   Timer? _countdownTimer;
   Timer? _spinTimer;
   Timer? _holdTimer;
@@ -68,9 +76,6 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   int _points = 100000;
   int _stake = 10;
   Map<int, int> _picks = {};
-  int _requestId = 0;
-  bool _serverSupportsSplit = false;
-  bool get _canSplit => !_shared || _serverSupportsSplit;
   int get _committed => _picks.values.fold(0, (total, amount) => total + amount);
   int? _highlight;
   bool _spinning = false;
@@ -138,34 +143,15 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
     final now = data['now'];
     final opens = data['opensAt'];
     final closes = data['closesAt'];
-    final balance = data['balance'];
     final winner = data['winner'];
-    final cabin = data['cabin'];
-    final prize = data['prize'];
-    final stake = data['stake'];
-    final error = data['error'];
-    final wirePicks = data['picks'];
-    final responseId = data['requestId'];
     if (id is! int || now is! int || opens is! int || closes is! int ||
-        balance is! int || prize is! int || closes <= opens ||
-        (winner != null && !_validCabin(winner)) ||
-        (cabin != null && !_validCabin(cabin))) {
+        closes <= opens || (winner != null && !_validCabin(winner))) {
       return;
     }
-    if (id == _roundId && responseId is int && responseId < _requestId) return;
-    if (id != _roundId) _stopHold();
-    final picks = <int, int>{};
-    if (wirePicks is Map<String, dynamic>) {
-      for (final entry in wirePicks.entries) {
-        final index = int.tryParse(entry.key);
-        final amount = entry.value;
-        if (index != null && _validCabin(index) && amount is int && amount > 0) {
-          picks[index] = amount;
-        }
-      }
-    } else if (cabin is int && stake is int && stake > 0) {
-      picks[cabin] = stake;
-    }
+    final newRound = id != _roundId;
+    final syncWallet = !_online || !_walletReady ||
+        (newRound && _walletRound != 0);
+    if (newRound) _stopHold();
     _handshake?.cancel();
     _retrySeconds = 1;
     _serverClock
@@ -177,22 +163,65 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       _serverTime = now;
       _opensAt = opens;
       _closesAt = closes;
-      _points = balance;
-      _serverSupportsSplit = wirePicks is Map<String, dynamic>;
-      _picks = picks;
-      if (_stake > _points) _stake = min(_points, _tiers.first);
+      if (newRound) _picks = {};
       _winner = winner as int?;
       _highlight = _highlightAt(now);
       _spinning = now < opens;
       _secondsRemaining = _remainingAt(now);
-      _status = error is String
-          ? error
-          : _picks.isNotEmpty
-              ? '${_picks.length} من ٤'
-              : winner is int
-                  ? '${_cabins[winner].name}${prize > 0 ? '\n+$prize نقطة' : ''}'
-                  : 'اختر كابينتك';
+      if (newRound || syncWallet) {
+        _status = winner is int ? _cabins[winner].name : 'اختر كابينتك';
+      }
     });
+    if (syncWallet && !_walletBusy) unawaited(_syncWallet());
+  }
+
+  Future<void> _syncWallet({bool confirm = false}) async {
+    final id = _roundId;
+    if (_walletBusy || (confirm && (id == null || !_canPick || _picks.isEmpty))) {
+      return;
+    }
+    _stopHold();
+    setState(() {
+      _walletBusy = true;
+      _walletError = null;
+    });
+    try {
+      final data = confirm
+          ? await _wallet.pick(id!, Map.of(_picks))
+          : await _wallet.state();
+      if (!mounted) return;
+      final balance = data['balance'] as int;
+      final pendingRound = data['roundId'] as int;
+      final reserved = data['reserved'] as int;
+      final prize = data['prize'] as int;
+      final settled = data['settledRound'] as int;
+      setState(() {
+        _walletReady = true;
+        _points = balance + (pendingRound == _roundId ? reserved : 0);
+        _walletRound = pendingRound;
+        if (_stake <= 0 || _stake > _points) {
+          _stake = min(_points, _tiers.first);
+        }
+        if (pendingRound == _roundId) {
+          final picks = data['picks'] as Map<String, dynamic>;
+          _picks = picks.map((index, value) => MapEntry(int.parse(index), value as int));
+          _status = 'تم التثبيت';
+        } else if (settled == (_roundId ?? 0) - 1 && prize > 0 && _winner != null) {
+          _status = '${_cabins[_winner!].name}\n+$prize كونز';
+        }
+      });
+    } on StateError catch (error) {
+      if (mounted) setState(() => _walletError = error.message);
+    } catch (_) {
+      if (mounted) setState(() => _walletError = 'تعذر تحديث المحفظة. حاول مجددًا.');
+    } finally {
+      if (mounted) {
+        setState(() => _walletBusy = false);
+        if (id != _roundId && (_walletRound != 0 || !_walletReady)) {
+          unawaited(_syncWallet());
+        }
+      }
+    }
   }
 
   bool _validCabin(Object? value) =>
@@ -207,6 +236,11 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   void _updateSharedClock() {
     if (!_online) return;
     final now = _serverTime + _serverClock.elapsedMilliseconds;
+    final socket = _socket;
+    if (now > _closesAt + 3000 && socket != null) {
+      _disconnected(socket);
+      return;
+    }
     final remaining = _remainingAt(now);
     final spinning = now < _opensAt;
     final highlight = spinning || _spinning ? _highlightAt(now) : _highlight;
@@ -219,24 +253,6 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
         _highlight = highlight;
       });
     }
-  }
-
-  void _sendPicks() {
-    if (!_shared) return;
-    final message = _canSplit
-        ? {
-            'type': 'distribute',
-            'id': _roundId,
-            'requestId': ++_requestId,
-            'picks': _picks.map((index, amount) => MapEntry('$index', amount)),
-          }
-        : {
-            'type': 'pick',
-            'id': _roundId,
-            'cabin': _picks.keys.single,
-            'stake': _picks.values.single,
-          };
-    _socket?.sink.add(jsonEncode(message));
   }
 
   void _selectStake(int stake) => setState(() => _stake = stake);
@@ -310,14 +326,10 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   }
 
   void _refill() {
-    if (_shared) {
-      _socket?.sink.add(jsonEncode({'type': 'refill'}));
-    } else {
-      setState(() {
-        _points = 100000;
-        _stake = _tiers.first;
-      });
-    }
+    setState(() {
+      _points = 100000;
+      _stake = _tiers.first;
+    });
   }
 
   void _beginCountdown() {
@@ -347,7 +359,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   }
 
   bool _setPick(int index, int amount) {
-    final picks = _canSplit ? Map<int, int>.of(_picks) : <int, int>{};
+    final picks = Map<int, int>.of(_picks);
     if (amount == 0) {
       picks.remove(index);
     } else {
@@ -363,13 +375,12 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       _highlight = null;
       _status = picks.isEmpty ? 'اختر كابينتك' : '${picks.length} من ٤';
     });
-    _sendPicks();
     return true;
   }
 
   bool _addStake(int index, int amount) {
     if (!_canPick || amount <= 0) return false;
-    final previous = _canSplit ? _picks[index] ?? 0 : 0;
+    final previous = _picks[index] ?? 0;
     return _setPick(index, previous + amount);
   }
 
@@ -377,7 +388,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
     _stopHold();
     final amount = _stake;
     final round = _roundId;
-    if (!_addStake(index, amount) || !_canSplit) return;
+    if (!_addStake(index, amount)) return;
     _holdTimer = Timer.periodic(const Duration(milliseconds: 300), (_) {
       if (round != _roundId || !_addStake(index, amount)) _stopHold();
     });
@@ -538,7 +549,11 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
                     Padding(
                       padding: const EdgeInsets.all(8),
                       child: Text(
-                        'نقاط اللعب المجانية: $_points',
+                        _shared
+                            ? _walletReady
+                                ? 'كونزات المحفظة المتاحة للعب: ${_points - (_walletRound == _roundId ? _committed : 0)}'
+                                : 'جارٍ تحميل رصيد المحفظة…'
+                            : 'نقاط اللعب المجانية: $_points',
                         style: const TextStyle(
                           color: _gold,
                           fontWeight: FontWeight.bold,
@@ -660,7 +675,19 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
                       ),
                       child: Row(children: _tiers.map(_coinButton).toList()),
                     ),
-                    if (_canSplit) ...[
+                    if (_shared)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: FilledButton(
+                          onPressed: _canPick && _picks.isNotEmpty
+                              ? () => unawaited(_syncWallet(confirm: true))
+                              : null,
+                          child: Text(_walletRound == _roundId
+                              ? 'تم تثبيت اختيارات الجولة'
+                              : 'تثبيت الاختيارات'),
+                        ),
+                      ),
+                    ...[
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
@@ -691,7 +718,24 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
                         ],
                       ),
                     ],
-                    if (_points < _tiers.first && _canPick)
+                    if (_shared) ...[
+                      if (_walletBusy) const LinearProgressIndicator(),
+                      if (_walletError != null)
+                        Padding(
+                          padding: const EdgeInsets.all(8),
+                          child: Text(_walletError!, textAlign: TextAlign.center),
+                        ),
+                      if (_walletReady && _points == 0)
+                        const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Text('لا يوجد رصيد مجاني متاح للعب في محفظتك.'),
+                        ),
+                      TextButton(
+                        onPressed: _walletBusy ? null : () => unawaited(_syncWallet()),
+                        child: const Text('تحديث رصيد المحفظة'),
+                      ),
+                    ],
+                    if (!_shared && _points < _tiers.first && _canPick)
                       TextButton(
                         onPressed: _refill,
                         child: const Text('تجديد نقاط اللعب المجانية'),

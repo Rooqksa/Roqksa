@@ -8,3 +8,8 @@ keep_vars = true
 required = ["AGORA_APP_CERTIFICATE"]
 
 [previews]
+
+
+[[services]]
+binding = "SPACE_WHEEL_SERVICE"
+service = "roqksa-space-wheel"

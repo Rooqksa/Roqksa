@@ -12,6 +12,10 @@ export default {
   fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (path === '/health') return Response.json({ protocol, maxPicks });
+    if (request.method === 'GET' &&
+        (path === '/wallet-round' || /^\/wallet-result\/[1-9][0-9]{0,15}$/.test(path))) {
+      return env.SPACE_WHEEL.getByName('global').fetch(request);
+    }
     if (path !== '/rounds') return new Response(null, { status: 404 });
     if (request.method !== 'GET' ||
         request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
@@ -36,6 +40,7 @@ export class SpaceWheel {
       id INTEGER NOT NULL, opens_at INTEGER NOT NULL, closes_at INTEGER NOT NULL,
       winner INTEGER
     )`);
+    this.sql.exec('CREATE TABLE IF NOT EXISTS wallet_results (id INTEGER PRIMARY KEY, winner INTEGER NOT NULL)');
     this.sql.exec(`CREATE TABLE IF NOT EXISTS players (
       session TEXT PRIMARY KEY, balance INTEGER NOT NULL, round_id INTEGER,
       cabin INTEGER, stake INTEGER, prize INTEGER NOT NULL DEFAULT 0,
@@ -59,6 +64,7 @@ export class SpaceWheel {
       // Eight outcomes divide the 256 possible byte values evenly.
       const winner = previous ? crypto.getRandomValues(new Uint8Array(1))[0] % multipliers.length : null;
       if (previous) {
+        this.sql.exec('INSERT INTO wallet_results VALUES (?, ?)', previous.id, winner);
         const reward = `min(?, coalesce(json_extract(picks, ?),
           CASE WHEN cabin = ? THEN stake ELSE 0 END) * ?)`;
         const rewardArgs = [maxBalance, '$.' + winner, winner, multipliers[winner]];
@@ -78,6 +84,22 @@ export class SpaceWheel {
   }
 
   async fetch(request) {
+    const path = new URL(request.url).pathname;
+    if (path !== '/rounds') {
+      const previousId = this.currentRound()?.id;
+      const round = this.advance(Date.now());
+      if (previousId !== round.id && this.ctx.getWebSockets().length) {
+        await this.schedule(round);
+        this.broadcast(round);
+      }
+      const payload = path === '/wallet-round'
+        ? { id: round.id, opensAt: round.opens_at, closesAt: round.closes_at }
+        : this.sql.exec('SELECT id, winner FROM wallet_results WHERE id = ?',
+          Number(path.split('/').at(-1))).toArray()[0];
+      return Response.json(payload ?? {}, {
+        status: payload ? 200 : 404, headers: { 'cache-control': 'no-store' },
+      });
+    }
     const protocols = request.headers.get('Sec-WebSocket-Protocol')?.split(',').map(p => p.trim());
     const session = protocols?.find(p => /^session\.[a-f0-9]{32}$/.test(p));
     if (!session || !protocols.includes(protocol)) return new Response(null, { status: 400 });
