@@ -19,6 +19,7 @@ import 'coin_gifts_screen.dart';
 import 'coin_top_up_screen.dart';
 import 'vip_avatar_frames_admin_screen.dart';
 import 'vip_screen.dart';
+import 'voice_wave_catalog_admin_screen.dart';
 import 'room_appearance_screen.dart';
 
 class MicSubscriptionScreen extends StatefulWidget {
@@ -300,6 +301,17 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(
                 builder: (_) => const VipAvatarFramesAdminScreen(),
+              ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.graphic_eq),
+            title: const Text('إدارة موجات الصوت'),
+            subtitle: const Text('إظهار وإخفاء كل موجة وتحديد سعرها بالكونز'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => const VoiceWaveCatalogAdminScreen(),
               ),
             ),
           ),

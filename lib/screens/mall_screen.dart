@@ -6,11 +6,12 @@ import 'package:flutter/services.dart';
 
 import '../services/vip_avatar_frames_service.dart';
 import '../services/vip_service.dart';
+import '../services/voice_wave_catalog.dart';
 import '../widgets/account_card.dart';
-import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/roqksa_palette.dart';
+import '../widgets/voice_wave_art.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/vip_avatar_frame.dart';
 import '../widgets/vip_chat_style.dart';
@@ -46,6 +47,8 @@ class _MallScreenState extends State<MallScreen> {
   late final _profile = const VipService().watchProfile(widget.uid);
   late final _frames = const VipAvatarFramesService().watch();
   late final _colors = const VipService().watchColors();
+  late final _waveListings = const VoiceWaveCatalog().watch();
+  VoiceWaveCollection _waveCollection = VoiceWaveCollection.circular;
   late final _alias = FirebaseFirestore.instance
       .collection('memberAliases')
       .doc(widget.uid)
@@ -184,33 +187,53 @@ class _MallScreenState extends State<MallScreen> {
     );
   }
 
-  Widget _wave() => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      _catalog([
-        for (var index = 0; index < micSeatStyles.length; index++)
-          _preview(
-            micSeatStyles[index].name,
-            SizedBox.square(
-              dimension: 47,
-              child: MicSeatStyle(
-                design: index + 1,
-                child: const CircleAvatar(child: Icon(Icons.mic, size: 20)),
+  Widget _wave() => StreamBuilder<Map<int, VoiceWaveListing>>(
+    stream: _waveListings,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) {
+        return const ListTile(title: Text('تعذّر تحميل موجات الصوت.'));
+      }
+      final listings = snapshot.data;
+      if (listings == null) return const LinearProgressIndicator();
+      final visible = _waveCollection.ids.where(
+        (id) => listings[id]?.visible ?? true,
+      );
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          VoiceWaveCollectionPicker(
+            collection: _waveCollection,
+            onChanged: (collection) => setState(() => _waveCollection = collection),
+          ),
+          const SizedBox(height: 12),
+          if (visible.isEmpty)
+            const ListTile(title: Text('لا توجد موجات معروضة في هذه المجموعة.'))
+          else
+            _catalog([
+              for (final id in visible)
+                _preview(
+                  VoiceWaveListing.labelFor(id),
+                  VoiceWaveArt(id: id, size: 62),
+                  subtitle: switch (listings[id]?.price) {
+                    null => 'غير مسعّرة',
+                    0 => 'مجانية',
+                    final price => '$price كونز',
+                  },
+                ),
+            ]),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => MicSubscriptionScreen(uid: widget.uid),
               ),
             ),
+            icon: const Icon(Icons.graphic_eq),
+            label: const Text('إدارة شكل المايك'),
           ),
-      ]),
-      const SizedBox(height: 10),
-      OutlinedButton.icon(
-        onPressed: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(
-            builder: (_) => MicSubscriptionScreen(uid: widget.uid),
-          ),
-        ),
-        icon: const Icon(Icons.graphic_eq),
-        label: const Text('إدارة شكل المايك'),
-      ),
-    ],
+        ],
+      );
+    },
   );
 
   Widget _bubbles(Map<String, dynamic>? profile) => StreamBuilder<List<int>>(
@@ -280,7 +303,7 @@ class _MallScreenState extends State<MallScreen> {
     children: items,
   );
 
-  Widget _preview(String title, Widget preview) => Card(
+  Widget _preview(String title, Widget preview, {String? subtitle}) => Card(
     child: Padding(
       padding: const EdgeInsets.all(8),
       child: Column(
@@ -292,6 +315,8 @@ class _MallScreenState extends State<MallScreen> {
             overflow: TextOverflow.ellipsis,
             textAlign: TextAlign.center,
           ),
+          if (subtitle != null)
+            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
         ],
       ),
     ),

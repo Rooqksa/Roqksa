@@ -2509,3 +2509,25 @@ test('only the owner can assign valid avatar frames across all VIP levels', asyn
   await assertFails(setDoc(config(member), { frames: [...frames].reverse() }));
   await assertSucceeds(setDoc(config(owner), { frames: Array(17).fill(17) }));
 });
+
+test('voice wave visibility and prices are independently editable by the owner', async () => {
+  const owner = testEnv.authenticatedContext('wave-owner', { roqksaOwner: true }).firestore();
+  const member = testEnv.authenticatedContext('wave-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const listing = (db, id = '200') => doc(db, 'voiceWaveListings', id);
+
+  await assertFails(setDoc(listing(member), { visible: false }));
+  await assertFails(setDoc(listing(owner, '201'), { price: 0 }));
+  await assertFails(setDoc(listing(owner, '001'), { price: 0 }));
+  await assertFails(setDoc(listing(owner), { price: -1 }));
+  await assertFails(setDoc(listing(owner), { price: '100' }));
+  await assertFails(setDoc(listing(owner), { visible: 'true' }));
+  await assertSucceeds(setDoc(listing(owner), { visible: false }, { merge: true }));
+  await assertSucceeds(setDoc(listing(owner), { price: 1200 }, { merge: true }));
+  await assertFails(getDoc(listing(guest)));
+  assert.deepEqual((await assertSucceeds(getDoc(listing(member)))).data(),
+    { visible: false, price: 1200 });
+  await assertSucceeds(setDoc(listing(owner), { visible: true }, { merge: true }));
+  assert.deepEqual((await assertSucceeds(getDoc(listing(member)))).data(),
+    { visible: true, price: 1200 });
+});
