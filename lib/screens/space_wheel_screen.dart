@@ -136,6 +136,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
     final cabin = data['cabin'];
     final prize = data['prize'];
     final stake = data['stake'];
+    final error = data['error'];
     if (id is! int || now is! int || opens is! int || closes is! int ||
         balance is! int || prize is! int || closes <= opens ||
         (winner != null && !_validCabin(winner)) ||
@@ -164,7 +165,6 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       _highlight = _highlightAt(now);
       _spinning = now < opens;
       _secondsRemaining = _remainingAt(now);
-      final error = data['error'];
       _status = error is String
           ? error
           : _selected != null
