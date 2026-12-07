@@ -652,11 +652,12 @@ test('room host can edit validated room settings but cannot transfer ownership',
   await assertFails(updateRoom(alice, {
     photoBytes: Bytes.fromUint8Array(new Uint8Array(262145)),
   }));
-  const photoFraming = {zoom: 150, x: -25, y: 15};
+  const photoFraming = {zoom: 150, x: -25, y: 15, fill: true};
   await assertSucceeds(updateRoom(alice, {photoFraming}));
   await assertFails(updateRoom(bob, {photoFraming: {zoom: 125, x: 0, y: 0}}));
   await assertFails(updateRoom(alice, {photoFraming: {...photoFraming, zoom: 300}}));
   await assertFails(updateRoom(alice, {photoFraming: {...photoFraming, x: 101}}));
+  await assertFails(updateRoom(alice, {photoFraming: {...photoFraming, fill: 'true'}}));
   await assertFails(updateRoom(alice, {photoFraming, hostId: 'bob'}));
   await assertFails(updateRoom(bob, {photoBytes}));
   await assertSucceeds(updateRoom(alice, {photoBytes: deleteField()}));

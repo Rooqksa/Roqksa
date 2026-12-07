@@ -20,7 +20,10 @@ class RoomPhotoFramingDialog extends StatefulWidget {
 }
 
 class _RoomPhotoFramingDialogState extends State<RoomPhotoFramingDialog> {
-  late var _framing = RoomPhotoFraming.fromRoom(widget.room);
+  late var _framing = RoomPhotoFraming.fromRoom(
+    widget.room,
+    fallback: RoomPhotoFraming.featured,
+  );
   late var _offset = Offset(_framing.x.toDouble(), _framing.y.toDouble());
 
   void _drag(Offset delta) {
@@ -33,6 +36,21 @@ class _RoomPhotoFramingDialogState extends State<RoomPhotoFramingDialog> {
       _framing = _framing.copyWith(x: _offset.dx.round(), y: _offset.dy.round());
     });
   }
+
+  void _setZoom(int zoom) {
+    setState(() {
+      _framing = _framing.copyWith(
+        zoom: zoom.clamp(RoomPhotoFraming.minZoom, RoomPhotoFraming.maxZoom).toInt(),
+      );
+    });
+  }
+
+  void _toggleFit() => setState(() {
+    _framing = _framing.fill
+        ? const RoomPhotoFraming(fill: false)
+        : RoomPhotoFraming.featured;
+    _offset = Offset(_framing.x.toDouble(), _framing.y.toDouble());
+  });
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -62,16 +80,45 @@ class _RoomPhotoFramingDialogState extends State<RoomPhotoFramingDialog> {
                 min: RoomPhotoFraming.minZoom.toDouble(),
                 max: RoomPhotoFraming.maxZoom.toDouble(),
                 value: _framing.zoom.toDouble(),
-                onChanged: (size) =>
-                    setState(() => _framing = _framing.copyWith(zoom: size.round())),
+                onChanged: (size) => _setZoom(size.round()),
               ),
             ),
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                IconButton(
+                  tooltip: 'تكبير الصورة',
+                  icon: const Icon(Icons.add_circle_outline),
+                  onPressed: _framing.zoom >= RoomPhotoFraming.maxZoom
+                      ? null
+                      : () => _setZoom(_framing.zoom + 10),
+                ),
+                IconButton(
+                  tooltip: 'تصغير الصورة',
+                  icon: const Icon(Icons.remove_circle_outline),
+                  onPressed: _framing.zoom <= RoomPhotoFraming.minZoom
+                      ? null
+                      : () => _setZoom(_framing.zoom - 10),
+                ),
+                IconButton(
+                  tooltip: 'تحريك الصورة للأعلى',
+                  icon: const Icon(Icons.keyboard_arrow_up_rounded),
+                  onPressed: _framing.y <= -RoomPhotoFraming.maxOffset
+                      ? null
+                      : () => _drag(const Offset(0, -.075)),
+                ),
+                IconButton(
+                  tooltip: 'تحريك الصورة للأسفل',
+                  icon: const Icon(Icons.keyboard_arrow_down_rounded),
+                  onPressed: _framing.y >= RoomPhotoFraming.maxOffset
+                      ? null
+                      : () => _drag(const Offset(0, .075)),
+                ),
+              ],
+            ),
             TextButton(
-              onPressed: () => setState(() {
-                _framing = const RoomPhotoFraming(zoom: 100);
-                _offset = Offset.zero;
-              }),
-              child: const Text('عرض الصورة كاملة'),
+              onPressed: _toggleFit,
+              child: Text(_framing.fill ? 'عرض الصورة كاملة' : 'ملء الإطار بالصورة'),
             ),
           ],
         ),
