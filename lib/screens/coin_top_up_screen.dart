@@ -1,9 +1,11 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../services/coin_store_service.dart';
 import '../services/coin_top_up_service.dart';
+import '../services/wheel_wallet_service.dart';
 import '../widgets/burgundy_theme.dart';
 
 const _service = CoinTopUpService();
@@ -34,7 +36,16 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
   };
   late final _instructions = _service.watchInstructions();
   late final _purchaseMode = const CoinPurchaseSettings().watch();
+  late final _wallet = FirebaseFirestore.instance.doc('wallets/${widget.uid}').snapshots();
   String? _reviewing;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.uid != null) {
+      const WheelWalletService().state().then<void>((_) {}, onError: (Object _) {});
+    }
+  }
 
   void _report(String text) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(text)));
@@ -124,10 +135,16 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
                       ),
                     )
                   else if (!owner && snapshot.hasData)
-                    ListTile(
-                      leading: const Icon(Icons.account_balance_wallet_outlined),
-                      title: Text('الرصيد المشحون: $balance كونز'),
-                      subtitle: const Text('سجل الشحن والهدايا'),
+                    StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                      stream: _wallet,
+                      builder: (context, wallet) {
+                        final delta = wallet.data?.data()?['spaceCoinDelta'] as int? ?? 0;
+                        return ListTile(
+                          leading: const Icon(Icons.account_balance_wallet_outlined),
+                          title: Text('الرصيد: ${balance + delta} كونز'),
+                          subtitle: const Text('يشمل رصيد الشحن والهدايا وتسويات العجلة'),
+                        );
+                      },
                     ),
                   if (snapshot.hasError)
                     const ListTile(title: Text('تعذّر تحميل الطلبات.'))

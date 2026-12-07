@@ -1,3 +1,4 @@
+import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
 import { handleCoinGift } from './coin-gifts.js';
 import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
@@ -533,6 +534,27 @@ async function tribeStore(env, transactional = false) {
       if (!response.ok) throw httpError('تعذر تحميل القبيلة.', 503);
       return response.json();
     },
+    async freeCoinCredits(uid) {
+      const response = await fetch(root + ':runQuery', {
+        method: 'POST', headers,
+        body: JSON.stringify({ structuredQuery: {
+          from: [{ collectionId: 'coinTopUpOrders' }],
+          select: { fields: ['coins', 'status', 'purchaseMode', 'priceHalalas']
+            .map(fieldPath => ({ fieldPath })) },
+          where: { fieldFilter: {
+            field: { fieldPath: 'uid' }, op: 'EQUAL', value: { stringValue: uid },
+          } },
+        } }),
+      });
+      if (!response.ok) throw httpError('تعذر قراءة رصيد المحفظة.', 503);
+      return (await response.json()).reduce((sum, row) => {
+        const fields = row.document?.fields;
+        if (fields?.status?.stringValue !== 'approved' ||
+            !['free', 'ownerGift'].includes(fields.purchaseMode?.stringValue) ||
+            fields.priceHalalas?.integerValue !== '0') return sum;
+        return Math.min(Number.MAX_SAFE_INTEGER, sum + Number(fields.coins.integerValue));
+      }, 0);
+    },
     async memberPage(after, limit) {
       const response = await fetch(root + ':runQuery', {
         method: 'POST', headers,
@@ -597,6 +619,12 @@ export default { async fetch(request,env) {
     if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
     const body=await request.json();
     const path = new URL(request.url).pathname;
+    if (path.startsWith('/wheel-wallet/')) {
+      const action = path.slice('/wheel-wallet/'.length);
+      const result = await handleWheelWallet(action, user.sub, body, await tribeStore(env),
+        path => readWalletRound(env.SPACE_WHEEL_SERVICE, path));
+      return reply(result, 200, origin);
+    }
     if (path.startsWith('/owner/coin-gifts/')) {
       if (user.roqksaOwner !== true || (env.ROQKSA_OWNER_UID && user.sub !== env.ROQKSA_OWNER_UID))
         throw httpError('هذه الصلاحية للمالك فقط.', 403);
