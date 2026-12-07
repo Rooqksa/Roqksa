@@ -7,6 +7,7 @@ import 'profile_visitors_screen.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
 import 'coin_store_screen.dart';
+import 'mall_screen.dart';
 import 'vip_screen.dart';
 import '../services/vip_service.dart';
 import '../widgets/vip_color.dart';
@@ -230,6 +231,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  void _openMall() {
+    final user = _currentUser;
+    if (user == null) {
+      _showInfo('المركز التجاري', 'سجّل الدخول لفتح المركز التجاري.');
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MallScreen(uid: user.uid, memberId: memberId),
+      ),
+    );
+  }
+
   void _openVip() {
     final user = _currentUser;
     if (user == null) {
@@ -337,8 +351,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       (
         Icons.shopping_bag_outlined,
         'المركز التجاري',
-        () => _showInfo(
-            'المركز التجاري', 'سيظهر متجر الهدايا والعناصر هنا عند تفعيله.')
+        _openMall
       ),
       (
         Icons.construction_outlined,
