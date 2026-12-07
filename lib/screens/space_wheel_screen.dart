@@ -6,6 +6,7 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 class SpaceWheelScreen extends StatefulWidget {
@@ -65,7 +66,11 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   int _secondsRemaining = _roundSeconds;
   int _points = 100000;
   int _stake = 10;
-  int? _selected;
+  Map<int, int> _picks = {};
+  int _requestId = 0;
+  bool _serverSupportsSplit = false;
+  bool get _canSplit => !_shared || _serverSupportsSplit;
+  int get _committed => _picks.values.fold(0, (total, amount) => total + amount);
   int? _highlight;
   bool _spinning = false;
   String _status = 'اختر كابينتك';
@@ -137,11 +142,26 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
     final prize = data['prize'];
     final stake = data['stake'];
     final error = data['error'];
+    final wirePicks = data['picks'];
+    final responseId = data['requestId'];
     if (id is! int || now is! int || opens is! int || closes is! int ||
         balance is! int || prize is! int || closes <= opens ||
         (winner != null && !_validCabin(winner)) ||
         (cabin != null && !_validCabin(cabin))) {
       return;
+    }
+    if (id == _roundId && responseId is int && responseId < _requestId) return;
+    final picks = <int, int>{};
+    if (wirePicks is Map<String, dynamic>) {
+      for (final entry in wirePicks.entries) {
+        final index = int.tryParse(entry.key);
+        final amount = entry.value;
+        if (index != null && _validCabin(index) && amount is int && amount > 0) {
+          picks[index] = amount;
+        }
+      }
+    } else if (cabin is int && stake is int && stake > 0) {
+      picks[cabin] = stake;
     }
     _handshake?.cancel();
     _retrySeconds = 1;
@@ -155,20 +175,17 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       _opensAt = opens;
       _closesAt = closes;
       _points = balance;
-      _selected = cabin as int?;
-      if (stake is int && _tiers.contains(stake)) {
-        _stake = stake;
-      } else if (_stake > _points) {
-        _stake = _tiers.first;
-      }
+      _serverSupportsSplit = wirePicks is Map<String, dynamic>;
+      _picks = picks;
+      if (_stake > _points) _stake = min(_points, _tiers.first);
       _winner = winner as int?;
       _highlight = _highlightAt(now);
       _spinning = now < opens;
       _secondsRemaining = _remainingAt(now);
       _status = error is String
           ? error
-          : _selected != null
-              ? _cabins[_selected!].name
+          : _picks.isNotEmpty
+              ? '${_picks.length} من ٤'
               : winner is int
                   ? '${_cabins[winner].name}${prize > 0 ? '\n+$prize نقطة' : ''}'
                   : 'اختر كابينتك';
@@ -201,16 +218,92 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
     }
   }
 
-  void _sendPick(int index) {
-    _socket?.sink.add(jsonEncode({
-      'type': 'pick', 'id': _roundId, 'cabin': index, 'stake': _stake,
-    }));
+  void _sendPicks() {
+    if (!_shared) return;
+    final message = _canSplit
+        ? {
+            'type': 'distribute',
+            'id': _roundId,
+            'requestId': ++_requestId,
+            'picks': _picks.map((index, amount) => MapEntry('$index', amount)),
+          }
+        : {
+            'type': 'pick',
+            'id': _roundId,
+            'cabin': _picks.keys.single,
+            'stake': _picks.values.single,
+          };
+    _socket?.sink.add(jsonEncode(message));
   }
 
-  void _selectStake(int stake) {
-    setState(() => _stake = stake);
-    final cabin = _selected;
-    if (_shared && cabin != null) _sendPick(cabin);
+  void _selectStake(int stake) => setState(() => _stake = stake);
+
+  Future<void> _editAmount({int? cabin}) async {
+    final currentRound = _roundId;
+    final maximum = cabin == null
+        ? _points
+        : _points - _committed + (_picks[cabin] ?? 0);
+    var amountText = '${cabin == null ? _stake : _picks[cabin] ?? _stake}';
+    final amount = await showDialog<int>(
+      context: context,
+      builder: (dialogContext) {
+        int? readAmount() {
+          const arabic = '٠١٢٣٤٥٦٧٨٩';
+          const persian = '۰۱۲۳۴۵۶۷۸۹';
+          return int.tryParse(amountText.replaceAllMapped(
+            RegExp('[٠-٩۰-۹]'),
+            (match) {
+              final digit = match[0]!;
+              final index = arabic.indexOf(digit);
+              return (index < 0 ? persian.indexOf(digit) : index).toString();
+            },
+          ));
+        }
+        final form = GlobalKey<FormState>();
+        void confirm() {
+          if (form.currentState!.validate()) {
+            Navigator.of(dialogContext).pop(readAmount());
+          }
+        }
+
+        return AlertDialog(
+          title: Text(cabin == null ? 'مبلغ مخصص' : _cabins[cabin].name),
+          content: Form(
+            key: form,
+            child: TextFormField(
+              autofocus: true,
+              initialValue: amountText,
+              keyboardType: TextInputType.number,
+              inputFormatters: [
+                FilteringTextInputFormatter.allow(RegExp('[0-9٠-٩۰-۹]')),
+              ],
+              decoration: InputDecoration(labelText: 'المبلغ المتاح $maximum'),
+              onChanged: (value) => amountText = value,
+              onFieldSubmitted: (_) => confirm(),
+              validator: (_) {
+                final value = readAmount();
+                return value == null || value < 1 || value > maximum
+                    ? 'أدخل مبلغًا من ١ إلى $maximum'
+                    : null;
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(onPressed: confirm, child: const Text('اختيار')),
+          ],
+        );
+      },
+    );
+    if (!mounted || amount == null) return;
+    if (cabin == null) {
+      _selectStake(amount);
+    } else if (_canPick && currentRound == _roundId) {
+      _setPick(cabin, amount);
+    }
   }
 
   void _refill() {
@@ -249,22 +342,44 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
     super.dispose();
   }
 
-  void _select(int index) {
+  void _setPick(int index, int amount) {
+    final picks = _canSplit ? Map<int, int>.of(_picks) : <int, int>{};
+    if (amount == 0) {
+      picks.remove(index);
+    } else {
+      picks[index] = amount;
+    }
+    final total = picks.values.fold(0, (sum, value) => sum + value);
+    if (picks.length > 4 || total > _points) {
+      setState(() => _status = picks.length > 4 ? 'الحد أربع كبائن' : 'الرصيد لا يكفي');
+      return;
+    }
     setState(() {
-      _selected = index;
+      _picks = picks;
       _highlight = null;
-      _status = _cabins[index].name;
+      _status = picks.isEmpty ? 'اختر كابينتك' : '${picks.length} من ٤';
     });
-    if (_shared) _sendPick(index);
+    _sendPicks();
+  }
+
+  void _select(int index) {
+    if (_canSplit && _picks.containsKey(index)) {
+      unawaited(_editAmount(cabin: index));
+    } else if (_stake > 0) {
+      _setPick(index, _stake);
+    }
   }
 
   void _spin() {
-    final stake = _selected != null && _stake <= _points ? _stake : 0;
+    final stake = _committed;
     final winner = _random.nextInt(_cabins.length);
-    final prize = _selected == winner ? stake * _cabins[winner].multiplier : 0;
+    final prize = min(9007199254740991,
+      (_picks[winner] ?? 0) * _cabins[winner].multiplier);
+
     setState(() {
       _points -= stake;
-      _selected = null;
+      _picks = {};
+      _roundId = (_roundId ?? 0) + 1;
       _spinning = true;
       _highlight = 0;
       _status = 'العجلة تدور…';
@@ -277,7 +392,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       timer.cancel();
       setState(() {
         _highlight = winner;
-        _points += prize;
+        _points = min(9007199254740991, _points + prize);
         _spinning = false;
         _secondsRemaining = _roundSeconds;
         _status = prize > 0
@@ -290,7 +405,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
 
   Widget _cabinButton(int index, {bool showHighlight = true}) {
     final cabin = _cabins[index];
-    final selected = _selected == index;
+    final selected = _picks.containsKey(index);
     final highlighted = _highlight == index;
     final border = highlighted ? _gold : _green;
     final shape = RoundedRectangleBorder(
@@ -488,6 +603,37 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
                       ),
                       child: Row(children: _tiers.map(_coinButton).toList()),
                     ),
+                    if (_canSplit) ...[
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            'المتبقي للتوزيع: ${_points - _committed}',
+                            style: const TextStyle(color: _gold),
+                          ),
+                          TextButton(
+                            onPressed: _canPick && _points > 0
+                                ? () => unawaited(_editAmount())
+                                : null,
+                            child: const Text('مبلغ مخصص'),
+                          ),
+                        ],
+                      ),
+                      Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: 6,
+                        children: [
+                          for (final entry in _picks.entries)
+                            InputChip(
+                              label: Text('${_cabins[entry.key].name} · ${entry.value}'),
+                              onPressed: _canPick
+                                  ? () => unawaited(_editAmount(cabin: entry.key))
+                                  : null,
+                              onDeleted: _canPick ? () => _setPick(entry.key, 0) : null,
+                            ),
+                        ],
+                      ),
+                    ],
                     if (_points < _tiers.first && _canPick)
                       TextButton(
                         onPressed: _refill,

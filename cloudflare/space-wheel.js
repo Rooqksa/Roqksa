@@ -3,13 +3,15 @@ const spinDuration = 1360;
 const tiers = [10, 500, 6000, 30000, 100000];
 const multipliers = [40, 5, 15, 5, 25, 5, 10, 7];
 const startingPoints = 100000;
+const maxPicks = 4;
+const maxBalance = Number.MAX_SAFE_INTEGER;
 const sessionLifetime = 24 * 60 * 60 * 1000;
 const protocol = 'roqksa-wheel-v1';
 
 export default {
   fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === '/health') return Response.json({ protocol });
+    if (path === '/health') return Response.json({ protocol, maxPicks });
     if (path !== '/rounds') return new Response(null, { status: 404 });
     if (request.method !== 'GET' ||
         request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
@@ -37,8 +39,11 @@ export class SpaceWheel {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS players (
       session TEXT PRIMARY KEY, balance INTEGER NOT NULL, round_id INTEGER,
       cabin INTEGER, stake INTEGER, prize INTEGER NOT NULL DEFAULT 0,
-      last_seen INTEGER NOT NULL
+      last_seen INTEGER NOT NULL, picks TEXT
     )`);
+    if (!this.sql.exec('PRAGMA table_info(players)').toArray().some(column => column.name === 'picks')) {
+      this.sql.exec('ALTER TABLE players ADD COLUMN picks TEXT');
+    }
     this.sql.exec('CREATE INDEX IF NOT EXISTS wheel_pending ON players(round_id)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS wheel_expiration ON players(last_seen)');
   }
@@ -54,11 +59,14 @@ export class SpaceWheel {
       // Eight outcomes divide the 256 possible byte values evenly.
       const winner = previous ? crypto.getRandomValues(new Uint8Array(1))[0] % multipliers.length : null;
       if (previous) {
+        const reward = `min(?, coalesce(json_extract(picks, ?),
+          CASE WHEN cabin = ? THEN stake ELSE 0 END) * ?)`;
+        const rewardArgs = [maxBalance, '$.' + winner, winner, multipliers[winner]];
         this.sql.exec(`UPDATE players SET
-          balance = balance - stake + CASE WHEN cabin = ? THEN stake * ? ELSE 0 END,
-          prize = CASE WHEN cabin = ? THEN stake * ? ELSE 0 END,
-          round_id = NULL, cabin = NULL, stake = NULL
-          WHERE round_id = ?`, winner, multipliers[winner], winner, multipliers[winner], previous.id);
+          balance = min(?, balance - stake + ${reward}),
+          prize = ${reward},
+          round_id = NULL, cabin = NULL, stake = NULL, picks = NULL
+          WHERE round_id = ?`, maxBalance, ...rewardArgs, ...rewardArgs, previous.id);
       }
       const opensAt = previous ? now + spinDuration : now;
       const round = { id: (previous?.id ?? 0) + 1, opens_at: opensAt,
@@ -92,16 +100,18 @@ export class SpaceWheel {
     }
   }
 
-  send(socket, round, error) {
+  send(socket, round, error, requestId) {
     const session = socket.deserializeAttachment();
-    const player = this.sql.exec('SELECT balance, round_id, cabin, stake, prize FROM players WHERE session = ?', session).toArray()[0];
+    const player = this.sql.exec('SELECT balance, round_id, cabin, stake, prize, picks FROM players WHERE session = ?', session).toArray()[0];
     const picked = player?.round_id === round.id;
+    const picks = !picked ? {} : player.picks
+      ? JSON.parse(player.picks) : { [player.cabin]: player.stake };
     try {
       socket.send(JSON.stringify({
         id: round.id, now: Date.now(), opensAt: round.opens_at, closesAt: round.closes_at,
         winner: round.winner, balance: player?.balance ?? startingPoints,
         cabin: picked ? player.cabin : null, stake: picked ? player.stake : null,
-        prize: player?.prize ?? 0, error,
+        prize: player?.prize ?? 0, picks, error, requestId,
       }));
     } catch {
       // A client can disconnect between enumerating sockets and sending.
@@ -125,10 +135,10 @@ export class SpaceWheel {
   }
 
   async webSocketMessage(socket, message) {
-    if (typeof message !== 'string' || message.length > 200) return;
+    if (typeof message !== 'string' || message.length > 320) return;
     let command;
     try { command = JSON.parse(message); } catch { return; }
-    if (!command || (command.type !== 'pick' && command.type !== 'refill')) return;
+    if (!command || (!['pick', 'distribute', 'refill'].includes(command.type))) return;
     const now = Date.now();
     const previousId = this.currentRound()?.id;
     const round = this.advance(now);
@@ -146,20 +156,37 @@ export class SpaceWheel {
       }
     } else {
       const { id, cabin, stake } = command;
+      const requestId = Number.isSafeInteger(command.requestId) ? command.requestId : undefined;
       if (id !== round.id || now < round.opens_at || Date.now() >= round.closes_at) {
-        this.send(socket, round, 'انتهى وقت الاختيار. جرّب في الجولة الجديدة.');
+        this.send(socket, round, 'انتهى وقت الاختيار. جرّب في الجولة الجديدة.', requestId);
         await this.schedule(round);
         return;
       }
-      if (!Number.isInteger(cabin) || cabin < 0 || cabin >= multipliers.length ||
-          !tiers.includes(stake) || stake > balance) {
-        this.send(socket, round, 'تحقق من الكابينة ونقاط اللعب.');
+      let picks;
+      if (command.type === 'pick') {
+        if (Number.isInteger(cabin) && cabin >= 0 && cabin < multipliers.length && tiers.includes(stake)) {
+          picks = { [cabin]: stake };
+        }
+      } else if (command.picks && typeof command.picks === 'object' && !Array.isArray(command.picks)) {
+        picks = command.picks;
+      }
+      const entries = picks ? Object.entries(picks) : [];
+      const total = entries.reduce((sum, [, amount]) => sum + (Number.isSafeInteger(amount) ? amount : 0), 0);
+      if (!picks || entries.length > maxPicks || entries.some(([key, amount]) =>
+        !/^[0-7]$/.test(key) || !Number.isSafeInteger(amount) || amount < 1) ||
+        !Number.isSafeInteger(total) || total > balance) {
+        this.send(socket, round, 'اختر حتى أربع كبائن ضمن رصيدك.', requestId);
         return;
       }
-      this.sql.exec(`INSERT INTO players (session, balance, round_id, cabin, stake, last_seen)
-        VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(session) DO UPDATE SET
+      this.sql.exec(`INSERT INTO players (session, balance, round_id, cabin, stake, last_seen, picks)
+        VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(session) DO UPDATE SET
         round_id = excluded.round_id, cabin = excluded.cabin, stake = excluded.stake,
-        last_seen = excluded.last_seen`, session, startingPoints, round.id, cabin, stake, now);
+        last_seen = excluded.last_seen, picks = excluded.picks`, session, startingPoints,
+        total ? round.id : null, entries.length === 1 ? Number(entries[0][0]) : null,
+        total, now, JSON.stringify(picks));
+      this.send(socket, round, undefined, requestId);
+      await this.schedule(round);
+      return;
     }
     this.send(socket, round);
     await this.schedule(round);
