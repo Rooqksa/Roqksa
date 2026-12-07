@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../services/room_photo.dart';
 import 'room_thumbnail.dart';
 
 class RoomTitleCard extends StatelessWidget {
@@ -14,6 +15,8 @@ class RoomTitleCard extends StatelessWidget {
     this.photoBytes,
     this.photoUrl,
     this.onEdit,
+    this.onEditPhoto,
+    this.photoFraming,
     this.onCopy,
   });
 
@@ -22,11 +25,21 @@ class RoomTitleCard extends StatelessWidget {
   final Uint8List? photoBytes;
   final String? photoUrl;
   final VoidCallback? onEdit;
+  final VoidCallback? onEditPhoto;
+  final RoomPhotoFraming? photoFraming;
   final VoidCallback? onCopy;
 
   @override
   Widget build(BuildContext context) {
     const borderRadius = BorderRadius.all(Radius.circular(32));
+    final thumbnail = RoomThumbnail(
+      bytes: photoBytes,
+      url: photoUrl,
+      size: number == null ? 36 : 42,
+      radius: number == null ? 18 : 21,
+      color: const Color(0xFF441324),
+      framing: photoFraming,
+    );
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Material(
@@ -59,13 +72,16 @@ class RoomTitleCard extends StatelessWidget {
                     ),
                     child: Padding(
                       padding: const EdgeInsets.all(1),
-                      child: RoomThumbnail(
-                        bytes: photoBytes,
-                        url: photoUrl,
-                        size: number == null ? 36 : 42,
-                        radius: number == null ? 18 : 21,
-                        color: const Color(0xFF441324),
-                      ),
+                      child: onEditPhoto == null
+                          ? thumbnail
+                          : Tooltip(
+                              message: 'ضبط صورة الغرفة',
+                              child: InkWell(
+                                customBorder: const CircleBorder(),
+                                onTap: onEditPhoto,
+                                child: thumbnail,
+                              ),
+                            ),
                     ),
                   ),
                   const SizedBox(width: 8),

@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 
+import '../services/room_photo.dart';
+
 class RoomThumbnail extends StatelessWidget {
   const RoomThumbnail({
     super.key,
@@ -11,6 +13,7 @@ class RoomThumbnail extends StatelessWidget {
     this.url,
     this.radius,
     this.fit = BoxFit.cover,
+    this.framing,
     required this.size,
     required this.color,
   });
@@ -21,6 +24,7 @@ class RoomThumbnail extends StatelessWidget {
   final double? radius;
   final Color color;
   final BoxFit fit;
+  final RoomPhotoFraming? framing;
 
   @override
   Widget build(BuildContext context) {
@@ -30,17 +34,44 @@ class RoomThumbnail extends StatelessWidget {
     );
     final image = bytes;
     final uri = Uri.tryParse(url ?? '');
+    final frame = framing;
+    final alignment = frame == null
+        ? Alignment.center
+        : Alignment(-frame.x / 100, -frame.y / 100);
+    final photoFit = frame == null ? fit : frame.fill ? BoxFit.cover : BoxFit.contain;
+    final Widget photo = image != null
+        ? Image.memory(
+            image,
+            alignment: alignment,
+            fit: photoFit,
+            errorBuilder: (_, error, stack) => fallback,
+          )
+        : uri != null && uri.host.isNotEmpty && const ['https', 'http'].contains(uri.scheme)
+            ? Image.network(
+                uri.toString(),
+                alignment: alignment,
+                fit: photoFit,
+                errorBuilder: (_, error, stack) => fallback,
+              )
+            : fallback;
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius ?? size * .22),
       child: SizedBox.square(
         dimension: size,
         child: ColoredBox(
           color: color,
-          child: image != null
-              ? Image.memory(image, fit: fit, errorBuilder: (_, __, ___) => fallback)
-              : uri != null && uri.host.isNotEmpty && const ['https', 'http'].contains(uri.scheme)
-                  ? Image.network(uri.toString(), fit: fit, errorBuilder: (_, __, ___) => fallback)
-                  : fallback,
+          child: switch (frame) {
+            null => photo,
+            RoomPhotoFraming(fill: true) => Transform.scale(
+              scale: frame.zoom / 100,
+              alignment: alignment,
+              child: photo,
+            ),
+            RoomPhotoFraming() => Transform.translate(
+              offset: Offset(frame.x * size / 200, frame.y * size / 200),
+              child: Transform.scale(scale: frame.zoom / 100, child: photo),
+            ),
+          },
         ),
       ),
     );

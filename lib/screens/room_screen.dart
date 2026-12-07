@@ -13,6 +13,7 @@ import '../services/agora_voice_service.dart';
 import '../services/direct_chat_service.dart';
 import '../services/room_tracking_service.dart';
 import '../services/room_photo.dart';
+import 'room_photo_editor_screen.dart';
 import '../services/friends_service.dart';
 import '../services/last_chair_service.dart';
 import '../services/mic_style_service.dart';
@@ -1334,12 +1335,14 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Widget _roomHeader() {
-    final host = _roomData?['hostId'];
-    final name = (_roomData?['title'] as String?) ?? widget.roomName;
-    final photo = _roomData?['photoBytes'];
-    final photoUrl = _roomData?['photoUrl'] as String?;
-    final level = _roomData?['level'];
+    final room = _roomData ?? <String, dynamic>{};
+    final host = room['hostId'];
+    final name = (room['title'] as String?) ?? widget.roomName;
+    final photo = room['photoBytes'];
+    final photoUrl = room['photoUrl'] as String?;
+    final level = room['level'];
     final canEdit = host is String && host == _currentUser?.uid;
+    final hasPhoto = photo is Blob || (photoUrl != null && photoUrl.isNotEmpty);
 
     final number = _publicRoomNumber;
 
@@ -1364,7 +1367,18 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       number: number,
                       photoBytes: photo is Blob ? photo.bytes : null,
                       photoUrl: photoUrl,
+                      photoFraming: hasPhoto
+                          ? RoomPhotoFraming.fromRoom(room, fallback: RoomPhotoFraming.featured)
+                          : null,
                       onEdit: canEdit ? _showRoomSettings : null,
+                      onEditPhoto: canEdit && hasPhoto
+                          ? () => openRoomPhotoEditor(
+                              context,
+                              room: _roomRef,
+                              data: room,
+                              title: name,
+                            )
+                          : null,
                       onCopy: number == null ? null : () => _copyRoomNumber(number),
                     ),
                     Row(children: [
