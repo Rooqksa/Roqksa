@@ -1385,6 +1385,22 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
         && request.resource.data.active == true;
+      function validRoomPhotoFraming(framing) {
+        return framing is map
+          && framing.keys().hasOnly(['zoom', 'x', 'y'])
+          && framing.zoom is int && framing.zoom >= 100 && framing.zoom <= 260
+          && framing.x is int && framing.x >= -100 && framing.x <= 100
+          && framing.y is int && framing.y >= -100 && framing.y <= 100;
+      }
+
+      allow update: if signedIn()
+        && resource.data.hostId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['photoFraming', 'updatedAt'])
+        && validRoomPhotoFraming(request.resource.data.photoFraming)
+        && (request.resource.data.get('updatedAt', null) == request.time
+          || request.resource.data.get('updatedAt', null) == resource.data.get('updatedAt', null));
+
       // Clients cannot transfer room ownership or alter live-session state.
       // Trusted backend functions will manage seats, participants and RTC state.
       allow update: if signedIn()
