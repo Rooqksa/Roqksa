@@ -1,3 +1,4 @@
+import { handleCoinGift } from './coin-gifts.js';
 import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
 import { handleFarmWheel } from './farm-wheel.js';
@@ -532,6 +533,20 @@ async function tribeStore(env, transactional = false) {
       if (!response.ok) throw httpError('تعذر تحميل القبيلة.', 503);
       return response.json();
     },
+    async memberPage(after, limit) {
+      const response = await fetch(root + ':runQuery', {
+        method: 'POST', headers,
+        body: JSON.stringify({ structuredQuery: {
+          from: [{ collectionId: 'users' }],
+          select: { fields: [{ fieldPath: '__name__' }] },
+          orderBy: [{ field: { fieldPath: '__name__' }, direction: 'ASCENDING' }],
+          ...(after && { startAt: { values: [{ referenceValue: after }], before: false } }),
+          limit,
+        } }),
+      });
+      if (!response.ok) throw httpError('تعذر قراءة قائمة الأعضاء.', 503);
+      return (await response.json()).flatMap(row => row.document ? [row.document.name] : []);
+    },
     write(path, previous, fields, timestamp) {
       return {
         update: {name: prefix + '/' + path, fields},
@@ -582,6 +597,15 @@ export default { async fetch(request,env) {
     if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
     const body=await request.json();
     const path = new URL(request.url).pathname;
+    if (path.startsWith('/owner/coin-gifts/')) {
+      if (user.roqksaOwner !== true || !env.ROQKSA_OWNER_UID || user.sub !== env.ROQKSA_OWNER_UID)
+        throw httpError('هذه الصلاحية للمالك فقط.', 403);
+      const action = path.slice('/owner/coin-gifts/'.length);
+      const store = await tribeStore(env);
+      const result = await handleCoinGift(action, user.sub, body, store, async memberId =>
+        (await lookupMemberId(user, { memberId }, env)).uid);
+      return reply(result, 200, origin);
+    }
     if (path.startsWith('/farm-wheel/')) {
       const isOwner = user.roqksaOwner === true && user.sub === env.ROQKSA_OWNER_UID;
       const action = path.slice('/farm-wheel/'.length);
