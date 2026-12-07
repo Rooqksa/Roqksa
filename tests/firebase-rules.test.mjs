@@ -381,6 +381,19 @@ test('room creation validates owner settings and keeps private rooms private', a
     active: true,
   }));
   await assertSucceeds(getDoc(doc(alice, 'rooms/private-room')));
+  const listOwned = (db, owner) => getDocs(query(
+    collection(db, 'rooms'), where('hostId', '==', owner),
+  ));
+  const listJoined = (db, member) => getDocs(query(
+    collection(db, 'rooms'), where('memberIds', 'array-contains', member),
+  ));
+  assert.ok((await assertSucceeds(listOwned(alice, 'alice'))).docs
+    .some((room) => room.id === 'private-room'));
+  await assertFails(listOwned(bob, 'alice'));
+  await assertFails(listJoined(bob, 'alice'));
+  assert.ok(!(await assertSucceeds(listJoined(bob, 'bob'))).docs
+    .some((room) => room.id === 'private-room'));
+
   await assertFails(getDoc(doc(bob, 'rooms/private-room')));
   await assertFails(getDoc(doc(bob, 'rooms/private-room/participants/alice')));
 
@@ -390,6 +403,12 @@ test('room creation validates owner settings and keeps private rooms private', a
     updatedAt: serverTimestamp(),
   }));
   await assertSucceeds(getDoc(doc(bob, 'rooms/private-room')));
+  assert.ok((await assertSucceeds(listJoined(bob, 'bob'))).docs
+    .some((room) => room.id === 'private-room'));
+  assert.ok(!(await assertSucceeds(listOwned(bob, 'bob'))).docs
+    .some((room) => room.id === 'private-room'));
+  await assertFails(listJoined(mallory, 'bob'));
+
   await assertSucceeds(getDoc(doc(bob, 'rooms/private-room/participants/alice')));
   await assertFails(getDoc(doc(mallory, 'rooms/private-room')));
   await assertFails(updateDoc(doc(bob, 'rooms/private-room'), {

@@ -1356,8 +1356,11 @@ service cloud.firestore {
         && validPublicRoomNumber(request.resource.data.publicRoomId)
         && newPublicRoomNumber(roomId, request.resource.data.publicRoomId);
 
-      allow list: if signedIn() && resource.data.visibility == 'public';
-      allow read: if canReadRoom(roomId);
+      allow list: if signedIn()
+        && (resource.data.visibility == 'public'
+          || resource.data.hostId == request.auth.uid
+          || request.auth.uid in resource.data.memberIds);
+      allow get: if canReadRoom(roomId);
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
           'hostId', 'title', 'description', 'category', 'visibility',

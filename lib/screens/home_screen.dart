@@ -522,7 +522,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 }, child: const Text('مسح السجل'))),
               Expanded(child: _personalRoomList(service.watchRecentRooms(user.uid), references: true)),
             ]),
-            _personalRoomList(joinedRooms, ownerUid: user.uid),
+            _personalRoomList(
+              service.watchOwnedRooms(user.uid),
+              emptyMessage: 'ما أنشأت أي غرفة حتى الآن.',
+            ),
           ])),
         ]),
       ),
@@ -530,18 +533,16 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _personalRoomList(Stream<QuerySnapshot<Map<String, dynamic>>> stream,
-      {bool references = false, bool followed = false, String? ownerUid}) {
+      {bool references = false,
+      bool followed = false,
+      String emptyMessage = 'لا توجد غرف في هذه القائمة.'}) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) return const Center(child: Text('تعذر تحميل الغرف.'));
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final rooms = snapshot.data!.docs;
-        final docs = ownerUid == null ? rooms
-            : rooms.where((doc) => doc.data()['hostId'] == ownerUid).toList();
-        if (docs.isEmpty) return Center(child: Text(ownerUid == null
-            ? 'لا توجد غرف في هذه القائمة.'
-            : 'ما أنشأت أي غرفة حتى الآن.'));
+        final docs = snapshot.data!.docs;
+        if (docs.isEmpty) return Center(child: Text(emptyMessage));
         return ListView.builder(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 88),
           itemCount: docs.length,
