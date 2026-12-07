@@ -10,6 +10,7 @@ class RoomThumbnail extends StatelessWidget {
     this.bytes,
     this.url,
     this.radius,
+    this.fit = BoxFit.cover,
     required this.size,
     required this.color,
   });
@@ -19,6 +20,7 @@ class RoomThumbnail extends StatelessWidget {
   final double size;
   final double? radius;
   final Color color;
+  final BoxFit fit;
 
   @override
   Widget build(BuildContext context) {
@@ -32,11 +34,14 @@ class RoomThumbnail extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius ?? size * .22),
       child: SizedBox.square(
         dimension: size,
-        child: image != null
-            ? Image.memory(image, fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback)
-            : uri != null && uri.host.isNotEmpty && const ['https', 'http'].contains(uri.scheme)
-                ? Image.network(uri.toString(), fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback)
-                : fallback,
+        child: ColoredBox(
+          color: color,
+          child: image != null
+              ? Image.memory(image, fit: fit, errorBuilder: (_, __, ___) => fallback)
+              : uri != null && uri.host.isNotEmpty && const ['https', 'http'].contains(uri.scheme)
+                  ? Image.network(uri.toString(), fit: fit, errorBuilder: (_, __, ___) => fallback)
+                  : fallback,
+        ),
       ),
     );
   }
