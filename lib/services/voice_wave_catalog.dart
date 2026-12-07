@@ -24,6 +24,11 @@ class VoiceWaveListing {
   final int? price;
 
   static String labelFor(int id) => 'موجة $id';
+  String get priceLabel => switch (price) {
+    null => 'غير مسعّرة',
+    0 => 'مجانية',
+    final amount => '$amount كونز',
+  };
 }
 
 class VoiceWaveCatalog {
