@@ -110,7 +110,7 @@ class _ProfilePhotoScreenState extends State<ProfilePhotoScreen> {
                               ? Image.network(
                                   widget.photoUrl!,
                                   fit: BoxFit.cover,
-                                  errorBuilder: (_, _, _) => _placeholder,
+                                  errorBuilder: (_, error, stack) => _placeholder,
                                 )
                               : _placeholder,
                         ),
