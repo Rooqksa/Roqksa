@@ -2,16 +2,22 @@
 
 import 'dart:async';
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
 import '../services/coin_store_service.dart';
 import '../services/coin_top_up_service.dart';
+import '../services/wheel_wallet_service.dart';
 import '../widgets/burgundy_theme.dart';
+import 'coin_top_up_screen.dart';
 
 const _gold = Color(0xFFFFDEA0);
 const _wine = Color(0xFF390812);
-const _coinArt = 'assets/games/farm-coin.webp';
+const _ivory = Color(0xFFFFF6E8);
+const _ink = Color(0xFF301C13);
+const _copper = Color(0xFF984610);
+const _artwork = 'assets/profile/ivory-wallet.webp';
 const _service = CoinStoreService();
 const _topUp = CoinTopUpService();
 const _purchaseSettings = CoinPurchaseSettings();
@@ -30,7 +36,9 @@ String _coins(int value) => value.toString().replaceAllMapped(
 );
 
 class CoinStoreScreen extends StatefulWidget {
-  const CoinStoreScreen({super.key});
+  const CoinStoreScreen({super.key, this.walletUid});
+
+  final String? walletUid;
 
   @override
   State<CoinStoreScreen> createState() => _CoinStoreScreenState();
@@ -44,6 +52,22 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
   late final _instructions = _topUp.watchInstructions();
   late final _purchaseMode = _purchaseSettings.watch();
   bool _ordering = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.walletUid != null) {
+      unawaited(const WheelWalletService().state().then<void>((_) {}, onError: (Object _) {}));
+    }
+  }
+
+  void _openHistory() {
+    final uid = widget.walletUid;
+    if (uid == null || FirebaseAuth.instance.currentUser?.uid != uid) return;
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => CoinTopUpScreen(uid: uid)),
+    );
+  }
 
   Future<void> _claim(int index, CoinPackage pack) async {
     final user = FirebaseAuth.instance.currentUser;
@@ -140,18 +164,73 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => _StorePage(
-    title: 'متجر الكونزات',
-    child: StreamBuilder<CoinPurchaseMode>(
-      stream: _purchaseMode,
-      builder: (context, snapshot) {
-        if (snapshot.hasError) return const Center(child: Text('تعذّر تحميل وضع المتجر.'));
-        final mode = snapshot.data;
-        if (mode == null) return const Center(child: CircularProgressIndicator());
-        return _packages(free: mode == CoinPurchaseMode.free);
-      },
-    ),
-  );
+  Widget build(BuildContext context) {
+    final uid = widget.walletUid;
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Theme(
+        data: ThemeData(
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: _copper,
+            primary: _copper,
+            surface: _ivory,
+            onSurface: _ink,
+          ),
+          fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+          scaffoldBackgroundColor: _ivory,
+        ),
+        child: Scaffold(
+          appBar: AppBar(
+            title: Text(uid == null ? 'متجر الكونزات' : 'محفظتي'),
+            centerTitle: true,
+            backgroundColor: _ivory,
+            foregroundColor: _ink,
+            actions: [
+              if (uid != null)
+                IconButton(
+                  tooltip: 'سجل الشحن والهدايا',
+                  onPressed: _openHistory,
+                  icon: const Icon(Icons.receipt_long_outlined),
+                ),
+            ],
+          ),
+          body: SafeArea(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 620),
+                child: StreamBuilder<CoinPurchaseMode>(
+                  stream: _purchaseMode,
+                  builder: (context, snapshot) => ListView(
+                    padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+                    children: [
+                      if (uid != null) ...[
+                        _WalletHistoryButton(onPressed: _openHistory),
+                        const SizedBox(height: 12),
+                        _WalletBalance(key: ValueKey(uid), uid: uid),
+                        const SizedBox(height: 20),
+                      ],
+                      const Text(
+                        'باقات الكونز',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+                      ),
+                      const SizedBox(height: 12),
+                      if (snapshot.hasError)
+                        const Text('تعذّر تحميل وضع المتجر.')
+                      else if (snapshot.data case final mode?)
+                        _packages(free: mode == CoinPurchaseMode.free)
+                      else
+                        const Center(child: CircularProgressIndicator()),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _packages({required bool free}) => StreamBuilder<CoinStoreConfig>(
       stream: _catalog,
@@ -169,22 +248,22 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
         final offer = config.offer;
         _updateOfferSchedule(offer, now);
         final showOffer = !free && offer.activeAt(now) && config.hasDiscountedPackage(offer);
-        return ListView(
-          padding: const EdgeInsets.fromLTRB(14, 8, 14, 24),
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             if (showOffer)
-              _GoldPanel(
+              _IvoryCard(
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.local_offer_outlined, color: _gold),
+                    const Icon(Icons.local_offer_outlined, color: _copper),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         offer.title,
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          color: _gold,
+                          color: _copper,
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
                         ),
@@ -213,19 +292,19 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
             LayoutBuilder(
               builder: (context, bounds) {
                 const gap = 10.0;
-                final columns = bounds.maxWidth >= 270 &&
-                    MediaQuery.textScalerOf(context).scale(16) < 26;
-                final half = (bounds.maxWidth - gap) / 2;
+                final textScale = MediaQuery.textScalerOf(context).scale(16);
+                final columns = bounds.maxWidth >= 300 && textScale < 22
+                    ? 3 : bounds.maxWidth >= 215 && textScale < 27 ? 2 : 1;
+                final width = (bounds.maxWidth - (columns - 1) * gap) / columns;
                 return Wrap(
                   spacing: gap,
                   runSpacing: gap,
                   children: [
                     for (final (index, pack) in config.packages.indexed)
                       SizedBox(
-                        width: columns && index < config.packages.length - 1
-                            ? half
-                            : bounds.maxWidth,
+                        width: width,
                         child: _PackageCard(
+                          index: index,
                           pack: pack,
                           free: free,
                           offer: showOffer && offer.appliesTo(index) ? offer : null,
@@ -244,9 +323,163 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
   );
 }
 
-class _PackageCard extends StatelessWidget {
-  const _PackageCard({required this.pack, required this.free, required this.offer, this.onRequest});
+class _WalletHistoryButton extends StatelessWidget {
+  const _WalletHistoryButton({required this.onPressed});
 
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    style: FilledButton.styleFrom(
+      backgroundColor: _copper,
+      foregroundColor: _ivory,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      minimumSize: const Size(0, 56),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    ),
+    onPressed: onPressed,
+    child: const Row(
+      children: [
+        Icon(Icons.card_giftcard_outlined),
+        SizedBox(width: 10),
+        Expanded(child: Text('سجل الشحن والهدايا')),
+        Icon(Icons.chevron_left),
+      ],
+    ),
+  );
+}
+
+class _WalletBalance extends StatefulWidget {
+  const _WalletBalance({super.key, required this.uid});
+
+  final String uid;
+
+  @override
+  State<_WalletBalance> createState() => _WalletBalanceState();
+}
+
+class _WalletBalanceState extends State<_WalletBalance> {
+  late final _orders = _topUp.watchOwnOrders(widget.uid);
+  late final _wallet = FirebaseFirestore.instance.doc('wallets/${widget.uid}').snapshots();
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<List<CoinTopUpOrder>>(
+    stream: _orders,
+    builder: (context, orders) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: _wallet,
+      builder: (context, wallet) {
+        final ordersTotal = orders.data?.fold<int>(0, (sum, order) =>
+          sum + (order.status == 'approved' ? order.coins : 0));
+        final delta = wallet.data?.data()?['spaceCoinDelta'] as int? ?? 0;
+        final balance = ordersTotal == null || !wallet.hasData ? null : ordersTotal + delta;
+        return _IvoryCard(
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('رصيد الكونز', style: TextStyle(fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 4),
+                    if (orders.hasError || wallet.hasError)
+                      const Text('تعذّر تحميل الرصيد')
+                    else
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          balance == null ? '…' : _coins(balance),
+                          textDirection: TextDirection.ltr,
+                          style: const TextStyle(fontSize: 36, fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: SizedBox(
+                  height: 94,
+                  child: _WalletArt(Rect.fromLTWH(68, 354, 310, 243)),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    ),
+  );
+}
+
+class _WalletArt extends StatelessWidget {
+  const _WalletArt(this.region);
+
+  final Rect region;
+
+  @override
+  Widget build(BuildContext context) => ExcludeSemantics(
+    child: FittedBox(
+      fit: BoxFit.contain,
+      child: SizedBox(
+        width: region.width,
+        height: region.height,
+        child: Stack(
+          clipBehavior: Clip.hardEdge,
+          children: [
+            Positioned(
+              left: -region.left,
+              top: -region.top,
+              width: 1024,
+              height: 1536,
+              child: Image.asset(_artwork, fit: BoxFit.fill),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _IvoryCard extends StatelessWidget {
+  const _IvoryCard({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(9),
+    decoration: BoxDecoration(
+      gradient: const LinearGradient(
+        colors: [Color(0xFFFFEDD5), Color(0xFFFFFAF2)],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: const Color(0xFFEDC998)),
+      boxShadow: const [BoxShadow(
+        color: Color(0x16BA702D), blurRadius: 8, offset: Offset(0, 3),
+      )],
+    ),
+    child: child,
+  );
+}
+
+class _PackageCard extends StatelessWidget {
+  const _PackageCard({
+    required this.index, required this.pack, required this.free,
+    required this.offer, this.onRequest,
+  });
+
+  static const _art = [
+    Rect.fromLTWH(758, 777, 150, 133),
+    Rect.fromLTWH(410, 770, 210, 143),
+    Rect.fromLTWH(87, 765, 200, 149),
+    Rect.fromLTWH(723, 1106, 241, 154),
+    Rect.fromLTWH(395, 1099, 253, 160),
+    Rect.fromLTWH(65, 1097, 220, 168),
+  ];
+
+  final int index;
   final CoinPackage pack;
   final bool free;
   final CoinOffer? offer;
@@ -259,43 +492,50 @@ class _PackageCard extends StatelessWidget {
     final discounted = price > 0 && promotion != null
         ? promotion.discountedPrice(price)
         : price;
-    return _GoldPanel(
+    return _IvoryCard(
       child: Column(
         children: [
-          Image.asset(_coinArt, width: 48, height: 48),
-          const SizedBox(height: 4),
-          Text(
-            '${_coins(pack.coins)} كونز',
-            textAlign: TextAlign.center,
-            style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+          SizedBox(
+            height: 64,
+            child: _WalletArt(_art[index.clamp(0, _art.length - 1).toInt()]),
           ),
-          if (discounted < price)
-            Wrap(
-              spacing: 8,
-              alignment: WrapAlignment.center,
-              children: [
-                Text(
-                  '${_riyalAmount(price)} ر.س',
-                  style: const TextStyle(
-                    decoration: TextDecoration.lineThrough,
-                    color: BurgundyTheme.muted,
-                  ),
-                ),
-                Text('خصم ${promotion!.discount}٪',
-                    style: const TextStyle(color: _gold)),
-              ],
+          const SizedBox(height: 5),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              _coins(pack.coins),
+              textDirection: TextDirection.ltr,
+              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900),
             ),
+          ),
+          if (discounted < price) ...[
+            Text(
+              '${_riyalAmount(price)} ر.س',
+              textAlign: TextAlign.center,
+              style: const TextStyle(decoration: TextDecoration.lineThrough),
+            ),
+            Text(
+              'خصم ${promotion!.discount}٪',
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: _copper, fontWeight: FontWeight.bold),
+            ),
+          ],
           Text(
             free ? 'مجاني' : price == 0 ? 'السعر قريبًا' : '${_riyalAmount(discounted)} ر.س',
             textAlign: TextAlign.center,
-            style: const TextStyle(fontWeight: FontWeight.bold, color: _gold),
+            style: const TextStyle(fontWeight: FontWeight.bold, color: _copper),
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
           SizedBox(
             width: double.infinity,
             child: FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: _copper,
+                foregroundColor: _ivory,
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+              ),
               onPressed: onRequest == null ? null : () => onRequest!(discounted),
-              child: Text(free ? 'شحن مجاني' : 'طلب شحن'),
+              child: Text(free ? 'شحن مجاني' : 'طلب شحن', textAlign: TextAlign.center),
             ),
           ),
         ],
