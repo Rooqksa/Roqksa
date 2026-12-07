@@ -405,7 +405,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           user,
                                           tribe,
                                           vip,
-                                          frameLevel: VipService.wearsFrame(profile) ? vip : null,
+                                          frameLevel: VipService.equippedFrameLevelOf(profile),
                                           vipBadgeColor: color,
                                           nameAppearance: nameAppearance,
                                         ),

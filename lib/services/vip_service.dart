@@ -25,8 +25,10 @@ class VipService {
     return manual > charged ? manual : charged;
   }
 
-  static bool wearsFrame(Map<String, dynamic>? profile) =>
-      levelOf(profile) > 0 && profile?['vipFrameEquipped'] != false;
+  static int? equippedFrameLevelOf(Map<String, dynamic>? profile) {
+    final level = chargedLevelOf(profile);
+    return level > 0 && profile?['vipFrameEquipped'] != false ? level : null;
+  }
 
   DocumentReference<Map<String, dynamic>> _profile(String uid) =>
       FirebaseFirestore.instance.collection('publicProfiles').doc(uid);
@@ -63,20 +65,8 @@ class VipService {
 
   Future<void> setColor(int level, int rgb) => _color(level).set({'rgb': rgb});
 
-  Future<void> setLevel(String uid, int level) async {
-    final reference = _profile(uid);
-    if (level > 0) {
-      await reference.update({'vipLevel': level});
-      return;
-    }
-    await FirebaseFirestore.instance.runTransaction((transaction) async {
-      final profile = (await transaction.get(reference)).data();
-      transaction.update(reference, {
-        'vipLevel': 0,
-        if (chargedLevelOf(profile) == 0) 'vipFrameEquipped': false,
-      });
-    });
-  }
+  Future<void> setLevel(String uid, int level) =>
+      _profile(uid).update({'vipLevel': level});
 
   Future<void> setNameEffect(String uid, String effect) =>
       _profile(uid).update({'ownerNameEffect': effect});

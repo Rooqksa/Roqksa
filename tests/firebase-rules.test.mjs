@@ -1910,7 +1910,7 @@ test('only the owner can publish seven valid coin packages and a scheduled offer
   await assertSucceeds(updateDoc(shop(owner), {'offer.enabled': false, updatedAt: serverTimestamp()}));
 });
 
-test('VIP grants and colors are owner-controlled and only a member can wear their frame', async () => {
+test('VIP grants and colors are owner-controlled and a manual grant does not unlock frames', async () => {
   const owner = testEnv.authenticatedContext('vip-owner', {roqksaOwner: true}).firestore();
   const member = testEnv.authenticatedContext('vip-member').firestore();
   const other = testEnv.authenticatedContext('vip-other').firestore();
@@ -1925,14 +1925,12 @@ test('VIP grants and colors are owner-controlled and only a member can wear thei
   await assertFails(updateDoc(profile(owner), {vipLevel: 3, vipFrameEquipped: true}));
   await assertSucceeds(updateDoc(profile(owner), {vipLevel: 3}));
   await assertFails(updateDoc(profile(other), {vipFrameEquipped: true}));
-  await assertSucceeds(updateDoc(profile(member), {vipFrameEquipped: true}));
-  await assertSucceeds(updateDoc(profile(member), {vipFrameEquipped: false}));
+  await assertFails(updateDoc(profile(member), {vipFrameEquipped: true}));
   assert.equal((await getDoc(profile(other))).data().vipLevel, 3);
-  await assertSucceeds(updateDoc(profile(member), {vipFrameEquipped: true}));
   await assertSucceeds(updateDoc(profile(owner), {vipLevel: 17}));
-  assert.equal((await getDoc(profile(other))).data().vipFrameEquipped, true);
-  await assertFails(updateDoc(profile(owner), {vipLevel: 0}));
-  await assertSucceeds(updateDoc(profile(owner), {vipLevel: 0, vipFrameEquipped: false}));
+  await assertFails(updateDoc(profile(member), {vipFrameEquipped: true}));
+  await assertSucceeds(updateDoc(profile(owner), {vipLevel: 0}));
+  assert.equal((await getDoc(profile(other))).data().vipLevel, 0);
   await assertFails(updateDoc(profile(member), {vipFrameEquipped: true}));
 
   await assertFails(setDoc(color(member, 3), {rgb: 0xffddaa}));

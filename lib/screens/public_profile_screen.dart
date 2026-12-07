@@ -135,7 +135,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     vip: vip == 0 ? null : vip,
                     level: level is int && level >= 0 ? level : null,
                     vipBadgeColor: vipColor,
-                    vipFrameLevel: VipService.wearsFrame(data) ? vip : null,
+                    vipFrameLevel: VipService.equippedFrameLevelOf(data),
                   );
 
                   return DecoratedBox(

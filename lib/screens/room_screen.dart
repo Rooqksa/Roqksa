@@ -2484,6 +2484,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           final profile = profileSnapshot.data;
           final photo = profile?['photoUrl'] as String?;
           final vip = VipService.levelOf(profile);
+          final frameLevel = VipService.equippedFrameLevelOf(profile);
           final vipColor = vip > 0 ? Color(0xFF000000 | vipColors[vip - 1]) : null;
           final nameColor = MemberName.assignedEffect(profile)
               ?? charging?.effectFor(vip)
@@ -2500,8 +2501,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 InkWell(
                   onTap: () => _openRoomMember(uid, name, photo),
                   customBorder: const CircleBorder(),
-                  child: vipColor != null && VipService.wearsFrame(profile)
-                      ? VipAvatarFrame(level: vip, size: 42, portrait: avatar)
+                  child: frameLevel != null
+                      ? VipAvatarFrame(level: frameLevel, size: 42, portrait: avatar)
                       : DecoratedBox(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,

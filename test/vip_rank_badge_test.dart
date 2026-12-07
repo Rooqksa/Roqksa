@@ -35,13 +35,18 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  test('VIP automatically wears a frame until the member removes it', () {
-    expect(VipService.wearsFrame({'chargeVipLevel': 2}), isTrue);
-    expect(VipService.wearsFrame({'vipLevel': 2}), isTrue);
-    expect(VipService.wearsFrame({
-      'chargeVipLevel': 2, 'vipFrameEquipped': false,
-    }), isFalse);
-    expect(VipService.wearsFrame({'vipFrameEquipped': true}), isFalse);
+  test('VIP frames follow approved charging and respect member opt-out', () {
+    const profile = {'chargeVipLevel': 5, 'vipLevel': 17};
+    expect(VipService.levelOf(profile), 17);
+    expect(VipService.chargedLevelOf(profile), 5);
+    expect(VipService.equippedFrameLevelOf(profile), 5);
+    expect(VipService.equippedFrameLevelOf({'chargeVipLevel': 17}), 17);
+    expect(VipService.equippedFrameLevelOf({'vipLevel': 5}), isNull);
+    expect(VipService.equippedFrameLevelOf({'vipFrameEquipped': true}), isNull);
+    expect(
+      VipService.equippedFrameLevelOf({...profile, 'vipFrameEquipped': false}),
+      isNull,
+    );
   });
 
   testWidgets('VIP chat decorations fit in a compact room layout', (tester) async {
