@@ -65,17 +65,23 @@ void main() {
     );
 
     await showPhoto();
-    final image = find.byWidgetPredicate(
-      (widget) => widget is Image && widget.image is MemoryImage,
+    final backing = find.byWidgetPredicate(
+      (widget) => widget is Image && widget.image is MemoryImage && widget.fit == BoxFit.cover,
     );
-    final fullBleed = tester.widget<Image>(image);
-    expect(fullBleed.fit, BoxFit.cover);
+    final fullBleed = tester.widget<Image>(backing);
     expect(fullBleed.alignment, Alignment(0, -RoomPhotoFraming.featured.y / 100));
 
+    final pane = find.byType(ClipPath);
+    final bounds = tester.getRect(pane);
+    expect(bounds.width, closeTo(320 * .61, 1));
+    expect(tester.getRect(backing), bounds);
+
     await showPhoto(framing: const RoomPhotoFraming(fill: false));
-    expect(tester.widget<Image>(image).fit, BoxFit.contain);
-    final bounds = tester.getRect(find.byType(ClipPath));
-    expect(tester.getRect(image).left, greaterThan(bounds.left + bounds.width * .19));
+    final fitted = find.byWidgetPredicate(
+      (widget) => widget is Image && widget.image is MemoryImage && widget.fit == BoxFit.contain,
+    );
+    expect(tester.getRect(backing), tester.getRect(pane));
+    expect(tester.getRect(fitted).left, greaterThan(bounds.left + bounds.width * .26));
     expect(tester.takeException(), isNull);
   });
 
