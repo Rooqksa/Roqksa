@@ -504,6 +504,8 @@ class _AuditEntry extends StatelessWidget {
       'saveStaffRole' => 'حفظ رتبة ${data['title']}',
       'revokeStaffRole' => 'إلغاء تفويض ${data['title']}',
       'raiseStaffVip' => 'رفع VIP من ${data['previousLevel']} إلى ${data['level']}',
+      'giftCoinsMember' => 'إهداء ${data['coins']} كونز لعضو',
+      'giftCoinsAll' => 'إهداء ${data['coins']} كونز لكل عضو · وصل إلى ${data['delivered']}',
       'grantPremiumId' => 'منح آيدي مميز',
       'revokePremiumId' => 'سحب آيدي مميز',
       _ => 'إجراء إداري',
@@ -513,7 +515,9 @@ class _AuditEntry extends StatelessWidget {
         '\n${localizations.formatShortDate(time)} ${localizations.formatTimeOfDay(TimeOfDay.fromDateTime(time))}';
     return ListTile(
       title: Text(label),
-      subtitle: Text('بواسطة ${data['actorUid']}\nالحساب ${data['targetUid']}$date'),
+      subtitle: Text(data['action'] == 'giftCoinsAll'
+          ? 'بواسطة ${data['actorUid']}$date'
+          : 'بواسطة ${data['actorUid']}\nالحساب ${data['targetUid']}$date'),
     );
   }
 }

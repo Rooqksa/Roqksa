@@ -15,6 +15,7 @@ import 'alliance_challenge_screen.dart';
 import 'farm_wheel_screen.dart';
 import 'last_chair_admin_screen.dart';
 import 'coin_store_screen.dart';
+import 'coin_gifts_screen.dart';
 import 'coin_top_up_screen.dart';
 import 'vip_screen.dart';
 import 'room_appearance_screen.dart';
@@ -305,6 +306,14 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const CoinStoreAdminScreen()),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.card_giftcard_outlined),
+            title: const Text('إهداء الكونزات'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const CoinGiftsScreen()),
             ),
           ),
           ListTile(

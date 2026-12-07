@@ -127,7 +127,7 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
                     ListTile(
                       leading: const Icon(Icons.account_balance_wallet_outlined),
                       title: Text('الرصيد المشحون: $balance كونز'),
-                      subtitle: const Text('سجل طلبات الشحن'),
+                      subtitle: const Text('سجل الشحن والهدايا'),
                     ),
                   if (snapshot.hasError)
                     const ListTile(title: Text('تعذّر تحميل الطلبات.'))
@@ -142,7 +142,8 @@ class _CoinTopUpScreenState extends State<CoinTopUpScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(order.isFree ? '${order.coins} كونز · مجاني'
+                            Text(order.isGift ? '${order.coins} كونز · هدية من المالك'
+                                : order.isFree ? '${order.coins} كونز · مجاني'
                                 : '${order.coins} كونز · ${(order.priceHalalas / 100).toStringAsFixed(2)} ر.س'),
                             SelectableText('رقم الطلب: ${order.id}'),
                             if (owner) SelectableText('معرّف الحساب: ${order.uid}'),

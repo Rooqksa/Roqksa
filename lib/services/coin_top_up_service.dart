@@ -4,7 +4,7 @@ import 'vip_charging_service.dart';
 
 class CoinTopUpOrder {
   const CoinTopUpOrder(this.id, this.uid, this.coins, this.priceHalalas,
-      this.reference, this.status, this.createdAt);
+      this.reference, this.status, this.createdAt, {this.isGift = false});
 
   factory CoinTopUpOrder.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data()!;
@@ -16,6 +16,7 @@ class CoinTopUpOrder {
       data['reference'] as String,
       data['status'] as String,
       (data['createdAt'] as Timestamp?)?.toDate(),
+      isGift: data['purchaseMode'] == 'ownerGift',
     );
   }
 
@@ -26,6 +27,7 @@ class CoinTopUpOrder {
   final String reference;
   final String status;
   final DateTime? createdAt;
+  final bool isGift;
   bool get isFree => priceHalalas == 0;
 }
 
