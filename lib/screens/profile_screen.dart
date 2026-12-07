@@ -7,7 +7,6 @@ import 'profile_visitors_screen.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
 import 'coin_store_screen.dart';
-import 'coin_top_up_screen.dart';
 import 'vip_screen.dart';
 import '../services/vip_service.dart';
 import '../widgets/vip_color.dart';
@@ -443,7 +442,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               return;
                             }
                             Navigator.of(context).push<void>(
-                              MaterialPageRoute(builder: (_) => CoinTopUpScreen(uid: user.uid)),
+                              MaterialPageRoute(builder: (_) => CoinStoreScreen(walletUid: user.uid)),
                             );
                           },
                         ),
