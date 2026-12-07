@@ -62,3 +62,40 @@ Future<Uint8List> prepareRoomPhoto(
     codec.dispose();
   }
 }
+
+class RoomPhotoFraming {
+  const RoomPhotoFraming({this.zoom = 125, this.x = 0, this.y = 0});
+
+  static const minZoom = 100;
+  static const maxZoom = 260;
+  static const maxOffset = 100;
+
+  final int zoom;
+  final int x;
+  final int y;
+
+  factory RoomPhotoFraming.fromRoom(
+    Map<String, dynamic> room, {
+    RoomPhotoFraming fallback = const RoomPhotoFraming(),
+  }) {
+    final value = room['photoFraming'];
+    if (value is! Map) return fallback;
+    final zoom = value['zoom'];
+    final x = value['x'];
+    final y = value['y'];
+    if (zoom is! int || zoom < minZoom || zoom > maxZoom ||
+        x is! int || x.abs() > maxOffset || y is! int || y.abs() > maxOffset) {
+      return fallback;
+    }
+    return RoomPhotoFraming(zoom: zoom, x: x, y: y);
+  }
+
+  RoomPhotoFraming copyWith({int? zoom, int? x, int? y}) =>
+      RoomPhotoFraming(
+        zoom: zoom ?? this.zoom,
+        x: x ?? this.x,
+        y: y ?? this.y,
+      );
+
+  Map<String, int> toMap() => {'zoom': zoom, 'x': x, 'y': y};
+}

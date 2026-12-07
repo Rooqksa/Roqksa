@@ -6,6 +6,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import '../services/room_service.dart';
+import '../services/room_photo.dart';
 import '../services/agora_voice_service.dart';
 import '../services/member_presence_service.dart';
 import '../widgets/styled_room_card.dart';
@@ -13,6 +14,7 @@ import '../widgets/home_campaign_banner.dart';
 import '../widgets/burgundy_room_tile.dart';
 import '../widgets/roqksa_palette.dart';
 import '../widgets/room_thumbnail.dart';
+import '../widgets/room_photo_framing_dialog.dart';
 import 'room_screen.dart';
 import 'room_tracking_notices_screen.dart';
 import 'profile_screen.dart';
@@ -625,11 +627,38 @@ class _HomeScreenState extends State<HomeScreen> {
           room: data,
           title: title,
           featured: true,
+          onAdjustPhoto: data['photoBytes'] is Blob ||
+                  (data['photoUrl'] is String && (data['photoUrl'] as String).isNotEmpty)
+              ? () => _adjustRoomPhoto(room, title)
+              : null,
           onOpen: () => _openRoom(title, roomId: room.id, seatCount: data['seatCount'] as int?),
         ),
       );
     },
   );
+
+  Future<void> _adjustRoomPhoto(
+    QueryDocumentSnapshot<Map<String, dynamic>> room,
+    String title,
+  ) async {
+    final framing = await showDialog<RoomPhotoFraming>(
+      context: context,
+      builder: (_) => RoomPhotoFramingDialog(room: room.data(), title: title),
+    );
+    if (framing == null || !mounted) return;
+    try {
+      await room.reference.update({
+        'photoFraming': framing.toMap(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذّر حفظ ضبط صورة الغرفة.')),
+        );
+      }
+    }
+  }
 
   Widget _personalRoomList(Stream<QuerySnapshot<Map<String, dynamic>>> stream,
       {bool references = false,
