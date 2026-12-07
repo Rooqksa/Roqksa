@@ -1,13 +1,22 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:web_socket_channel/web_socket_channel.dart';
 
 class SpaceWheelScreen extends StatefulWidget {
   const SpaceWheelScreen({super.key});
 
+  static const roundsUrl = String.fromEnvironment(
+    'SPACE_WHEEL_URL',
+    defaultValue: kReleaseMode
+        ? 'wss://roqksa-space-wheel.j222j2222.workers.dev/rounds'
+        : '',
+  );
   static const artwork = 'assets/games/space-wheel.webp';
 
   @override
@@ -31,6 +40,26 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   ];
 
   final _random = Random();
+  final _serverClock = Stopwatch();
+  final _sessionRandom = Random.secure();
+  late final _session = List.generate(
+    16,
+    (_) => _sessionRandom.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
+  WebSocketChannel? _socket;
+  StreamSubscription<dynamic>? _socketEvents;
+  Timer? _reconnect;
+  Timer? _handshake;
+  int _retrySeconds = 1;
+  int? _roundId;
+  int? _winner;
+  int _serverTime = 0;
+  int _opensAt = 0;
+  int _closesAt = 0;
+  bool _online = false;
+  bool get _shared => SpaceWheelScreen.roundsUrl.isNotEmpty;
+  bool get _canPick => !_spinning &&
+      (!_shared || (_online && _secondsRemaining > 0));
   Timer? _countdownTimer;
   Timer? _spinTimer;
   int _secondsRemaining = _roundSeconds;
@@ -44,7 +73,155 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   @override
   void initState() {
     super.initState();
-    _beginCountdown();
+    if (_shared) {
+      _status = 'جارٍ الاتصال…';
+      _secondsRemaining = 0;
+      _connect();
+      _countdownTimer = Timer.periodic(
+        const Duration(milliseconds: 85),
+        (_) => _updateSharedClock(),
+      );
+    } else {
+      _beginCountdown();
+    }
+  }
+
+  void _connect() {
+    final socket = WebSocketChannel.connect(
+      Uri.parse(SpaceWheelScreen.roundsUrl),
+      protocols: ['roqksa-wheel-v1', 'session.$_session'],
+    );
+    _socket = socket;
+    _handshake = Timer(const Duration(seconds: 8), () => _disconnected(socket));
+    unawaited(socket.ready.catchError((Object _) => _disconnected(socket)));
+    _socketEvents = socket.stream.listen(
+      (event) {
+        if (identical(_socket, socket) && event is String) _acceptRound(event);
+      },
+      onError: (Object _) => _disconnected(socket),
+      onDone: () => _disconnected(socket),
+    );
+  }
+
+  void _disconnected(WebSocketChannel socket) {
+    if (!mounted || !identical(_socket, socket)) return;
+    _socket = null;
+    _handshake?.cancel();
+    unawaited(_socketEvents?.cancel());
+    unawaited(socket.sink.close());
+    setState(() {
+      _online = false;
+      _spinning = false;
+      _secondsRemaining = 0;
+      _status = 'جارٍ إعادة الاتصال…';
+    });
+    _reconnect = Timer(Duration(seconds: _retrySeconds), _connect);
+    _retrySeconds = min(_retrySeconds * 2, 16);
+  }
+
+  void _acceptRound(String message) {
+    final Object? data;
+    try {
+      data = jsonDecode(message);
+    } on FormatException {
+      return;
+    }
+    if (data is! Map<String, dynamic>) return;
+    final id = data['id'];
+    final now = data['now'];
+    final opens = data['opensAt'];
+    final closes = data['closesAt'];
+    final balance = data['balance'];
+    final winner = data['winner'];
+    final cabin = data['cabin'];
+    final prize = data['prize'];
+    final stake = data['stake'];
+    final error = data['error'];
+    if (id is! int || now is! int || opens is! int || closes is! int ||
+        balance is! int || prize is! int || closes <= opens ||
+        (winner != null && !_validCabin(winner)) ||
+        (cabin != null && !_validCabin(cabin))) {
+      return;
+    }
+    _handshake?.cancel();
+    _retrySeconds = 1;
+    _serverClock
+      ..reset()
+      ..start();
+    setState(() {
+      _online = true;
+      _roundId = id;
+      _serverTime = now;
+      _opensAt = opens;
+      _closesAt = closes;
+      _points = balance;
+      _selected = cabin as int?;
+      if (stake is int && _tiers.contains(stake)) {
+        _stake = stake;
+      } else if (_stake > _points) {
+        _stake = _tiers.first;
+      }
+      _winner = winner as int?;
+      _highlight = _highlightAt(now);
+      _spinning = now < opens;
+      _secondsRemaining = _remainingAt(now);
+      _status = error is String
+          ? error
+          : _selected != null
+              ? _cabins[_selected!].name
+              : winner is int
+                  ? '${_cabins[winner].name}${prize > 0 ? '\n+$prize نقطة' : ''}'
+                  : 'اختر كابينتك';
+    });
+  }
+
+  bool _validCabin(Object? value) =>
+      value is int && value >= 0 && value < _cabins.length;
+
+  int _remainingAt(int now) =>
+      max(0, ((_closesAt - max(now, _opensAt)) / 1000).ceil());
+
+  int? _highlightAt(int now) =>
+      now < _opensAt ? (now ~/ 85) % _cabins.length : _winner;
+
+  void _updateSharedClock() {
+    if (!_online) return;
+    final now = _serverTime + _serverClock.elapsedMilliseconds;
+    final remaining = _remainingAt(now);
+    final spinning = now < _opensAt;
+    final highlight = spinning || _spinning ? _highlightAt(now) : _highlight;
+    if (remaining != _secondsRemaining ||
+        spinning != _spinning ||
+        highlight != _highlight) {
+      setState(() {
+        _secondsRemaining = remaining;
+        _spinning = spinning;
+        _highlight = highlight;
+      });
+    }
+  }
+
+  void _sendPick(int index) {
+    _socket?.sink.add(jsonEncode({
+      'type': 'pick', 'id': _roundId, 'cabin': index, 'stake': _stake,
+    }));
+  }
+
+  void _selectStake(int stake) {
+    setState(() => _stake = stake);
+    final cabin = _selected;
+    if (_shared && cabin != null) _sendPick(cabin);
+  }
+
+  void _refill() {
+    if (_shared) {
+      _socket?.sink.add(jsonEncode({'type': 'refill'}));
+    } else {
+      setState(() {
+        _points = 100000;
+        _stake = _tiers.first;
+      });
+    }
   }
 
   void _beginCountdown() {
@@ -63,6 +240,12 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   void dispose() {
     _countdownTimer?.cancel();
     _spinTimer?.cancel();
+    _reconnect?.cancel();
+    _handshake?.cancel();
+    final socket = _socket;
+    _socket = null;
+    unawaited(_socketEvents?.cancel());
+    unawaited(socket?.sink.close());
     super.dispose();
   }
 
@@ -72,6 +255,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       _highlight = null;
       _status = _cabins[index].name;
     });
+    if (_shared) _sendPick(index);
   }
 
   void _spin() {
@@ -124,7 +308,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
         shape: shape,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: _spinning ? null : () => _select(index),
+          onTap: _canPick ? () => _select(index) : null,
           child: const SizedBox.expand(),
         ),
       ),
@@ -132,7 +316,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   }
 
   Widget _coinButton(int value) {
-    final enabled = !_spinning && value <= _points;
+    final enabled = _canPick && value <= _points;
     final selected = value == _stake;
     return Expanded(
       child: Padding(
@@ -140,7 +324,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
         child: Semantics(
           selected: selected,
           child: FilledButton(
-            onPressed: enabled ? () => setState(() => _stake = value) : null,
+            onPressed: enabled ? () => _selectStake(value) : null,
             style: FilledButton.styleFrom(
               backgroundColor: _gold,
               foregroundColor: const Color(0xFF301044),
@@ -233,7 +417,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
                                     child: Padding(
                                       padding: const EdgeInsets.all(8),
                                       child: Text(
-                                        _status,
+                                        _spinning ? 'العجلة تدور…' : _status,
                                         textAlign: TextAlign.center,
                                         style: TextStyle(
                                           color: _gold,
@@ -275,7 +459,11 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
                                       child: Text(
                                         _spinning
                                             ? 'العجلة تدور'
-                                            : 'تبدأ خلال $_secondsRemaining ث',
+                                            : _shared && !_online
+                                                ? 'جارٍ الاتصال'
+                                                : _secondsRemaining == 0
+                                                    ? 'بانتظار النتيجة'
+                                                    : 'تبدأ خلال $_secondsRemaining ث',
                                         style: const TextStyle(
                                           color: Color(0xFF301044),
                                           fontWeight: FontWeight.bold,
@@ -300,12 +488,9 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
                       ),
                       child: Row(children: _tiers.map(_coinButton).toList()),
                     ),
-                    if (_points < _tiers.first && !_spinning)
+                    if (_points < _tiers.first && _canPick)
                       TextButton(
-                        onPressed: () => setState(() {
-                          _points = 100000;
-                          _stake = _tiers.first;
-                        }),
+                        onPressed: _refill,
                         child: const Text('تجديد نقاط اللعب المجانية'),
                       ),
                   ],
