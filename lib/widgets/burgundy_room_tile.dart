@@ -165,28 +165,22 @@ class BurgundyRoomTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (editorPreview) {
-      final height = (MediaQuery.sizeOf(context).height * .36)
-          .clamp(140.0, 300.0)
-          .toDouble();
       return Center(
-        child: SizedBox(
-          height: height,
-          child: AspectRatio(
-            aspectRatio: .94,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _photo(),
-                  const IgnorePointer(
-                    child: Padding(
-                      padding: EdgeInsets.all(8),
-                      child: CustomPaint(painter: _RoomPhotoGuide()),
-                    ),
+        child: AspectRatio(
+          aspectRatio: .94,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(14),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _photo(),
+                const IgnorePointer(
+                  child: Padding(
+                    padding: EdgeInsets.all(8),
+                    child: CustomPaint(painter: _RoomPhotoGuide()),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),

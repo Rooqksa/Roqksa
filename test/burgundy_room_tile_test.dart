@@ -7,7 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/services/room_photo.dart';
 import 'package:roqksa/widgets/burgundy_room_tile.dart';
-import 'package:roqksa/widgets/room_photo_framing_dialog.dart';
+import 'package:roqksa/screens/room_photo_editor_screen.dart';
+import 'package:roqksa/widgets/room_title_card.dart';
 
 void main() {
   testWidgets('featured burgundy card is readable and opens at phone width', (
@@ -97,15 +98,17 @@ void main() {
         home: Scaffold(
           body: Builder(
             builder: (context) => TextButton(
-              onPressed: () async {
-                result = await showDialog<RoomPhotoFraming>(
-                  context: context,
-                  builder: (_) => RoomPhotoFramingDialog(
+              onPressed: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(
+                  builder: (_) => RoomPhotoEditorScreen(
                     room: {'photoBytes': Blob(portrait)},
                     title: 'غرفتي',
+                    onSave: (framing) async {
+                      result = framing;
+                    },
                   ),
-                );
-              },
+                ),
+              ),
               child: const Text('فتح'),
             ),
           ),
@@ -121,6 +124,12 @@ void main() {
     expect(find.text('حجم الصورة 110٪'), findsOneWidget);
     await tester.tap(find.byTooltip('تحريك الصورة للأسفل'));
     await tester.pump();
+    await tester.tap(find.byTooltip('تحريك الصورة لليسار'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('تحريك الصورة لليمين'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('تحريك الصورة لليمين'));
+    await tester.pump();
 
     final previewGesture = tester.widget<GestureDetector>(
       find.byWidgetPredicate(
@@ -132,11 +141,33 @@ void main() {
     await tester.pump();
     expect(find.text('حجم الصورة 165٪'), findsOneWidget);
 
-    await tester.tap(find.text('حفظ'));
+    await tester.tap(find.byTooltip('حفظ'));
     await tester.pumpAndSettle();
     expect(result?.zoom, 165);
+    expect(result?.x, 15);
     expect(result?.y, RoomPhotoFraming.featured.y);
     expect(result?.fill, isTrue);
+  });
+
+
+  testWidgets('the room header photo opens its own editor action', (tester) async {
+    var photoOpened = false;
+    var settingsOpened = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RoomTitleCard(
+            name: 'غرفتي',
+            onEdit: () => settingsOpened = true,
+            onEditPhoto: () => photoOpened = true,
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('ضبط صورة الغرفة'));
+    expect(photoOpened, isTrue);
+    expect(settingsOpened, isFalse);
   });
 
 }
