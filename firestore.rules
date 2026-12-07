@@ -166,17 +166,16 @@ service cloud.firestore {
         let changes = next.diff(previous).affectedKeys();
         return changes.hasOnly(['vipLevel', 'vipFrameEquipped'])
           && validVipLevel(next.vipLevel)
-          && (next.vipLevel == 0 && previous.get('chargeVipLevel', 0) == 0
-            ? next.vipFrameEquipped == false
-            : !changes.hasAny(['vipFrameEquipped']));
+          && (!changes.hasAny(['vipFrameEquipped'])
+            || (next.vipLevel == 0 && previous.get('chargeVipLevel', 0) == 0
+              && next.vipFrameEquipped == false));
       }
 
       function changesVipFrame(next, previous) {
-        let level = previous.get('vipLevel', 0);
         let charged = previous.get('chargeVipLevel', 0);
         return next.diff(previous).affectedKeys().hasOnly(['vipFrameEquipped'])
           && next.vipFrameEquipped is bool
-          && (!next.vipFrameEquipped || level > 0 || charged > 0);
+          && (!next.vipFrameEquipped || (validVipLevel(charged) && charged > 0));
       }
 
       allow update: if isAppOwner()

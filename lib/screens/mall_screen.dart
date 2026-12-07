@@ -145,26 +145,44 @@ class _MallScreenState extends State<MallScreen> {
     ),
   );
 
-  Widget _framesCatalog(AsyncSnapshot<Map<String, dynamic>?> profile) =>
-      StreamBuilder<List<int>>(
-        stream: _frames,
-        builder: (context, snapshot) {
-          final frames = snapshot.data ?? VipAvatarFramesService.defaults;
-          return Column(
-            children: [
-              _frame(context, profile),
-              const SizedBox(height: 12),
-              _catalog([
-                for (var index = 0; index < frames.length; index++)
-                  _preview(
-                    'VIP ${index + 1}',
-                    VipAvatarFramePreview(frame: frames[index], size: 65),
-                  ),
-              ]),
-            ],
-          );
-        },
+  Widget _framesCatalog(AsyncSnapshot<Map<String, dynamic>?> snapshot) {
+    if (snapshot.hasError) {
+      return const ListTile(title: Text('تعذّر تحميل إطارات VIP.'));
+    }
+    if (snapshot.connectionState == ConnectionState.waiting) {
+      return const LinearProgressIndicator();
+    }
+    final profile = snapshot.data;
+    final chargedLevel = VipService.chargedLevelOf(profile);
+    if (chargedLevel == 0) {
+      return const Card(
+        child: ListTile(
+          leading: Icon(Icons.lock_outline),
+          title: Text('إطارات VIP'),
+          subtitle: Text('يفتح أول إطار عند الوصول إلى VIP 1 بالشحن المعتمد.'),
+        ),
       );
+    }
+    return StreamBuilder<List<int>>(
+      stream: _frames,
+      builder: (context, snapshot) {
+        final frames = snapshot.data ?? VipAvatarFramesService.defaults;
+        return Column(
+          children: [
+            _frame(context, profile, chargedLevel, frames[chargedLevel - 1]),
+            const SizedBox(height: 12),
+            _catalog([
+              for (final (index, frame) in frames.take(chargedLevel).indexed)
+                _preview(
+                  'VIP ${index + 1}',
+                  VipAvatarFramePreview(frame: frame, size: 65),
+                ),
+            ]),
+          ],
+        );
+      },
+    );
+  }
 
   Widget _wave() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -281,16 +299,11 @@ class _MallScreenState extends State<MallScreen> {
 
   Widget _frame(
     BuildContext context,
-    AsyncSnapshot<Map<String, dynamic>?> snapshot,
+    Map<String, dynamic>? profile,
+    int level,
+    int frame,
   ) {
-    if (snapshot.hasError) {
-      return const ListTile(title: Text('تعذّر تحميل إطار الرأس.'));
-    }
-    if (snapshot.connectionState == ConnectionState.waiting) {
-      return const LinearProgressIndicator();
-    }
-    final profile = snapshot.data;
-    final level = VipService.levelOf(profile);
+    final equipped = VipService.equippedFrameLevelOf(profile) != null;
     final portrait = RoomMemberAvatar(url: profile?['photoUrl'] as String?);
     return SizedBox(
       width: double.infinity,
@@ -299,18 +312,11 @@ class _MallScreenState extends State<MallScreen> {
           padding: const EdgeInsets.all(20),
           child: Column(
             children: [
-              if (level > 0) ...[
-                VipAvatarFrame(level: level, size: 112, portrait: portrait),
-                const SizedBox(height: 8),
-                Text('VIP $level', textDirection: TextDirection.ltr),
-              ] else
-                const Icon(Icons.face_retouching_natural, size: 54),
+              VipAvatarFramePreview(frame: frame, size: 112, portrait: portrait),
               const SizedBox(height: 8),
-              Text(
-                level > 0
-                    ? (VipService.wearsFrame(profile) ? 'إطارك الحالي' : 'إطار متاح للتركيب')
-                    : 'يتاح إطار الرأس عند الحصول على VIP.',
-              ),
+              Text('VIP $level', textDirection: TextDirection.ltr),
+              const SizedBox(height: 8),
+              Text(equipped ? 'إطارك الحالي' : 'إطار متاح للتركيب'),
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: () => Navigator.of(context).push<void>(
@@ -318,7 +324,7 @@ class _MallScreenState extends State<MallScreen> {
                     builder: (_) => VipDecorationsScreen(uid: widget.uid),
                   ),
                 ),
-                child: Text(level > 0 ? 'إدارة الإطار' : 'عرض مستويات VIP'),
+                child: const Text('إدارة الإطار'),
               ),
             ],
           ),

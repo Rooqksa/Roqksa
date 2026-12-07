@@ -102,8 +102,8 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
           return const Center(child: CircularProgressIndicator());
         }
         final profile = snapshot.data;
-        final level = VipService.levelOf(profile);
-        final equipped = VipService.wearsFrame(profile);
+        final level = VipService.chargedLevelOf(profile);
+        final equipped = VipService.equippedFrameLevelOf(profile) != null;
         return ListView(
           padding: const EdgeInsets.all(16),
           children: [
@@ -121,7 +121,7 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
             if (level == 0)
               const Padding(
                 padding: EdgeInsets.all(20),
-                child: Text('يظهر إطار VIP عند حصولك على المستوى الأول.'),
+                child: Text('يفتح أول إطار عند الوصول إلى VIP 1 بالشحن المعتمد.'),
               )
             else
               VipColor(
