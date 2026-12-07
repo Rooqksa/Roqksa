@@ -4,11 +4,33 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/vip_avatar_frames_service.dart';
 import '../services/vip_service.dart';
+import '../widgets/account_card.dart';
+import '../widgets/mic_seat_style.dart';
+import '../widgets/profile_appearance_choices.dart';
+import '../widgets/received_profile_gifts.dart';
 import '../widgets/roqksa_palette.dart';
 import '../widgets/room_member_avatar.dart';
 import '../widgets/vip_avatar_frame.dart';
+import '../widgets/vip_chat_style.dart';
+import 'mic_subscription_screen.dart';
 import 'vip_screen.dart';
+
+enum _MallCategory {
+  frame('إطار الرأس'),
+  id('آيدي مميز'),
+  entry('دخول مركبات'),
+  panel('لوحة'),
+  profile('بطاقة البيانات الشخصية'),
+  bubbles('فقاعة الدردشة'),
+  souvenir('تذكار'),
+  wave('موجة الصوت');
+
+  const _MallCategory(this.label);
+
+  final String label;
+}
 
 class MallScreen extends StatefulWidget {
   const MallScreen({super.key, required this.uid, required this.memberId});
@@ -22,6 +44,8 @@ class MallScreen extends StatefulWidget {
 
 class _MallScreenState extends State<MallScreen> {
   late final _profile = const VipService().watchProfile(widget.uid);
+  late final _frames = const VipAvatarFramesService().watch();
+  late final _colors = const VipService().watchColors();
   late final _alias = FirebaseFirestore.instance
       .collection('memberAliases')
       .doc(widget.uid)
@@ -42,15 +66,33 @@ class _MallScreenState extends State<MallScreen> {
     return Directionality(
       textDirection: TextDirection.rtl,
       child: DefaultTabController(
-        length: 2,
+        length: _MallCategory.values.length,
         child: Scaffold(
           backgroundColor: palette.background,
           appBar: AppBar(
             title: const Text('المركز التجاري'),
-            bottom: const TabBar(
+            actions: [
+              Builder(
+                builder: (context) => PopupMenuButton<int>(
+                  tooltip: 'أقسام المركز التجاري',
+                  icon: const Icon(Icons.grid_view_rounded),
+                  onSelected: (index) => DefaultTabController.of(context).animateTo(index),
+                  itemBuilder: (_) => [
+                    for (final category in _MallCategory.values)
+                      PopupMenuItem(
+                        value: category.index,
+                        child: Text(category.label, textDirection: TextDirection.rtl),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+            bottom: TabBar(
+              isScrollable: true,
+              tabAlignment: TabAlignment.start,
               tabs: [
-                Tab(icon: Icon(Icons.face_retouching_natural), text: 'إطار الرأس'),
-                Tab(icon: Icon(Icons.badge_outlined), text: 'آيدي'),
+                for (final category in _MallCategory.values)
+                  Tab(text: category.label),
               ],
             ),
           ),
@@ -60,8 +102,25 @@ class _MallScreenState extends State<MallScreen> {
               final profile = snapshot.data;
               return TabBarView(
                 children: [
-                  _section(_frame(context, snapshot)),
-                  _section(_ids(profile)),
+                  for (final category in _MallCategory.values)
+                    _section(switch (category) {
+                      _MallCategory.frame => _framesCatalog(snapshot),
+                      _MallCategory.id => _ids(profile),
+                      _MallCategory.entry => const Card(
+                        child: ListTile(
+                          leading: Icon(Icons.directions_car_outlined),
+                          title: Text('دخول مركبات'),
+                          subtitle: Text('لا توجد دخوليات مركبات متاحة حاليًا.'),
+                        ),
+                      ),
+                      _MallCategory.panel =>
+                        ProfileAppearanceChoices(uid: widget.uid),
+                      _MallCategory.profile => _profileCard(profile),
+                      _MallCategory.bubbles => _bubbles(profile),
+                      _MallCategory.souvenir =>
+                        ReceivedProfileGifts(uid: widget.uid, gallery: true),
+                      _MallCategory.wave => _wave(),
+                    }),
                 ],
               );
             },
@@ -83,6 +142,140 @@ class _MallScreenState extends State<MallScreen> {
           ),
         ),
       ],
+    ),
+  );
+
+  Widget _framesCatalog(AsyncSnapshot<Map<String, dynamic>?> profile) =>
+      StreamBuilder<List<int>>(
+        stream: _frames,
+        builder: (context, snapshot) {
+          final frames = snapshot.data ?? VipAvatarFramesService.defaults;
+          return Column(
+            children: [
+              _frame(context, profile),
+              const SizedBox(height: 12),
+              _catalog([
+                for (var index = 0; index < frames.length; index++)
+                  _preview(
+                    'VIP ${index + 1}',
+                    VipAvatarFramePreview(frame: frames[index], size: 65),
+                  ),
+              ]),
+            ],
+          );
+        },
+      );
+
+  Widget _wave() => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      _catalog([
+        for (var index = 0; index < micSeatStyles.length; index++)
+          _preview(
+            micSeatStyles[index].name,
+            SizedBox.square(
+              dimension: 47,
+              child: MicSeatStyle(
+                design: index + 1,
+                child: const CircleAvatar(child: Icon(Icons.mic, size: 20)),
+              ),
+            ),
+          ),
+      ]),
+      const SizedBox(height: 10),
+      OutlinedButton.icon(
+        onPressed: () => Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => MicSubscriptionScreen(uid: widget.uid),
+          ),
+        ),
+        icon: const Icon(Icons.graphic_eq),
+        label: const Text('إدارة شكل المايك'),
+      ),
+    ],
+  );
+
+  Widget _bubbles(Map<String, dynamic>? profile) => StreamBuilder<List<int>>(
+    stream: _colors,
+    builder: (context, snapshot) {
+      final colors = snapshot.data ?? VipService.defaultColors;
+      final level = VipService.levelOf(profile);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (level > 0)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text('فقاعتك في الروم · VIP $level'),
+            ),
+          _catalog([
+            for (var index = 0; index < colors.length; index++)
+              _preview(
+                'VIP ${index + 1}',
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: VipChatBubble(
+                    level: index + 1,
+                    color: Color(0xFF000000 | colors[index]),
+                    text: 'مرحبًا',
+                  ),
+                ),
+              ),
+          ]),
+        ],
+      );
+    },
+  );
+
+  Widget _profileCard(Map<String, dynamic>? profile) {
+    final name = profile?['displayName'];
+    final photo = profile?['photoUrl'];
+    final id = profile?['memberId'];
+    final memberId = id is String ? id : widget.memberId;
+    final bio = profile?['bio'];
+    return AccountCard(
+      photo: photo is String ? photo : null,
+      details: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            name is String && name.isNotEmpty ? name : 'حسابي',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          if (memberId.isNotEmpty)
+            Text('ID $memberId', textDirection: TextDirection.ltr),
+          if (bio is String && bio.isNotEmpty) Text(bio),
+        ],
+      ),
+    );
+  }
+
+  Widget _catalog(List<Widget> items) => GridView(
+    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      maxCrossAxisExtent: 155,
+      mainAxisExtent: 116,
+      crossAxisSpacing: 6,
+      mainAxisSpacing: 6,
+    ),
+    shrinkWrap: true,
+    physics: const NeverScrollableScrollPhysics(),
+    children: items,
+  );
+
+  Widget _preview(String title, Widget preview) => Card(
+    child: Padding(
+      padding: const EdgeInsets.all(8),
+      child: Column(
+        children: [
+          Expanded(child: Center(child: preview)),
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
     ),
   );
 
