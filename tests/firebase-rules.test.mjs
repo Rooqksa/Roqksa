@@ -2562,3 +2562,37 @@ test('voice wave visibility and prices are independently editable by the owner',
   assert.deepEqual((await assertSucceeds(getDoc(listing(member)))).data(),
     { visible: true, price: 1200 });
 });
+
+test('profile photos are free for stills and animated writes respect owner pricing', async () => {
+  const owner = testEnv.authenticatedContext('profile-photo-owner', { roqksaOwner: true }).firestore();
+  const member = testEnv.authenticatedContext('profile-photo-member').firestore();
+  const other = testEnv.authenticatedContext('profile-photo-other').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const config = (db) => doc(db, 'appConfig/profilePhotos');
+  const photo = (db) => doc(db, 'profilePhotos/profile-photo-member');
+  const sub = (db) => doc(db, 'profilePhotoSubscriptions/profile-photo-member');
+  const still = Bytes.fromUint8Array(new Uint8Array([137, 80, 78, 71]));
+  const animation = Bytes.fromUint8Array(new Uint8Array([71, 73, 70, 56]));
+  const paid = {mode: 'subscription', price: 100};
+
+  await assertFails(setDoc(config(member), paid));
+  await assertFails(setDoc(config(owner), {...paid, price: 0}));
+  await assertFails(setDoc(config(owner), {...paid, mode: 'bad'}));
+  await assertSucceeds(setDoc(config(owner), {mode: 'free', price: 100}));
+  await assertSucceeds(setDoc(photo(member), {still, animation}));
+  await assertFails(setDoc(photo(other), {still}));
+  await assertFails(getDoc(photo(guest)));
+  await assertSucceeds(getDoc(photo(other)));
+  await assertSucceeds(setDoc(config(owner), paid));
+  await assertSucceeds(setDoc(photo(member), {still}));
+  await assertFails(setDoc(photo(member), {still, animation}));
+  await assertFails(setDoc(sub(member), {expiresAt: Timestamp.fromMillis(Date.now() + 120000)}));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(sub(context.firestore()), {expiresAt: Timestamp.fromMillis(Date.now() + 120000)});
+  });
+  await assertSucceeds(setDoc(photo(member), {still, animation}));
+  await assertFails(setDoc(photo(member), {
+    still, animation: Bytes.fromUint8Array(new Uint8Array(262145)),
+  }));
+});

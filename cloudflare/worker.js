@@ -1,5 +1,6 @@
 import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
 import { handleCoinGift } from './coin-gifts.js';
+import { activateProfilePhotoSubscription } from './profile-photo-subscription.js';
 import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
 import { handleFarmWheel } from './farm-wheel.js';
@@ -619,6 +620,14 @@ export default { async fetch(request,env) {
     if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
     const body=await request.json();
     const path = new URL(request.url).pathname;
+    if (path === '/profile-photos/subscribe') {
+      const store = await tribeStore(env, true);
+      try {
+        return reply(await activateProfilePhotoSubscription(user.sub, body, store), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
+    }
     if (path.startsWith('/wheel-wallet/')) {
       const action = path.slice('/wheel-wallet/'.length);
       const result = await handleWheelWallet(action, user.sub, body, await tribeStore(env),

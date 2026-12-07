@@ -131,6 +131,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     nameColor: MemberName.appearanceOf(data),
                     id: id,
                     photo: photo,
+                    photoUid: widget.userId,
                     role: widget.roomRole,
                     vip: vip == 0 ? null : vip,
                     level: level is int && level >= 0 ? level : null,

@@ -675,6 +675,42 @@ service cloud.firestore {
         && get(subscription).data.activatedAt + duration.value(30, 'd') > request.time);
     }
 
+    match /appConfig/profilePhotos {
+      allow get: if signedIn();
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['mode', 'price'])
+        && request.resource.data.mode in ['free', 'subscription']
+        && request.resource.data.price is int
+        && request.resource.data.price >= 1
+        && request.resource.data.price <= 1000000000;
+    }
+
+    match /profilePhotoSubscriptions/{uid} {
+      allow get: if signedIn();
+    }
+
+    match /profilePhotos/{uid} {
+      function canUploadAnimation() {
+        let config = /databases/$(database)/documents/appConfig/profilePhotos;
+        let subscription = /databases/$(database)/documents/profilePhotoSubscriptions/$(uid);
+        return !exists(config) || get(config).data.mode == 'free'
+          || (exists(subscription) && get(subscription).data.expiresAt > request.time);
+      }
+
+      allow get: if signedIn();
+      allow delete: if isSelf(uid);
+      allow create, update: if isSelf(uid)
+        && request.resource.data.keys().hasOnly(['still', 'animation'])
+        && request.resource.data.still is bytes
+        && request.resource.data.still.size() > 0
+        && request.resource.data.still.size() <= 65536
+        && (!('animation' in request.resource.data)
+          || (request.resource.data.animation is bytes
+            && request.resource.data.animation.size() > 0
+            && request.resource.data.animation.size() <= 262144
+            && canUploadAnimation()));
+    }
+
     match /appConfig/roomAppearances {
       allow get: if signedIn();
       allow create, update: if isAppOwner()

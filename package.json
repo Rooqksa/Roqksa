@@ -2,7 +2,7 @@
   "name":"roqksa-firebase-rules-tests","private":true,"type":"module",
   "scripts":{
     "test:rules":"firebase emulators:exec --project demo-roqksa --only firestore,storage \"node --test tests/firebase-rules.test.mjs\"",
-    "test:worker":"node --test tests/worker.test.mjs tests/room-voice.test.mjs tests/alliance-challenges.test.mjs tests/coin-gifts.test.mjs tests/wheel-wallet.test.mjs",
+    "test:worker":"node --test tests/worker.test.mjs tests/room-voice.test.mjs tests/alliance-challenges.test.mjs tests/coin-gifts.test.mjs tests/wheel-wallet.test.mjs tests/profile-photo-subscription.test.mjs",
     "test:all":"npm run test:rules && npm run test:worker",
     "dev:worker":"wrangler dev","deploy:worker":"wrangler deploy"
   },

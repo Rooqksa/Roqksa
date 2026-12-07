@@ -8,6 +8,7 @@ import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
 import 'coin_store_screen.dart';
 import 'mall_screen.dart';
+import 'profile_photo_screen.dart';
 import 'vip_screen.dart';
 import '../services/vip_service.dart';
 import '../widgets/vip_color.dart';
@@ -135,6 +136,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _editProfile() async {
+    final account = _currentUser;
     final result = await showDialog<_ProfileEditResult>(
       context: context,
       builder: (dialogContext) => Theme(
@@ -146,6 +148,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           initialHideCountry: hideCountry,
           initialAge: age,
           initialGender: gender,
+          onEditPhoto: account == null ? null : () => Navigator.of(dialogContext).push<void>(
+            MaterialPageRoute(
+              builder: (_) => ProfilePhotoScreen(uid: account.uid, photoUrl: _photoUrl),
+            ),
+          ),
         ),
       ),
     );
@@ -503,6 +510,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final palette = RoqksaPalette.of(context);
     return AccountCard(
       photo: _photoUrl,
+      photoUid: user?.uid,
       vipFrameLevel: frameLevel,
       details: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -742,9 +750,11 @@ class _ProfileEditDialog extends StatefulWidget {
     required this.initialHideCountry,
     required this.initialAge,
     required this.initialGender,
+    this.onEditPhoto,
   });
 
   final String initialName, initialBio, initialCountry;
+  final VoidCallback? onEditPhoto;
   final bool initialHideCountry;
   final int? initialAge;
   final String? initialGender;
@@ -793,6 +803,12 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
+              if (widget.onEditPhoto != null)
+                OutlinedButton.icon(
+                  onPressed: widget.onEditPhoto,
+                  icon: const Icon(Icons.add_photo_alternate_outlined),
+                  label: const Text('تغيير صورة الحساب'),
+                ),
               TextFormField(
                 controller: _nameController,
                 maxLength: 24,
