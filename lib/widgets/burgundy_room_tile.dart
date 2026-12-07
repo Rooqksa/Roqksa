@@ -40,7 +40,7 @@ class BurgundyRoomTile extends StatelessWidget {
     final photo = room['photoBytes'];
     final value = room['photoUrl'];
     final url = value is String ? Uri.tryParse(value) : null;
-    final provider = switch (photo) {
+    final ImageProvider<Object>? provider = switch (photo) {
       Blob image => MemoryImage(image.bytes),
       _ when url != null && url.host.isNotEmpty &&
           (url.scheme == 'http' || url.scheme == 'https') =>

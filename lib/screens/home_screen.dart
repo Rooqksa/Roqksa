@@ -169,15 +169,39 @@ class _HomeScreenState extends State<HomeScreen> {
           titleSpacing: 12,
           centerTitle: isRooms ? true : null,
           flexibleSpace: isRooms
-              ? const DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [BurgundyRoomsDesign.background, BurgundyRoomsDesign.header],
-                      begin: Alignment.bottomLeft,
-                      end: Alignment.topRight,
+              ? Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [BurgundyRoomsDesign.background, BurgundyRoomsDesign.header],
+                          begin: Alignment.bottomLeft,
+                          end: Alignment.topRight,
+                        ),
+                      ),
                     ),
-                  ),
-                  child: SizedBox.expand(),
+                    Align(
+                      alignment: Alignment.topRight,
+                      child: FractionallySizedBox(
+                        widthFactor: .36,
+                        heightFactor: 1,
+                        child: ShaderMask(
+                          blendMode: BlendMode.dstIn,
+                          shaderCallback: (bounds) => const LinearGradient(
+                            begin: Alignment.topRight,
+                            end: Alignment.bottomLeft,
+                            colors: [Color(0x99FFFFFF), Colors.transparent],
+                          ).createShader(bounds),
+                          child: Image.asset(
+                            'assets/rooms/popular/burgundy-riyadh.webp',
+                            fit: BoxFit.cover,
+                            excludeFromSemantics: true,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 )
               : null,
           title: isRooms
