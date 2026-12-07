@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:ui' show ImageFilter;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -44,8 +46,7 @@ class BurgundyRoomTile extends StatelessWidget {
   final VoidCallback? onAdjustPhoto;
   final ValueChanged<Offset>? onPhotoPan;
 
-  // Keep real room photos inside the rectangle to the right of the diagonal.
-  static const _photoSlope = .19;
+  double get _photoSlope => featured ? .26 : .19;
 
   Widget _photo() {
     final photo = room['photoBytes'];
@@ -71,24 +72,40 @@ class BurgundyRoomTile extends StatelessWidget {
           ? RoomPhotoFraming.featured
           : const RoomPhotoFraming(fill: false),
     );
-    return provider == null
-        ? fallback
-        : LayoutBuilder(
-            builder: (context, bounds) => ColoredBox(
-              color: BurgundyRoomsDesign.background,
-              child: Padding(
-                padding: framing.fill
-                    ? EdgeInsets.zero
-                    : EdgeInsets.fromLTRB(
-                        bounds.maxWidth * _photoSlope + 4,
-                        4,
-                        4,
-                        4,
-                      ),
-                child: _framedPhoto(provider, fallback, framing),
+    if (provider == null) return fallback;
+    final framed = _framedPhoto(provider, fallback, framing);
+    if (framing.fill) return framed;
+    return LayoutBuilder(
+      builder: (context, bounds) => ColoredBox(
+        color: BurgundyRoomsDesign.background,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (featured)
+              ImageFiltered(
+                imageFilter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+                child: Image(
+                  image: provider,
+                  fit: BoxFit.cover,
+                  color: BurgundyRoomsDesign.background.withValues(alpha: .22),
+                  colorBlendMode: BlendMode.srcATop,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, error, stackTrace) => fallback,
+                ),
               ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                bounds.maxWidth * _photoSlope + 4,
+                4,
+                4,
+                4,
+              ),
+              child: framed,
             ),
-          );
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _framedPhoto(
@@ -154,10 +171,10 @@ class BurgundyRoomTile extends StatelessWidget {
             child: Align(
               alignment: Alignment.centerRight,
               child: FractionallySizedBox(
-                widthFactor: featured ? .57 : .52,
+                widthFactor: featured ? .61 : .52,
                 heightFactor: 1,
                 child: ClipPath(
-                  clipper: const _RoomPhotoEdge(),
+                  clipper: _RoomPhotoEdge(_photoSlope),
                   child: _photo(),
                 ),
               ),
@@ -302,16 +319,18 @@ class BurgundyRoomTile extends StatelessWidget {
 }
 
 class _RoomPhotoEdge extends CustomClipper<Path> {
-  const _RoomPhotoEdge();
+  const _RoomPhotoEdge(this.slope);
+
+  final double slope;
 
   @override
   Path getClip(Size size) => Path()
-    ..moveTo(size.width * BurgundyRoomTile._photoSlope, 0)
+    ..moveTo(size.width * slope, 0)
     ..lineTo(size.width, 0)
     ..lineTo(size.width, size.height)
     ..lineTo(0, size.height)
     ..close();
 
   @override
-  bool shouldReclip(_RoomPhotoEdge oldClipper) => false;
+  bool shouldReclip(_RoomPhotoEdge oldClipper) => oldClipper.slope != slope;
 }
