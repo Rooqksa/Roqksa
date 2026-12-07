@@ -35,4 +35,27 @@ void main() {
 
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('tapping adds once and holding adds until release', (
+    tester,
+  ) async {
+    await tester.pumpWidget(const MaterialApp(home: SpaceWheelScreen()));
+    final chick = find.byWidgetPredicate(
+      (widget) => widget is Semantics && widget.properties.label == 'كتكوت، 40 أضعاف',
+    ).first;
+
+    await tester.tap(chick);
+    await tester.tap(chick);
+    await tester.pump();
+    expect(tester.widget<Semantics>(chick).properties.value, '20');
+
+    final hold = await tester.startGesture(tester.getCenter(chick));
+    await tester.pump(const Duration(milliseconds: 1100));
+    expect(tester.widget<Semantics>(chick).properties.value, '50');
+    await hold.up();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(tester.widget<Semantics>(chick).properties.value, '50');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
