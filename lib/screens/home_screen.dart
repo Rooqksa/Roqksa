@@ -400,6 +400,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
     final service = RoomService();
     final joinedRooms = service.watchJoinedRooms(user.uid);
+    final ownedRooms = service.watchOwnedRooms(user.uid);
     return ValueListenableBuilder<RoomStyle>(
       valueListenable: _roomStyle,
       builder: (context, style, child) {
@@ -427,6 +428,7 @@ class _HomeScreenState extends State<HomeScreen> {
       },
       child: DefaultTabController(
         length: 5,
+        initialIndex: 2,
         child: Column(children: [
           ValueListenableBuilder<RoomStyle>(
             valueListenable: _roomStyle,
@@ -440,45 +442,28 @@ class _HomeScreenState extends State<HomeScreen> {
                 _ => const Color(0xFF20212B),
               };
               return Column(children: [
-                if (burgundy)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(17, 10, 17, 9),
-                    child: Column(
-                      children: [
-                        const Text(
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 8),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
                           'الغرف',
                           style: TextStyle(
-                            color: BurgundyTheme.ink,
-                            fontSize: 34,
+                            color: burgundy ? palette.ink : accent,
+                            fontSize: 23,
                             fontWeight: FontWeight.w900,
                           ),
                         ),
-                        Align(
-                          alignment: AlignmentDirectional.centerEnd,
-                          child: _buildCreateRoomButton(compact: true),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 10),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            'الغرف',
-                            style: TextStyle(
-                              color: style == RoomStyle.castle ? accent : null,
-                              fontSize: 22,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                        _buildCreateRoomButton(compact: true, fill: accent),
-                      ],
-                    ),
+                      ),
+                      _buildCreateRoomButton(
+                        compact: true,
+                        fill: burgundy ? null : accent,
+                      ),
+                    ],
                   ),
+                ),
+                _featuredOwnedRoom(ownedRooms, accent ?? palette.accent),
                 Container(
                   margin: const EdgeInsets.symmetric(horizontal: 16),
                   decoration: BoxDecoration(
@@ -513,7 +498,11 @@ class _HomeScreenState extends State<HomeScreen> {
           Expanded(child: TabBarView(children: [
             PopularRooms(onOpen: _openRoom, style: _roomStyle),
             _personalRoomList(service.watchFollowedRooms(user.uid), references: true, followed: true),
-            _personalRoomList(joinedRooms),
+            _personalRoomList(
+              joinedRooms,
+              excludedHost: user.uid,
+              emptyMessage: 'ما انضممت لغرف أخرى حتى الآن.',
+            ),
             Column(children: [
               Align(alignment: AlignmentDirectional.centerEnd, child: TextButton(
                 onPressed: () async {
@@ -523,7 +512,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Expanded(child: _personalRoomList(service.watchRecentRooms(user.uid), references: true)),
             ]),
             _personalRoomList(
-              service.watchOwnedRooms(user.uid),
+              ownedRooms,
               emptyMessage: 'ما أنشأت أي غرفة حتى الآن.',
             ),
           ])),
@@ -532,16 +521,127 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _featuredOwnedRoom(
+    Stream<QuerySnapshot<Map<String, dynamic>>> rooms,
+    Color accent,
+  ) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+    stream: rooms,
+    builder: (context, snapshot) {
+      final documents = snapshot.data?.docs;
+      if (documents == null || documents.isEmpty) {
+        return const SizedBox.shrink();
+      }
+      int createdAt(QueryDocumentSnapshot<Map<String, dynamic>> doc) {
+        final date = doc.data()['createdAt'];
+        return date is Timestamp ? date.millisecondsSinceEpoch : 0;
+      }
+
+      final room = documents.reduce(
+        (latest, candidate) => createdAt(candidate) > createdAt(latest)
+            ? candidate
+            : latest,
+      );
+      final data = room.data();
+      final title = data['title'] as String? ?? 'غرفتي';
+      final photo = data['photoBytes'];
+      final url = data['photoUrl'];
+      final palette = RoqksaPalette.of(context);
+      final compact = MediaQuery.sizeOf(context).height < 560;
+      final height = compact ? 92.0 : 138.0;
+
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+        child: Material(
+          color: palette.panel,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: accent.withValues(alpha: .48)),
+          ),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: photo is Blob || (url is String && url.isNotEmpty)
+                    ? RoomThumbnail(
+                        bytes: photo is Blob ? photo.bytes : null,
+                        url: url is String ? url : null,
+                        radius: 0,
+                        size: height,
+                        color: palette.panel,
+                      )
+                    : Image.asset(
+                        'assets/rooms/evening-valley.webp',
+                        fit: BoxFit.cover,
+                        excludeFromSemantics: true,
+                      ),
+              ),
+              const Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.centerRight,
+                      end: Alignment.centerLeft,
+                      colors: [Color(0xF4111116), Color(0xBD111116), Color(0x40111116)],
+                    ),
+                  ),
+                ),
+              ),
+              InkWell(
+                onTap: () => _openRoom(
+                  title,
+                  roomId: room.id,
+                  seatCount: data['seatCount'] as int?,
+                ),
+                child: Container(
+                  width: double.infinity,
+                  constraints: BoxConstraints(minHeight: height),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'غرفتي',
+                        style: TextStyle(color: accent, fontWeight: FontWeight.w700),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 21,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      const Text('دخول الغرفة', style: TextStyle(color: Colors.white70)),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
   Widget _personalRoomList(Stream<QuerySnapshot<Map<String, dynamic>>> stream,
       {bool references = false,
       bool followed = false,
+      String? excludedHost,
       String emptyMessage = 'لا توجد غرف في هذه القائمة.'}) {
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: stream,
       builder: (context, snapshot) {
         if (snapshot.hasError) return const Center(child: Text('تعذر تحميل الغرف.'));
         if (!snapshot.hasData) return const Center(child: CircularProgressIndicator());
-        final docs = snapshot.data!.docs;
+        final rooms = snapshot.data!.docs;
+        final docs = excludedHost == null
+            ? rooms
+            : rooms.where((doc) => doc.data()['hostId'] != excludedHost).toList();
         if (docs.isEmpty) return Center(child: Text(emptyMessage));
         return ListView.builder(
           padding: const EdgeInsets.fromLTRB(14, 8, 14, 88),
