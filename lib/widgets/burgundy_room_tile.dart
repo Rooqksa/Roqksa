@@ -65,36 +65,46 @@ class BurgundyRoomTile extends StatelessWidget {
       fit: BoxFit.cover,
       excludeFromSemantics: true,
     );
+    final framing = photoFraming ?? RoomPhotoFraming.fromRoom(
+      room,
+      fallback: featured
+          ? RoomPhotoFraming.featured
+          : const RoomPhotoFraming(fill: false),
+    );
     return provider == null
         ? fallback
         : LayoutBuilder(
             builder: (context, bounds) => ColoredBox(
               color: BurgundyRoomsDesign.background,
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  bounds.maxWidth * _photoSlope + 4,
-                  4,
-                  4,
-                  4,
-                ),
-                child: _framedPhoto(provider, fallback),
+                padding: framing.fill
+                    ? EdgeInsets.zero
+                    : EdgeInsets.fromLTRB(
+                        bounds.maxWidth * _photoSlope + 4,
+                        4,
+                        4,
+                        4,
+                      ),
+                child: _framedPhoto(provider, fallback, framing),
               ),
             ),
           );
   }
 
-  Widget _framedPhoto(ImageProvider<Object> provider, Widget fallback) {
-    final framing = photoFraming ?? RoomPhotoFraming.fromRoom(
-      room,
-      fallback: RoomPhotoFraming(zoom: featured ? 125 : 100),
-    );
+  Widget _framedPhoto(
+    ImageProvider<Object> provider,
+    Widget fallback,
+    RoomPhotoFraming framing,
+  ) {
     return LayoutBuilder(
       builder: (context, bounds) {
         final width = bounds.maxWidth;
         final height = bounds.maxHeight;
+        final alignment = Alignment(-framing.x / 100, -framing.y / 100);
         final image = Image(
           image: provider,
-          fit: BoxFit.contain,
+          fit: framing.fill ? BoxFit.cover : BoxFit.contain,
+          alignment: framing.fill ? alignment : Alignment.center,
           excludeFromSemantics: true,
           errorBuilder: (_, error, stackTrace) => fallback,
         );
@@ -107,10 +117,16 @@ class BurgundyRoomTile extends StatelessWidget {
                   : (details) => onPhotoPan!(
                       Offset(details.delta.dx / width, details.delta.dy / height),
                     ),
-              child: Transform.translate(
-                offset: Offset(framing.x * width / 200, framing.y * height / 200),
-                child: Transform.scale(scale: framing.zoom / 100, child: image),
-              ),
+              child: framing.fill
+                  ? Transform.scale(
+                      scale: framing.zoom / 100,
+                      alignment: alignment,
+                      child: image,
+                    )
+                  : Transform.translate(
+                      offset: Offset(framing.x * width / 200, framing.y * height / 200),
+                      child: Transform.scale(scale: framing.zoom / 100, child: image),
+                    ),
             ),
           ),
         );

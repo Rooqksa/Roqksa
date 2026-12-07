@@ -47,7 +47,7 @@ void main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAYCAIAAABIuytHAAAAFklEQVR4nGP8z4AdMOEQ'
       'H5UYlSBCAgCPXwEvnPknRwAAAABJRU5ErkJggg==',
     );
-    await tester.pumpWidget(
+    Future<void> showPhoto({RoomPhotoFraming? framing}) => tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: SizedBox(
@@ -56,7 +56,7 @@ void main() {
               room: {'photoBytes': Blob(portrait)},
               title: 'غرفتي',
               featured: true,
-              photoFraming: const RoomPhotoFraming(zoom: 100),
+              photoFraming: framing,
               onOpen: () {},
             ),
           ),
@@ -64,9 +64,15 @@ void main() {
       ),
     );
 
+    await showPhoto();
     final image = find.byWidgetPredicate(
       (widget) => widget is Image && widget.image is MemoryImage,
     );
+    final fullBleed = tester.widget<Image>(image);
+    expect(fullBleed.fit, BoxFit.cover);
+    expect(fullBleed.alignment, Alignment(0, -RoomPhotoFraming.featured.y / 100));
+
+    await showPhoto(framing: const RoomPhotoFraming(fill: false));
     expect(tester.widget<Image>(image).fit, BoxFit.contain);
     final bounds = tester.getRect(find.byType(ClipPath));
     expect(tester.getRect(image).left, greaterThan(bounds.left + bounds.width * .19));
@@ -98,12 +104,18 @@ void main() {
     );
     await tester.tap(find.text('فتح'));
     await tester.pumpAndSettle();
-    final slider = tester.widget<Slider>(find.byType(Slider));
-    slider.onChanged!(172);
+    await tester.tap(find.byTooltip('تكبير الصورة'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('تحريك الصورة للأعلى'));
+    await tester.pump();
+    expect(find.text('حجم الصورة 110٪'), findsOneWidget);
+    await tester.tap(find.byTooltip('تحريك الصورة للأسفل'));
     await tester.pump();
     await tester.tap(find.text('حفظ'));
     await tester.pumpAndSettle();
-    expect(result?.zoom, 172);
+    expect(result?.zoom, 110);
+    expect(result?.y, RoomPhotoFraming.featured.y);
+    expect(result?.fill, isTrue);
   });
 
 }

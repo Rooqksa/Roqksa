@@ -1387,7 +1387,8 @@ service cloud.firestore {
         && request.resource.data.active == true;
       function validRoomPhotoFraming(framing) {
         return framing is map
-          && framing.keys().hasOnly(['zoom', 'x', 'y'])
+          && framing.keys().hasOnly(['zoom', 'x', 'y', 'fill'])
+          && framing.get('fill', true) is bool
           && framing.zoom is int && framing.zoom >= 100 && framing.zoom <= 260
           && framing.x is int && framing.x >= -100 && framing.x <= 100
           && framing.y is int && framing.y >= -100 && framing.y <= 100;

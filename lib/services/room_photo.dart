@@ -64,7 +64,14 @@ Future<Uint8List> prepareRoomPhoto(
 }
 
 class RoomPhotoFraming {
-  const RoomPhotoFraming({this.zoom = 125, this.x = 0, this.y = 0});
+  const RoomPhotoFraming({
+    this.zoom = minZoom,
+    this.x = 0,
+    this.y = 0,
+    this.fill = true,
+  });
+
+  static const featured = RoomPhotoFraming(y: 55);
 
   static const minZoom = 100;
   static const maxZoom = 260;
@@ -73,6 +80,7 @@ class RoomPhotoFraming {
   final int zoom;
   final int x;
   final int y;
+  final bool fill;
 
   factory RoomPhotoFraming.fromRoom(
     Map<String, dynamic> room, {
@@ -83,11 +91,17 @@ class RoomPhotoFraming {
     final zoom = value['zoom'];
     final x = value['x'];
     final y = value['y'];
+    final fill = value['fill'];
     if (zoom is! int || zoom < minZoom || zoom > maxZoom ||
         x is! int || x.abs() > maxOffset || y is! int || y.abs() > maxOffset) {
       return fallback;
     }
-    return RoomPhotoFraming(zoom: zoom, x: x, y: y);
+    if (fill is! bool) {
+      // The old zoom was relative to a contained image. Start the new fill
+      // mode at its own baseline while keeping manually adjusted positions.
+      return fallback.copyWith(x: x, y: y == 0 ? fallback.y : y);
+    }
+    return RoomPhotoFraming(zoom: zoom, x: x, y: y, fill: fill);
   }
 
   RoomPhotoFraming copyWith({int? zoom, int? x, int? y}) =>
@@ -95,7 +109,8 @@ class RoomPhotoFraming {
         zoom: zoom ?? this.zoom,
         x: x ?? this.x,
         y: y ?? this.y,
+        fill: fill,
       );
 
-  Map<String, int> toMap() => {'zoom': zoom, 'x': x, 'y': y};
+  Map<String, Object> toMap() => {'zoom': zoom, 'x': x, 'y': y, 'fill': fill};
 }
