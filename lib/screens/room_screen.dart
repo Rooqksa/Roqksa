@@ -3261,17 +3261,21 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         onPressed: saving || pickingPhoto ? null : () async {
                           setDialogState(() => pickingPhoto = true);
                           try {
-                            final picked = await pickRoomPhoto();
+                            final picked = await pickRoomPhoto(preserveAnimation: true);
                             if (picked == null || !dialogContext.mounted) return;
                             setDialogState(() {
                               photo = picked;
                               photoUrl = null;
                               photoChanged = true;
                             });
-                          } catch (_) {
+                          } catch (error) {
                             if (dialogContext.mounted && mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-                                content: Text('تعذّر فتح هذه الصورة على جهازك. جرّب صورة أخرى.'),
+                              ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+                                content: Text(
+                                  error is FormatException
+                                      ? error.message
+                                      : 'تعذّر فتح هذه الصورة على جهازك. جرّب صورة أخرى.',
+                                ),
                               ));
                             }
                           } finally {

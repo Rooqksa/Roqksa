@@ -646,7 +646,12 @@ test('room host can edit validated room settings but cannot transfer ownership',
   });
   await assertSucceeds(updateRoom(alice, {photoBytes}));
   await assertFails(updateRoom(alice, {photoBytes: 'bad value'}));
-  await assertFails(updateRoom(alice, {photoBytes: Bytes.fromUint8Array(new Uint8Array(65537))}));
+  await assertSucceeds(updateRoom(alice, {
+    photoBytes: Bytes.fromUint8Array(new Uint8Array(262144)),
+  }));
+  await assertFails(updateRoom(alice, {
+    photoBytes: Bytes.fromUint8Array(new Uint8Array(262145)),
+  }));
   await assertFails(updateRoom(bob, {photoBytes}));
   await assertSucceeds(updateRoom(alice, {photoBytes: deleteField()}));
   await assertFails(updateRoom(alice, {level: 12}));
