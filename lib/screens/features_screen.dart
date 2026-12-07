@@ -131,14 +131,17 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
                     ),
                   ),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.auto_awesome_rounded, color: gold),
-                  title: const Text('عجلة روقكسا'),
-                  subtitle: const Text('ملاهي الفضاء'),
-                  trailing: const Icon(Icons.chevron_left),
-                  onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute<void>(
-                      builder: (_) => const SpaceWheelScreen(),
+                Material(
+                  color: Colors.transparent,
+                  child: ListTile(
+                    leading: const Icon(Icons.auto_awesome_rounded, color: gold),
+                    title: const Text('عجلة روقكسا'),
+                    subtitle: const Text('ملاهي الفضاء'),
+                    trailing: const Icon(Icons.chevron_left),
+                    onTap: () => Navigator.of(context).push<void>(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const SpaceWheelScreen(),
+                      ),
                     ),
                   ),
                 ),
