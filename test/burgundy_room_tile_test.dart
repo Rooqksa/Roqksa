@@ -88,6 +88,10 @@ void main() {
 
   testWidgets('room owner can save the selected photo scale', (tester) async {
     RoomPhotoFraming? result;
+    final portrait = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAgAAAAYCAIAAABIuytHAAAAFklEQVR4nGP8z4AdMOEQ'
+      'H5UYlSBCAgCPXwEvnPknRwAAAABJRU5ErkJggg==',
+    );
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -96,8 +100,8 @@ void main() {
               onPressed: () async {
                 result = await showDialog<RoomPhotoFraming>(
                   context: context,
-                  builder: (_) => const RoomPhotoFramingDialog(
-                    room: {},
+                  builder: (_) => RoomPhotoFramingDialog(
+                    room: {'photoBytes': Blob(portrait)},
                     title: 'غرفتي',
                   ),
                 );
@@ -117,9 +121,20 @@ void main() {
     expect(find.text('حجم الصورة 110٪'), findsOneWidget);
     await tester.tap(find.byTooltip('تحريك الصورة للأسفل'));
     await tester.pump();
+
+    final previewGesture = tester.widget<GestureDetector>(
+      find.byWidgetPredicate(
+        (widget) => widget is GestureDetector && widget.onScaleUpdate != null,
+      ),
+    );
+    previewGesture.onScaleStart!(ScaleStartDetails());
+    previewGesture.onScaleUpdate!(ScaleUpdateDetails(scale: 1.5));
+    await tester.pump();
+    expect(find.text('حجم الصورة 165٪'), findsOneWidget);
+
     await tester.tap(find.text('حفظ'));
     await tester.pumpAndSettle();
-    expect(result?.zoom, 110);
+    expect(result?.zoom, 165);
     expect(result?.y, RoomPhotoFraming.featured.y);
     expect(result?.fill, isTrue);
   });

@@ -31,7 +31,9 @@ class BurgundyRoomTile extends StatelessWidget {
     this.following = false,
     this.photoFraming,
     this.onAdjustPhoto,
-    this.onPhotoPan,
+    this.onPhotoGestureStart,
+    this.onPhotoGesture,
+    this.editorPreview = false,
   });
 
   final Map<String, dynamic> room;
@@ -44,7 +46,9 @@ class BurgundyRoomTile extends StatelessWidget {
   final bool following;
   final RoomPhotoFraming? photoFraming;
   final VoidCallback? onAdjustPhoto;
-  final ValueChanged<Offset>? onPhotoPan;
+  final VoidCallback? onPhotoGestureStart;
+  final void Function(Offset delta, double scale)? onPhotoGesture;
+  final bool editorPreview;
 
   double get _photoSlope => featured ? .26 : .19;
 
@@ -95,7 +99,7 @@ class BurgundyRoomTile extends StatelessWidget {
               ),
             Padding(
               padding: EdgeInsets.fromLTRB(
-                bounds.maxWidth * _photoSlope + 4,
+                (editorPreview ? 0 : bounds.maxWidth * _photoSlope) + 4,
                 4,
                 4,
                 4,
@@ -129,10 +133,17 @@ class BurgundyRoomTile extends StatelessWidget {
           child: ClipRect(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onPanUpdate: onPhotoPan == null || width <= 0 || height <= 0
+              onScaleStart: onPhotoGesture == null
                   ? null
-                  : (details) => onPhotoPan!(
-                      Offset(details.delta.dx / width, details.delta.dy / height),
+                  : (_) => onPhotoGestureStart?.call(),
+              onScaleUpdate: onPhotoGesture == null || width <= 0 || height <= 0
+                  ? null
+                  : (details) => onPhotoGesture!(
+                      Offset(
+                        details.focalPointDelta.dx / width,
+                        details.focalPointDelta.dy / height,
+                      ),
+                      details.scale,
                     ),
               child: framing.fill
                   ? Transform.scale(
@@ -153,6 +164,34 @@ class BurgundyRoomTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (editorPreview) {
+      final height = (MediaQuery.sizeOf(context).height * .36)
+          .clamp(140.0, 300.0)
+          .toDouble();
+      return Center(
+        child: SizedBox(
+          height: height,
+          child: AspectRatio(
+            aspectRatio: .94,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(14),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _photo(),
+                  const IgnorePointer(
+                    child: Padding(
+                      padding: EdgeInsets.all(8),
+                      child: CustomPaint(painter: _RoomPhotoGuide()),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final compact = MediaQuery.sizeOf(context).height < 560;
     final height = featured ? (compact ? 124.0 : 181.0) : 88.0;
     return Material(
@@ -333,4 +372,40 @@ class _RoomPhotoEdge extends CustomClipper<Path> {
 
   @override
   bool shouldReclip(_RoomPhotoEdge oldClipper) => oldClipper.slope != slope;
+}
+
+
+class _RoomPhotoGuide extends CustomPainter {
+  const _RoomPhotoGuide();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final outline = Paint()
+      ..color = Colors.white.withValues(alpha: .55)
+      ..style = PaintingStyle.stroke;
+    final corners = Paint()
+      ..color = BurgundyRoomsDesign.ink
+      ..strokeWidth = 3
+      ..style = PaintingStyle.stroke;
+    canvas.drawRect(Offset.zero & size, outline);
+    const length = 14.0;
+    for (final dx in [0.0, size.width]) {
+      for (final dy in [0.0, size.height]) {
+        final corner = Offset(dx, dy);
+        canvas.drawLine(
+          corner,
+          corner + Offset(dx == 0 ? length : -length, 0),
+          corners,
+        );
+        canvas.drawLine(
+          corner,
+          corner + Offset(0, dy == 0 ? length : -length),
+          corners,
+        );
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_RoomPhotoGuide oldDelegate) => false;
 }
