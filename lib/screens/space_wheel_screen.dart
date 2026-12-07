@@ -17,6 +17,7 @@ class SpaceWheelScreen extends StatefulWidget {
 class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   static const _gold = Color(0xFFFFD75D);
   static const _green = Color(0xFFB4FF59);
+  static const _roundSeconds = 13;
   static const _tiers = [10, 500, 6000, 30000, 100000];
   static const _cabins = [
     (name: 'كتكوت', multiplier: 40, x: .539, y: .163),
@@ -30,7 +31,9 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   ];
 
   final _random = Random();
+  Timer? _countdownTimer;
   Timer? _spinTimer;
+  int _secondsRemaining = _roundSeconds;
   int _points = 100000;
   int _stake = 10;
   int? _selected;
@@ -39,7 +42,26 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
   String _status = 'اختر كابينتك';
 
   @override
+  void initState() {
+    super.initState();
+    _beginCountdown();
+  }
+
+  void _beginCountdown() {
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (timer) {
+      final remaining = _roundSeconds - timer.tick;
+      if (remaining <= 0) {
+        timer.cancel();
+        _spin();
+      } else {
+        setState(() => _secondsRemaining = remaining);
+      }
+    });
+  }
+
+  @override
   void dispose() {
+    _countdownTimer?.cancel();
     _spinTimer?.cancel();
     super.dispose();
   }
@@ -52,13 +74,13 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
     });
   }
 
-  void _start() {
-    final selected = _selected;
-    if (selected == null || _spinning || _stake > _points) return;
+  void _spin() {
+    final stake = _selected != null && _stake <= _points ? _stake : 0;
     final winner = _random.nextInt(_cabins.length);
-    final prize = selected == winner ? _stake * _cabins[winner].multiplier : 0;
+    final prize = _selected == winner ? stake * _cabins[winner].multiplier : 0;
     setState(() {
-      _points -= _stake;
+      _points -= stake;
+      _selected = null;
       _spinning = true;
       _highlight = 0;
       _status = 'العجلة تدور…';
@@ -73,10 +95,12 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
         _highlight = winner;
         _points += prize;
         _spinning = false;
+        _secondsRemaining = _roundSeconds;
         _status = prize > 0
             ? '${_cabins[winner].name}\n+$prize نقطة'
-            : '${_cabins[winner].name}\nحاول مرة ثانية';
+            : _cabins[winner].name;
       });
+      _beginCountdown();
     });
   }
 
@@ -138,7 +162,6 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final canStart = !_spinning && _selected != null && _stake <= _points;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -239,18 +262,26 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
                                 top: height * .885,
                                 width: width * .32,
                                 height: height * .085,
-                                child: FilledButton(
-                                  onPressed: canStart ? _start : null,
-                                  style: FilledButton.styleFrom(
-                                    backgroundColor: _gold,
-                                    foregroundColor: const Color(0xFF301044),
-                                    disabledBackgroundColor: const Color(0xFF533B68),
-                                    disabledForegroundColor: Colors.white70,
-                                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                                child: DecoratedBox(
+                                  decoration: const BoxDecoration(
+                                    color: _gold,
+                                    borderRadius: BorderRadius.all(
+                                      Radius.circular(28),
+                                    ),
                                   ),
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(_spinning ? 'لحظة…' : 'ابدأ الجولة'),
+                                  child: Center(
+                                    child: FittedBox(
+                                      fit: BoxFit.scaleDown,
+                                      child: Text(
+                                        _spinning
+                                            ? 'العجلة تدور'
+                                            : 'تبدأ خلال $_secondsRemaining ث',
+                                        style: const TextStyle(
+                                          color: Color(0xFF301044),
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
                               ),
