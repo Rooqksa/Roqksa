@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../games/room_carrom_game.dart';
 import '../games/room_game_round.dart';
 import '../services/room_game_service.dart';
+import '../widgets/carrom_striker_control.dart';
 
 class RoomGameScreen extends StatefulWidget {
   const RoomGameScreen({
@@ -30,6 +31,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   static const _gold = Color(0xFFFFE0A3);
   static const _pink = Color(0xFFC64A74);
   late final _ticker = createTicker(_animate);
+  final _boardRepaint = ValueNotifier<int>(0);
   late final Timer _clock;
   late final StreamSubscription<DocumentSnapshot<RoomGameData>> _table;
   final _profiles = <String, Future<RoomGameData?>>{};
@@ -49,6 +51,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   bool _loading = true;
   bool _busy = false;
   bool _failed = false;
+  bool _replayingCarrom = false;
 
   @override
   void initState() {
@@ -71,6 +74,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   void dispose() {
     _clock.cancel();
     _ticker.dispose();
+    _boardRepaint.dispose();
     unawaited(_table.cancel());
     super.dispose();
   }
@@ -103,6 +107,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     final next = snapshot.data();
     final playable =
         next?['phase'] == 'playing' && RoomGameService.available(next);
+    RoomCarromGame? boardToRestore;
     setState(() {
       _loading = false;
       _failed = false;
@@ -134,9 +139,9 @@ class _RoomGameScreenState extends State<RoomGameScreen>
         if (_game == null || _data?['id'] != data['id']) {
           _stopAnimation();
           _game = RoomCarromGame(RoomGameService.players(data).length);
-          // A person entering mid-game sees the current board immediately.
-          for (final shot in _shots) {
-            _game!.replay(shot);
+          if (_shots.isNotEmpty) {
+            _replayingCarrom = true;
+            boardToRestore = _game;
           }
         }
       } else {
@@ -146,12 +151,29 @@ class _RoomGameScreenState extends State<RoomGameScreen>
       }
       _data = next;
     });
-    _nextShot();
+    if (boardToRestore case final game?) {
+      unawaited(_restoreBoard(game, _shots));
+    } else {
+      _nextShot();
+    }
     _registerView();
+  }
+
+  Future<void> _restoreBoard(RoomCarromGame game, List<CarromShot> history) async {
+    for (var index = 0; index < history.length && !game.finished; index++) {
+      if (index.isEven) {
+        await Future<void>.delayed(const Duration(milliseconds: 1));
+        if (!mounted || _game != game) return;
+      }
+      game.replay(history[index]);
+    }
+    setState(() => _replayingCarrom = false);
+    _nextShot();
   }
 
   void _stopAnimation() {
     _ticker.stop();
+    _replayingCarrom = false;
     _pull = null;
     _strikerX = 160;
   }
@@ -159,6 +181,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   void _nextShot() {
     final game = _game;
     if (game == null ||
+        _replayingCarrom ||
         game.moving ||
         game.finished ||
         game.nextShot >= _shots.length)
@@ -187,9 +210,11 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     }
     if (!game.moving) {
       _ticker.stop();
+      setState(() {});
       _nextShot();
+    } else {
+      _boardRepaint.value++;
     }
-    setState(() {});
   }
 
   int? get _remaining {
@@ -247,6 +272,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     final last = _lastSkip;
     final now = DateTime.now();
     if (_remaining != 0 ||
+        _replayingCarrom ||
         game.moving ||
         _busy ||
         !RoomGameService.available(data) ||
@@ -664,12 +690,26 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     final current = players[game.turn];
     final enabled =
         !_busy &&
+        !_replayingCarrom &&
         !game.moving &&
         !finished &&
         current == uid &&
         remaining != null &&
         remaining > 0 &&
         game.nextShot == _shots.length;
+    void shoot(Offset aim) {
+      if (_remaining == 0) return;
+      unawaited(
+        _act(
+          () => widget.service.shoot(
+            data['id'] as String,
+            game.nextShot,
+            CarromShot(_strikerX, aim.dx.round(), aim.dy.round()),
+          ),
+        ),
+      );
+    }
+
     final best = game.scores.reduce(math.max);
     return [
       for (var index = 0; index < players.length; index += 2)
@@ -710,7 +750,9 @@ class _RoomGameScreenState extends State<RoomGameScreen>
         child: FutureBuilder<RoomGameData?>(
           future: _profile(current),
           builder: (context, snapshot) => Text(
-            finished
+            _replayingCarrom
+                ? 'جارٍ تحديث لوحة الكيرم'
+                : finished
                 ? (game.scores.where((score) => score == best).length > 1
                       ? 'انتهت بالتعادل'
                       : 'انتهت المباراة')
@@ -728,62 +770,39 @@ class _RoomGameScreenState extends State<RoomGameScreen>
         aspectRatio: 1,
         child: LayoutBuilder(
           builder: (context, bounds) {
-            final scale = RoomCarromGame.size / bounds.maxWidth;
+            final scale = bounds.maxWidth / RoomCarromGame.size;
             final striker = Offset(
               _strikerX.toDouble(),
               RoomCarromGame.baseline,
-            );
-            return GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onPanStart: !enabled
-                  ? null
-                  : (event) {
-                      if ((event.localPosition * scale - striker).distance > 32)
-                        return;
-                      setState(() => _pull = Offset.zero);
-                    },
-              onPanUpdate: !enabled
-                  ? null
-                  : (event) {
-                      if (_pull == null) return;
-                      final pull = striker - event.localPosition * scale;
-                      const limit = RoomCarromGame.maxPull;
-                      setState(
-                        () => _pull = Offset(
-                          pull.dx.clamp(-limit, limit).toDouble(),
-                          pull.dy.clamp(-limit, 0).toDouble(),
-                        ),
-                      );
-                    },
-              onPanCancel: () => setState(() => _pull = null),
-              onPanEnd: !enabled
-                  ? null
-                  : (_) {
-                      final pull = _pull;
-                      setState(() => _pull = null);
-                      if (pull == null || pull.dy > -5) return;
-                      unawaited(
-                        _act(
-                          () => widget.service.shoot(
-                            data['id'] as String,
-                            game.nextShot,
-                            CarromShot(
-                              _strikerX,
-                              pull.dx.round(),
-                              pull.dy.round(),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-              child: CustomPaint(
-                painter: _CarromBoard(
-                  game: game,
-                  strikerX: _strikerX,
-                  aim: _pull,
+            ) * scale;
+            final touchSize = math.max(48.0, 64 * scale);
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                RepaintBoundary(
+                  child: CustomPaint(
+                    painter: _CarromBoard(
+                      game: game,
+                      strikerX: _strikerX,
+                      aim: enabled ? _pull : null,
+                      repaint: _boardRepaint,
+                    ),
+                  ),
                 ),
-                child: const SizedBox.expand(),
-              ),
+                if (enabled)
+                  Positioned.fromRect(
+                    rect: Rect.fromCenter(
+                      center: striker,
+                      width: touchSize,
+                      height: touchSize,
+                    ),
+                    child: CarromStrikerControl(
+                      boardScale: 1 / scale,
+                      onAim: (aim) => setState(() => _pull = aim),
+                      onRelease: shoot,
+                    ),
+                  ),
+              ],
             );
           },
         ),
@@ -795,18 +814,29 @@ class _RoomGameScreenState extends State<RoomGameScreen>
           max: RoomCarromGame.maxX.toDouble(),
           activeColor: _pink,
           semanticFormatterCallback: (value) => 'موضع القرص ${value.round()}',
-          onChanged: !enabled
+          onChanged: !enabled || _pull != null
               ? null
               : (value) => setState(() => _strikerX = value.round()),
         ),
         Text(
           enabled
-              ? 'اضبط موضع القرص، ثم اسحبه للخلف وأفلت.'
+              ? 'اسحب المضرب للأسفل وأفلت للتسديد.'
               : 'انتظر دورك أو تابع المباراة.',
           textAlign: TextAlign.center,
           style: const TextStyle(color: _gold),
         ),
-        if (_pull != null)
+        FilledButton.icon(
+          onPressed: !enabled || _pull != null
+              ? null
+              : () {
+                  const center = RoomCarromGame.size / 2;
+                  final aim = Offset(center - _strikerX, center - RoomCarromGame.baseline);
+                  shoot(aim / aim.distance * 72);
+                },
+          icon: const Icon(Icons.sports_esports_outlined),
+          label: const Text('اضرب نحو الوسط'),
+        ),
+        if (enabled && _pull != null)
           LinearProgressIndicator(
             value: (_pull!.distance / RoomCarromGame.maxPull)
                 .clamp(0, 1)
@@ -839,7 +869,12 @@ class _CarromBoardPreview extends StatelessWidget {
 }
 
 class _CarromBoard extends CustomPainter {
-  const _CarromBoard({required this.game, this.strikerX = 160, this.aim});
+  const _CarromBoard({
+    required this.game,
+    this.strikerX = 160,
+    this.aim,
+    super.repaint,
+  });
 
   final RoomCarromGame game;
   final int strikerX;
