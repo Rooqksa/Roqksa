@@ -1,0 +1,167 @@
+const roundDuration = 13000;
+const spinDuration = 1360;
+const tiers = [10, 500, 6000, 30000, 100000];
+const multipliers = [40, 5, 15, 5, 25, 5, 10, 7];
+const startingPoints = 100000;
+const sessionLifetime = 24 * 60 * 60 * 1000;
+const protocol = 'roqksa-wheel-v1';
+
+export default {
+  fetch(request, env) {
+    const path = new URL(request.url).pathname;
+    if (path === '/health') return Response.json({ protocol });
+    if (path !== '/rounds') return new Response(null, { status: 404 });
+    if (request.method !== 'GET' ||
+        request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+      return new Response(null, { status: 426 });
+    }
+    const origin = request.headers.get('Origin');
+    if (origin && origin !== 'https://rooqksa.github.io' &&
+        !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+      return new Response(null, { status: 403 });
+    }
+    return env.SPACE_WHEEL.getByName('global').fetch(request);
+  },
+};
+
+export class SpaceWheel {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.storage = ctx.storage;
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS rounds (
+      singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
+      id INTEGER NOT NULL, opens_at INTEGER NOT NULL, closes_at INTEGER NOT NULL,
+      winner INTEGER
+    )`);
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS players (
+      session TEXT PRIMARY KEY, balance INTEGER NOT NULL, round_id INTEGER,
+      cabin INTEGER, stake INTEGER, prize INTEGER NOT NULL DEFAULT 0,
+      last_seen INTEGER NOT NULL
+    )`);
+    this.sql.exec('CREATE INDEX IF NOT EXISTS wheel_pending ON players(round_id)');
+    this.sql.exec('CREATE INDEX IF NOT EXISTS wheel_expiration ON players(last_seen)');
+  }
+
+  currentRound() {
+    return this.sql.exec('SELECT * FROM rounds WHERE singleton = 1').toArray()[0];
+  }
+
+  advance(now) {
+    return this.storage.transactionSync(() => {
+      const previous = this.currentRound();
+      if (previous && previous.closes_at > now) return previous;
+      // Eight outcomes divide the 256 possible byte values evenly.
+      const winner = previous ? crypto.getRandomValues(new Uint8Array(1))[0] % multipliers.length : null;
+      if (previous) {
+        this.sql.exec(`UPDATE players SET
+          balance = balance - stake + CASE WHEN cabin = ? THEN stake * ? ELSE 0 END,
+          prize = CASE WHEN cabin = ? THEN stake * ? ELSE 0 END,
+          round_id = NULL, cabin = NULL, stake = NULL
+          WHERE round_id = ?`, winner, multipliers[winner], winner, multipliers[winner], previous.id);
+      }
+      const opensAt = previous ? now + spinDuration : now;
+      const round = { id: (previous?.id ?? 0) + 1, opens_at: opensAt,
+        closes_at: opensAt + roundDuration, winner };
+      this.sql.exec('INSERT OR REPLACE INTO rounds VALUES (1, ?, ?, ?, ?)',
+        round.id, round.opens_at, round.closes_at, winner);
+      return round;
+    });
+  }
+
+  async fetch(request) {
+    const protocols = request.headers.get('Sec-WebSocket-Protocol')?.split(',').map(p => p.trim());
+    const session = protocols?.find(p => /^session\.[a-f0-9]{32}$/.test(p));
+    if (!session || !protocols.includes(protocol)) return new Response(null, { status: 400 });
+    const [client, socket] = Object.values(new WebSocketPair());
+    socket.serializeAttachment(session.slice('session.'.length));
+    this.ctx.acceptWebSocket(socket, [session]);
+    const previousId = this.currentRound()?.id;
+    const round = this.advance(Date.now());
+    await this.schedule(round);
+    if (previousId === round.id) this.send(socket, round);
+    else this.broadcast(round);
+    return new Response(null, { status: 101, webSocket: client,
+      headers: { 'Sec-WebSocket-Protocol': protocol } });
+  }
+
+  async schedule(round) {
+    const next = await this.storage.getAlarm();
+    if (next !== round.closes_at && this.currentRound()?.id === round.id) {
+      await this.storage.setAlarm(round.closes_at);
+    }
+  }
+
+  send(socket, round, error) {
+    const session = socket.deserializeAttachment();
+    const player = this.sql.exec('SELECT balance, round_id, cabin, stake, prize FROM players WHERE session = ?', session).toArray()[0];
+    const picked = player?.round_id === round.id;
+    try {
+      socket.send(JSON.stringify({
+        id: round.id, now: Date.now(), opensAt: round.opens_at, closesAt: round.closes_at,
+        winner: round.winner, balance: player?.balance ?? startingPoints,
+        cabin: picked ? player.cabin : null, stake: picked ? player.stake : null,
+        prize: player?.prize ?? 0, error,
+      }));
+    } catch {
+      // A client can disconnect between enumerating sockets and sending.
+    }
+  }
+
+  broadcast(round) {
+    for (const socket of this.ctx.getWebSockets()) this.send(socket, round);
+  }
+
+  async alarm() {
+    const now = Date.now();
+    const round = this.advance(now);
+    // Expire abandoned practice sessions in capped batches.
+    this.sql.exec('DELETE FROM players WHERE session IN (SELECT session FROM players WHERE last_seen < ? LIMIT 100)',
+      now - sessionLifetime);
+    if (this.ctx.getWebSockets().some(socket => socket.readyState === 1)) {
+      await this.schedule(round);
+      this.broadcast(round);
+    }
+  }
+
+  async webSocketMessage(socket, message) {
+    if (typeof message !== 'string' || message.length > 200) return;
+    let command;
+    try { command = JSON.parse(message); } catch { return; }
+    if (!command || (command.type !== 'pick' && command.type !== 'refill')) return;
+    const now = Date.now();
+    const previousId = this.currentRound()?.id;
+    const round = this.advance(now);
+    if (previousId !== round.id) {
+      this.broadcast(round);
+      await this.schedule(round);
+    }
+    const session = socket.deserializeAttachment();
+    const player = this.sql.exec('SELECT balance FROM players WHERE session = ?', session).toArray()[0];
+    const balance = player?.balance ?? startingPoints;
+    if (command.type === 'refill') {
+      if (balance < tiers[0]) {
+        this.sql.exec('UPDATE players SET balance = ?, last_seen = ? WHERE session = ?',
+          startingPoints, now, session);
+      }
+    } else {
+      const { id, cabin, stake } = command;
+      if (id !== round.id || now < round.opens_at || Date.now() >= round.closes_at) {
+        this.send(socket, round, 'انتهى وقت الاختيار. جرّب في الجولة الجديدة.');
+        await this.schedule(round);
+        return;
+      }
+      if (!Number.isInteger(cabin) || cabin < 0 || cabin >= multipliers.length ||
+          !tiers.includes(stake) || stake > balance) {
+        this.send(socket, round, 'تحقق من الكابينة ونقاط اللعب.');
+        return;
+      }
+      this.sql.exec(`INSERT INTO players (session, balance, round_id, cabin, stake, last_seen)
+        VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(session) DO UPDATE SET
+        round_id = excluded.round_id, cabin = excluded.cabin, stake = excluded.stake,
+        last_seen = excluded.last_seen`, session, startingPoints, round.id, cabin, stake, now);
+    }
+    this.send(socket, round);
+    await this.schedule(round);
+  }
+}
