@@ -30,6 +30,7 @@ import '../widgets/room_reaction_picker.dart';
 import '../services/room_reaction_service.dart';
 import '../widgets/member_name.dart';
 import '../widgets/vip_color.dart';
+import '../widgets/vip_avatar_frame.dart';
 import '../widgets/vip_chat_style.dart';
 import '../services/vip_service.dart';
 import '../services/vip_charging_service.dart';
@@ -2500,7 +2501,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   onTap: () => _openRoomMember(uid, name, photo),
                   customBorder: const CircleBorder(),
                   child: vipColor != null && VipService.wearsFrame(profile)
-                      ? VipChatAvatarFrame(level: vip, color: vipColor, child: avatar)
+                      ? VipAvatarFrame(level: vip, size: 42, portrait: avatar)
                       : DecoratedBox(
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,

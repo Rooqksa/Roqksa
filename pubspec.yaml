@@ -33,6 +33,7 @@ flutter:
     - assets/rooms/appearances/
     - assets/tribes/
     - assets/profile/
+    - assets/profile/vip-frames/
     - assets/reactions/
     - assets/games/
     - assets/games/farm-wheel/

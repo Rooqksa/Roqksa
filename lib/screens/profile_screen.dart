@@ -392,7 +392,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                           user,
                                           tribe,
                                           vip,
-                                          frameColor: VipService.wearsFrame(profile) ? color : null,
+                                          frameLevel: VipService.wearsFrame(profile) ? vip : null,
                                           vipBadgeColor: color,
                                           nameAppearance: nameAppearance,
                                         ),
@@ -486,11 +486,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _accountCard(BuildContext context, User? user, Tribe? tribe, int vip,
-      {Color? frameColor, Color? vipBadgeColor, Object? nameAppearance}) {
+      {int? frameLevel, Color? vipBadgeColor, Object? nameAppearance}) {
     final palette = RoqksaPalette.of(context);
     return AccountCard(
       photo: _photoUrl,
-      vipFrameColor: frameColor,
+      vipFrameLevel: frameLevel,
       details: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

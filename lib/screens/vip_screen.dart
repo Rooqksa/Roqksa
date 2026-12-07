@@ -11,6 +11,7 @@ import '../widgets/burgundy_theme.dart';
 import '../widgets/member_name.dart';
 import '../widgets/member_name_color_picker.dart';
 import '../widgets/room_member_avatar.dart';
+import '../widgets/vip_avatar_frame.dart';
 import '../widgets/vip_color.dart';
 import '../widgets/vip_chat_style.dart';
 import 'vip_charging_admin_screen.dart';
@@ -130,16 +131,10 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
                     padding: const EdgeInsets.all(18),
                     child: Column(
                       children: [
-                        Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(color: color, width: 3),
-                            boxShadow: [
-                              BoxShadow(color: color.withValues(alpha: .35), blurRadius: 14),
-                            ],
-                          ),
-                          child: RoomMemberAvatar(
+                        VipAvatarFrame(
+                          level: level,
+                          size: 106,
+                          portrait: RoomMemberAvatar(
                             url: profile?['photoUrl'] as String?,
                             radius: 38,
                           ),

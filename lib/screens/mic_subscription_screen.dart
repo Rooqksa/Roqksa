@@ -17,6 +17,7 @@ import 'last_chair_admin_screen.dart';
 import 'coin_store_screen.dart';
 import 'coin_gifts_screen.dart';
 import 'coin_top_up_screen.dart';
+import 'vip_avatar_frames_admin_screen.dart';
 import 'vip_screen.dart';
 import 'room_appearance_screen.dart';
 
@@ -289,6 +290,17 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const VipAdminScreen()),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.account_circle_outlined),
+            title: const Text('إطارات مستويات VIP'),
+            subtitle: const Text('اختيار الإطار الذي يظهر تلقائيًا لكل مستوى'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => const VipAvatarFramesAdminScreen(),
+              ),
             ),
           ),
           ListTile(
