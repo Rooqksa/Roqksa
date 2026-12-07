@@ -1400,7 +1400,7 @@ service cloud.firestore {
           || !('photoBytes' in request.resource.data)
           || (request.resource.data.photoBytes is bytes
             && request.resource.data.photoBytes.size() > 0
-            && request.resource.data.photoBytes.size() <= 65536))
+            && request.resource.data.photoBytes.size() <= 262144))
         && (!('title' in request.resource.data)
           || (request.resource.data.title is string
             && request.resource.data.title.size() >= 3
