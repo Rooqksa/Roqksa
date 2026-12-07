@@ -597,6 +597,20 @@ service cloud.firestore {
       return !exists(config) || get(config).data.visible == true;
     }
 
+    match /voiceWaveListings/{waveId} {
+      function validWaveListing(data) {
+        let price = data.get('price', null);
+        return waveId.matches('^([1-9][0-9]?|1[0-9]{2}|200)$')
+          && data.keys().hasOnly(['visible', 'price'])
+          && data.get('visible', true) is bool
+          && (price == null || (price is int && price >= 0 && price <= 1000000000));
+      }
+
+      allow read: if signedIn();
+      allow create, update: if isAppOwner()
+        && validWaveListing(request.resource.data);
+    }
+
     match /appConfig/micSubscription {
       allow get: if signedIn();
       allow create, update: if isAppOwner()

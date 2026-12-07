@@ -34,6 +34,7 @@ flutter:
     - assets/tribes/
     - assets/profile/
     - assets/profile/vip-frames/
+    - assets/voice-waves/
     - assets/reactions/
     - assets/games/
     - assets/games/farm-wheel/
