@@ -1206,6 +1206,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             RoomThumbnail(
                               bytes: card?.image?.bytes,
                               url: card?.url,
+                              fit: BoxFit.contain,
                               size: size,
                               color: const Color(0xFF24565C),
                               radius: 0,

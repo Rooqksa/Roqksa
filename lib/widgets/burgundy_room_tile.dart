@@ -36,6 +36,9 @@ class BurgundyRoomTile extends StatelessWidget {
   final VoidCallback? onFollow;
   final bool following;
 
+  // Keep real room photos inside the rectangle to the right of the diagonal.
+  static const _photoSlope = .19;
+
   Widget _photo() {
     final photo = room['photoBytes'];
     final value = room['photoUrl'];
@@ -56,11 +59,24 @@ class BurgundyRoomTile extends StatelessWidget {
     );
     return provider == null
         ? fallback
-        : Image(
-            image: provider,
-            fit: BoxFit.cover,
-            excludeFromSemantics: true,
-            errorBuilder: (_, error, stackTrace) => fallback,
+        : LayoutBuilder(
+            builder: (context, bounds) => ColoredBox(
+              color: BurgundyRoomsDesign.background,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  bounds.maxWidth * _photoSlope + 4,
+                  4,
+                  4,
+                  4,
+                ),
+                child: Image(
+                  image: provider,
+                  fit: BoxFit.contain,
+                  excludeFromSemantics: true,
+                  errorBuilder: (_, error, stackTrace) => fallback,
+                ),
+              ),
+            ),
           );
   }
 
@@ -219,7 +235,7 @@ class _RoomPhotoEdge extends CustomClipper<Path> {
 
   @override
   Path getClip(Size size) => Path()
-    ..moveTo(size.width * .19, 0)
+    ..moveTo(size.width * BurgundyRoomTile._photoSlope, 0)
     ..lineTo(size.width, 0)
     ..lineTo(size.width, size.height)
     ..lineTo(0, size.height)
