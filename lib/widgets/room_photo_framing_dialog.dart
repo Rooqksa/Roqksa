@@ -26,21 +26,33 @@ class _RoomPhotoFramingDialogState extends State<RoomPhotoFramingDialog> {
   );
   late var _offset = Offset(_framing.x.toDouble(), _framing.y.toDouble());
 
-  void _drag(Offset delta) {
+  late int _gestureZoom = _framing.zoom;
+  bool _showRoomCard = false;
+
+  void _drag(Offset delta) => _adjustPhoto(delta, _framing.zoom);
+
+  void _adjustPhoto(Offset delta, int zoom) {
     const max = RoomPhotoFraming.maxOffset;
     setState(() {
       _offset = Offset(
         (_offset.dx + delta.dx * 200).clamp(-max, max).toDouble(),
         (_offset.dy + delta.dy * 200).clamp(-max, max).toDouble(),
       );
-      _framing = _framing.copyWith(x: _offset.dx.round(), y: _offset.dy.round());
+      _framing = _framing.copyWith(
+        zoom: _boundedZoom(zoom),
+        x: _offset.dx.round(),
+        y: _offset.dy.round(),
+      );
     });
   }
+
+  int _boundedZoom(int zoom) =>
+      zoom.clamp(RoomPhotoFraming.minZoom, RoomPhotoFraming.maxZoom).toInt();
 
   void _setZoom(int zoom) {
     setState(() {
       _framing = _framing.copyWith(
-        zoom: zoom.clamp(RoomPhotoFraming.minZoom, RoomPhotoFraming.maxZoom).toInt(),
+        zoom: _boundedZoom(zoom),
       );
     });
   }
@@ -69,10 +81,13 @@ class _RoomPhotoFramingDialogState extends State<RoomPhotoFramingDialog> {
               onOpen: null,
               featured: true,
               photoFraming: _framing,
-              onPhotoPan: _drag,
+              editorPreview: !_showRoomCard,
+              onPhotoGestureStart: () => _gestureZoom = _framing.zoom,
+              onPhotoGesture: (delta, scale) =>
+                  _adjustPhoto(delta, (_gestureZoom * scale).round()),
             ),
             const SizedBox(height: 12),
-            const Text('اسحب الصورة لضبط مكانها.'),
+            const Text('كبّر بإصبعين واسحب الصورة داخل الإطار.'),
             Text('حجم الصورة ${_framing.zoom}٪'),
             Semantics(
               label: 'حجم الصورة',
@@ -116,9 +131,25 @@ class _RoomPhotoFramingDialogState extends State<RoomPhotoFramingDialog> {
                 ),
               ],
             ),
-            TextButton(
-              onPressed: _toggleFit,
-              child: Text(_framing.fill ? 'عرض الصورة كاملة' : 'ملء الإطار بالصورة'),
+            Wrap(
+              alignment: WrapAlignment.center,
+              children: [
+                TextButton(
+                  onPressed: _toggleFit,
+                  child: Text(_framing.fill ? 'عرض الصورة كاملة' : 'ملء الإطار بالصورة'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() => _showRoomCard = !_showRoomCard),
+                  child: Text(_showRoomCard ? 'ضبط الصورة' : 'معاينة البطاقة'),
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _framing = RoomPhotoFraming.featured;
+                    _offset = Offset(_framing.x.toDouble(), _framing.y.toDouble());
+                  }),
+                  child: const Text('إعادة تعيين'),
+                ),
+              ],
             ),
           ],
         ),
