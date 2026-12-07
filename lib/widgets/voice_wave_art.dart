@@ -10,6 +10,15 @@ class VoiceWaveArt extends StatelessWidget {
   final int id;
   final double size;
 
+  // Preserve the glowing colors while converting the dark atlas backing to
+  // transparency, so the ring inherits the store or room surface behind it.
+  static const _removeBacking = ColorFilter.matrix([
+    1, 0, 0, 0, 0,
+    0, 1, 0, 0, 0,
+    0, 0, 1, 0, 0,
+    .85, .85, .85, 0, -62,
+  ]);
+
   @override
   Widget build(BuildContext context) {
     const columns = 5;
@@ -18,25 +27,50 @@ class VoiceWaveArt extends StatelessWidget {
     final atlas = (id - 1) ~/ VoiceWaveCollection.designsPerCollection + 1;
     return SizedBox.square(
       dimension: size,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.topLeft,
-          minWidth: columns * size,
-          maxWidth: columns * size,
-          minHeight: rows * size,
-          maxHeight: rows * size,
-          child: Transform.translate(
-            offset: Offset(-(offset % columns) * size, -(offset ~/ columns) * size),
-            child: Image.asset(
-              'assets/voice-waves/$atlas.webp',
-              excludeFromSemantics: true,
-              fit: BoxFit.fill,
+      child: ClipPath(
+        clipper: const _WaveRingClipper(),
+        child: ColorFiltered(
+          colorFilter: _removeBacking,
+          child: ClipRect(
+            child: OverflowBox(
+              alignment: Alignment.topLeft,
+              minWidth: columns * size,
+              maxWidth: columns * size,
+              minHeight: rows * size,
+              maxHeight: rows * size,
+              child: Transform.translate(
+                offset: Offset(
+                  -(offset % columns) * size,
+                  -(offset ~/ columns) * size,
+                ),
+                child: Image.asset(
+                  'assets/voice-waves/$atlas.webp',
+                  excludeFromSemantics: true,
+                  fit: BoxFit.fill,
+                ),
+              ),
             ),
           ),
         ),
       ),
     );
   }
+}
+
+class _WaveRingClipper extends CustomClipper<Path> {
+  const _WaveRingClipper();
+
+  @override
+  Path getClip(Size size) {
+    final center = size.center(Offset.zero);
+    return Path()
+      ..fillType = PathFillType.evenOdd
+      ..addOval(Offset.zero & size)
+      ..addOval(Rect.fromCircle(center: center, radius: size.shortestSide * .22));
+  }
+
+  @override
+  bool shouldReclip(_WaveRingClipper oldClipper) => false;
 }
 
 class VoiceWaveCollectionPicker extends StatelessWidget {

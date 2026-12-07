@@ -16,6 +16,7 @@ import '../widgets/room_member_avatar.dart';
 import '../widgets/vip_avatar_frame.dart';
 import '../widgets/vip_chat_style.dart';
 import 'mic_subscription_screen.dart';
+import 'voice_wave_details_screen.dart';
 import 'vip_screen.dart';
 
 enum _MallCategory {
@@ -213,12 +214,19 @@ class _MallScreenState extends State<MallScreen> {
               for (final id in visible)
                 _preview(
                   VoiceWaveListing.labelFor(id),
-                  VoiceWaveArt(id: id, size: 62),
-                  subtitle: switch (listings[id]?.price) {
-                    null => 'غير مسعّرة',
-                    0 => 'مجانية',
-                    final price => '$price كونز',
-                  },
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: VoiceWaveArt(id: id, size: 62),
+                  ),
+                  subtitle: (listings[id] ?? const VoiceWaveListing()).priceLabel,
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                      builder: (_) => VoiceWaveDetailsScreen(
+                        id: id,
+                        listing: listings[id] ?? const VoiceWaveListing(),
+                      ),
+                    ),
+                  ),
                 ),
             ]),
           const SizedBox(height: 10),
@@ -303,21 +311,30 @@ class _MallScreenState extends State<MallScreen> {
     children: items,
   );
 
-  Widget _preview(String title, Widget preview, {String? subtitle}) => Card(
-    child: Padding(
-      padding: const EdgeInsets.all(8),
-      child: Column(
-        children: [
-          Expanded(child: Center(child: preview)),
-          Text(
-            title,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center,
-          ),
-          if (subtitle != null)
-            Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
-        ],
+  Widget _preview(
+    String title,
+    Widget preview, {
+    String? subtitle,
+    VoidCallback? onTap,
+  }) => Card(
+    clipBehavior: Clip.antiAlias,
+    child: InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: Column(
+          children: [
+            Expanded(child: Center(child: preview)),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+            ),
+            if (subtitle != null)
+              Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ],
+        ),
       ),
     ),
   );
