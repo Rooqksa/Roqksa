@@ -6,7 +6,10 @@ import 'package:file_selector/file_selector.dart';
 
 const maxAnimatedRoomPhotoBytes = 256 * 1024;
 
-Future<Uint8List?> pickRoomPhoto({bool preserveAnimation = false}) async {
+Future<Uint8List?> pickRoomPhoto({
+  bool preserveAnimation = false,
+  bool requireAnimation = false,
+}) async {
   final file = await openFile(acceptedTypeGroups: const [
     XTypeGroup(
       label: 'الصور',
@@ -18,12 +21,14 @@ Future<Uint8List?> pickRoomPhoto({bool preserveAnimation = false}) async {
   return prepareRoomPhoto(
     await file.readAsBytes(),
     preserveAnimation: preserveAnimation,
+    requireAnimation: requireAnimation,
   );
 }
 
 Future<Uint8List> prepareRoomPhoto(
   Uint8List bytes, {
   bool preserveAnimation = false,
+  bool requireAnimation = false,
 }) async {
   var originalSide = 0;
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
@@ -39,6 +44,9 @@ Future<Uint8List> prepareRoomPhoto(
     },
   );
   try {
+    if (requireAnimation && codec.frameCount < 2) {
+      throw const FormatException('اختر ملف GIF أو صورة متحركة.');
+    }
     if (preserveAnimation && codec.frameCount > 1) {
       if (bytes.lengthInBytes > maxAnimatedRoomPhotoBytes) {
         throw const FormatException('حجم الصورة المتحركة أكبر من ٢٥٦ كيلوبايت.');

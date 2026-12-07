@@ -10,6 +10,7 @@ import 'vip_avatar_frame.dart';
 import 'vip_color.dart';
 import 'profile_reference_panel.dart';
 import 'room_member_avatar.dart';
+import 'profile_photo_view.dart';
 
 class ProfileIdentity extends StatelessWidget {
   const ProfileIdentity({
@@ -18,6 +19,7 @@ class ProfileIdentity extends StatelessWidget {
     required this.name,
     this.id,
     this.photo,
+    this.photoUid,
     this.role,
     this.vip,
     this.level,
@@ -29,6 +31,7 @@ class ProfileIdentity extends StatelessWidget {
   final int design;
   final String name;
   final String? id, photo, role;
+  final String? photoUid;
   final int? vip, level;
   final int? vipFrameLevel;
   final Color? vipBadgeColor;
@@ -43,15 +46,19 @@ class ProfileIdentity extends StatelessWidget {
     final soft = design == 4;
     final accent = soft ? const Color(0xFFFFB7AC) : gold;
     final size = royal ? 100.0 : official ? 76.0 : 82.0;
+    final fallback = RoomMemberAvatar.hasPhoto(photo)
+        ? Image.network(
+            photo!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, error, stack) => const _PortraitFallback(),
+          )
+        : const _PortraitFallback();
+    final uid = photoUid;
     final portrait = ColoredBox(
       color: const Color(0xFF591B29),
-      child: RoomMemberAvatar.hasPhoto(photo)
-          ? Image.network(
-              photo!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, error, stack) => const _PortraitFallback(),
-            )
-          : const _PortraitFallback(),
+      child: uid == null
+          ? fallback
+          : ProfilePhotoView(key: ValueKey(uid), uid: uid, fallback: fallback),
     );
     final silhouette = ClipRRect(
       borderRadius: soft

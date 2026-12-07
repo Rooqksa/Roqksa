@@ -20,6 +20,7 @@ import 'coin_top_up_screen.dart';
 import 'vip_avatar_frames_admin_screen.dart';
 import 'vip_screen.dart';
 import 'voice_wave_catalog_admin_screen.dart';
+import 'profile_photo_admin_screen.dart';
 import 'room_appearance_screen.dart';
 
 class MicSubscriptionScreen extends StatefulWidget {
@@ -302,6 +303,15 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
               MaterialPageRoute(
                 builder: (_) => const VipAvatarFramesAdminScreen(),
               ),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.photo_camera_outlined),
+            title: const Text('إدارة صور الحساب'),
+            subtitle: const Text('الصور المتحركة وسعر الاشتراك'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const ProfilePhotoAdminScreen()),
             ),
           ),
           ListTile(

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 
 import 'room_member_avatar.dart';
 import 'roqksa_palette.dart';
+import 'profile_photo_view.dart';
 import 'vip_avatar_frame.dart';
 
 class AccountCard extends StatelessWidget {
@@ -13,11 +14,13 @@ class AccountCard extends StatelessWidget {
     super.key,
     required this.details,
     this.photo,
+    this.photoUid,
     this.vipFrameLevel,
   });
 
   final Widget details;
   final String? photo;
+  final String? photoUid;
   final int? vipFrameLevel;
 
   @override
@@ -37,7 +40,7 @@ class AccountCard extends StatelessWidget {
         child: LayoutBuilder(
           builder: (context, constraints) {
             final avatarSize = math.min(constraints.maxWidth * .39, 158.0);
-            final portrait = RoomMemberAvatar.hasPhoto(photo)
+            final fallback = RoomMemberAvatar.hasPhoto(photo)
                 ? Image.network(
                     photo!,
                     fit: BoxFit.cover,
@@ -45,6 +48,10 @@ class AccountCard extends StatelessWidget {
                         _placeholder(palette, avatarSize),
                   )
                 : _placeholder(palette, avatarSize);
+            final uid = photoUid;
+            final portrait = uid == null
+                ? fallback
+                : ProfilePhotoView(key: ValueKey(uid), uid: uid, fallback: fallback);
             return Row(
               textDirection: TextDirection.rtl,
               children: [
