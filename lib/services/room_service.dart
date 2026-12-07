@@ -25,6 +25,9 @@ class RoomService {
   Stream<QuerySnapshot<Map<String, dynamic>>> watchJoinedRooms(String uid) =>
       _firestore.collection('rooms').where('memberIds', arrayContains: uid).snapshots();
 
+  Stream<QuerySnapshot<Map<String, dynamic>>> watchOwnedRooms(String uid) =>
+      _firestore.collection('rooms').where('hostId', isEqualTo: uid).snapshots();
+
   Future<void> setFollowing(String roomId, bool following) async {
     final uid = _auth.currentUser?.uid;
     if (uid == null) throw StateError('يجب تسجيل الدخول.');
