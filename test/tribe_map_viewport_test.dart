@@ -15,28 +15,43 @@ void main() {
     expect(controller.value.getMaxScaleOnAxis(), closeTo(.5, .0001));
   });
 
-  test('initial overview fits the castle and neighboring markers', () {
+  test('overview fits the whole map on a small portrait screen', () {
     const viewport = Size(390, 768);
-    const home = Offset(1000, 1000);
-    const neighbors = [
-      Offset(660, 1000),
-      Offset(1340, 1000),
-      Offset(1000, 660),
-    ];
+    const sceneSize = 4200.0;
     final matrix = tribeMapOverview(
       viewport: viewport,
-      home: home,
-      neighbors: neighbors,
+      sceneSize: sceneSize,
       topOverlay: 145,
     );
-    expect(matrix.getMaxScaleOnAxis(), lessThan(1));
-    for (final castle in [home, ...neighbors]) {
-      final point = MatrixUtils.transformPoint(matrix, castle);
-      expect(point.dx, inInclusiveRange(90, 372));
-      expect(point.dy, inInclusiveRange(145, 704));
-    }
-    expect(matrix.entry(1, 0), 0);
-    expect(matrix.entry(0, 1), 0);
+    final topLeft = MatrixUtils.transformPoint(matrix, Offset.zero);
+    final bottomRight = MatrixUtils.transformPoint(
+      matrix,
+      const Offset(sceneSize, sceneSize),
+    );
+    expect(matrix.getMaxScaleOnAxis(), lessThan(tribeMapMinScale));
+    expect(topLeft.dx, greaterThanOrEqualTo(90));
+    expect(topLeft.dy, greaterThanOrEqualTo(145));
+    expect(bottomRight.dx, lessThanOrEqualTo(375.001));
+    expect(bottomRight.dy, lessThanOrEqualTo(706.001));
+  });
+
+  test('a long drag cannot move the whole map off screen', () {
+    const sceneSize = 1260.0;
+    final matrix = tribeMapKeepVisible(
+      tribeMapTransform(
+        worldPoint: Offset.zero,
+        screenPoint: const Offset(-8000, 8000),
+        scale: .24,
+      ),
+      const Size(390, 768),
+      sceneSize,
+    );
+    final bottomRight = MatrixUtils.transformPoint(
+      matrix,
+      const Offset(sceneSize, sceneSize),
+    );
+    expect(bottomRight.dx, greaterThan(100));
+    expect(matrix.entry(1, 3), lessThan(650));
   });
 
   testWidgets('map pans and pinches without rotating', (tester) async {
