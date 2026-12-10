@@ -35,23 +35,45 @@ void main() {
     expect(bottomRight.dy, lessThanOrEqualTo(706.001));
   });
 
-  test('a long drag cannot move the whole map off screen', () {
-    const sceneSize = 1260.0;
-    final matrix = tribeMapKeepVisible(
-      tribeMapTransform(
-        worldPoint: Offset.zero,
-        screenPoint: const Offset(-8000, 8000),
-        scale: .24,
+  testWidgets('the camera can pan past every edge of the castle region', (
+    tester,
+  ) async {
+    final controller = TransformationController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: TribeMapViewport(
+          transform: controller,
+          sceneSize: 1500,
+          child: const SizedBox.expand(),
+        ),
       ),
-      const Size(390, 768),
-      sceneSize,
     );
-    final bottomRight = MatrixUtils.transformPoint(
-      matrix,
-      const Offset(sceneSize, sceneSize),
-    );
-    expect(bottomRight.dx, greaterThan(100));
-    expect(matrix.entry(1, 3), lessThan(650));
+    const center = Offset(400, 300);
+    for (final direction in [
+      const Offset(-1, 0),
+      const Offset(1, 0),
+      const Offset(0, -1),
+      const Offset(0, 1),
+    ]) {
+      final initial = const Offset(750, 750) + direction * 2400;
+      controller.value = tribeMapTransform(
+        worldPoint: initial,
+        screenPoint: center,
+        scale: 1,
+      );
+      await tester.pump();
+      final gesture = await tester.startGesture(center);
+      await gesture.moveBy(direction * -40);
+      await gesture.moveBy(direction * -80);
+      await gesture.up();
+      final movement = controller.toScene(center) - initial;
+      expect(
+        movement.dx * direction.dx + movement.dy * direction.dy,
+        greaterThan(60),
+      );
+    }
   });
 
   testWidgets('map pans and pinches without rotating', (tester) async {
