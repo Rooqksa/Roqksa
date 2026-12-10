@@ -9,7 +9,7 @@ void main() {
   testWidgets('an unpriced wave can start and stop the preview', (tester) async {
     await tester.pumpWidget(
       const MaterialApp(
-        home: VoiceWaveDetailsScreen(id: 2, listing: VoiceWaveListing()),
+        home: VoiceWaveDetailsScreen(uid: 'member', id: 2, listing: VoiceWaveListing()),
       ),
     );
 

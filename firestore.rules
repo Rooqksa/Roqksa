@@ -611,6 +611,14 @@ service cloud.firestore {
         && validWaveListing(request.resource.data);
     }
 
+    match /voiceWavePurchases/{uid}/waves/{waveId} {
+      allow get: if isSelf(uid);
+    }
+
+    match /equippedVoiceWaves/{uid} {
+      allow get: if signedIn();
+    }
+
     match /appConfig/micSubscription {
       allow get: if signedIn();
       allow create, update: if isAppOwner()

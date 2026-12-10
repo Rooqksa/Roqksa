@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
 
 enum VoiceWaveCollection {
   circular('موجات حول المايك'),
@@ -58,4 +62,37 @@ class VoiceWaveCatalog {
     {'price': price},
     SetOptions(merge: true),
   );
+
+  Stream<bool> watchOwnership(String uid, int id) => FirebaseFirestore.instance
+      .doc('voiceWavePurchases/$uid/waves/$id')
+      .snapshots()
+      .map((doc) => doc.exists);
+
+  Stream<int?> watchEquipped(String uid) => FirebaseFirestore.instance
+      .doc('equippedVoiceWaves/$uid')
+      .snapshots()
+      .map((doc) => doc.data()?['id'] as int?);
+
+  Future<void> purchase(String uid, int id, int price) =>
+      _change(uid, 'purchase', {'id': id, 'price': price});
+
+  Future<void> equip(String uid, int id, {required bool equipped}) =>
+      _change(uid, equipped ? 'equip' : 'unequip', {'id': id});
+
+  Future<void> _change(String uid, String action, Map<String, int> body) async {
+    final user = FirebaseAuth.instance.currentUser;
+    final token = await user?.getIdToken();
+    if (token == null || user?.uid != uid) {
+      throw const FormatException('سجّل الدخول للمتابعة.');
+    }
+    final response = await http.post(
+      Uri.https('roqksa-agora.j222j2222.workers.dev', '/voice-waves/$action'),
+      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
+      body: jsonEncode(body),
+    ).timeout(const Duration(seconds: 12));
+    if (response.statusCode == 200) return;
+    final data = jsonDecode(response.body);
+    final message = data is Map ? data['error'] : null;
+    throw FormatException(message is String ? message : 'تعذّر إكمال العملية.');
+  }
 }

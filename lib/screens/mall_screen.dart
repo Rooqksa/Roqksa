@@ -222,6 +222,7 @@ class _MallScreenState extends State<MallScreen> {
                   onTap: () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
                       builder: (_) => VoiceWaveDetailsScreen(
+                        uid: widget.uid,
                         id: id,
                         listing: listings[id] ?? const VoiceWaveListing(),
                       ),

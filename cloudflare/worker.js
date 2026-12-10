@@ -1,6 +1,7 @@
 import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
 import { handleCoinGift } from './coin-gifts.js';
 import { activateProfilePhotoSubscription } from './profile-photo-subscription.js';
+import { handleVoiceWave } from './voice-wave-store.js';
 import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
 import { handleFarmWheel } from './farm-wheel.js';
@@ -620,6 +621,15 @@ export default { async fetch(request,env) {
     if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
     const body=await request.json();
     const path = new URL(request.url).pathname;
+    if (path.startsWith('/voice-waves/')) {
+      const store = await tribeStore(env, true);
+      try {
+        const action = path.slice('/voice-waves/'.length);
+        return reply(await handleVoiceWave(action, user.sub, body, store), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
+    }
     if (path === '/profile-photos/subscribe') {
       const store = await tribeStore(env, true);
       try {
