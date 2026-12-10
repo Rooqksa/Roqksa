@@ -2323,16 +2323,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     uid: memberUid is String ? memberUid : null,
                     size: d,
                     speaking: speaking,
-                    child: Container(
+                    portrait: (waveActive) => Container(
                       width: d, height: d,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
                         color: seatLocked ? const Color(0x266996AA) : const Color(0x42938AA5),
                         border: Border.all(
-                          color: speaking ? green : occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
-                          width: speaking ? 3 : occupied ? 2 : 1,
+                          color: waveActive ? Colors.transparent : speaking ? green : occupied ? aqua.withOpacity(.85) : Colors.white.withOpacity(.10),
+                          width: speaking && !waveActive ? 3 : occupied ? 2 : 1,
                         ),
-                        boxShadow: occupied
+                        boxShadow: occupied && !waveActive
                             ? [BoxShadow(color: speaking ? green.withOpacity(.55) : aqua.withOpacity(.18),
                               blurRadius: speaking ? 16 : 12, spreadRadius: speaking ? 1 : 0)]
                             : null,
@@ -2370,15 +2370,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                                 Transform.scale(scale: scale, child: child),
                           ),
                         ),
-                      ),
-                    ),
-                  if (speaking)
-                    const PositionedDirectional(
-                      top: 0, end: 0,
-                      child: CircleAvatar(
-                        radius: 10,
-                        backgroundColor: Color(0xFF124637),
-                        child: Icon(Icons.graphic_eq_rounded, size: 15, color: green),
                       ),
                     ),
                 ],
@@ -2422,8 +2413,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required String? uid,
     required double size,
     required bool speaking,
-    required Widget child,
+    required Widget Function(bool waveActive) portrait,
   }) {
+    final child = portrait(false);
     if (uid == null || Firebase.apps.isEmpty) return child;
     final styled = StreamBuilder<({int design, int? rgb})?>(
       stream: _micStyles.putIfAbsent(uid, () => const MicStyleService().watch(uid)),
@@ -2441,15 +2433,17 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       stream: _equippedWaves.putIfAbsent(uid, () => const VoiceWaveCatalog().watchEquipped(uid)),
       builder: (context, snapshot) {
         final id = snapshot.data;
-        if (id == null || id < 1 || id > 200 || size <= 0) return styled;
-        final ringSize = size * 1.34;
+        if (!speaking || id == null || id < 1 || id > 200 || size <= 0) {
+          return styled;
+        }
+        final ringSize = size * 1.48;
+        final reduceMotion = MediaQuery.disableAnimationsOf(context);
         return SizedBox.square(
           dimension: size,
           child: Stack(
             alignment: Alignment.center,
             clipBehavior: Clip.none,
             children: [
-              styled,
               Positioned.fill(
                 child: IgnorePointer(
                   child: OverflowBox(
@@ -2457,14 +2451,18 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     maxWidth: ringSize,
                     minHeight: ringSize,
                     maxHeight: ringSize,
-                    child: AnimatedScale(
-                      scale: speaking ? 1.1 : 1,
-                      duration: const Duration(milliseconds: 160),
+                    child: TweenAnimationBuilder<double>(
+                      key: ValueKey(id),
+                      tween: Tween(begin: .90, end: 1),
+                      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
+                      curve: Curves.easeOut,
+                      builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
                       child: VoiceWaveArt(id: id, size: ringSize),
                     ),
                   ),
                 ),
               ),
+              portrait(true),
             ],
           ),
         );
