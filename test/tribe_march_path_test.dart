@@ -1,23 +1,52 @@
+import 'dart:ui';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/widgets/tribe_march_path.dart';
+import 'package:roqksa/widgets/tribe_world_terrain.dart';
 
 void main() {
-  test('travel, drawing and camera share a curve anchored to both castles', () {
-    const route = TribeMarchPath(Offset(40, 70), Offset(380, 70));
+  test('march timing follows distance along each route segment', () {
+    final route = TribeMarchPath([
+      const Offset(40, 70),
+      const Offset(140, 70),
+      const Offset(140, 270),
+    ]);
 
     expect(route.pointAt(-1), route.from);
     expect(route.pointAt(1.5), route.to);
-    expect(route.pointAt(.5).dx, 210);
-    expect(route.pointAt(.5).dy, greaterThan(70));
-    expect(route.directionAt(.15).dy, greaterThan(0));
-    expect(route.directionAt(.85).dy, lessThan(0));
-    expect(route.directionAt(.5).distance, closeTo(1, .00001));
+    expect(route.distance, 300);
+    expect(route.pointAt(.5), const Offset(140, 120));
+    expect(route.directionAt(.15), const Offset(1, 0));
+    expect(route.directionAt(.85), const Offset(0, 1));
   });
 
   test('a route with coincident markers has a stable position', () {
-    const route = TribeMarchPath(Offset(90, 90), Offset(90, 90));
-
+    final route = TribeMarchPath([const Offset(90, 90), const Offset(90, 90)]);
     expect(route.pointAt(.5), const Offset(90, 90));
     expect(route.directionAt(.5), Offset.zero);
+  });
+
+  test('march paths detour around peaks and stay on navigable terrain', () {
+    const terrain = TribeWorldTerrain(1000);
+    const from = Offset(263, 479);
+    const to = Offset(469, 479);
+    expect(terrain.canMarch(const Offset(368, 479)), isFalse);
+    final route = terrain.marchPath(from, to)!;
+    expect(route.points.length, greaterThan(2));
+    expect(route.distance, greaterThan((to - from).distance));
+    for (var index = 0; index <= 500; index++) {
+      expect(terrain.canMarch(route.pointAt(index / 500)), isTrue);
+    }
+  });
+
+  test('river crossings and castle sites share the same terrain', () {
+    const terrain = TribeWorldTerrain(1600);
+    expect(terrain.isWater(const Offset(.475 * 1600, .4 * 1600)), isTrue);
+    expect(terrain.canMarch(const Offset(.475 * 1600, .4 * 1600)), isFalse);
+    expect(terrain.canMarch(const Offset(.534 * 1600, .443 * 1600)), isTrue);
+    final sites = terrain.castleSites(50);
+    expect(sites.toSet(), hasLength(50));
+    expect(sites.every(terrain.canPlaceCastle), isTrue);
+    expect(terrain.castleSites(50), sites);
   });
 }

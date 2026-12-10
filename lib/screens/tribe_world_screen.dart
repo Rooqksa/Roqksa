@@ -12,6 +12,7 @@ import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
 import '../widgets/tribe_march_formation.dart';
 import '../widgets/tribe_march_path.dart';
+import '../widgets/tribe_world_terrain.dart';
 import 'alliance_challenge_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_screen.dart';
@@ -48,44 +49,39 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   final _transform = TransformationController();
   final _clock = ValueNotifier(DateTime.now());
   late final Timer _ticker;
-  static const _terrainRepeat = 1260.0;
-  static const _citySpacing = 340.0;
   late final _attacks = _service.worldAttacks();
-  final _slots = <Offset>[Offset.zero];
-  int _slotRadius = 0;
-  double get _sceneSize => (_slotRadius * 2 + 2) * _citySpacing;
+  var _terrain = const TribeWorldTerrain(1260);
+  int _siteCount = -1;
+  List<Offset> _sites = const [];
+  final _paths = <(Offset, Offset), TribeMarchPath?>{};
+  double get _sceneSize => _terrain.size;
 
-  void _ensureSlots(int count) {
-    while (_slots.length < count) {
-      final radius = ++_slotRadius;
-      final ring =
-          [
-            for (var y = -radius; y <= radius; y++)
-              for (var x = -radius; x <= radius; x++)
-                if (x.abs() == radius || y.abs() == radius)
-                  Offset(x.toDouble(), y.toDouble()),
-          ]..sort((a, b) {
-            final distance = a.distanceSquared.compareTo(b.distanceSquared);
-            if (distance != 0) return distance;
-            final row = a.dy.compareTo(b.dy);
-            return row != 0 ? row : a.dx.compareTo(b.dx);
-          });
-      _slots.addAll(ring);
-    }
+  TribeMarchPath? _route(String origin, String target) {
+    final from = _locations[origin];
+    final to = _locations[target];
+    if (from == null || to == null) return null;
+    return _paths.putIfAbsent((from, to), () => _terrain.marchPath(from, to));
+  }
+
+  bool _hasRoute(WorldCastle target) {
+    if (_route(widget.tribeId, target.id) != null) return true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('ما فيه طريق بري أو معبر لهذه القلعة.')),
+    );
+    return false;
   }
 
   Map<String, Offset> _locations = {};
   Size? _viewport;
   String? _selectedId;
 
-  void _focus(Offset point, {double scale = 1, double? angle}) {
+  void _focus(Offset point, {double scale = 1}) {
     final viewport = _viewport;
     if (viewport == null) return;
     _transform.value = tribeMapTransform(
       worldPoint: point,
       screenPoint: viewport.center(Offset.zero),
       scale: scale,
-      angle: angle ?? tribeMapAngle(_transform.value),
     );
   }
 
@@ -181,6 +177,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   }
 
   Future<void> _scout(WorldCastle target) async {
+    if (!_hasRoute(target)) return;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -204,6 +201,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   }
 
   Future<void> _attack(WorldCastle target) async {
+    if (!_hasRoute(target)) return;
     final accepted = await showDialog<bool>(
       context: context,
       builder: (context) => Directionality(
@@ -570,16 +568,16 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       final viewport = Size(bounds.maxWidth, bounds.maxHeight);
       if (viewport.isEmpty) return const SizedBox.shrink();
       final previousHome = _locations[widget.tribeId];
-      _ensureSlots(castles.length);
+      if (_siteCount != castles.length) {
+        _siteCount = castles.length;
+        _terrain = TribeWorldTerrain(
+          math.max(1260.0, math.sqrt(_siteCount) * 500),
+        );
+        _sites = _terrain.castleSites(_siteCount);
+        _paths.clear();
+      }
       _locations = {
-        for (var i = 0; i < castles.length; i++)
-          castles[i].id:
-              Offset(_sceneSize / 2, _sceneSize / 2) +
-              Offset(
-                _slots[i].dx * _citySpacing +
-                    (_slots[i].dy.toInt().isOdd ? _citySpacing / 4 : 0),
-                _slots[i].dy * _citySpacing,
-              ),
+        for (var i = 0; i < castles.length; i++) castles[i].id: _sites[i],
       };
       final previousViewport = _viewport;
       final origin = _locations[widget.tribeId];
@@ -619,11 +617,16 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
         });
       }
       final routes = {...attacks, if (march != null) widget.tribeId: march};
+      final paths = {
+        for (final route in routes.entries)
+          if (_route(route.key, route.value.target) case final path?)
+            route.key: path,
+      };
 
       return Stack(
         fit: StackFit.expand,
         children: [
-          _WorldTerrain(transform: _transform, tileSize: _terrainRepeat),
+          _WorldTerrain(transform: _transform, terrain: _terrain),
           TribeMapViewport(
             transform: _transform,
             sceneSize: _sceneSize,
@@ -640,19 +643,17 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                         builder: (_, now, child) => Stack(
                           children: [
                             for (final route in routes.entries)
-                              if (_locations[route.key] != null &&
-                                  _locations[route.value.target] != null &&
+                              if (paths.containsKey(route.key) &&
                                   route.value.elapsed(now) <
                                       route.value.travelSeconds +
                                           TribeMarch.impactSeconds)
                                 Positioned.fill(
                                   key: ValueKey(route.key),
                                   child: _MarchOverlay(
-                                    from: _locations[route.key]!,
-                                    to: _locations[route.value.target]!,
+                                    route: paths[route.key]!,
+                                    terrain: _terrain,
                                     march: route.value,
                                     now: now,
-                                    transform: _transform,
                                   ),
                                 ),
                           ],
@@ -756,8 +757,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
               children: [
                 _mapButton('تكبير', Icons.add, () => _zoom(1.25)),
                 _mapButton('تصغير', Icons.remove, () => _zoom(0.8)),
-                _mapButton('تدوير الخريطة', Icons.rotate_right, () => _rotateMap()),
-                _mapButton('إعادة الاتجاه', Icons.explore_outlined, () => _rotateMap(reset: true)),
                 if (nearby.length > 1)
                   _mapButton('قلاع القبائل', Icons.castle_outlined, () {
                     showModalBottomSheet<void>(
@@ -901,17 +900,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     );
   }
 
-  void _rotateMap({bool reset = false}) {
-    final viewport = _viewport;
-    if (viewport == null) return;
-    final matrix = _transform.value;
-    _focus(
-      _transform.toScene(viewport.center(Offset.zero)),
-      scale: matrix.getMaxScaleOnAxis(),
-      angle: reset ? 0 : tribeMapAngle(matrix) + math.pi / 4,
-    );
-  }
-
   Widget _marker(WorldCastle castle, Offset at) {
     final home = castle.id == widget.tribeId;
     final active = castle.id == _selectedId;
@@ -990,20 +978,16 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       left: at.dx - 53,
       top: at.dy - 86,
       width: 106,
-      child: TribeMapUpright(
-        transform: _transform,
-        anchor: const Offset(53, 86),
-        child: marker,
-      ),
+      child: marker,
     );
   }
 }
 
 class _WorldTerrain extends StatefulWidget {
-  const _WorldTerrain({required this.transform, required this.tileSize});
+  const _WorldTerrain({required this.transform, required this.terrain});
 
   final TransformationController transform;
-  final double tileSize;
+  final TribeWorldTerrain terrain;
 
   @override
   State<_WorldTerrain> createState() => _WorldTerrainState();
@@ -1045,11 +1029,11 @@ class _WorldTerrainState extends State<_WorldTerrain> {
   @override
   Widget build(BuildContext context) => IgnorePointer(
     child: ColoredBox(
-      color: const Color(0xFF3E492B),
+      color: const Color(0xFF243F42),
       child: CustomPaint(
         painter: _TerrainPainter(
           widget.transform,
-          widget.tileSize,
+          widget.terrain,
           _image?.image,
         ),
       ),
@@ -1058,73 +1042,79 @@ class _WorldTerrainState extends State<_WorldTerrain> {
 }
 
 class _TerrainPainter extends CustomPainter {
-  _TerrainPainter(this.transform, this.tileSize, ui.Image? image)
-    : _shader = image == null
-          ? null
-          : ui.ImageShader(
-              image,
-              TileMode.repeated,
-              TileMode.repeated,
-              Matrix4.diagonal3Values(
-                tileSize / image.width,
-                tileSize / image.height,
-                1,
-              ).storage,
-            ),
-      _image = image,
+  _TerrainPainter(this.transform, this.terrain, this.image)
+    : _relief = _buildRelief(terrain),
       super(repaint: transform);
 
   final TransformationController transform;
-  final double tileSize;
-  final ui.Image? _image;
-  final ui.ImageShader? _shader;
+  final TribeWorldTerrain terrain;
+  final ui.Image? image;
+  final List<({Rect ridge, Paint light, Paint shadow})> _relief;
+
+  static List<({Rect ridge, Paint light, Paint shadow})> _buildRelief(
+    TribeWorldTerrain terrain,
+  ) => [
+    for (final ridge in terrain.ridges)
+      (
+        ridge: ridge,
+        light: Paint()
+          ..shader = const RadialGradient(
+            center: Alignment(-.28, -.42),
+            colors: [Color(0x25FCDB9B), Color(0x00FCDB9B)],
+          ).createShader(ridge),
+        shadow: Paint()
+          ..shader = const RadialGradient(
+            center: Alignment(.3, .38),
+            colors: [Color(0x47271B33), Color(0x00271B33)],
+          ).createShader(ridge),
+      ),
+  ];
 
   @override
   void paint(Canvas canvas, Size size) {
-    final shader = _shader;
-    if (shader == null) return;
-    final viewport = Offset.zero & size;
-    // Paint only the visible terrain, repeating tiles in their original orientation.
-    final visible = MatrixUtils.transformRect(
-      Matrix4.inverted(transform.value),
-      viewport,
-    );
+    final texture = image;
+    if (texture == null) return;
     canvas.save();
-    canvas.clipRect(viewport);
+    canvas.clipRect(Offset.zero & size);
     canvas.transform(transform.value.storage);
-    canvas.drawRect(
-      visible.inflate(1),
-      Paint()
-        ..shader = shader
-        ..filterQuality = FilterQuality.medium,
+    final ground = Rect.fromLTWH(0, 0, terrain.size, terrain.size);
+    canvas.clipRect(ground);
+    canvas.drawImageRect(
+      texture,
+      Rect.fromLTWH(0, 0, texture.width.toDouble(), texture.height.toDouble()),
+      ground,
+      Paint()..filterQuality = FilterQuality.medium,
     );
+    for (final entry in _relief) {
+      canvas.drawOval(entry.ridge, entry.shadow);
+      canvas.drawOval(entry.ridge, entry.light);
+    }
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_TerrainPainter oldDelegate) =>
       transform != oldDelegate.transform ||
-      tileSize != oldDelegate.tileSize ||
-      _image != oldDelegate._image;
+      terrain.size != oldDelegate.terrain.size ||
+      image != oldDelegate.image;
 }
 
 class _MarchOverlay extends StatelessWidget {
   const _MarchOverlay({
-    required this.from,
-    required this.to,
+    required this.route,
+    required this.terrain,
     required this.march,
     required this.now,
-    required this.transform,
   });
 
-  final Offset from;
-  final Offset to;
+  final TribeMarchPath route;
+  final TribeWorldTerrain terrain;
   final TribeMarch march;
   final DateTime now;
-  final TransformationController transform;
 
   @override
   Widget build(BuildContext context) {
+    final to = route.to;
     final ageMs = now.difference(march.sentAt).inMilliseconds;
     final finishMs = march.travelSeconds * 1000;
     if (ageMs >= finishMs) {
@@ -1152,7 +1142,6 @@ class _MarchOverlay extends StatelessWidget {
     final color = march.isAttack
         ? const Color(0xFFF2C680)
         : const Color(0xFF97D8BD);
-    final route = TribeMarchPath(from, to);
     final center = route.pointAt(progress);
     return Stack(
       children: [
@@ -1164,6 +1153,7 @@ class _MarchOverlay extends StatelessWidget {
             route: route,
             march: march,
             now: now,
+            terrain: terrain,
           ),
         ),
         if (march.isAttack)
@@ -1171,29 +1161,25 @@ class _MarchOverlay extends StatelessWidget {
             left: center.dx - 70,
             top: center.dy - 62,
             width: 140,
-            child: TribeMapUpright(
-              transform: transform,
-              anchor: const Offset(70, 62),
-              child: Center(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: const Color(0xE6282119),
-                    border: Border.all(color: const Color(0xFFAD8953)),
-                    borderRadius: BorderRadius.circular(8),
+            child: Center(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: const Color(0xE6282119),
+                  border: Border.all(color: const Color(0xFFAD8953)),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    child: Text(
-                      '${MaterialLocalizations.of(context).formatDecimal(march.totalUnits)} وحدة',
-                      maxLines: 1,
-                      style: const TextStyle(
-                        color: Color(0xFFFFE6B3),
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
+                  child: Text(
+                    '${MaterialLocalizations.of(context).formatDecimal(march.totalUnits)} وحدة',
+                    maxLines: 1,
+                    style: const TextStyle(
+                      color: Color(0xFFFFE6B3),
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
                     ),
                   ),
                 ),
@@ -1203,7 +1189,6 @@ class _MarchOverlay extends StatelessWidget {
       ],
     );
   }
-
 }
 
 class _RoutePainter extends CustomPainter {
@@ -1234,7 +1219,5 @@ class _RoutePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_RoutePainter oldDelegate) =>
-      route.from != oldDelegate.route.from ||
-      route.to != oldDelegate.route.to ||
-      color != oldDelegate.color;
+      route != oldDelegate.route || color != oldDelegate.color;
 }
