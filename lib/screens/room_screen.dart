@@ -17,7 +17,9 @@ import 'room_photo_editor_screen.dart';
 import '../services/friends_service.dart';
 import '../services/last_chair_service.dart';
 import '../services/mic_style_service.dart';
+import '../services/voice_wave_catalog.dart';
 import '../widgets/mic_seat_style.dart';
+import '../widgets/voice_wave_art.dart';
 import '../games/room_game_round.dart';
 import '../services/room_game_service.dart';
 import '../services/room_service.dart';
@@ -136,6 +138,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   late final _lastChairOwner = _currentUser?.getIdTokenResult();
   final _speaking = <int, Timer>{};
   final _micStyles = <String, Stream<({int design, int? rgb})?>>{};
+  final _equippedWaves = <String, Stream<int?>>{};
   late final _subscriptionVisible = const MicStyleService().visibility();
   late final _appearanceVisible = const RoomAppearanceService().visibility();
   late final _appearanceSubscription = _inboxUid == null
@@ -2319,6 +2322,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   _styledMicSeat(
                     uid: memberUid is String ? memberUid : null,
                     size: d,
+                    speaking: speaking,
                     child: Container(
                       width: d, height: d,
                       decoration: BoxDecoration(
@@ -2381,24 +2385,47 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
             ),
             SizedBox(height: labelGap),
-            Flexible(child: Text(
-              occupied ? (isMe ? '$name (أنت)' : name) : '${index + 1}',
-              maxLines: 1, overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: isMe ? const Color(0xFF79EDAC) : Colors.white,
-                fontSize: 12, height: 1, fontWeight: FontWeight.w800,
-                shadows: const [Shadow(color: Colors.black, blurRadius: 6)],
+            Flexible(
+              child: _micSeatName(
+                memberUid is String ? memberUid : null,
+                occupied ? name : '${index + 1}',
               ),
-            )),
+            ),
           ]);
         }),
       ),
     );
   }
 
-  Widget _styledMicSeat({required String? uid, required double size, required Widget child}) {
+  Widget _micSeatName(String? uid, String name) {
+    Widget label(Color color) => Text(
+      name,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        color: color, fontSize: 12, height: 1, fontWeight: FontWeight.w800,
+        shadows: const [Shadow(color: Colors.black, blurRadius: 6)],
+      ),
+    );
+    if (uid == null || Firebase.apps.isEmpty) return label(Colors.white);
+    return StreamBuilder<Map<String, dynamic>?>(
+      key: ValueKey(uid),
+      stream: _chatProfiles.putIfAbsent(uid, () => const VipService().watchProfile(uid)),
+      builder: (context, snapshot) {
+        final level = VipService.levelOf(snapshot.data);
+        return level == 0 ? label(Colors.white) : VipColor(level: level, builder: label);
+      },
+    );
+  }
+
+  Widget _styledMicSeat({
+    required String? uid,
+    required double size,
+    required bool speaking,
+    required Widget child,
+  }) {
     if (uid == null || Firebase.apps.isEmpty) return child;
-    return StreamBuilder<({int design, int? rgb})?>(
+    final styled = StreamBuilder<({int design, int? rgb})?>(
       stream: _micStyles.putIfAbsent(uid, () => const MicStyleService().watch(uid)),
       builder: (context, snapshot) {
         final style = snapshot.data;
@@ -2406,6 +2433,40 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         return SizedBox.square(
           dimension: size,
           child: MicSeatStyle(design: style.design, rgb: style.rgb, child: child),
+        );
+      },
+    );
+    return StreamBuilder<int?>(
+      key: ValueKey(uid),
+      stream: _equippedWaves.putIfAbsent(uid, () => const VoiceWaveCatalog().watchEquipped(uid)),
+      builder: (context, snapshot) {
+        final id = snapshot.data;
+        if (id == null || id < 1 || id > 200 || size <= 0) return styled;
+        final ringSize = size * 1.34;
+        return SizedBox.square(
+          dimension: size,
+          child: Stack(
+            alignment: Alignment.center,
+            clipBehavior: Clip.none,
+            children: [
+              styled,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: OverflowBox(
+                    minWidth: ringSize,
+                    maxWidth: ringSize,
+                    minHeight: ringSize,
+                    maxHeight: ringSize,
+                    child: AnimatedScale(
+                      scale: speaking ? 1.1 : 1,
+                      duration: const Duration(milliseconds: 160),
+                      child: VoiceWaveArt(id: id, size: ringSize),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );

@@ -8,10 +8,12 @@ import '../widgets/voice_wave_art.dart';
 class VoiceWaveDetailsScreen extends StatefulWidget {
   const VoiceWaveDetailsScreen({
     super.key,
+    required this.uid,
     required this.id,
     required this.listing,
   });
 
+  final String uid;
   final int id;
   final VoiceWaveListing listing;
 
@@ -21,7 +23,7 @@ class VoiceWaveDetailsScreen extends StatefulWidget {
 
 class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
     with SingleTickerProviderStateMixin {
-  static const _wine = Color(0xFF350B22);
+  static const _store = VoiceWaveCatalog();
   static const _gold = Color(0xFFFFC66D);
   static const _cream = Color(0xFFFFF1E4);
   late final _controller = AnimationController(
@@ -30,6 +32,9 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
   );
   late final _scale = _controller.drive(Tween(begin: 1.0, end: 1.07));
   bool _previewing = false;
+  bool _busy = false;
+  late final _owned = _store.watchOwnership(widget.uid, widget.id);
+  late final _equipped = _store.watchEquipped(widget.uid);
 
   @override
   void dispose() {
@@ -46,6 +51,95 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
     }
   }
 
+  Future<void> _run(Future<void> Function() action, String success) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    var message = success;
+    try {
+      await action();
+    } catch (error) {
+      message = error is FormatException
+          ? error.message
+          : 'تعذّر إكمال العملية. حاول مرة ثانية.';
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _purchase(int price) async {
+    if (price > 0) {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('تأكيد شراء الموجة'),
+          content: Text('تُخصم $price كونز من محفظتك.'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('تأكيد الشراء'),
+            ),
+          ],
+        ),
+      );
+      if (accepted != true || !mounted) return;
+    }
+    await _run(
+      () => _store.purchase(widget.uid, widget.id, price),
+      'أضيفت الموجة إلى حسابك.',
+    );
+  }
+
+  Widget _storeButton(int price) => StreamBuilder<bool>(
+    stream: _owned,
+    builder: (context, ownership) {
+      if (ownership.hasError) {
+        return const Text('تعذّر التحقق من ملكية الموجة.',
+          style: TextStyle(color: _cream), textAlign: TextAlign.center);
+      }
+      if (ownership.data != true) {
+        return _actionButton(
+          price == 0 ? 'احصل عليها مجانًا' : 'شراء بالكونز',
+          Icons.shopping_bag_outlined,
+          ownership.hasData ? () => _purchase(price) : null,
+        );
+      }
+      return StreamBuilder<int?>(
+        stream: _equipped,
+        builder: (context, equipment) {
+          final active = equipment.data == widget.id;
+          return _actionButton(
+            active ? 'إزالة الموجة من المايك' : 'تركيب على المايك',
+            active ? Icons.close : Icons.graphic_eq,
+            equipment.connectionState == ConnectionState.waiting || equipment.hasError
+                ? null
+                : () => _run(
+                    () => _store.equip(widget.uid, widget.id, equipped: !active),
+                    active ? 'تمت إزالة الموجة من المايك.' : 'تم تركيب الموجة على المايك.',
+                  ),
+          );
+        },
+      );
+    },
+  );
+
+  Widget _actionButton(String text, IconData icon, VoidCallback? onTap) =>
+      OutlinedButton.icon(
+        onPressed: _busy ? null : onTap,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: _gold,
+          disabledForegroundColor: Color(0xFFAC9A7E),
+          side: const BorderSide(color: _gold),
+          minimumSize: const Size.fromHeight(50),
+        ),
+        icon: Icon(icon),
+        label: Text(text),
+      );
+
   @override
   Widget build(BuildContext context) {
     final title = VoiceWaveListing.labelFor(widget.id);
@@ -53,21 +147,16 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _wine,
+        backgroundColor: Colors.black,
         appBar: AppBar(
-          backgroundColor: _wine,
+          backgroundColor: Colors.black,
+          surfaceTintColor: Colors.transparent,
           foregroundColor: _cream,
           centerTitle: true,
           title: const Text('موجة الصوت'),
         ),
         body: DecoratedBox(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(0, -.3),
-              radius: 1.05,
-              colors: [Color(0xFF571533), _wine, Color(0xFF28091B)],
-            ),
-          ),
+          decoration: const BoxDecoration(color: Colors.black),
           child: SafeArea(
             child: Center(
               child: ConstrainedBox(
@@ -120,12 +209,18 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
                       onPressed: () => _togglePreview(reduceMotion),
                       style: FilledButton.styleFrom(
                         backgroundColor: _gold,
-                        foregroundColor: _wine,
+                        foregroundColor: Colors.black,
                         minimumSize: const Size.fromHeight(50),
                       ),
                       icon: Icon(_previewing ? Icons.stop : Icons.play_arrow),
                       label: Text(_previewing ? 'إيقاف المعاينة' : 'معاينة'),
                     ),
+                    const SizedBox(height: 10),
+                    if (widget.listing.price case final price?)
+                      _storeButton(price)
+                    else
+                      _actionButton('الشراء غير متاح قبل التسعير', Icons.lock_outline, null),
+                    if (_busy) const LinearProgressIndicator(),
                   ],
                 ),
               ),
