@@ -6,16 +6,23 @@ import 'package:flutter/widgets.dart';
 const tribeMapMinScale = .32;
 const tribeMapMaxScale = 3.0;
 
+double tribeMapAngle(Matrix4 matrix) =>
+    math.atan2(matrix.entry(1, 0), matrix.entry(0, 0));
+
 Matrix4 tribeMapTransform({
   required Offset worldPoint,
   required Offset screenPoint,
   required double scale,
-}) => Matrix4.diagonal3Values(scale, scale, scale)
-  ..setTranslationRaw(
-    screenPoint.dx - worldPoint.dx * scale,
-    screenPoint.dy - worldPoint.dy * scale,
+  double angle = 0,
+}) {
+  final matrix = Matrix4.diagonal3Values(scale, scale, scale)..rotateZ(angle);
+  final anchor = MatrixUtils.transformPoint(matrix, worldPoint);
+  return matrix..setTranslationRaw(
+    screenPoint.dx - anchor.dx,
+    screenPoint.dy - anchor.dy,
     0,
   );
+}
 
 /// Frames the home marker and nearby cities in the clear part of the map.
 Matrix4 tribeMapOverview({
@@ -60,15 +67,11 @@ class TribeMapViewport extends StatefulWidget {
     super.key,
     required this.transform,
     required this.sceneSize,
-    required this.onInteractionStart,
-    this.onFollowGesture,
     required this.child,
   });
 
   final TransformationController transform;
   final double sceneSize;
-  final VoidCallback onInteractionStart;
-  final ValueChanged<({Offset orbitDelta, double zoomFactor})>? onFollowGesture;
   final Widget child;
 
   @override
@@ -76,81 +79,49 @@ class TribeMapViewport extends StatefulWidget {
 }
 
 class _TribeMapViewportState extends State<TribeMapViewport> {
-  Offset _anchor = Offset.zero;
-  double _startScale = 1;
   Offset _previousFocalPoint = Offset.zero;
   double _previousScale = 1;
+  double _previousRotation = 0;
   int _pointerCount = 0;
-  bool _wasFollowing = false;
 
   void _start(ScaleStartDetails details) {
     _previousFocalPoint = details.localFocalPoint;
     _previousScale = 1;
+    _previousRotation = 0;
     _pointerCount = details.pointerCount;
-    _wasFollowing = widget.onFollowGesture != null;
-    if (_wasFollowing) return;
-    widget.onInteractionStart();
-    _anchor = widget.transform.toScene(details.localFocalPoint);
-    _startScale = widget.transform.value.getMaxScaleOnAxis();
   }
 
   void _update(ScaleUpdateDetails details) {
-    final followGesture = widget.onFollowGesture;
-    if (followGesture != null) {
-      // A pointer being added or lifted changes the focal point abruptly.
-      if (details.pointerCount == _pointerCount) {
-        if (_pointerCount == 1) {
-          followGesture((
-            orbitDelta: details.localFocalPoint - _previousFocalPoint,
-            zoomFactor: 1,
-          ));
-        } else if (_pointerCount > 1 &&
-            _previousScale > 0 &&
-            details.scale > 0) {
-          followGesture((
-            orbitDelta: Offset.zero,
-            zoomFactor: details.scale / _previousScale,
-          ));
-        }
-      }
-      _previousFocalPoint = details.localFocalPoint;
-      _previousScale = details.scale;
-      _pointerCount = details.pointerCount;
-      return;
+    // Rebase when a finger joins or leaves so the map stays under the touch.
+    if (details.pointerCount == _pointerCount && details.scale > 0) {
+      final controller = widget.transform;
+      final matrix = controller.value;
+      final scale = matrix.getMaxScaleOnAxis() * details.scale / _previousScale;
+      final rotation = details.rotation - _previousRotation;
+      controller.value = tribeMapTransform(
+        worldPoint: controller.toScene(_previousFocalPoint),
+        screenPoint: details.localFocalPoint,
+        scale: scale.clamp(tribeMapMinScale, tribeMapMaxScale),
+        angle: tribeMapAngle(matrix) + (_pointerCount > 1 ? rotation : 0),
+      );
     }
-    if (_wasFollowing) {
-      _anchor = widget.transform.toScene(details.localFocalPoint);
-      _startScale =
-          widget.transform.value.getMaxScaleOnAxis() /
-          math.max(details.scale, .001);
-      _wasFollowing = false;
-    }
-    widget.transform.value = tribeMapTransform(
-      worldPoint: _anchor,
-      screenPoint: details.localFocalPoint,
-      scale: (_startScale * details.scale).clamp(
-        tribeMapMinScale,
-        tribeMapMaxScale,
-      ),
-    );
+    _previousFocalPoint = details.localFocalPoint;
+    _previousScale = math.max(details.scale, .001);
+    _previousRotation = details.rotation;
+    _pointerCount = details.pointerCount;
   }
 
   void _scroll(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      final factor = math.exp(-event.scrollDelta.dy / 200);
-      final followGesture = widget.onFollowGesture;
-      if (followGesture != null) {
-        followGesture((orbitDelta: Offset.zero, zoomFactor: factor));
-        return;
-      }
-      widget.onInteractionStart();
       final controller = widget.transform;
-      final scale = controller.value.getMaxScaleOnAxis() * factor;
+      final matrix = controller.value;
+      final scale = matrix.getMaxScaleOnAxis() * math.exp(-event.scrollDelta.dy / 200);
       controller.value = tribeMapTransform(
         worldPoint: controller.toScene(event.localPosition),
         screenPoint: event.localPosition,
         scale: scale.clamp(tribeMapMinScale, tribeMapMaxScale),
+        angle: tribeMapAngle(matrix),
       );
     });
   }
@@ -177,6 +148,31 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
           ),
         ),
       ),
+    ),
+  );
+}
+
+/// Keeps labels and castle art upright while their positions rotate with the map.
+class TribeMapUpright extends StatelessWidget {
+  const TribeMapUpright({
+    super.key,
+    required this.transform,
+    required this.anchor,
+    required this.child,
+  });
+
+  final TransformationController transform;
+  final Offset anchor;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ValueListenableBuilder<Matrix4>(
+    valueListenable: transform,
+    child: child,
+    builder: (_, matrix, child) => Transform(
+      origin: anchor,
+      transform: Matrix4.rotationZ(-tribeMapAngle(matrix)),
+      child: child,
     ),
   );
 }

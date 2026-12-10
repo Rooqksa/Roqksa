@@ -5,13 +5,11 @@ import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 
 import '../services/alliance_challenge_service.dart';
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
-import '../widgets/tribe_march_camera.dart';
 import '../widgets/tribe_march_formation.dart';
 import '../widgets/tribe_march_path.dart';
 import 'alliance_challenge_screen.dart';
@@ -36,8 +34,7 @@ class TribeWorldScreen extends StatefulWidget {
   State<TribeWorldScreen> createState() => _TribeWorldScreenState();
 }
 
-class _TribeWorldScreenState extends State<TribeWorldScreen>
-    with SingleTickerProviderStateMixin {
+class _TribeWorldScreenState extends State<TribeWorldScreen> {
   final _service = const TribeWorldService();
   Timer? _allianceTimer;
   bool _alliancesVisible = false;
@@ -51,17 +48,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   final _transform = TransformationController();
   final _clock = ValueNotifier(DateTime.now());
   late final Timer _ticker;
-  late final Ticker _cameraTicker;
-  Map<String, TribeMarch> _routes = const {};
-  String? _followingOrigin;
-  Duration _lastCameraFrame = Duration.zero;
-  bool _trackedMovingArmy = false;
-  bool _reduceCameraMotion = false;
-  double _followAngle = 0;
-  double _followDepth = 1;
-  double _followBearingOffset = 0;
-  double _followTiltOffset = 0;
-  double? _manualFollowScale;
   static const _terrainRepeat = 1260.0;
   static const _citySpacing = 340.0;
   late final _attacks = _service.worldAttacks();
@@ -92,126 +78,21 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   Size? _viewport;
   String? _selectedId;
 
-  void _focus(Offset point, {double scale = 1}) {
+  void _focus(Offset point, {double scale = 1, double? angle}) {
     final viewport = _viewport;
     if (viewport == null) return;
     _transform.value = tribeMapTransform(
       worldPoint: point,
       screenPoint: viewport.center(Offset.zero),
       scale: scale,
+      angle: angle ?? tribeMapAngle(_transform.value),
     );
   }
 
   void _focusHome() {
-    _stopFollowing();
     if (_selectedId != null) setState(() => _selectedId = null);
     _focus(
       _locations[widget.tribeId] ?? Offset(_sceneSize / 2, _sceneSize / 2),
-    );
-  }
-
-  void _follow(String origin) {
-    _cameraTicker.stop();
-    _lastCameraFrame = Duration.zero;
-    _trackedMovingArmy = false;
-    _behindArmy();
-    _manualFollowScale = null;
-    _reduceCameraMotion = MediaQuery.disableAnimationsOf(context);
-    setState(() => _followingOrigin = origin);
-    _cameraTicker.start();
-  }
-
-  void _stopFollowing() {
-    if (_followingOrigin == null) return;
-    _cameraTicker.stop();
-    final viewport = _viewport;
-    if (viewport != null) {
-      final center = _transform.toScene(viewport.center(Offset.zero));
-      _focus(center, scale: _transform.value.getMaxScaleOnAxis());
-    }
-    _followAngle = 0;
-    _followDepth = 1;
-    setState(() => _followingOrigin = null);
-  }
-
-  void _behindArmy() {
-    _followBearingOffset = 0;
-    _followTiltOffset = 0;
-  }
-
-  double _defaultFollowScale(Size viewport) =>
-      (viewport.shortestSide / 170).clamp(1.45, 2.6);
-
-  void _adjustFollowCamera(({Offset orbitDelta, double zoomFactor}) gesture) {
-    _followBearingOffset =
-        (_followBearingOffset + gesture.orbitDelta.dx / 115) % (2 * math.pi);
-    _followTiltOffset = (_followTiltOffset + gesture.orbitDelta.dy / 390).clamp(
-      -.17,
-      .35,
-    );
-    final viewport = _viewport;
-    if (viewport != null && gesture.zoomFactor != 1) {
-      _manualFollowScale =
-          ((_manualFollowScale ?? _defaultFollowScale(viewport)) *
-                  gesture.zoomFactor)
-              .clamp(tribeMapMinScale, tribeMapMaxScale);
-    }
-  }
-
-  void _advanceCamera(Duration frame) {
-    final origin = _followingOrigin;
-    final march = _routes[origin];
-    final from = _locations[origin];
-    final to = _locations[march?.target];
-    final viewport = _viewport;
-    final now = DateTime.now();
-    final seconds = ((frame - _lastCameraFrame).inMicroseconds / 1000000).clamp(
-      0.0,
-      .05,
-    );
-    _lastCameraFrame = frame;
-    if (march == null ||
-        from == null ||
-        to == null ||
-        viewport == null ||
-        (march.progressAt(now) == 1 && !_trackedMovingArmy)) {
-      // Dispatch may succeed before its first snapshot reaches the map.
-      if (_trackedMovingArmy || frame >= const Duration(seconds: 4)) {
-        _stopFollowing();
-      }
-      return;
-    }
-
-    final progress = march.progressAt(now);
-    _trackedMovingArmy = true;
-    final route = TribeMarchPath(from, to);
-    final center = route.pointAt(progress);
-    if (progress == 1) {
-      _stopFollowing();
-      _focus(center);
-      return;
-    }
-
-    final heading = route.directionAt(progress);
-    final screenCenter = viewport.center(Offset.zero);
-    final currentCenter = _transform.toScene(screenCenter);
-    final currentScale = _transform.value.getMaxScaleOnAxis();
-    final followScale = _manualFollowScale ?? _defaultFollowScale(viewport);
-    final across = _reduceCameraMotion ? 1.0 : 1 - math.exp(-6 * seconds);
-    final depth = .62 + _followTiltOffset;
-    final angle = tribeMarchCameraAngle(heading) + _followBearingOffset;
-    // Looking ahead in camera coordinates keeps the convoy in frame as the
-    // player orbits it, even when facing the opposite way from its heading.
-    final lead = viewport.height * .16 / (depth * followScale);
-    final target = center + Offset(-math.sin(angle), -math.cos(angle)) * lead;
-    _followAngle += tribeMarchAngleDelta(_followAngle, angle) * across;
-    _followDepth += (depth - _followDepth) * across;
-    _transform.value = tribeMarchCameraTransform(
-      center: Offset.lerp(currentCenter, target, across)!,
-      screenCenter: screenCenter,
-      scale: currentScale + (followScale - currentScale) * across,
-      angle: _followAngle,
-      depth: _followDepth,
     );
   }
 
@@ -219,7 +100,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     setState(() => _selectedId = castle.id);
     final target = _locations[castle.id];
     if (focus && target != null) {
-      _stopFollowing();
       _focus(target);
     }
   }
@@ -264,7 +144,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
       const Duration(seconds: 30),
       (_) => _loadAllianceVisibility(),
     );
-    _cameraTicker = createTicker(_advanceCamera);
     _ticker = Timer.periodic(
       const Duration(milliseconds: 150),
       (_) => _clock.value = DateTime.now(),
@@ -275,7 +154,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   void dispose() {
     _ticker.cancel();
     _allianceTimer?.cancel();
-    _cameraTicker.dispose();
     _clock.dispose();
     _transform.dispose();
     super.dispose();
@@ -351,7 +229,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     if (mounted && accepted == true) {
       await _perform(() async {
         await _service.dispatch(widget.tribeId, target.id, MarchMode.attack);
-        if (mounted) _follow(widget.tribeId);
       });
     }
   }
@@ -718,7 +595,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
       if (previousViewport != viewport || previousHome != origin) {
         _viewport = viewport;
         WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (!mounted || _viewport != viewport || _followingOrigin != null) {
+          if (!mounted || _viewport != viewport) {
             return;
           }
           if (previousViewport == null) {
@@ -742,7 +619,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         });
       }
       final routes = {...attacks, if (march != null) widget.tribeId: march};
-      _routes = routes;
 
       return Stack(
         fit: StackFit.expand,
@@ -751,10 +627,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
           TribeMapViewport(
             transform: _transform,
             sceneSize: _sceneSize,
-            onInteractionStart: _stopFollowing,
-            onFollowGesture: _followingOrigin == null
-                ? null
-                : _adjustFollowCamera,
             child: SizedBox.square(
               dimension: _sceneSize,
               child: Stack(
@@ -780,9 +652,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                                     to: _locations[route.value.target]!,
                                     march: route.value,
                                     now: now,
-                                    camera: _followingOrigin == null
-                                        ? null
-                                        : _transform,
+                                    transform: _transform,
                                   ),
                                 ),
                           ],
@@ -886,6 +756,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
               children: [
                 _mapButton('تكبير', Icons.add, () => _zoom(1.25)),
                 _mapButton('تصغير', Icons.remove, () => _zoom(0.8)),
+                _mapButton('تدوير الخريطة', Icons.rotate_right, () => _rotateMap()),
+                _mapButton('إعادة الاتجاه', Icons.explore_outlined, () => _rotateMap(reset: true)),
                 if (nearby.length > 1)
                   _mapButton('قلاع القبائل', Icons.castle_outlined, () {
                     showModalBottomSheet<void>(
@@ -920,15 +792,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                   ),
                 ),
               ),
-            ),
-          ),
-          Positioned(
-            bottom: 66 + MediaQuery.paddingOf(context).bottom,
-            left: 10,
-            child: ValueListenableBuilder(
-              valueListenable: _clock,
-              builder: (context, now, _) =>
-                  _cameraControl(castles, routes, now),
             ),
           ),
         ],
@@ -1030,83 +893,22 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   void _zoom(double factor) {
     final viewport = _viewport;
     if (viewport == null) return;
-    if (_followingOrigin != null) {
-      _adjustFollowCamera((orbitDelta: Offset.zero, zoomFactor: factor));
-      return;
-    }
     final point = _transform.toScene(viewport.center(Offset.zero));
     final scale = _transform.value.getMaxScaleOnAxis();
-    _stopFollowing();
     _focus(
       point,
       scale: (scale * factor).clamp(tribeMapMinScale, tribeMapMaxScale),
     );
   }
 
-  Widget _cameraControl(
-    List<WorldCastle> castles,
-    Map<String, TribeMarch> routes,
-    DateTime now,
-  ) {
-    if (_followingOrigin != null) {
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          FilledButton.tonalIcon(
-            onPressed: _behindArmy,
-            icon: const Icon(Icons.videocam_outlined),
-            label: const Text('خلف الجيش'),
-          ),
-          const SizedBox(width: 4),
-          DecoratedBox(
-            decoration: _royalPanel,
-            child: IconButton(
-              tooltip: 'إيقاف المتابعة',
-              onPressed: _stopFollowing,
-              icon: const Icon(
-                Icons.stop_circle_outlined,
-                color: Color(0xFFFFE9B3),
-              ),
-            ),
-          ),
-        ],
-      );
-    }
-
-    final moving = [
-      for (final entry in routes.entries)
-        if (_locations.containsKey(entry.key) &&
-            _locations.containsKey(entry.value.target) &&
-            entry.value.progressAt(now) < 1)
-          entry.key,
-    ];
-    if (moving.isEmpty) return const SizedBox.shrink();
-    final names = {for (final castle in castles) castle.id: castle.name};
-    return MenuAnchor(
-      menuChildren: [
-        for (final id in moving)
-          MenuItemButton(
-            onPressed: () => _follow(id),
-            child: Text(
-              id == widget.tribeId
-                  ? (routes[id]!.isAttack ? 'جيشك' : 'كشّاف قبيلتك')
-                  : 'جيش ${names[id] ?? 'القبيلة'}',
-            ),
-          ),
-      ],
-      builder: (context, controller, _) => FilledButton.tonalIcon(
-        onPressed: () {
-          if (moving.length == 1) {
-            _follow(moving.single);
-          } else if (controller.isOpen) {
-            controller.close();
-          } else {
-            controller.open();
-          }
-        },
-        icon: const Icon(Icons.videocam_outlined),
-        label: const Text('متابعة المسيرة'),
-      ),
+  void _rotateMap({bool reset = false}) {
+    final viewport = _viewport;
+    if (viewport == null) return;
+    final matrix = _transform.value;
+    _focus(
+      _transform.toScene(viewport.center(Offset.zero)),
+      scale: matrix.getMaxScaleOnAxis(),
+      angle: reset ? 0 : tribeMapAngle(matrix) + math.pi / 4,
     );
   }
 
@@ -1188,17 +990,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
       left: at.dx - 53,
       top: at.dy - 86,
       width: 106,
-      child: _followingOrigin == null
-          ? marker
-          : ValueListenableBuilder<Matrix4>(
-              valueListenable: _transform,
-              child: marker,
-              builder: (_, camera, child) => Transform(
-                origin: const Offset(53, 86),
-                transform: tribeMarchBillboard(camera),
-                child: child,
-              ),
-            ),
+      child: TribeMapUpright(
+        transform: _transform,
+        anchor: const Offset(53, 86),
+        child: marker,
+      ),
     );
   }
 }
@@ -1267,8 +1063,8 @@ class _TerrainPainter extends CustomPainter {
           ? null
           : ui.ImageShader(
               image,
-              TileMode.mirror,
-              TileMode.mirror,
+              TileMode.repeated,
+              TileMode.repeated,
               Matrix4.diagonal3Values(
                 tileSize / image.width,
                 tileSize / image.height,
@@ -1288,7 +1084,7 @@ class _TerrainPainter extends CustomPainter {
     final shader = _shader;
     if (shader == null) return;
     final viewport = Offset.zero & size;
-    // Paint only the visible terrain. Mirroring matches the shared tile edges.
+    // Paint only the visible terrain, repeating tiles in their original orientation.
     final visible = MatrixUtils.transformRect(
       Matrix4.inverted(transform.value),
       viewport,
@@ -1318,14 +1114,14 @@ class _MarchOverlay extends StatelessWidget {
     required this.to,
     required this.march,
     required this.now,
-    required this.camera,
+    required this.transform,
   });
 
   final Offset from;
   final Offset to;
   final TribeMarch march;
   final DateTime now;
-  final TransformationController? camera;
+  final TransformationController transform;
 
   @override
   Widget build(BuildContext context) {
@@ -1368,40 +1164,17 @@ class _MarchOverlay extends StatelessWidget {
             route: route,
             march: march,
             now: now,
-            camera: camera,
-            fallback: Stack(
-              children: [
-                if (!march.isAttack || (march.units['cavalry'] ?? 0) > 0)
-                  _traveler(route, progress, 'world-horse', 44),
-                if (march.isAttack && (march.units['catapults'] ?? 0) > 0)
-                  _traveler(
-                    route,
-                    math.max(0, progress - .07),
-                    'world-catapult',
-                    42,
-                  ),
-                if (march.isAttack &&
-                    ((march.units['infantry'] ?? 0) +
-                            (march.units['archers'] ?? 0)) >
-                        0)
-                  _traveler(
-                    route,
-                    math.max(0, progress - .14),
-                    'world-infantry',
-                    34,
-                  ),
-              ],
-            ),
           ),
         ),
         if (march.isAttack)
           Positioned(
             left: center.dx - 70,
-            top: center.dy - 106,
+            top: center.dy - 62,
             width: 140,
-            child: _uprightAt(
-              const Offset(70, 106),
-              Center(
+            child: TribeMapUpright(
+              transform: transform,
+              anchor: const Offset(70, 62),
+              child: Center(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: const Color(0xE6282119),
@@ -1431,40 +1204,6 @@ class _MarchOverlay extends StatelessWidget {
     );
   }
 
-  Widget _uprightAt(Offset anchor, Widget child) {
-    final view = camera;
-    if (view == null) return child;
-    return ValueListenableBuilder<Matrix4>(
-      valueListenable: view,
-      child: child,
-      builder: (_, matrix, child) => Transform(
-        transform: tribeMarchBillboard(matrix),
-        origin: anchor,
-        child: child,
-      ),
-    );
-  }
-
-  Widget _traveler(
-    TribeMarchPath route,
-    double progress,
-    String sprite,
-    double size,
-  ) {
-    final at = route.pointAt(progress);
-    return Positioned(
-      left: at.dx - size / 2,
-      top: at.dy - size * .89,
-      child: Transform.flip(
-        flipX: route.directionAt(progress).dx < 0,
-        child: Image.asset(
-          'assets/tribes/$sprite.webp',
-          width: size,
-          height: size,
-        ),
-      ),
-    );
-  }
 }
 
 class _RoutePainter extends CustomPainter {
