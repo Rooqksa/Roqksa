@@ -8,6 +8,7 @@ import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
 import 'coin_store_screen.dart';
 import 'mall_screen.dart';
+import 'my_decorations_screen.dart';
 import 'profile_photo_screen.dart';
 import 'vip_screen.dart';
 import '../services/vip_service.dart';
@@ -262,6 +263,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  void _openDecorations() {
+    final user = _currentUser;
+    if (user == null) {
+      _showInfo('الزينة', 'سجّل الدخول لعرض زينة حسابك.');
+      return;
+    }
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => MyDecorationsScreen(uid: user.uid, memberId: memberId),
+      ),
+    );
+  }
+
   Future<void> _copyInvite() async {
     await Clipboard.setData(
       const ClipboardData(text: 'https://rooqksa.github.io/Roqksa/'),
@@ -366,7 +380,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         () => _showInfo('استثمار المنجم', 'هذه الخدمة غير متاحة حالياً.')
       ),
       (Icons.person_add_alt_1_outlined, 'ادعُ الأصدقاء', _copyInvite),
-      (Icons.auto_awesome_outlined, 'الزينة', _openVip),
+      (Icons.auto_awesome_outlined, 'الزينة', _openDecorations),
       (Icons.monetization_on_outlined, 'متجر الكونزات', _openCoinStore),
       (
         Icons.help_outline,

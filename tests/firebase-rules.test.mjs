@@ -2563,6 +2563,25 @@ test('voice wave visibility and prices are independently editable by the owner',
     { visible: true, price: 1200 });
 });
 
+test('wave purchases appear in an inventory readable only by its owner', async () => {
+  const ownerUid = 'wave-inventory-member';
+  const owner = testEnv.authenticatedContext(ownerUid).firestore();
+  const other = testEnv.authenticatedContext('wave-inventory-other').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const inventory = db => collection(db, 'voiceWavePurchases', ownerUid, 'waves');
+
+  await testEnv.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(inventory(context.firestore()), '1'), {price: 50000});
+    await setDoc(doc(inventory(context.firestore()), '2'), {price: 0});
+  });
+  const owned = await assertSucceeds(getDocs(inventory(owner)));
+  assert.deepEqual(owned.docs.map(entry => entry.id), ['1', '2']);
+  await assertFails(getDocs(inventory(other)));
+  await assertFails(getDocs(inventory(guest)));
+  await assertFails(setDoc(doc(inventory(owner), '3'), {price: 0}));
+  await assertFails(deleteDoc(doc(inventory(owner), '1')));
+});
+
 test('profile photos are free for stills and animated writes respect owner pricing', async () => {
   const owner = testEnv.authenticatedContext('profile-photo-owner', { roqksaOwner: true }).firestore();
   const member = testEnv.authenticatedContext('profile-photo-member').firestore();

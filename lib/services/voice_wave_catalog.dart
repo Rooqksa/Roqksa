@@ -63,10 +63,21 @@ class VoiceWaveCatalog {
     SetOptions(merge: true),
   );
 
-  Stream<bool> watchOwnership(String uid, int id) => FirebaseFirestore.instance
-      .doc('voiceWavePurchases/$uid/waves/$id')
+  CollectionReference<Map<String, dynamic>> _purchases(String uid) =>
+      FirebaseFirestore.instance.collection('voiceWavePurchases/$uid/waves');
+
+  Stream<bool> watchOwnership(String uid, int id) => _purchases(uid)
+      .doc('$id')
       .snapshots()
       .map((doc) => doc.exists);
+
+  Stream<List<int>> watchOwnedWaves(String uid) => _purchases(uid).snapshots().map(
+    (snapshot) => snapshot.docs
+        .map((doc) => int.tryParse(doc.id))
+        .whereType<int>()
+        .where((id) => id >= 1 && id <= 200)
+        .toList()..sort(),
+  );
 
   Stream<int?> watchEquipped(String uid) => FirebaseFirestore.instance
       .doc('equippedVoiceWaves/$uid')
