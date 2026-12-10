@@ -612,7 +612,7 @@ service cloud.firestore {
     }
 
     match /voiceWavePurchases/{uid}/waves/{waveId} {
-      allow get: if isSelf(uid);
+      allow get, list: if isSelf(uid);
     }
 
     match /equippedVoiceWaves/{uid} {

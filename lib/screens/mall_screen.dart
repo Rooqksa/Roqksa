@@ -35,10 +35,16 @@ enum _MallCategory {
 }
 
 class MallScreen extends StatefulWidget {
-  const MallScreen({super.key, required this.uid, required this.memberId});
+  const MallScreen({
+    super.key,
+    required this.uid,
+    required this.memberId,
+    this.showVoiceWaves = false,
+  });
 
   final String uid;
   final String memberId;
+  final bool showVoiceWaves;
 
   @override
   State<MallScreen> createState() => _MallScreenState();
@@ -71,6 +77,7 @@ class _MallScreenState extends State<MallScreen> {
       textDirection: TextDirection.rtl,
       child: DefaultTabController(
         length: _MallCategory.values.length,
+        initialIndex: widget.showVoiceWaves ? _MallCategory.wave.index : 0,
         child: Scaffold(
           backgroundColor: palette.background,
           appBar: AppBar(
