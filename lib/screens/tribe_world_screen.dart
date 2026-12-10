@@ -2,7 +2,6 @@
 
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
@@ -13,6 +12,7 @@ import '../widgets/tribe_map_viewport.dart';
 import '../widgets/tribe_march_formation.dart';
 import '../widgets/tribe_march_path.dart';
 import '../widgets/tribe_world_terrain.dart';
+import '../widgets/tribe_world_terrain_layer.dart';
 import 'alliance_challenge_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_screen.dart';
@@ -639,7 +639,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       return Stack(
         fit: StackFit.expand,
         children: [
-          _WorldTerrain(transform: _transform, terrain: _terrain),
+          TribeWorldTerrainLayer(transform: _transform, sceneSize: _sceneSize),
           TribeMapViewport(
             transform: _transform,
             sceneSize: _sceneSize,
@@ -1003,236 +1003,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       child: marker,
     );
   }
-}
-
-class _WorldTerrain extends StatefulWidget {
-  const _WorldTerrain({required this.transform, required this.terrain});
-
-  final TransformationController transform;
-  final TribeWorldTerrain terrain;
-
-  @override
-  State<_WorldTerrain> createState() => _WorldTerrainState();
-}
-
-class _WorldTerrainState extends State<_WorldTerrain> {
-  static const _map = AssetImage('assets/tribes/world-terrain.webp');
-  static const _steppe = AssetImage('assets/tribes/world-steppe.webp');
-
-  final _streams = <AssetImage, ImageStream>{};
-  final _images = <AssetImage, ImageInfo>{};
-  late final _listeners = {
-    for (final asset in [_map, _steppe])
-      asset: ImageStreamListener((image, _) => _onImage(asset, image)),
-  };
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final configuration = createLocalImageConfiguration(context);
-    for (final entry in _listeners.entries) {
-      final stream = entry.key.resolve(configuration);
-      final previous = _streams[entry.key];
-      if (previous?.key == stream.key) continue;
-      previous?.removeListener(entry.value);
-      _streams[entry.key] = stream..addListener(entry.value);
-    }
-  }
-
-  void _onImage(AssetImage asset, ImageInfo image) {
-    setState(() {
-      final previous = _images[asset];
-      _images[asset] = image;
-      if (previous != null) {
-        WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
-      }
-    });
-  }
-
-  @override
-  void dispose() {
-    for (final entry in _listeners.entries) {
-      _streams[entry.key]?.removeListener(entry.value);
-      _images[entry.key]?.dispose();
-    }
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => IgnorePointer(
-    child: ColoredBox(
-      color: const Color(0xFF243F42),
-      child: CustomPaint(
-        painter: _TerrainPainter(
-          widget.transform,
-          widget.terrain,
-          _images[_map]?.image,
-          _images[_steppe]?.image,
-        ),
-      ),
-    ),
-  );
-}
-
-class _TerrainPainter extends CustomPainter {
-  _TerrainPainter(this.transform, this.terrain, this.image, this.steppe)
-    : _relief = _buildRelief(terrain),
-      _edgeMasks = _buildEdgeMasks(terrain.size),
-      super(repaint: transform);
-
-  final TransformationController transform;
-  final TribeWorldTerrain terrain;
-  final ui.Image? image;
-  final ui.Image? steppe;
-  final List<({Rect ridge, Paint light, Paint shadow})> _relief;
-  final List<({Rect edge, Paint mask})> _edgeMasks;
-  late final Paint? _backdrop = _buildBackdrop();
-
-  Paint? _buildBackdrop() {
-    final texture = steppe ?? image;
-    if (texture == null) return null;
-    // Only the unmarked steppe texture is mirrored to join repeating edges.
-    final tileMode = steppe == null ? TileMode.repeated : TileMode.mirror;
-    final tileSize = terrain.size * .8;
-    return Paint()
-      ..shader = ui.ImageShader(
-        texture,
-        tileMode,
-        tileMode,
-        Matrix4.diagonal3Values(
-          tileSize / texture.width,
-          tileSize / texture.height,
-          1,
-        ).storage,
-      )
-      ..filterQuality = FilterQuality.low;
-  }
-
-  static const _blendWidth = .065;
-
-  static List<({Rect edge, Paint mask})> _buildEdgeMasks(double size) {
-    final fade = size * _blendWidth;
-    return [
-      for (final (edge, from, to) in [
-        (
-          Rect.fromLTWH(0, 0, fade, size),
-          Alignment.centerLeft,
-          Alignment.centerRight,
-        ),
-        (
-          Rect.fromLTWH(size - fade, 0, fade, size),
-          Alignment.centerRight,
-          Alignment.centerLeft,
-        ),
-        (
-          Rect.fromLTWH(0, 0, size, fade),
-          Alignment.topCenter,
-          Alignment.bottomCenter,
-        ),
-        (
-          Rect.fromLTWH(0, size - fade, size, fade),
-          Alignment.bottomCenter,
-          Alignment.topCenter,
-        ),
-      ])
-        (
-          edge: edge,
-          mask: Paint()
-            ..blendMode = BlendMode.dstIn
-            ..shader = LinearGradient(
-              begin: from,
-              end: to,
-              colors: const [Color(0x00FFFFFF), Color(0xFFFFFFFF)],
-            ).createShader(edge),
-        ),
-    ];
-  }
-
-  static List<({Rect ridge, Paint light, Paint shadow})> _buildRelief(
-    TribeWorldTerrain terrain,
-  ) => [
-    for (final ridge in terrain.ridges)
-      (
-        ridge: ridge,
-        light: Paint()
-          ..shader = const RadialGradient(
-            center: Alignment(-.28, -.42),
-            colors: [Color(0x25FCDB9B), Color(0x00FCDB9B)],
-          ).createShader(ridge),
-        shadow: Paint()
-          ..shader = const RadialGradient(
-            center: Alignment(.3, .38),
-            colors: [Color(0x47271B33), Color(0x00271B33)],
-          ).createShader(ridge),
-      ),
-  ];
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final backdrop = _backdrop;
-    if (backdrop == null) return;
-    final viewport = Offset.zero & size;
-    final matrix = transform.value;
-    final visible = MatrixUtils.transformRect(
-      Matrix4.inverted(matrix),
-      viewport,
-    );
-    final ground = Rect.fromLTWH(0, 0, terrain.size, terrain.size);
-    final interior = ground.deflate(terrain.size * _blendWidth);
-    final texture = image;
-    final needsBackdrop =
-        texture == null ||
-        !interior.contains(visible.topLeft) ||
-        !interior.contains(visible.bottomRight);
-
-    canvas.save();
-    canvas.clipRect(viewport);
-    canvas.transform(matrix.storage);
-    if (needsBackdrop) {
-      canvas.drawRect(
-        visible.inflate(1 / matrix.getMaxScaleOnAxis()),
-        backdrop,
-      );
-    }
-    if (texture != null && visible.overlaps(ground)) {
-      final visibleGround = ground.intersect(visible);
-      canvas.save();
-      canvas.clipRect(ground);
-      if (needsBackdrop) canvas.saveLayer(visibleGround, Paint());
-      canvas.drawImageRect(
-        texture,
-        Rect.fromLTWH(
-          0,
-          0,
-          texture.width.toDouble(),
-          texture.height.toDouble(),
-        ),
-        ground,
-        Paint()..filterQuality = FilterQuality.medium,
-      );
-      for (final entry in _relief) {
-        canvas.drawOval(entry.ridge, entry.shadow);
-        canvas.drawOval(entry.ridge, entry.light);
-      }
-      if (needsBackdrop) {
-        for (final entry in _edgeMasks) {
-          if (visibleGround.overlaps(entry.edge)) {
-            canvas.drawRect(entry.edge, entry.mask);
-          }
-        }
-        canvas.restore();
-      }
-      canvas.restore();
-    }
-    canvas.restore();
-  }
-
-  @override
-  bool shouldRepaint(_TerrainPainter oldDelegate) =>
-      transform != oldDelegate.transform ||
-      terrain.size != oldDelegate.terrain.size ||
-      image != oldDelegate.image ||
-      steppe != oldDelegate.steppe;
 }
 
 class _MarchOverlay extends StatelessWidget {
