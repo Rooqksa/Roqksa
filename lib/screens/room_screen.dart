@@ -2436,7 +2436,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         if (!speaking || id == null || id < 1 || id > 200 || size <= 0) {
           return styled;
         }
-        final ringSize = size * 1.48;
+        // The atlas cells include transparent space around the visible ring.
+        final ringSize = size * 2.08;
         final reduceMotion = MediaQuery.disableAnimationsOf(context);
         return SizedBox.square(
           dimension: size,
@@ -2453,11 +2454,15 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     maxHeight: ringSize,
                     child: TweenAnimationBuilder<double>(
                       key: ValueKey(id),
-                      tween: Tween(begin: .90, end: 1),
+                      tween: Tween(begin: .95, end: 1),
                       duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
                       curve: Curves.easeOut,
                       builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
-                      child: VoiceWaveArt(id: id, size: ringSize),
+                      child: VoiceWaveArt(
+                        id: id,
+                        size: ringSize,
+                        boostGlow: true,
+                      ),
                     ),
                   ),
                 ),

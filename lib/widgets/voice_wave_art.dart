@@ -5,10 +5,16 @@ import 'package:flutter/material.dart';
 import '../services/voice_wave_catalog.dart';
 
 class VoiceWaveArt extends StatelessWidget {
-  const VoiceWaveArt({super.key, required this.id, required this.size});
+  const VoiceWaveArt({
+    super.key,
+    required this.id,
+    required this.size,
+    this.boostGlow = false,
+  });
 
   final int id;
   final double size;
+  final bool boostGlow;
 
   // Preserve the glowing colors while converting the dark atlas backing to
   // transparency, so the ring inherits the store or room surface behind it.
@@ -17,6 +23,12 @@ class VoiceWaveArt extends StatelessWidget {
     0, 1, 0, 0, 0,
     0, 0, 1, 0, 0,
     .85, .85, .85, 0, -62,
+  ]);
+  static const _brightRing = ColorFilter.matrix([
+    1.24, 0, 0, 0, -6,
+    0, 1.24, 0, 0, -6,
+    0, 0, 1.24, 0, -6,
+    1.10, 1.10, 1.10, 0, -74,
   ]);
 
   @override
@@ -30,7 +42,7 @@ class VoiceWaveArt extends StatelessWidget {
       child: ClipPath(
         clipper: const _WaveRingClipper(),
         child: ColorFiltered(
-          colorFilter: _removeBacking,
+          colorFilter: boostGlow ? _brightRing : _removeBacking,
           child: ClipRect(
             child: OverflowBox(
               alignment: Alignment.topLeft,
