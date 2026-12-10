@@ -6,23 +6,16 @@ import 'package:flutter/widgets.dart';
 const tribeMapMinScale = .32;
 const tribeMapMaxScale = 3.0;
 
-double tribeMapAngle(Matrix4 matrix) =>
-    math.atan2(matrix.entry(1, 0), matrix.entry(0, 0));
-
 Matrix4 tribeMapTransform({
   required Offset worldPoint,
   required Offset screenPoint,
   required double scale,
-  double angle = 0,
-}) {
-  final matrix = Matrix4.diagonal3Values(scale, scale, scale)..rotateZ(angle);
-  final anchor = MatrixUtils.transformPoint(matrix, worldPoint);
-  return matrix..setTranslationRaw(
-    screenPoint.dx - anchor.dx,
-    screenPoint.dy - anchor.dy,
+}) => Matrix4.diagonal3Values(scale, scale, scale)
+  ..setTranslationRaw(
+    screenPoint.dx - worldPoint.dx * scale,
+    screenPoint.dy - worldPoint.dy * scale,
     0,
   );
-}
 
 /// Frames the home marker and nearby cities in the clear part of the map.
 Matrix4 tribeMapOverview({
@@ -81,13 +74,11 @@ class TribeMapViewport extends StatefulWidget {
 class _TribeMapViewportState extends State<TribeMapViewport> {
   Offset _previousFocalPoint = Offset.zero;
   double _previousScale = 1;
-  double _previousRotation = 0;
   int _pointerCount = 0;
 
   void _start(ScaleStartDetails details) {
     _previousFocalPoint = details.localFocalPoint;
     _previousScale = 1;
-    _previousRotation = 0;
     _pointerCount = details.pointerCount;
   }
 
@@ -97,17 +88,14 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
       final controller = widget.transform;
       final matrix = controller.value;
       final scale = matrix.getMaxScaleOnAxis() * details.scale / _previousScale;
-      final rotation = details.rotation - _previousRotation;
       controller.value = tribeMapTransform(
         worldPoint: controller.toScene(_previousFocalPoint),
         screenPoint: details.localFocalPoint,
         scale: scale.clamp(tribeMapMinScale, tribeMapMaxScale),
-        angle: tribeMapAngle(matrix) + (_pointerCount > 1 ? rotation : 0),
       );
     }
     _previousFocalPoint = details.localFocalPoint;
     _previousScale = math.max(details.scale, .001);
-    _previousRotation = details.rotation;
     _pointerCount = details.pointerCount;
   }
 
@@ -116,12 +104,12 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
       final controller = widget.transform;
       final matrix = controller.value;
-      final scale = matrix.getMaxScaleOnAxis() * math.exp(-event.scrollDelta.dy / 200);
+      final scale =
+          matrix.getMaxScaleOnAxis() * math.exp(-event.scrollDelta.dy / 200);
       controller.value = tribeMapTransform(
         worldPoint: controller.toScene(event.localPosition),
         screenPoint: event.localPosition,
         scale: scale.clamp(tribeMapMinScale, tribeMapMaxScale),
-        angle: tribeMapAngle(matrix),
       );
     });
   }
@@ -148,31 +136,6 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
           ),
         ),
       ),
-    ),
-  );
-}
-
-/// Keeps labels and castle art upright while their positions rotate with the map.
-class TribeMapUpright extends StatelessWidget {
-  const TribeMapUpright({
-    super.key,
-    required this.transform,
-    required this.anchor,
-    required this.child,
-  });
-
-  final TransformationController transform;
-  final Offset anchor;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => ValueListenableBuilder<Matrix4>(
-    valueListenable: transform,
-    child: child,
-    builder: (_, matrix, child) => Transform(
-      origin: anchor,
-      transform: Matrix4.rotationZ(-tribeMapAngle(matrix)),
-      child: child,
     ),
   );
 }
