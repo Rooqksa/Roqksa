@@ -17,39 +17,37 @@ Matrix4 tribeMapTransform({
     0,
   );
 
-/// Frames the home marker and nearby cities in the clear part of the map.
+/// Fits every edge of the terrain inside the visible part of the map.
 Matrix4 tribeMapOverview({
   required Size viewport,
-  required Offset home,
-  required Iterable<Offset> neighbors,
+  required double sceneSize,
   double topOverlay = 118,
 }) {
-  var scene = Rect.fromCenter(center: home, width: 1, height: 1);
-  for (final neighbor in neighbors.take(3)) {
-    scene = scene.expandToInclude(
-      Rect.fromCenter(center: neighbor, width: 1, height: 1),
-    );
-  }
-  // Include the artwork above each marker and its label below.
-  scene = Rect.fromLTRB(
-    scene.left - 61,
-    scene.top - 95,
-    scene.right + 61,
-    scene.bottom + 34,
-  );
   final clear = Rect.fromLTRB(
-    math.min(100, viewport.width * .24),
+    math.min(96, viewport.width * .24),
     math.min(topOverlay, viewport.height * .24),
-    viewport.width - math.min(18, viewport.width * .05),
-    viewport.height - math.min(64, viewport.height * .15),
+    viewport.width - math.min(15, viewport.width * .05),
+    viewport.height - math.min(62, viewport.height * .15),
   );
-  final scale = math
-      .min(clear.width / scene.width, clear.height / scene.height)
-      .clamp(tribeMapMinScale, 1.0);
   return tribeMapTransform(
-    worldPoint: scene.center,
+    worldPoint: Offset(sceneSize / 2, sceneSize / 2),
     screenPoint: clear.center,
-    scale: scale,
+    scale: math.min(
+      tribeMapMaxScale,
+      math.min(clear.width, clear.height) / sceneSize,
+    ),
+  );
+}
+
+/// Leave enough terrain on screen to recover from a long drag at any zoom.
+Matrix4 tribeMapKeepVisible(Matrix4 matrix, Size viewport, double sceneSize) {
+  final extent = sceneSize * matrix.getMaxScaleOnAxis();
+  final visibleX = math.min(extent, viewport.width) * .45;
+  final visibleY = math.min(extent, viewport.height) * .45;
+  return matrix..setTranslationRaw(
+    matrix.entry(0, 3).clamp(visibleX - extent, viewport.width - visibleX),
+    matrix.entry(1, 3).clamp(visibleY - extent, viewport.height - visibleY),
+    0,
   );
 }
 
@@ -60,11 +58,15 @@ class TribeMapViewport extends StatefulWidget {
     super.key,
     required this.transform,
     required this.sceneSize,
+    this.minScale = tribeMapMinScale,
+    this.onInteraction,
     required this.child,
   });
 
   final TransformationController transform;
   final double sceneSize;
+  final double minScale;
+  final VoidCallback? onInteraction;
   final Widget child;
 
   @override
@@ -82,57 +84,63 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
     _pointerCount = details.pointerCount;
   }
 
-  void _update(ScaleUpdateDetails details) {
+  void _update(ScaleUpdateDetails details, Size viewport) {
     // Rebase when a finger joins or leaves so the map stays under the touch.
     if (details.pointerCount == _pointerCount && details.scale > 0) {
       final controller = widget.transform;
       final matrix = controller.value;
       final scale = matrix.getMaxScaleOnAxis() * details.scale / _previousScale;
-      controller.value = tribeMapTransform(
+      final next = tribeMapTransform(
         worldPoint: controller.toScene(_previousFocalPoint),
         screenPoint: details.localFocalPoint,
-        scale: scale.clamp(tribeMapMinScale, tribeMapMaxScale),
+        scale: scale.clamp(widget.minScale, tribeMapMaxScale),
       );
+      widget.onInteraction?.call();
+      controller.value = tribeMapKeepVisible(next, viewport, widget.sceneSize);
     }
     _previousFocalPoint = details.localFocalPoint;
     _previousScale = math.max(details.scale, .001);
     _pointerCount = details.pointerCount;
   }
 
-  void _scroll(PointerSignalEvent event) {
+  void _scroll(PointerSignalEvent event, Size viewport) {
     if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
       final controller = widget.transform;
       final matrix = controller.value;
       final scale =
           matrix.getMaxScaleOnAxis() * math.exp(-event.scrollDelta.dy / 200);
-      controller.value = tribeMapTransform(
+      final next = tribeMapTransform(
         worldPoint: controller.toScene(event.localPosition),
         screenPoint: event.localPosition,
-        scale: scale.clamp(tribeMapMinScale, tribeMapMaxScale),
+        scale: scale.clamp(widget.minScale, tribeMapMaxScale),
       );
+      widget.onInteraction?.call();
+      controller.value = tribeMapKeepVisible(next, viewport, widget.sceneSize);
     });
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    onPointerSignal: _scroll,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onScaleStart: _start,
-      onScaleUpdate: _update,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.topLeft,
-          minWidth: widget.sceneSize,
-          maxWidth: widget.sceneSize,
-          minHeight: widget.sceneSize,
-          maxHeight: widget.sceneSize,
-          child: ValueListenableBuilder<Matrix4>(
-            valueListenable: widget.transform,
-            child: widget.child,
-            builder: (_, matrix, child) =>
-                Transform(transform: matrix, child: child),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) => Listener(
+      onPointerSignal: (event) => _scroll(event, bounds.biggest),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onScaleStart: _start,
+        onScaleUpdate: (details) => _update(details, bounds.biggest),
+        child: ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: widget.sceneSize,
+            maxWidth: widget.sceneSize,
+            minHeight: widget.sceneSize,
+            maxHeight: widget.sceneSize,
+            child: ValueListenableBuilder<Matrix4>(
+              valueListenable: widget.transform,
+              child: widget.child,
+              builder: (_, matrix, child) =>
+                  Transform(transform: matrix, child: child),
+            ),
           ),
         ),
       ),

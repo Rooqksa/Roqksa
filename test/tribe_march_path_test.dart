@@ -47,4 +47,18 @@ void main() {
     expect(sites.every(terrain.canPlaceCastle), isTrue);
     expect(terrain.castleSites(50), sites);
   });
+
+  test('nearby castles leave a gap while staying on safe ground', () {
+    const terrain = TribeWorldTerrain(1260);
+    final sites = terrain.castleSites(3);
+    expect(sites.every(terrain.canPlaceCastle), isTrue);
+    for (var index = 0; index < sites.length; index++) {
+      for (final other in sites.take(index)) {
+        expect(
+          (sites[index] - other).distance,
+          greaterThanOrEqualTo(1260 * .14),
+        );
+      }
+    }
+  });
 }

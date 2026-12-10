@@ -131,7 +131,7 @@ class TribeWorldTerrain {
     if (count == 0) return [];
     final center = Offset(size * .49, size * .49);
     for (
-      var divisions = math.max(8, (math.sqrt(count * 2)).ceil());
+      var divisions = math.max(7, (math.sqrt(count * 2)).ceil());
       ;
       divisions += 2
     ) {
@@ -152,6 +152,17 @@ class TribeWorldTerrain {
         final row = a.dy.compareTo(b.dy);
         return row != 0 ? row : a.dx.compareTo(b.dx);
       });
+      if (count <= 8) {
+        final separation = size * .14;
+        final spaced = <Offset>[];
+        for (final site in sites) {
+          if (spaced.every((other) => (other - site).distance >= separation)) {
+            spaced.add(site);
+            if (spaced.length == count) return spaced;
+          }
+        }
+        if (divisions < 13) continue;
+      }
       return sites.take(count).toList(growable: false);
     }
   }

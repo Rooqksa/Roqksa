@@ -73,6 +73,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
 
   Map<String, Offset> _locations = {};
   Size? _viewport;
+  Matrix4? _overview;
+  bool _atOverview = true;
   String? _selectedId;
 
   void _focus(Offset point, {double scale = 1}) {
@@ -85,7 +87,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     );
   }
 
+  void _showWorldOverview() {
+    final overview = _overview;
+    if (overview == null) return;
+    _atOverview = true;
+    _transform.value = overview.clone();
+  }
+
   void _focusHome() {
+    _atOverview = false;
     if (_selectedId != null) setState(() => _selectedId = null);
     _focus(
       _locations[widget.tribeId] ?? Offset(_sceneSize / 2, _sceneSize / 2),
@@ -96,6 +106,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     setState(() => _selectedId = castle.id);
     final target = _locations[castle.id];
     if (focus && target != null) {
+      _atOverview = false;
       _focus(target);
     }
   }
@@ -568,10 +579,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       final viewport = Size(bounds.maxWidth, bounds.maxHeight);
       if (viewport.isEmpty) return const SizedBox.shrink();
       final previousHome = _locations[widget.tribeId];
+      final previousSceneSize = _sceneSize;
       if (_siteCount != castles.length) {
         _siteCount = castles.length;
         _terrain = TribeWorldTerrain(
-          math.max(1260.0, math.sqrt(_siteCount) * 500),
+          math.max(1260.0, math.sqrt(_siteCount) * 550),
         );
         _sites = _terrain.castleSites(_siteCount);
         _paths.clear();
@@ -590,21 +602,22 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
           return distance != 0 ? distance : a.id.compareTo(b.id);
         });
       final topOverlay = MediaQuery.paddingOf(context).top + 118;
-      if (previousViewport != viewport || previousHome != origin) {
+      _overview = tribeMapOverview(
+        viewport: viewport,
+        sceneSize: _sceneSize,
+        topOverlay: topOverlay,
+      );
+      final minimumScale = _overview!.getMaxScaleOnAxis();
+      if (previousViewport != viewport ||
+          previousHome != origin ||
+          previousSceneSize != _sceneSize) {
         _viewport = viewport;
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || _viewport != viewport) {
             return;
           }
-          if (previousViewport == null) {
-            _transform.value = tribeMapOverview(
-              viewport: viewport,
-              home: origin ?? Offset(_sceneSize / 2, _sceneSize / 2),
-              neighbors: nearby
-                  .where((castle) => castle.id != widget.tribeId)
-                  .map((castle) => _locations[castle.id]!),
-              topOverlay: topOverlay,
-            );
+          if (previousViewport == null || _atOverview) {
+            _showWorldOverview();
             return;
           }
           final point = _transform.toScene(
@@ -630,6 +643,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
           TribeMapViewport(
             transform: _transform,
             sceneSize: _sceneSize,
+            minScale: minimumScale,
+            onInteraction: () => _atOverview = false,
             child: SizedBox.square(
               dimension: _sceneSize,
               child: Stack(
@@ -757,6 +772,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
               children: [
                 _mapButton('تكبير', Icons.add, () => _zoom(1.25)),
                 _mapButton('تصغير', Icons.remove, () => _zoom(0.8)),
+                _mapButton(
+                  'الخريطة كاملة',
+                  Icons.fit_screen_outlined,
+                  _showWorldOverview,
+                ),
                 if (nearby.length > 1)
                   _mapButton('قلاع القبائل', Icons.castle_outlined, () {
                     showModalBottomSheet<void>(
@@ -893,11 +913,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     final viewport = _viewport;
     if (viewport == null) return;
     final point = _transform.toScene(viewport.center(Offset.zero));
-    final scale = _transform.value.getMaxScaleOnAxis();
-    _focus(
-      point,
-      scale: (scale * factor).clamp(tribeMapMinScale, tribeMapMaxScale),
-    );
+    final scale = _transform.value.getMaxScaleOnAxis() * factor;
+    if (scale <= (_overview?.getMaxScaleOnAxis() ?? tribeMapMinScale)) {
+      _showWorldOverview();
+      return;
+    }
+    _atOverview = false;
+    _focus(point, scale: math.min(scale, tribeMapMaxScale));
   }
 
   Widget _marker(WorldCastle castle, Offset at) {
