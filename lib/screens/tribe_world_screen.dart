@@ -1016,25 +1016,33 @@ class _WorldTerrain extends StatefulWidget {
 }
 
 class _WorldTerrainState extends State<_WorldTerrain> {
-  static const _asset = AssetImage('assets/tribes/world-terrain.webp');
+  static const _map = AssetImage('assets/tribes/world-terrain.webp');
+  static const _steppe = AssetImage('assets/tribes/world-steppe.webp');
 
-  ImageStream? _stream;
-  ImageInfo? _image;
-  late final ImageStreamListener _listener = ImageStreamListener(_onImage);
+  final _streams = <AssetImage, ImageStream>{};
+  final _images = <AssetImage, ImageInfo>{};
+  late final _listeners = {
+    for (final asset in [_map, _steppe])
+      asset: ImageStreamListener((image, _) => _onImage(asset, image)),
+  };
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final stream = _asset.resolve(createLocalImageConfiguration(context));
-    if (_stream?.key == stream.key) return;
-    _stream?.removeListener(_listener);
-    _stream = stream..addListener(_listener);
+    final configuration = createLocalImageConfiguration(context);
+    for (final entry in _listeners.entries) {
+      final stream = entry.key.resolve(configuration);
+      final previous = _streams[entry.key];
+      if (previous?.key == stream.key) continue;
+      previous?.removeListener(entry.value);
+      _streams[entry.key] = stream..addListener(entry.value);
+    }
   }
 
-  void _onImage(ImageInfo image, bool synchronousCall) {
+  void _onImage(AssetImage asset, ImageInfo image) {
     setState(() {
-      final previous = _image;
-      _image = image;
+      final previous = _images[asset];
+      _images[asset] = image;
       if (previous != null) {
         WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
       }
@@ -1043,8 +1051,10 @@ class _WorldTerrainState extends State<_WorldTerrain> {
 
   @override
   void dispose() {
-    _stream?.removeListener(_listener);
-    _image?.dispose();
+    for (final entry in _listeners.entries) {
+      _streams[entry.key]?.removeListener(entry.value);
+      _images[entry.key]?.dispose();
+    }
     super.dispose();
   }
 
@@ -1056,7 +1066,8 @@ class _WorldTerrainState extends State<_WorldTerrain> {
         painter: _TerrainPainter(
           widget.transform,
           widget.terrain,
-          _image?.image,
+          _images[_map]?.image,
+          _images[_steppe]?.image,
         ),
       ),
     ),
@@ -1064,14 +1075,78 @@ class _WorldTerrainState extends State<_WorldTerrain> {
 }
 
 class _TerrainPainter extends CustomPainter {
-  _TerrainPainter(this.transform, this.terrain, this.image)
+  _TerrainPainter(this.transform, this.terrain, this.image, this.steppe)
     : _relief = _buildRelief(terrain),
+      _edgeMasks = _buildEdgeMasks(terrain.size),
       super(repaint: transform);
 
   final TransformationController transform;
   final TribeWorldTerrain terrain;
   final ui.Image? image;
+  final ui.Image? steppe;
   final List<({Rect ridge, Paint light, Paint shadow})> _relief;
+  final List<({Rect edge, Paint mask})> _edgeMasks;
+  late final Paint? _backdrop = _buildBackdrop();
+
+  Paint? _buildBackdrop() {
+    final texture = steppe ?? image;
+    if (texture == null) return null;
+    // Only the unmarked steppe texture is mirrored to join repeating edges.
+    final tileMode = steppe == null ? TileMode.repeated : TileMode.mirror;
+    final tileSize = terrain.size * .8;
+    return Paint()
+      ..shader = ui.ImageShader(
+        texture,
+        tileMode,
+        tileMode,
+        Matrix4.diagonal3Values(
+          tileSize / texture.width,
+          tileSize / texture.height,
+          1,
+        ).storage,
+      )
+      ..filterQuality = FilterQuality.low;
+  }
+
+  static const _blendWidth = .065;
+
+  static List<({Rect edge, Paint mask})> _buildEdgeMasks(double size) {
+    final fade = size * _blendWidth;
+    return [
+      for (final (edge, from, to) in [
+        (
+          Rect.fromLTWH(0, 0, fade, size),
+          Alignment.centerLeft,
+          Alignment.centerRight,
+        ),
+        (
+          Rect.fromLTWH(size - fade, 0, fade, size),
+          Alignment.centerRight,
+          Alignment.centerLeft,
+        ),
+        (
+          Rect.fromLTWH(0, 0, size, fade),
+          Alignment.topCenter,
+          Alignment.bottomCenter,
+        ),
+        (
+          Rect.fromLTWH(0, size - fade, size, fade),
+          Alignment.bottomCenter,
+          Alignment.topCenter,
+        ),
+      ])
+        (
+          edge: edge,
+          mask: Paint()
+            ..blendMode = BlendMode.dstIn
+            ..shader = LinearGradient(
+              begin: from,
+              end: to,
+              colors: const [Color(0x00FFFFFF), Color(0xFFFFFFFF)],
+            ).createShader(edge),
+        ),
+    ];
+  }
 
   static List<({Rect ridge, Paint light, Paint shadow})> _buildRelief(
     TribeWorldTerrain terrain,
@@ -1094,22 +1169,60 @@ class _TerrainPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final texture = image;
-    if (texture == null) return;
-    canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    canvas.transform(transform.value.storage);
-    final ground = Rect.fromLTWH(0, 0, terrain.size, terrain.size);
-    canvas.clipRect(ground);
-    canvas.drawImageRect(
-      texture,
-      Rect.fromLTWH(0, 0, texture.width.toDouble(), texture.height.toDouble()),
-      ground,
-      Paint()..filterQuality = FilterQuality.medium,
+    final backdrop = _backdrop;
+    if (backdrop == null) return;
+    final viewport = Offset.zero & size;
+    final matrix = transform.value;
+    final visible = MatrixUtils.transformRect(
+      Matrix4.inverted(matrix),
+      viewport,
     );
-    for (final entry in _relief) {
-      canvas.drawOval(entry.ridge, entry.shadow);
-      canvas.drawOval(entry.ridge, entry.light);
+    final ground = Rect.fromLTWH(0, 0, terrain.size, terrain.size);
+    final interior = ground.deflate(terrain.size * _blendWidth);
+    final texture = image;
+    final needsBackdrop =
+        texture == null ||
+        !interior.contains(visible.topLeft) ||
+        !interior.contains(visible.bottomRight);
+
+    canvas.save();
+    canvas.clipRect(viewport);
+    canvas.transform(matrix.storage);
+    if (needsBackdrop) {
+      canvas.drawRect(
+        visible.inflate(1 / matrix.getMaxScaleOnAxis()),
+        backdrop,
+      );
+    }
+    if (texture != null && visible.overlaps(ground)) {
+      final visibleGround = ground.intersect(visible);
+      canvas.save();
+      canvas.clipRect(ground);
+      if (needsBackdrop) canvas.saveLayer(visibleGround, Paint());
+      canvas.drawImageRect(
+        texture,
+        Rect.fromLTWH(
+          0,
+          0,
+          texture.width.toDouble(),
+          texture.height.toDouble(),
+        ),
+        ground,
+        Paint()..filterQuality = FilterQuality.medium,
+      );
+      for (final entry in _relief) {
+        canvas.drawOval(entry.ridge, entry.shadow);
+        canvas.drawOval(entry.ridge, entry.light);
+      }
+      if (needsBackdrop) {
+        for (final entry in _edgeMasks) {
+          if (visibleGround.overlaps(entry.edge)) {
+            canvas.drawRect(entry.edge, entry.mask);
+          }
+        }
+        canvas.restore();
+      }
+      canvas.restore();
     }
     canvas.restore();
   }
@@ -1118,7 +1231,8 @@ class _TerrainPainter extends CustomPainter {
   bool shouldRepaint(_TerrainPainter oldDelegate) =>
       transform != oldDelegate.transform ||
       terrain.size != oldDelegate.terrain.size ||
-      image != oldDelegate.image;
+      image != oldDelegate.image ||
+      steppe != oldDelegate.steppe;
 }
 
 class _MarchOverlay extends StatelessWidget {

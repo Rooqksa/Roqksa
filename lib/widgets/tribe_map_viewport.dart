@@ -39,20 +39,8 @@ Matrix4 tribeMapOverview({
   );
 }
 
-/// Leave enough terrain on screen to recover from a long drag at any zoom.
-Matrix4 tribeMapKeepVisible(Matrix4 matrix, Size viewport, double sceneSize) {
-  final extent = sceneSize * matrix.getMaxScaleOnAxis();
-  final visibleX = math.min(extent, viewport.width) * .45;
-  final visibleY = math.min(extent, viewport.height) * .45;
-  return matrix..setTranslationRaw(
-    matrix.entry(0, 3).clamp(visibleX - extent, viewport.width - visibleX),
-    matrix.entry(1, 3).clamp(visibleY - extent, viewport.height - visibleY),
-    0,
-  );
-}
-
-/// The viewport and terrain share one world-to-screen matrix. Only the
-/// transformed scene participates in map gestures, leaving the HUD fixed.
+/// The viewport and terrain share one world-to-screen matrix. Map gestures
+/// cover the viewport while the surrounding controls stay fixed.
 class TribeMapViewport extends StatefulWidget {
   const TribeMapViewport({
     super.key,
@@ -84,7 +72,7 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
     _pointerCount = details.pointerCount;
   }
 
-  void _update(ScaleUpdateDetails details, Size viewport) {
+  void _update(ScaleUpdateDetails details) {
     // Rebase when a finger joins or leaves so the map stays under the touch.
     if (details.pointerCount == _pointerCount && details.scale > 0) {
       final controller = widget.transform;
@@ -96,14 +84,14 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
         scale: scale.clamp(widget.minScale, tribeMapMaxScale),
       );
       widget.onInteraction?.call();
-      controller.value = tribeMapKeepVisible(next, viewport, widget.sceneSize);
+      controller.value = next;
     }
     _previousFocalPoint = details.localFocalPoint;
     _previousScale = math.max(details.scale, .001);
     _pointerCount = details.pointerCount;
   }
 
-  void _scroll(PointerSignalEvent event, Size viewport) {
+  void _scroll(PointerSignalEvent event) {
     if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
       final controller = widget.transform;
@@ -116,31 +104,29 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
         scale: scale.clamp(widget.minScale, tribeMapMaxScale),
       );
       widget.onInteraction?.call();
-      controller.value = tribeMapKeepVisible(next, viewport, widget.sceneSize);
+      controller.value = next;
     });
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, bounds) => Listener(
-      onPointerSignal: (event) => _scroll(event, bounds.biggest),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onScaleStart: _start,
-        onScaleUpdate: (details) => _update(details, bounds.biggest),
-        child: ClipRect(
-          child: OverflowBox(
-            alignment: Alignment.topLeft,
-            minWidth: widget.sceneSize,
-            maxWidth: widget.sceneSize,
-            minHeight: widget.sceneSize,
-            maxHeight: widget.sceneSize,
-            child: ValueListenableBuilder<Matrix4>(
-              valueListenable: widget.transform,
-              child: widget.child,
-              builder: (_, matrix, child) =>
-                  Transform(transform: matrix, child: child),
-            ),
+  Widget build(BuildContext context) => Listener(
+    onPointerSignal: _scroll,
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onScaleStart: _start,
+      onScaleUpdate: _update,
+      child: ClipRect(
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: widget.sceneSize,
+          maxWidth: widget.sceneSize,
+          minHeight: widget.sceneSize,
+          maxHeight: widget.sceneSize,
+          child: ValueListenableBuilder<Matrix4>(
+            valueListenable: widget.transform,
+            child: widget.child,
+            builder: (_, matrix, child) =>
+                Transform(transform: matrix, child: child),
           ),
         ),
       ),
