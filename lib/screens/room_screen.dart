@@ -2437,7 +2437,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           return styled;
         }
         // The atlas cells include transparent space around the visible ring.
-        final ringSize = size * 2.08;
+        final ringSize = size * 2.34;
         final reduceMotion = MediaQuery.disableAnimationsOf(context);
         return SizedBox.square(
           dimension: size,
@@ -2457,7 +2457,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       tween: Tween(begin: .95, end: 1),
                       duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
                       curve: Curves.easeOut,
-                      builder: (context, scale, child) => Transform.scale(scale: scale, child: child),
+                      builder: (context, scale, child) => Transform.scale(
+                        scaleX: scale,
+                        scaleY: scale * 1.12,
+                        child: child,
+                      ),
                       child: VoiceWaveArt(
                         id: id,
                         size: ringSize,
