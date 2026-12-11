@@ -56,7 +56,7 @@ class PalaceOccupation {
 class PalaceService {
   const PalaceService();
 
-  static const artwork = 'assets/tribes/world-grand-palace-map.webp';
+  static const artwork = 'assets/tribes/world-grand-palace-lake.webp';
 
   Stream<PalaceSettings> settings() => FirebaseFirestore.instance
       .doc('appConfig/palace')
