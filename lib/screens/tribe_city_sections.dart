@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/castle_store_pack.dart';
+import 'castle_skins_screen.dart';
 
 enum CitySection {
   market('المتجر', Icons.storefront_outlined),
@@ -182,6 +183,19 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
   Widget _market(TribeCity city) => ListView(
     padding: const EdgeInsets.all(16),
     children: [
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.auto_awesome_outlined),
+          title: const Text('زينات القلاع'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(
+              builder: (_) =>
+                  const CastleSkinsScreen(mode: CastleSkinsMode.store),
+            ),
+          ),
+        ),
+      ),
       const CastleStorePack(),
       const SizedBox(height: 12),
       Text(

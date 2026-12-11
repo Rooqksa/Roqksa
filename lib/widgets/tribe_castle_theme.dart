@@ -93,11 +93,13 @@ class TribeCastleBanner extends StatelessWidget {
     required this.design,
     required this.title,
     this.subtitle,
+    this.artwork,
   });
 
   final TribeCastleTheme design;
   final String title;
   final String? subtitle;
+  final String? artwork;
 
   @override
   Widget build(BuildContext context) {
@@ -117,11 +119,12 @@ class TribeCastleBanner extends StatelessWidget {
           children: [
             Positioned.fill(
               child: Image.asset(
-                design.art,
-                alignment: design == TribeCastleTheme.mountain
+                artwork ?? design.art,
+                alignment:
+                    artwork == null && design == TribeCastleTheme.mountain
                     ? Alignment.centerLeft
                     : Alignment.center,
-                fit: BoxFit.cover,
+                fit: artwork == null ? BoxFit.cover : BoxFit.contain,
                 excludeFromSemantics: true,
               ),
             ),

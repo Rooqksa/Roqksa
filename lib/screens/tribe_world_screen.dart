@@ -6,6 +6,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../services/alliance_challenge_service.dart';
+import '../services/castle_skin_service.dart';
 import '../services/tribe_city_service.dart';
 import '../services/tribe_market_service.dart';
 import '../services/tribe_world_service.dart';
@@ -17,6 +18,7 @@ import '../widgets/tribe_march_path.dart';
 import '../widgets/tribe_world_terrain.dart';
 import '../widgets/tribe_world_terrain_layer.dart';
 import 'alliance_challenge_screen.dart';
+import 'castle_skins_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_screen.dart';
 import 'tribe_market_screen.dart';
@@ -488,7 +490,22 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                   icon: const Icon(Icons.close, color: Color(0xFFFFE9B3)),
                 ),
               ),
-              if (!home)
+              if (home)
+                OutlinedButton.icon(
+                  onPressed: () => Navigator.push<void>(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => CastleSkinsScreen(
+                        mode: CastleSkinsMode.inventory,
+                        tribeId: castle.id,
+                        canEquip: widget.canCommand,
+                      ),
+                    ),
+                  ),
+                  icon: const Icon(Icons.auto_awesome_outlined),
+                  label: const Text('زينة'),
+                )
+              else
                 Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 8,
@@ -670,6 +687,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       };
       final previousViewport = _viewport;
       final origin = _locations[widget.tribeId];
+      final home = castles
+          .where((castle) => castle.id == widget.tribeId)
+          .firstOrNull;
       final nearby = [...castles]
         ..sort((a, b) {
           final center = origin ?? Offset.zero;
@@ -935,7 +955,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                   tooltip: 'العودة لقلعتي',
                   onPressed: _focusHome,
                   icon: Image.asset(
-                    'assets/tribes/world-castle-${widget.castle}.webp',
+                    CastleSkin.mapArtwork(
+                      widget.castle,
+                      home?.hallLevel,
+                      home?.equippedSkin,
+                    ),
                     width: 30,
                     height: 30,
                     fit: BoxFit.contain,
@@ -1187,6 +1211,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     final active = castle.id == _selectedId;
     final accent = home ? const Color(0xFF88E5BC) : const Color(0xFFFFD98D);
     final level = math.max(1, castle.hallLevel ?? 1);
+    final skin = CastleSkin.resolve(castle.style, level, castle.equippedSkin);
     final marker = Semantics(
       button: true,
       selected: active,
@@ -1220,7 +1245,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                         color: accent.withOpacity(.22),
                       ),
                     ),
-                  if (level >= 3)
+                  if (skin == null && level >= 3)
                     for (final side in level >= 6 ? [-1.0, 1.0] : [1.0])
                       Align(
                         alignment: Alignment(side, .84),
@@ -1231,7 +1256,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                           excludeFromSemantics: true,
                         ),
                       ),
-                  if (level >= 10)
+                  if (skin == null && level >= 10)
                     Positioned(
                       bottom: 7,
                       left: 12,
@@ -1239,7 +1264,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                       child: Divider(color: accent, thickness: 2),
                     ),
                   Image.asset(
-                    'assets/tribes/world-castle-${castle.style}.webp',
+                    skin == null
+                        ? 'assets/tribes/world-castle-${castle.style}.webp'
+                        : CastleSkin.sprite(skin),
                     width: footprint - 10,
                     height: footprint - 12,
                     fit: BoxFit.contain,
