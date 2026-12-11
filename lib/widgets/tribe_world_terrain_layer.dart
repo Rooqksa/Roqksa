@@ -9,7 +9,7 @@ class TribeWorldTerrainLayer extends StatefulWidget {
     required this.sceneSize,
   });
 
-  static const asset = AssetImage('assets/tribes/world-terrain.webp');
+  static const asset = AssetImage('assets/tribes/world-terrain-natural.webp');
 
   final TransformationController transform;
   final double sceneSize;
