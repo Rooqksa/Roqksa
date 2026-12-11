@@ -99,14 +99,65 @@ class TribeWorldTerrainPainter extends CustomPainter {
       Matrix4.inverted(matrix),
       viewport,
     );
-    final terrain = Rect.fromLTRB(visible.left, 0, visible.right, sceneSize);
+    final width = sceneSize * .085;
+    final firstRow = (visible.top / sceneSize).floor();
+    final lastRow = (visible.bottom / sceneSize).floor();
+
+    canvas.save();
+    canvas.clipRect(viewport);
+    canvas.transform(matrix.storage);
+    for (var row = firstRow; row <= lastRow; row++) {
+      _paintTerrainStrip(canvas, visible, row * sceneSize, 0, sceneSize);
+    }
+
+    final firstSeam = ((visible.top - width) / sceneSize).ceil();
+    final lastSeam = ((visible.bottom + width) / sceneSize).floor();
+    for (var seam = firstSeam; seam <= lastSeam; seam++) {
+      final top = seam * sceneSize - width;
+      final band = Rect.fromLTRB(
+        visible.left,
+        top,
+        visible.right,
+        top + width * 2,
+      );
+      _paintTerrainStrip(
+        canvas,
+        visible,
+        top,
+        sceneSize - width,
+        width,
+        stretch: 2,
+      );
+      canvas.saveLayer(band.intersect(visible), Paint());
+      _paintTerrainStrip(canvas, visible, top, 0, width, stretch: 2);
+      _fadeEdge(canvas, band, Alignment.topCenter, Alignment.bottomCenter);
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+
+  void _paintTerrainStrip(
+    Canvas canvas,
+    Rect visible,
+    double top,
+    double sourceTop,
+    double height, {
+    double stretch = 1,
+  }) {
+    final terrain = Rect.fromLTRB(
+      visible.left,
+      sourceTop,
+      visible.right,
+      sourceTop + height,
+    );
     final width = sceneSize * .085;
     final firstSeam = ((visible.left - width) / sceneSize).ceil();
     final lastSeam = ((visible.right + width) / sceneSize).floor();
 
     canvas.save();
-    canvas.clipRect(viewport);
-    canvas.transform(matrix.storage);
+    canvas.translate(0, top);
+    canvas.scale(1, stretch);
+    canvas.translate(0, -sourceTop);
     canvas.clipRect(terrain);
     canvas.drawRect(terrain, _terrain);
     for (var seam = firstSeam; seam <= lastSeam; seam++) {
@@ -131,15 +182,21 @@ class TribeWorldTerrainPainter extends CustomPainter {
     canvas.drawImageRect(image, east, band, _imagePaint);
     canvas.saveLayer(band, Paint());
     canvas.drawImageRect(image, west, band, _imagePaint);
+    _fadeEdge(canvas, band, Alignment.centerLeft, Alignment.centerRight);
+    canvas.restore();
+  }
+
+  void _fadeEdge(Canvas canvas, Rect band, Alignment start, Alignment end) {
     canvas.drawRect(
       band,
       Paint()
         ..blendMode = BlendMode.dstIn
-        ..shader = const LinearGradient(
-          colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF)],
+        ..shader = LinearGradient(
+          begin: start,
+          end: end,
+          colors: const [Color(0x00FFFFFF), Color(0xFFFFFFFF)],
         ).createShader(band),
     );
-    canvas.restore();
   }
 
   @override
