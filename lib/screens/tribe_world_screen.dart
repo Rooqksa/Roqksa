@@ -10,6 +10,7 @@ import '../services/tribe_city_service.dart';
 import '../services/tribe_market_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
+import '../widgets/tribe_market_map_marker.dart';
 import '../widgets/tribe_march_formation.dart';
 import '../widgets/tribe_march_path.dart';
 import '../widgets/tribe_world_terrain.dart';
@@ -1020,7 +1021,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       Offset(0, 67),
       Offset(0, -95),
     ];
-    final point = offsets
+    final groundPoint = offsets
         .map((offset) => castlePoint + offset)
         .where(
           (point) =>
@@ -1028,48 +1029,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
               _locations.values.every((site) => (site - point).distance > 54),
         )
         .firstOrNull;
-    if (point == null) return const SizedBox.shrink();
-    return Positioned(
-      left: point.dx - 32,
-      top: point.dy - 45,
-      width: 64,
-      child: ValueListenableBuilder<DateTime>(
-        valueListenable: _clock,
-        builder: (_, now, sign) =>
-            market.activeAt(now) ? sign! : const SizedBox.shrink(),
-        child: Semantics(
-          button: true,
-          label: 'سوق ${castle.name}',
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => _openMarket(castle),
-            child: Column(
-              children: [
-                Image.asset(
-                  TribeMarketService.artwork,
-                  height: 44,
-                  excludeFromSemantics: true,
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 2,
-                  ),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF922E3C),
-                    border: Border.all(color: const Color(0xFF88C9FF)),
-                    borderRadius: BorderRadius.circular(5),
-                  ),
-                  child: const Text(
-                    'سوق',
-                    style: TextStyle(color: Colors.white, fontSize: 11),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+    return TribeMarketMapMarker(
+      castlePoint: castlePoint,
+      groundPoint: groundPoint,
+      castleName: castle.name,
+      market: market,
+      clock: _clock,
+      onOpen: () => _openMarket(castle),
     );
   }
 
