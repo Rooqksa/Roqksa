@@ -119,7 +119,11 @@ class TribeWorldTerrain {
     ].every((p) => canMarch(p) && !isWater(p) && elevation(p) <= .22);
   }
 
-  List<Offset> marketPlots(int count, Iterable<Offset> castles) {
+  List<Offset> marketPlots(
+    int count,
+    Iterable<Offset> castles, {
+    Rect? reserved,
+  }) {
     if (count <= 0) return const [];
     final random = math.Random(418);
     final candidates = [
@@ -132,7 +136,8 @@ class TribeWorldTerrain {
     ]..shuffle(random);
     final sites = <Offset>[];
     for (final point in candidates) {
-      if (canPlaceCastle(point) &&
+      if (!(reserved?.contains(point) ?? false) &&
+          canPlaceCastle(point) &&
           castles.every((castle) => (castle - point).distance > 155) &&
           sites.every((site) => (site - point).distance > 100)) {
         sites.add(point);
@@ -142,7 +147,7 @@ class TribeWorldTerrain {
     return sites;
   }
 
-  List<Offset> castleSites(int count) {
+  List<Offset> castleSites(int count, {Rect? reserved}) {
     if (count == 0) return [];
     final center = Offset(size * .49, size * .49);
     for (
@@ -150,14 +155,21 @@ class TribeWorldTerrain {
       ;
       divisions += 2
     ) {
-      final sites = [
-        for (var y = 1; y < divisions; y++)
-          for (var x = 1; x < divisions; x++)
-            Offset(
-              size * (.06 + x / divisions * .75),
-              size * (.08 + y / divisions * .80),
-            ),
-      ].where(canPlaceCastle).toList();
+      final sites =
+          [
+                for (var y = 1; y < divisions; y++)
+                  for (var x = 1; x < divisions; x++)
+                    Offset(
+                      size * (.06 + x / divisions * .75),
+                      size * (.08 + y / divisions * .80),
+                    ),
+              ]
+              .where(
+                (point) =>
+                    !(reserved?.contains(point) ?? false) &&
+                    canPlaceCastle(point),
+              )
+              .toList();
       if (sites.length < count) continue;
       sites.sort((a, b) {
         final distance = (a - center).distanceSquared.compareTo(

@@ -10,6 +10,7 @@ import '../services/tribe_city_service.dart';
 import '../services/tribe_market_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
+import '../widgets/palace_world_marker.dart';
 import '../widgets/tribe_market_map_marker.dart';
 import '../widgets/tribe_march_formation.dart';
 import '../widgets/tribe_march_path.dart';
@@ -60,6 +61,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   List<Offset> _sites = const [];
   final _paths = <(Offset, Offset), TribeMarchPath?>{};
   double get _sceneSize => _terrain.size;
+
+  Rect get _palaceArea {
+    final width = math.min(750.0, _sceneSize * .45);
+    return Rect.fromCenter(
+      center: Offset(_sceneSize / 2, _sceneSize / 2),
+      width: width,
+      height: width * .75,
+    );
+  }
 
   TribeMarchPath? _route(String origin, String target) {
     final from = _locations[origin];
@@ -649,7 +659,10 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
         _terrain = TribeWorldTerrain(
           math.max(1260.0, math.sqrt(_siteCount) * 550),
         );
-        _sites = _terrain.castleSites(_siteCount);
+        _sites = _terrain.castleSites(
+          _siteCount,
+          reserved: _palaceArea.inflate(102),
+        );
         _paths.clear();
       }
       _locations = {
@@ -668,6 +681,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       final marketPlots = _terrain.marketPlots(
         marketCapacity,
         _locations.values,
+        reserved: _palaceArea.inflate(46),
       );
       if (previousViewport != viewport ||
           previousHome != origin ||
@@ -709,6 +723,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
               dimension: _sceneSize,
               child: Stack(
                 children: [
+                  Positioned.fromRect(
+                    rect: _palaceArea,
+                    child: PalaceWorldMarker(
+                      canCommand: widget.canCommand,
+                      clock: _clock,
+                    ),
+                  ),
                   if (marketPlots.isNotEmpty)
                     Positioned.fill(
                       child: ValueListenableBuilder<DateTime>(
@@ -1141,6 +1162,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
         .map((offset) => castlePoint + offset)
         .where(
           (point) =>
+              !_palaceArea.inflate(35).contains(point) &&
               _terrain.canPlaceCastle(point) &&
               _locations.values.every((site) => (site - point).distance > 54),
         )

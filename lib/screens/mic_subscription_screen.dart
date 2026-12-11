@@ -18,6 +18,7 @@ import 'coin_store_screen.dart';
 import 'coin_gifts_screen.dart';
 import 'coin_top_up_screen.dart';
 import 'tribe_market_screen.dart';
+import 'palace_screen.dart';
 import 'vip_avatar_frames_admin_screen.dart';
 import 'vip_screen.dart';
 import 'voice_wave_catalog_admin_screen.dart';
@@ -358,6 +359,20 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const TribeMarketAdminScreen()),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.castle_outlined),
+            title: const Text('تحكم في القصر'),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const PalaceAdminScreen(gifts: false)),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.card_giftcard),
+            title: const Text('هدايا القصر'),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const PalaceAdminScreen(gifts: true)),
             ),
           ),
           ListTile(

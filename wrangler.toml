@@ -7,6 +7,9 @@ keep_vars = true
 [secrets]
 required = ["AGORA_APP_CERTIFICATE"]
 
+[triggers]
+crons = ["* * * * *"]
+
 [previews]
 
 

@@ -1,3 +1,4 @@
+import { handlePalace, palaceSiteDue, palaceSites, settlePalaceSite } from './palace.js';
 import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
 import { handleCoinGift } from './coin-gifts.js';
 import { activateProfilePhotoSubscription } from './profile-photo-subscription.js';
@@ -537,6 +538,13 @@ async function tribeStore(env, transactional = false) {
       if (!response.ok) throw httpError('تعذر تحميل القبيلة.', 503);
       return response.json();
     },
+    increment(path, gains) {
+      return {transform: {
+        document: prefix + '/' + path,
+        fieldTransforms: Object.entries(gains).map(([fieldPath, value]) =>
+          ({fieldPath, increment: {integerValue: String(value)}})),
+      }};
+    },
     async countActiveTribeMarkets(now, limit) {
       const response = await fetch(root + ':runQuery', {
         method: 'POST', headers,
@@ -623,7 +631,29 @@ async function tribeStore(env, transactional = false) {
     },
   };
 }
-export default { async fetch(request,env) {
+export default {
+  async scheduled(_event, env, context) {
+    context.waitUntil((async () => {
+      const lookup = await tribeStore(env);
+      const state = await lookup.read('appConfig/palace');
+      if (state?.fields?.enabled?.booleanValue !== true) return;
+      const epoch = state.fields.epoch?.stringValue;
+      const now = Date.now();
+      const results = await Promise.allSettled(palaceSites.map(async site => {
+        if (!palaceSiteDue(await lookup.read('palaceObjectives/' + site), epoch, now)) return;
+        const store = await tribeStore(env, true);
+        try {
+          await settlePalaceSite(site, store, now);
+        } finally {
+          await store.rollback().catch(() => {});
+        }
+      }));
+      for (const result of results) {
+        if (result.status === 'rejected') console.error('Palace settlement:', result.reason?.message);
+      }
+    })());
+  },
+  async fetch(request,env) {
   const origin=request.headers.get("Origin")||"*";
   if(request.method==="OPTIONS") return new Response(null,{status:204,headers:{
     "access-control-allow-origin":origin,"access-control-allow-methods":"POST, OPTIONS",
@@ -634,6 +664,8 @@ export default { async fetch(request,env) {
     return reply({allianceChallenges:true},200,origin);
   if (request.method === "GET" && new URL(request.url).pathname === "/tribe-markets/capabilities")
     return reply({resourceMarkets: true, defaultMarketLimit, marketRentalDays}, 200, origin);
+  if (request.method === 'GET' && new URL(request.url).pathname === '/palace/capabilities')
+    return reply({palaceCapture: true, palaceDays: 3, towerDays: 1}, 200, origin);
   if(request.method!=="POST") return reply({error:"استخدم POST فقط."},405,origin);
   try {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
@@ -702,6 +734,17 @@ export default { async fetch(request,env) {
         result.channel, uid, role, ttl, ttl);
       return reply({appId: env.AGORA_APP_ID, channelName: result.channel, role: result.role,
         token, uid, expiresIn: ttl}, 200, origin);
+    }
+    if (path.startsWith('/palace/')) {
+      const action = path.slice('/palace/'.length);
+      const isOwner = user.roqksaOwner === true &&
+        (!env.ROQKSA_OWNER_UID || user.sub === env.ROQKSA_OWNER_UID);
+      const store = await tribeStore(env, action !== 'status');
+      try {
+        return reply(await handlePalace(action, user.sub, body, store, isOwner), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
     }
     if (path.startsWith('/tribe-markets/')) {
       const action = path.slice('/tribe-markets/'.length);

@@ -2184,6 +2184,14 @@ service cloud.firestore {
       return scoutMayRead(target, origin);
     }
 
+    match /appConfig/palace {
+      allow read: if signedIn();
+    }
+
+    match /palaceObjectives/{id} {
+      allow read: if signedIn();
+    }
+
     match /appConfig/tribeMarkets {
       allow read: if signedIn();
     }
