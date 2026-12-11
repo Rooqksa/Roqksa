@@ -21,29 +21,36 @@ void main() {
     expect(controller.value.getMaxScaleOnAxis(), closeTo(.5, .0001));
   });
 
-  test('the map gives each axis room to move at minimum zoom', () {
-    const viewport = Size(390, 768);
-    const sceneSize = 4200.0;
-    final matrix = tribeMapCamera(
-      viewport: viewport,
-      sceneSize: sceneSize,
-      worldPoint: const Offset(2100, 2100),
-      screenPoint: viewport.center(Offset.zero),
-      scale: 0,
-    );
-    final topLeft = MatrixUtils.transformPoint(matrix, Offset.zero);
-    final bottomRight = MatrixUtils.transformPoint(
-      matrix,
-      const Offset(sceneSize, sceneSize),
-    );
-    expect(matrix.getMaxScaleOnAxis(), closeTo(2.2 * 768 / sceneSize, .0001));
-    expect(topLeft.dx, lessThanOrEqualTo(0));
-    expect(topLeft.dy, lessThan(-viewport.height / 2));
-    expect(bottomRight.dx, greaterThanOrEqualTo(viewport.width));
-    expect(bottomRight.dy, greaterThan(1.5 * viewport.height));
-  });
+  test(
+    'the map opens farther out and can zoom out below its opening scale',
+    () {
+      const viewport = Size(390, 768);
+      const sceneSize = 4200.0;
+      final matrix = tribeMapCamera(
+        viewport: viewport,
+        sceneSize: sceneSize,
+        worldPoint: const Offset(2100, 2100),
+        screenPoint: viewport.center(Offset.zero),
+        scale: 0,
+      );
+      final topLeft = MatrixUtils.transformPoint(matrix, Offset.zero);
+      final bottomRight = MatrixUtils.transformPoint(
+        matrix,
+        const Offset(sceneSize, sceneSize),
+      );
+      expect(matrix.getMaxScaleOnAxis(), closeTo(768 / sceneSize, .0001));
+      expect(
+        tribeMapExplorationScale(viewport, sceneSize),
+        closeTo(1.12 * 768 / sceneSize, .0001),
+      );
+      expect(topLeft.dx, lessThanOrEqualTo(0));
+      expect(topLeft.dy, closeTo(0, .0001));
+      expect(bottomRight.dx, greaterThanOrEqualTo(viewport.width));
+      expect(bottomRight.dy, closeTo(viewport.height, .0001));
+    },
+  );
 
-  testWidgets('portrait swipes travel more than a screen at opening zoom', (
+  testWidgets('portrait swipes travel sideways at opening zoom', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 650));
@@ -71,12 +78,7 @@ void main() {
       ),
     );
 
-    for (final direction in const [
-      Offset(1, 0),
-      Offset(-1, 0),
-      Offset(0, 1),
-      Offset(0, -1),
-    ]) {
+    for (final direction in const [Offset(1, 0), Offset(-1, 0)]) {
       controller.value = opening.clone();
       await tester.pump();
       for (var swipe = 0; swipe < 4; swipe++) {
@@ -93,6 +95,41 @@ void main() {
       );
     }
   });
+
+  test(
+    'the world spans 3000000 units and permits a twenty-minute traverse',
+    () {
+      const viewport = Size(390, 650);
+      const sceneSize = 1260.0;
+      final center = viewport.center(Offset.zero);
+      TransformationController camera(double x) => TransformationController(
+        tribeMapCamera(
+          viewport: viewport,
+          sceneSize: sceneSize,
+          worldPoint: Offset(x, 630),
+          screenPoint: center,
+          scale: .75,
+        ),
+      );
+      final west = camera(-5000000);
+      final east = camera(5000000);
+      addTearDown(west.dispose);
+      addTearDown(east.dispose);
+
+      final left = west.toScene(Offset.zero).dx;
+      final right = east.toScene(const Offset(390, 0)).dx;
+      expect(right - left, closeTo(3000000, .001));
+      expect((right - left) / tribeMapTravelSpeed, closeTo(1200, .001));
+      expect(
+        tribeMapHorizontalDrag(900, .75, const Duration(milliseconds: 100)),
+        closeTo(187.5, .001),
+      );
+      expect(
+        tribeMapHorizontalDrag(-900, .75, const Duration(milliseconds: 100)),
+        closeTo(-187.5, .001),
+      );
+    },
+  );
 
   testWidgets('north and south keep the camera on the terrain', (tester) async {
     final controller = TransformationController();

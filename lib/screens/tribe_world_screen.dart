@@ -89,13 +89,18 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       sceneSize: _sceneSize,
       worldPoint: point,
       screenPoint: viewport.center(Offset.zero),
-      scale: scale ?? tribeMapExplorationScale(viewport, _sceneSize),
+      scale: scale ?? _transform.value.getMaxScaleOnAxis(),
     );
   }
 
   void _showExplorationView() {
+    final viewport = _viewport;
+    if (viewport == null) return;
     _atOverview = true;
-    _focus(Offset(_sceneSize * .46, _sceneSize / 2));
+    _focus(
+      Offset(_sceneSize * .46, _sceneSize / 2),
+      scale: tribeMapExplorationScale(viewport, _sceneSize),
+    );
   }
 
   Future<void> _openWorldOverview() async {
