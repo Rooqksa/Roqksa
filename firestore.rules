@@ -2184,6 +2184,14 @@ service cloud.firestore {
       return scoutMayRead(target, origin);
     }
 
+    match /appConfig/tribeMarkets {
+      allow read: if signedIn();
+    }
+
+    match /tribeMarkets/{id} {
+      allow read: if signedIn();
+    }
+
     match /worldCastles/{id} {
       function validMarker() {
         let data = request.resource.data;

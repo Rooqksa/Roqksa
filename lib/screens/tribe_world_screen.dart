@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 
 import '../services/alliance_challenge_service.dart';
 import '../services/tribe_city_service.dart';
+import '../services/tribe_market_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
 import '../widgets/tribe_march_formation.dart';
@@ -16,6 +17,7 @@ import '../widgets/tribe_world_terrain_layer.dart';
 import 'alliance_challenge_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_screen.dart';
+import 'tribe_market_screen.dart';
 
 class TribeWorldScreen extends StatefulWidget {
   const TribeWorldScreen({
@@ -37,6 +39,7 @@ class TribeWorldScreen extends StatefulWidget {
 
 class _TribeWorldScreenState extends State<TribeWorldScreen> {
   final _service = const TribeWorldService();
+  final _markets = const TribeMarketService().markets();
   Timer? _allianceTimer;
   bool _alliancesVisible = false;
   bool _loadingAllianceVisibility = false;
@@ -312,7 +315,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                       builder: (context, attacks) => Stack(
                         fit: StackFit.expand,
                         children: [
-                          _map(castles, march.data, attacks.data ?? const {}),
+                          StreamBuilder<List<TribeMarket>>(
+                            stream: _markets,
+                            builder: (_, markets) => _map(
+                              castles,
+                              march.data,
+                              attacks.data ?? const {},
+                              markets.data ?? const [],
+                            ),
+                          ),
                           if (attacks.hasError)
                             const Positioned(
                               bottom: 8,
@@ -574,6 +585,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     List<WorldCastle> castles,
     TribeMarch? march,
     Map<String, TribeMarch> attacks,
+    List<TribeMarket> markets,
   ) => LayoutBuilder(
     builder: (context, bounds) {
       final viewport = Size(bounds.maxWidth, bounds.maxHeight);
@@ -651,6 +663,12 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                 children: [
                   for (final castle in castles)
                     _marker(castle, _locations[castle.id]!),
+                  for (final market in markets)
+                    if (castles
+                            .where((castle) => castle.id == market.id)
+                            .firstOrNull
+                        case final WorldCastle castle)
+                      _marketMarker(castle, market),
                   Positioned.fill(
                     child: IgnorePointer(
                       child: ValueListenableBuilder(
@@ -755,6 +773,26 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       _shortcut(CitySection.market, 'market'),
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 3,
+                        ),
+                        title: Column(
+                          children: [
+                            Image.asset(
+                              TribeMarketService.artwork,
+                              width: 40,
+                              height: 35,
+                            ),
+                            const Text(
+                              'الأسواق',
+                              style: _royalText,
+                              textAlign: TextAlign.center,
+                            ),
+                          ],
+                        ),
+                        onTap: () => _marketDirectory(castles, markets),
+                      ),
                       _shortcut(CitySection.missions, 'missions'),
                       _shortcut(CitySection.events, 'events'),
                       _shortcut(CitySection.inventory, 'inventory'),
@@ -922,10 +960,125 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     _focus(point, scale: math.min(scale, tribeMapMaxScale));
   }
 
+  void _openMarket(WorldCastle castle) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => TribeMarketScreen(
+          castle: castle,
+          buyerTribe: widget.tribeId,
+          canRent: widget.canCommand && castle.id == widget.tribeId,
+        ),
+      ),
+    );
+  }
+
+  void _marketDirectory(List<WorldCastle> castles, List<TribeMarket> markets) {
+    final active = {
+      for (final market in markets)
+        if (market.activeAt(DateTime.now())) market.id: market,
+    };
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final castle in castles)
+              if (active.containsKey(castle.id) ||
+                  (widget.canCommand && castle.id == widget.tribeId))
+                ListTile(
+                  leading: Image.asset(TribeMarketService.artwork, width: 44),
+                  title: Text(
+                    active.containsKey(castle.id)
+                        ? 'سوق ${castle.name}'
+                        : 'استأجر سوقًا بجانب قلعتك',
+                  ),
+                  trailing: const Icon(Icons.chevron_left),
+                  onTap: () {
+                    Navigator.pop(sheet);
+                    _openMarket(castle);
+                  },
+                ),
+            if (active.isEmpty && !widget.canCommand)
+              const ListTile(title: Text('ما فيه أسواق مفتوحة حاليًا.')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _marketMarker(WorldCastle castle, TribeMarket market) {
+    final castlePoint = _locations[castle.id]!;
+    const offsets = [
+      Offset(87, 0),
+      Offset(-87, 0),
+      Offset(65, 53),
+      Offset(-65, 53),
+      Offset(65, -46),
+      Offset(-65, -46),
+      Offset(0, 67),
+      Offset(0, -95),
+    ];
+    final point = offsets
+        .map((offset) => castlePoint + offset)
+        .where(
+          (point) =>
+              _terrain.canPlaceCastle(point) &&
+              _locations.values.every((site) => (site - point).distance > 54),
+        )
+        .firstOrNull;
+    if (point == null) return const SizedBox.shrink();
+    return Positioned(
+      left: point.dx - 32,
+      top: point.dy - 45,
+      width: 64,
+      child: ValueListenableBuilder<DateTime>(
+        valueListenable: _clock,
+        builder: (_, now, sign) =>
+            market.activeAt(now) ? sign! : const SizedBox.shrink(),
+        child: Semantics(
+          button: true,
+          label: 'سوق ${castle.name}',
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _openMarket(castle),
+            child: Column(
+              children: [
+                Image.asset(
+                  TribeMarketService.artwork,
+                  height: 44,
+                  excludeFromSemantics: true,
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 5,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF922E3C),
+                    border: Border.all(color: const Color(0xFF88C9FF)),
+                    borderRadius: BorderRadius.circular(5),
+                  ),
+                  child: const Text(
+                    'سوق',
+                    style: TextStyle(color: Colors.white, fontSize: 11),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _marker(WorldCastle castle, Offset at) {
     final home = castle.id == widget.tribeId;
     final active = castle.id == _selectedId;
     final accent = home ? const Color(0xFF88E5BC) : const Color(0xFFFFD98D);
+    final level = math.max(1, castle.hallLevel ?? 1);
+    final growth = level / (level + 5);
     final marker = Semantics(
       button: true,
       selected: active,
@@ -960,10 +1113,28 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                         color: accent.withOpacity(.22),
                       ),
                     ),
+                  if (level >= 3)
+                    for (final side in level >= 6 ? [-1.0, 1.0] : [1.0])
+                      Align(
+                        alignment: Alignment(side, .84),
+                        child: Image.asset(
+                          'assets/tribes/royal-watchtower.webp',
+                          width: 26 + 9 * growth,
+                          height: 31 + 10 * growth,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                  if (level >= 10)
+                    Positioned(
+                      bottom: 7,
+                      left: 12,
+                      right: 12,
+                      child: Divider(color: accent, thickness: 2),
+                    ),
                   Image.asset(
                     'assets/tribes/world-castle-${castle.style}.webp',
-                    width: 103,
-                    height: 86,
+                    width: 78 + 25 * growth,
+                    height: 63 + 23 * growth,
                     fit: BoxFit.contain,
                     excludeFromSemantics: true,
                     errorBuilder: (_, error, stack) =>
@@ -982,7 +1153,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                 ),
               ),
               child: Text(
-                castle.name,
+                '${castle.name} · $level',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(

@@ -6,6 +6,7 @@ import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
 import { handleFarmWheel } from './farm-wheel.js';
 import { handleTribe } from './tribes.js';
+import { handleTribeMarket } from './tribe-markets.js';
 import { handleAlliance } from './alliances.js';
 const { RtcTokenBuilder, RtcRole } = agoraToken;
 const PROJECT_ID = "roqksa", TOKEN_TTL = 3600;
@@ -612,6 +613,8 @@ export default { async fetch(request,env) {
     return reply({listenerTokens:true,accountBans:true},200,origin);
   if (request.method === "GET" && new URL(request.url).pathname === "/alliances/capabilities")
     return reply({allianceChallenges:true},200,origin);
+  if (request.method === "GET" && new URL(request.url).pathname === "/tribe-markets/capabilities")
+    return reply({resourceMarkets: true}, 200, origin);
   if(request.method!=="POST") return reply({error:"استخدم POST فقط."},405,origin);
   try {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
@@ -680,6 +683,17 @@ export default { async fetch(request,env) {
         result.channel, uid, role, ttl, ttl);
       return reply({appId: env.AGORA_APP_ID, channelName: result.channel, role: result.role,
         token, uid, expiresIn: ttl}, 200, origin);
+    }
+    if (path.startsWith('/tribe-markets/')) {
+      const action = path.slice('/tribe-markets/'.length);
+      const isOwner = user.roqksaOwner === true &&
+        (!env.ROQKSA_OWNER_UID || user.sub === env.ROQKSA_OWNER_UID);
+      const store = await tribeStore(env, true);
+      try {
+        return reply(await handleTribeMarket(action, user.sub, body, store, isOwner), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
     }
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
