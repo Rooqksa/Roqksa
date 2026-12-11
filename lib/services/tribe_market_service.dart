@@ -18,11 +18,13 @@ class TribeMarketTerms {
   TribeMarketTerms(Map<String, dynamic>? data)
     : enabled = data?['enabled'] == true,
       price = data?['price'] as int? ?? 0,
-      days = data?['days'] as int? ?? 7;
+      days = data?['days'] as int? ?? 7,
+      maxMarkets = data?['maxMarkets'] as int? ?? 5;
 
   final bool enabled;
   final int price;
   final int days;
+  final int maxMarkets;
 }
 
 class TribeMarket {
@@ -71,8 +73,13 @@ class TribeMarketService {
       .snapshots()
       .map((doc) => doc.exists ? TribeMarket(doc.id, doc.data()!) : null);
 
-  Future<void> configure(bool enabled, int price, int days) =>
-      _request('configure', {'enabled': enabled, 'price': price, 'days': days});
+  Future<void> configure(bool enabled, int price, int days, int maxMarkets) =>
+      _request('configure', {
+        'enabled': enabled,
+        'price': price,
+        'days': days,
+        'maxMarkets': maxMarkets,
+      });
 
   Future<void> rent(String id, TribeMarketTerms terms) =>
       _request('rent', {'id': id, 'price': terms.price, 'days': terms.days});
