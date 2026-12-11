@@ -4,9 +4,11 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
+import '../services/castle_skin_service.dart';
 import '../services/tribe_army_service.dart';
 import '../services/tribe_city_service.dart';
 import '../services/tribe_service.dart';
+import '../services/tribe_world_service.dart';
 import '../widgets/tribe_castle_theme.dart';
 import '../widgets/tribe_controls.dart';
 import 'tribe_city_screen.dart';
@@ -112,6 +114,7 @@ class _CastleDashboard extends StatefulWidget {
 class _CastleDashboardState extends State<_CastleDashboard> {
   late final _setup = const TribeArmyService().watch(widget.tribe.id);
   late final _city = const TribeCityService().watch(widget.tribe.id);
+  late final _marker = const TribeWorldService().castle(widget.tribe.id);
 
   Future<void> _openTribe() async {
     await Navigator.of(context).push<void>(
@@ -158,7 +161,15 @@ class _CastleDashboardState extends State<_CastleDashboard> {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
-                  child: _CastleHero(castle: castle ?? 1, tribe: widget.tribe),
+                  child: StreamBuilder<WorldCastle?>(
+                    stream: _marker,
+                    builder: (_, marker) => _CastleHero(
+                      castle: castle ?? 1,
+                      tribe: widget.tribe,
+                      hallLevel: city?.level(CityBuilding.hall),
+                      equippedSkin: marker.data?.equippedSkin,
+                    ),
+                  ),
                 ),
                 Padding(
                   padding: const EdgeInsets.all(16),
@@ -266,21 +277,30 @@ class _CastleDashboardState extends State<_CastleDashboard> {
 }
 
 class _CastleHero extends StatelessWidget {
-  const _CastleHero({required this.castle, this.tribe});
+  const _CastleHero({
+    required this.castle,
+    this.tribe,
+    this.hallLevel,
+    this.equippedSkin,
+  });
 
   final int castle;
   final Tribe? tribe;
+  final int? hallLevel;
+  final int? equippedSkin;
 
   @override
   Widget build(BuildContext context) {
     final design = TribeCastleTheme.forCastle(castle);
     final currentTribe = tribe;
+    final skin = CastleSkin.resolve(castle, hallLevel, equippedSkin);
     return TribeCastleBanner(
       design: design,
+      artwork: skin == null ? null : CastleSkin.preview(skin),
       title: currentTribe?.name ?? 'قلعة القبيلة',
       subtitle: currentTribe == null
           ? null
-          : '${design.label} · المستوى ${currentTribe.level}',
+          : '${design.label} · المستوى ${hallLevel ?? currentTribe.level}',
     );
   }
 }

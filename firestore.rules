@@ -2200,10 +2200,20 @@ service cloud.firestore {
       allow read: if signedIn();
     }
 
+    match /castleSkinListings/{id} {
+      allow read: if isAppOwner() || (signedIn() && resource.data.visible == true);
+    }
+
+    match /castleSkinPurchases/{uid}/skins/{id} {
+      allow read: if signedIn() && request.auth.uid == uid;
+    }
+
     match /worldCastles/{id} {
       function validMarker() {
         let data = request.resource.data;
-        return data.keys().hasOnly(['name', 'castle', 'hallLevel'])
+        return data.keys().hasOnly(['name', 'castle', 'hallLevel', 'skin'])
+          && (resource == null ? !('skin' in data)
+            : !data.diff(resource.data).affectedKeys().hasAny(['skin']))
           && (data.name == tribeData(id).name || (resource != null && data.name == resource.data.name))
           && data.castle in [1, 2, 3, 4]
           && data.castle is int

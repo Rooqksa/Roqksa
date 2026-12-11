@@ -1429,7 +1429,14 @@ test('tribe world registers real castles and enforces private timed scouts and v
   });
   await assertFails(setDoc(doc(guest, marker(origin)), {name: origin, castle: 2}));
   await assertFails(setDoc(doc(leader, marker(origin)), {name: origin, castle: 1}));
+  await assertFails(setDoc(doc(leader, marker(origin)), {name: origin, castle: 2, skin: 3}));
   await assertSucceeds(setDoc(doc(leader, marker(origin)), {name: origin, castle: 2}));
+  await assertFails(updateDoc(doc(leader, marker(origin)), {skin: 3}));
+  await seed((db) => updateDoc(doc(db, marker(origin)), {skin: 3}));
+  await assertSucceeds(setDoc(doc(leader, marker(origin)),
+    {name: origin, castle: 2, hallLevel: 2}, {merge: true}));
+  await assertFails(setDoc(doc(leader, marker(origin)), {name: origin, castle: 2, hallLevel: 2}));
+  assert.equal((await assertSucceeds(getDoc(doc(guest, marker(origin))))).data().skin, 3);
   await assertFails(getDoc(doc(leader, cityPath(target))));
   const mission = doc(leader, missionPath);
   const projection = doc(leader, 'worldMarches/' + origin);
@@ -2636,4 +2643,31 @@ test('resource markets are readable after sign-in and only the server can write 
   await assertFails(setDoc(config(owner), {...terms, price: 0}));
   await assertFails(setDoc(market(owner), {stock: {...stock, food: 100}}));
   await assertFails(setDoc(market(member), {stock: {...stock, food: 100}}));
+});
+
+
+test('castle skin listings respect visibility and purchase records are private', async () => {
+  const owner = testEnv.authenticatedContext('skin-owner', {roqksaOwner: true}).firestore();
+  const buyer = testEnv.authenticatedContext('skin-buyer').firestore();
+  const other = testEnv.authenticatedContext('skin-other').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const visiblePath = 'castleSkinListings/3';
+  const hiddenPath = 'castleSkinListings/4';
+  const purchasePath = 'castleSkinPurchases/skin-buyer/skins/3';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, visiblePath), {visible: true, price: 50});
+    await setDoc(doc(db, hiddenPath), {visible: false, price: 40});
+    await setDoc(doc(db, purchasePath), {price: 50});
+  });
+  const visible = await assertSucceeds(getDocs(query(collection(buyer, 'castleSkinListings'),
+    where('visible', '==', true))));
+  assert.deepEqual(visible.docs.map(entry => entry.id), ['3']);
+  await assertSucceeds(getDoc(doc(owner, hiddenPath)));
+  await assertFails(getDoc(doc(buyer, hiddenPath)));
+  await assertFails(getDoc(doc(guest, visiblePath)));
+  await assertSucceeds(getDocs(collection(buyer, 'castleSkinPurchases/skin-buyer/skins')));
+  await assertFails(getDoc(doc(other, purchasePath)));
+  await assertFails(setDoc(doc(buyer, purchasePath), {price: 0}));
+  await assertFails(updateDoc(doc(owner, hiddenPath), {visible: true}));
 });

@@ -46,7 +46,7 @@ async function balance(db, uid) {
   return {path, doc, delta};
 }
 
-async function spend(db, uid, price) {
+export async function spendWalletCoins(db, uid, price) {
   const buyer = await balance(db, uid);
   const credits = await db.freeCoinCredits(uid);
   if (!Number.isSafeInteger(credits) || !Number.isSafeInteger(buyer.delta - price)) {
@@ -126,7 +126,7 @@ export async function handleTribeMarket(action, uid, input, db, isOwner, now = D
       }),
     ];
     if (price) writes.push(
-      await spend(db, uid, price),
+      await spendWalletCoins(db, uid, price),
       db.write('walletLedger/market-rent-' + leaseId, null, {
         uid: string(uid), action: string('tribeMarketRent'), coins: integer(price),
       }, 'createdAt'),
@@ -193,7 +193,7 @@ export async function handleTribeMarket(action, uid, input, db, isOwner, now = D
   if (!city || !validAmount(warehouse, 1) || cityStock[resource] + quantity > warehouse * 750) {
     fail('أسّس قلعتك وتحقق من سعة مخزونها.', 409);
   }
-  const debit = await spend(db, uid, total);
+  const debit = await spendWalletCoins(db, uid, total);
   const credit = await balance(db, seller);
   if (!Number.isSafeInteger(credit.delta + total)) fail('تعذر إضافة رصيد البائع.', 409);
   await db.commit([

@@ -10,18 +10,21 @@ class WorldCastle {
     required this.name,
     required this.style,
     this.hallLevel,
+    this.equippedSkin,
   });
 
   WorldCastle.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc)
     : id = doc.id,
       name = doc.data()!['name'] as String,
       style = doc.data()!['castle'] as int,
-      hallLevel = doc.data()!['hallLevel'] as int?;
+      hallLevel = doc.data()!['hallLevel'] as int?,
+      equippedSkin = doc.data()!['skin'] as int?;
 
   final String id;
   final String name;
   final int style;
   final int? hallLevel;
+  final int? equippedSkin;
 }
 
 class TribeMarch {
@@ -126,7 +129,7 @@ class TribeWorldService {
         'name': name,
         'castle': castle,
         'hallLevel': TribeCity.fromData(city).level(CityBuilding.hall),
-      });
+      }, SetOptions(merge: true));
     });
   }
 

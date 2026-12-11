@@ -1,3 +1,4 @@
+import { handleCastleSkin } from './castle-skins.js';
 import { handlePalace, palaceSiteDue, palaceSites, settlePalaceSite } from './palace.js';
 import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
 import { handleCoinGift } from './coin-gifts.js';
@@ -742,6 +743,17 @@ export default {
       const store = await tribeStore(env, action !== 'status');
       try {
         return reply(await handlePalace(action, user.sub, body, store, isOwner), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
+    }
+    if (path.startsWith('/castle-skins/')) {
+      const action = path.slice('/castle-skins/'.length);
+      const isOwner = user.roqksaOwner === true &&
+        (!env.ROQKSA_OWNER_UID || user.sub === env.ROQKSA_OWNER_UID);
+      const store = await tribeStore(env, true);
+      try {
+        return reply(await handleCastleSkin(action, user.sub, body, store, isOwner), 200, origin);
       } finally {
         await store.rollback().catch(() => {});
       }
