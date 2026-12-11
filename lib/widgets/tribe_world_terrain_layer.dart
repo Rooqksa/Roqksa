@@ -77,18 +77,67 @@ class TribeWorldTerrainPainter extends CustomPainter {
   final double sceneSize;
   final ui.Image image;
 
-  final Paint _terrain = Paint()..filterQuality = FilterQuality.medium;
+  late final Paint _terrain = Paint()
+    ..shader = ui.ImageShader(
+      image,
+      TileMode.repeated,
+      TileMode.clamp,
+      Matrix4.diagonal3Values(
+        sceneSize / image.width,
+        sceneSize / image.height,
+        1,
+      ).storage,
+    )
+    ..filterQuality = FilterQuality.medium;
+  final Paint _imagePaint = Paint()..filterQuality = FilterQuality.medium;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final viewport = Offset.zero & size;
+    final matrix = transform.value;
+    final visible = MatrixUtils.transformRect(
+      Matrix4.inverted(matrix),
+      viewport,
+    );
+    final terrain = Rect.fromLTRB(visible.left, 0, visible.right, sceneSize);
+    final width = sceneSize * .085;
+    final firstSeam = ((visible.left - width) / sceneSize).ceil();
+    final lastSeam = ((visible.right + width) / sceneSize).floor();
+
     canvas.save();
-    canvas.clipRect(Offset.zero & size);
-    canvas.transform(transform.value.storage);
-    canvas.drawImageRect(
-      image,
-      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-      Offset.zero & Size.square(sceneSize),
-      _terrain,
+    canvas.clipRect(viewport);
+    canvas.transform(matrix.storage);
+    canvas.clipRect(terrain);
+    canvas.drawRect(terrain, _terrain);
+    for (var seam = firstSeam; seam <= lastSeam; seam++) {
+      _blendTerrainEdges(canvas, width, seam * sceneSize);
+    }
+    canvas.restore();
+  }
+
+  void _blendTerrainEdges(Canvas canvas, double width, double seam) {
+    final band = Rect.fromLTWH(seam - width, 0, width * 2, sceneSize);
+    final sourceWidth = image.width * width / sceneSize;
+    final height = image.height.toDouble();
+    final east = Rect.fromLTWH(
+      image.width - sourceWidth,
+      0,
+      sourceWidth,
+      height,
+    );
+    final west = Rect.fromLTWH(0, 0, sourceWidth, height);
+
+    // Both sections face the original direction. Blend only their adjoining edges.
+    canvas.drawImageRect(image, east, band, _imagePaint);
+    canvas.saveLayer(band, Paint());
+    canvas.drawImageRect(image, west, band, _imagePaint);
+    canvas.drawRect(
+      band,
+      Paint()
+        ..blendMode = BlendMode.dstIn
+        ..shader = const LinearGradient(
+          colors: [Color(0x00FFFFFF), Color(0xFFFFFFFF)],
+        ).createShader(band),
     );
     canvas.restore();
   }

@@ -94,9 +94,7 @@ void main() {
     }
   });
 
-  testWidgets('dragging toward any edge never reveals another tile', (
-    tester,
-  ) async {
+  testWidgets('north and south keep the camera on the terrain', (tester) async {
     final controller = TransformationController();
     addTearDown(controller.dispose);
     await tester.pumpWidget(
@@ -110,12 +108,7 @@ void main() {
       ),
     );
     const center = Offset(400, 300);
-    for (final direction in [
-      const Offset(-1, 0),
-      const Offset(1, 0),
-      const Offset(0, -1),
-      const Offset(0, 1),
-    ]) {
+    for (final direction in const [Offset(0, -1), Offset(0, 1)]) {
       controller.value = tribeMapCamera(
         viewport: const Size(800, 600),
         sceneSize: 1500,
@@ -131,6 +124,50 @@ void main() {
       await gesture.up();
       expect(controller.value.entry(0, 3), closeTo(before.entry(0, 3), .0001));
       expect(controller.value.entry(1, 3), closeTo(before.entry(1, 3), .0001));
+    }
+  });
+
+  testWidgets('repeated horizontal swipes travel past both original edges', (
+    tester,
+  ) async {
+    final controller = TransformationController();
+    addTearDown(controller.dispose);
+    const scene = 1260.0;
+    const viewport = Size(800, 600);
+    final center = viewport.center(Offset.zero);
+    final opening = tribeMapCamera(
+      viewport: viewport,
+      sceneSize: scene,
+      worldPoint: const Offset(630, 630),
+      screenPoint: center,
+      scale: tribeMapExplorationScale(viewport, scene),
+    );
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: TribeMapViewport(
+          transform: controller,
+          sceneSize: scene,
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+
+    for (final direction in const [-1.0, 1.0]) {
+      controller.value = opening.clone();
+      await tester.pump();
+      for (var swipe = 0; swipe < 28; swipe++) {
+        final drag = await tester.startGesture(center);
+        await drag.moveBy(Offset(direction * 35, 0));
+        await drag.moveBy(Offset(direction * 240, 0));
+        await drag.up();
+      }
+      final worldX = controller.toScene(center).dx;
+      if (direction < 0) {
+        expect(worldX, greaterThan(scene * 2));
+      } else {
+        expect(worldX, lessThan(-scene * 2));
+      }
     }
   });
 
