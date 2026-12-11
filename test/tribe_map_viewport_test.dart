@@ -50,7 +50,7 @@ void main() {
     },
   );
 
-  testWidgets('portrait swipes travel sideways at opening zoom', (
+  testWidgets('portrait swipes pan in every direction when fully zoomed out', (
     tester,
   ) async {
     await tester.binding.setSurfaceSize(const Size(390, 650));
@@ -63,7 +63,7 @@ void main() {
       sceneSize: sceneSize,
       worldPoint: const Offset(630, 630),
       screenPoint: center,
-      scale: tribeMapExplorationScale(viewport, sceneSize),
+      scale: 0,
     );
     final controller = TransformationController(opening.clone());
     addTearDown(controller.dispose);
@@ -78,7 +78,12 @@ void main() {
       ),
     );
 
-    for (final direction in const [Offset(1, 0), Offset(-1, 0)]) {
+    for (final direction in const [
+      Offset(1, 0),
+      Offset(-1, 0),
+      Offset(0, 1),
+      Offset(0, -1),
+    ]) {
       controller.value = opening.clone();
       await tester.pump();
       for (var swipe = 0; swipe < 4; swipe++) {
@@ -102,23 +107,31 @@ void main() {
       const viewport = Size(390, 650);
       const sceneSize = 1260.0;
       final center = viewport.center(Offset.zero);
-      TransformationController camera(double x) => TransformationController(
+      TransformationController camera(Offset point) => TransformationController(
         tribeMapCamera(
           viewport: viewport,
           sceneSize: sceneSize,
-          worldPoint: Offset(x, 630),
+          worldPoint: point,
           screenPoint: center,
           scale: .75,
         ),
       );
-      final west = camera(-5000000);
-      final east = camera(5000000);
+      final west = camera(const Offset(-5000000, 630));
+      final east = camera(const Offset(5000000, 630));
+      final north = camera(const Offset(630, -5000000));
+      final south = camera(const Offset(630, 5000000));
       addTearDown(west.dispose);
       addTearDown(east.dispose);
+      addTearDown(north.dispose);
+      addTearDown(south.dispose);
 
       final left = west.toScene(Offset.zero).dx;
       final right = east.toScene(const Offset(390, 0)).dx;
       expect(right - left, closeTo(3000000, .001));
+      expect(
+        south.toScene(const Offset(0, 650)).dy - north.toScene(Offset.zero).dy,
+        closeTo(3000000, .001),
+      );
       expect((right - left) / tribeMapTravelSpeed, closeTo(1200, .001));
       expect(
         tribeMapHorizontalDrag(900, .75, const Duration(milliseconds: 100)),
@@ -131,7 +144,9 @@ void main() {
     },
   );
 
-  testWidgets('north and south keep the camera on the terrain', (tester) async {
+  testWidgets('north and south stop only at the outer world limits', (
+    tester,
+  ) async {
     final controller = TransformationController();
     addTearDown(controller.dispose);
     await tester.pumpWidget(
@@ -149,7 +164,7 @@ void main() {
       controller.value = tribeMapCamera(
         viewport: const Size(800, 600),
         sceneSize: 1500,
-        worldPoint: const Offset(750, 750) + direction * 2400,
+        worldPoint: const Offset(750, 750) + direction * tribeMapWorldSize,
         screenPoint: center,
         scale: 1,
       );

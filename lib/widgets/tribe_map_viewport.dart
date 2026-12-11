@@ -4,8 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 const tribeMapMaxScale = 3.0;
-const tribeMapWorldWidth = 3000000.0;
-const tribeMapTravelSpeed = tribeMapWorldWidth / (20 * 60);
+const tribeMapWorldSize = 3000000.0;
+const tribeMapTravelSpeed = tribeMapWorldSize / (20 * 60);
 
 Matrix4 tribeMapTransform({
   required Offset worldPoint,
@@ -44,17 +44,16 @@ Matrix4 tribeMapCamera({
   final zoom = scale
       .clamp(minimum, math.max(minimum * 2, tribeMapMaxScale))
       .toDouble();
-  final extent = sceneSize * zoom;
-  final west = (sceneSize - tribeMapWorldWidth) / 2;
-  final east = west + tribeMapWorldWidth;
+  final start = (sceneSize - tribeMapWorldSize) / 2;
+  final end = start + tribeMapWorldSize;
   return Matrix4.diagonal3Values(zoom, zoom, zoom)..setTranslationRaw(
     (screenPoint.dx - worldPoint.dx * zoom).clamp(
-      viewport.width - east * zoom,
-      -west * zoom,
+      viewport.width - end * zoom,
+      -start * zoom,
     ),
     (screenPoint.dy - worldPoint.dy * zoom).clamp(
-      math.min(0.0, viewport.height - extent),
-      0.0,
+      viewport.height - end * zoom,
+      -start * zoom,
     ),
     0,
   );
