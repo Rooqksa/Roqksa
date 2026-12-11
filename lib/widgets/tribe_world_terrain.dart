@@ -105,19 +105,44 @@ class TribeWorldTerrain {
         _crossings.any((bridge) => (bridge - p).distanceSquared < .0013);
   }
 
+  static const castleTileSize = 44.0;
+  static const castleFootprintTiles = 2;
+  static const castleFootprintSize = castleTileSize * castleFootprintTiles;
+
+  static Rect castleFootprint(Offset center) => Rect.fromCenter(
+    center: center,
+    width: castleFootprintSize,
+    height: castleFootprintSize,
+  );
+
   bool canPlaceCastle(Offset point) {
+    final footprint = castleFootprint(point);
+    return [
+      footprint.center,
+      footprint.topLeft,
+      footprint.topCenter,
+      footprint.topRight,
+      footprint.centerLeft,
+      footprint.centerRight,
+      footprint.bottomLeft,
+      footprint.bottomCenter,
+      footprint.bottomRight,
+    ].every(_buildable);
+  }
+
+  bool canPlaceMarket(Offset point) {
     final buffer = math.min(44.0, size * .026);
     return [
       point,
-      for (final delta in const [
-        Offset(0, -1),
-        Offset(0, 1),
-        Offset(-1, 0),
-        Offset(1, 0),
-      ])
-        point + delta * buffer,
-    ].every((p) => canMarch(p) && !isWater(p) && elevation(p) <= .22);
+      point.translate(buffer, 0),
+      point.translate(-buffer, 0),
+      point.translate(0, buffer),
+      point.translate(0, -buffer),
+    ].every(_buildable);
   }
+
+  bool _buildable(Offset point) =>
+      canMarch(point) && !isWater(point) && elevation(point) <= .22;
 
   List<Offset> marketPlots(
     int count,
@@ -137,7 +162,7 @@ class TribeWorldTerrain {
     final sites = <Offset>[];
     for (final point in candidates) {
       if (!(reserved?.contains(point) ?? false) &&
-          canPlaceCastle(point) &&
+          canPlaceMarket(point) &&
           castles.every((castle) => (castle - point).distance > 155) &&
           sites.every((site) => (site - point).distance > 100)) {
         sites.add(point);
@@ -150,48 +175,38 @@ class TribeWorldTerrain {
   List<Offset> castleSites(int count, {Rect? reserved}) {
     if (count == 0) return [];
     final center = Offset(size * .49, size * .49);
-    for (
-      var divisions = math.max(7, (math.sqrt(count * 2)).ceil());
-      ;
-      divisions += 2
-    ) {
-      final sites =
-          [
-                for (var y = 1; y < divisions; y++)
-                  for (var x = 1; x < divisions; x++)
-                    Offset(
-                      size * (.06 + x / divisions * .75),
-                      size * (.08 + y / divisions * .80),
-                    ),
-              ]
-              .where(
-                (point) =>
-                    !(reserved?.contains(point) ?? false) &&
-                    canPlaceCastle(point),
-              )
-              .toList();
-      if (sites.length < count) continue;
-      sites.sort((a, b) {
-        final distance = (a - center).distanceSquared.compareTo(
-          (b - center).distanceSquared,
-        );
-        if (distance != 0) return distance;
-        final row = a.dy.compareTo(b.dy);
-        return row != 0 ? row : a.dx.compareTo(b.dx);
-      });
-      if (count <= 8) {
-        final separation = size * .14;
-        final spaced = <Offset>[];
-        for (final site in sites) {
-          if (spaced.every((other) => (other - site).distance >= separation)) {
-            spaced.add(site);
-            if (spaced.length == count) return spaced;
-          }
+    const half = castleFootprintSize / 2;
+    final sites =
+        [
+              for (var y = half; y + half <= size; y += castleFootprintSize)
+                for (var x = half; x + half <= size; x += castleFootprintSize)
+                  Offset(x, y),
+            ]
+            .where(
+              (point) =>
+                  !(reserved?.overlaps(castleFootprint(point)) ?? false) &&
+                  canPlaceCastle(point),
+            )
+            .toList();
+    sites.sort((a, b) {
+      final distance = (a - center).distanceSquared.compareTo(
+        (b - center).distanceSquared,
+      );
+      if (distance != 0) return distance;
+      final row = a.dy.compareTo(b.dy);
+      return row != 0 ? row : a.dx.compareTo(b.dx);
+    });
+    if (count <= 8) {
+      final separation = size * .14;
+      final spaced = <Offset>[];
+      for (final site in sites) {
+        if (spaced.every((other) => (other - site).distance >= separation)) {
+          spaced.add(site);
+          if (spaced.length == count) return spaced;
         }
-        if (divisions < 13) continue;
       }
-      return sites.take(count).toList(growable: false);
     }
+    return sites.take(count).toList(growable: false);
   }
 
   bool _clear(Offset from, Offset to) {

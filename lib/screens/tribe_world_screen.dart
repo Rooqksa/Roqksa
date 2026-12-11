@@ -1167,7 +1167,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
         .where(
           (point) =>
               !_palaceArea.inflate(35).contains(point) &&
-              _terrain.canPlaceCastle(point) &&
+              _terrain.canPlaceMarket(point) &&
               _locations.values.every((site) => (site - point).distance > 54),
         )
         .firstOrNull;
@@ -1182,11 +1182,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   }
 
   Widget _marker(WorldCastle castle, Offset at) {
+    const footprint = TribeWorldTerrain.castleFootprintSize;
     final home = castle.id == widget.tribeId;
     final active = castle.id == _selectedId;
     final accent = home ? const Color(0xFF88E5BC) : const Color(0xFFFFD98D);
     final level = math.max(1, castle.hallLevel ?? 1);
-    final growth = level / (level + 5);
     final marker = Semantics(
       button: true,
       selected: active,
@@ -1196,9 +1196,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
         behavior: HitTestBehavior.opaque,
         child: Column(
           children: [
-            SizedBox(
-              width: 104,
-              height: 87,
+            SizedBox.square(
+              dimension: footprint,
               child: Stack(
                 alignment: Alignment.bottomCenter,
                 children: [
@@ -1227,8 +1226,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                         alignment: Alignment(side, .84),
                         child: Image.asset(
                           'assets/tribes/royal-watchtower.webp',
-                          width: 26 + 9 * growth,
-                          height: 31 + 10 * growth,
+                          width: 27,
+                          height: 33,
                           excludeFromSemantics: true,
                         ),
                       ),
@@ -1241,8 +1240,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                     ),
                   Image.asset(
                     'assets/tribes/world-castle-${castle.style}.webp',
-                    width: 78 + 25 * growth,
-                    height: 63 + 23 * growth,
+                    width: footprint - 10,
+                    height: footprint - 12,
                     fit: BoxFit.contain,
                     excludeFromSemantics: true,
                     errorBuilder: (_, error, stack) =>
@@ -1276,9 +1275,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       ),
     );
     return Positioned(
-      left: at.dx - 53,
-      top: at.dy - 86,
-      width: 106,
+      left: at.dx - footprint / 2,
+      top: at.dy - footprint,
+      width: footprint,
       child: marker,
     );
   }
