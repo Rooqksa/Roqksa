@@ -4,6 +4,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 const tribeMapMaxScale = 3.0;
+const tribeMapWorldWidth = 3000000.0;
+const tribeMapTravelSpeed = tribeMapWorldWidth / (20 * 60);
 
 Matrix4 tribeMapTransform({
   required Offset worldPoint,
@@ -16,13 +18,20 @@ Matrix4 tribeMapTransform({
     0,
   );
 
-// Keep the main viewport inside a larger area so even at minimum zoom
-// there is more than a screen available to explore along each axis.
 double tribeMapMinimumScale(Size viewport, double sceneSize) =>
-    2.2 * viewport.longestSide / sceneSize;
+    viewport.longestSide / sceneSize;
 
 double tribeMapExplorationScale(Size viewport, double sceneSize) =>
-    3.2 * viewport.longestSide / sceneSize;
+    1.12 * tribeMapMinimumScale(viewport, sceneSize);
+
+double tribeMapHorizontalDrag(double delta, double zoom, Duration elapsed) {
+  final maxDelta =
+      tribeMapTravelSpeed *
+      elapsed.inMicroseconds /
+      Duration.microsecondsPerSecond *
+      zoom;
+  return delta.clamp(-maxDelta, maxDelta).toDouble();
+}
 
 Matrix4 tribeMapCamera({
   required Size viewport,
@@ -36,8 +45,13 @@ Matrix4 tribeMapCamera({
       .clamp(minimum, math.max(minimum * 2, tribeMapMaxScale))
       .toDouble();
   final extent = sceneSize * zoom;
+  final west = (sceneSize - tribeMapWorldWidth) / 2;
+  final east = west + tribeMapWorldWidth;
   return Matrix4.diagonal3Values(zoom, zoom, zoom)..setTranslationRaw(
-    screenPoint.dx - worldPoint.dx * zoom,
+    (screenPoint.dx - worldPoint.dx * zoom).clamp(
+      viewport.width - east * zoom,
+      -west * zoom,
+    ),
     (screenPoint.dy - worldPoint.dy * zoom).clamp(
       math.min(0.0, viewport.height - extent),
       0.0,
@@ -70,11 +84,13 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
   Offset _previousFocalPoint = Offset.zero;
   double _previousScale = 1;
   int _pointerCount = 0;
+  Duration? _previousTime;
 
   void _start(ScaleStartDetails details) {
     _previousFocalPoint = details.localFocalPoint;
     _previousScale = 1;
     _pointerCount = details.pointerCount;
+    _previousTime = details.sourceTimeStamp;
   }
 
   void _update(ScaleUpdateDetails details, Size viewport) {
@@ -82,12 +98,33 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
     if (details.pointerCount == _pointerCount && details.scale > 0) {
       final controller = widget.transform;
       final matrix = controller.value;
-      final scale = matrix.getMaxScaleOnAxis() * details.scale / _previousScale;
+      final currentScale = matrix.getMaxScaleOnAxis();
+      final scale = currentScale * details.scale / _previousScale;
+      final focalPoint = details.localFocalPoint;
+      final time = details.sourceTimeStamp;
+      final previousTime = _previousTime;
+      final elapsed = time != null && previousTime != null
+          ? time - previousTime
+          : null;
+      final screenPoint =
+          details.pointerCount == 1 &&
+              elapsed != null &&
+              elapsed > Duration.zero
+          ? Offset(
+              _previousFocalPoint.dx +
+                  tribeMapHorizontalDrag(
+                    focalPoint.dx - _previousFocalPoint.dx,
+                    currentScale,
+                    elapsed,
+                  ),
+              focalPoint.dy,
+            )
+          : focalPoint;
       final next = tribeMapCamera(
         viewport: viewport,
         sceneSize: widget.sceneSize,
         worldPoint: controller.toScene(_previousFocalPoint),
-        screenPoint: details.localFocalPoint,
+        screenPoint: screenPoint,
         scale: scale,
       );
       widget.onInteraction?.call();
@@ -95,6 +132,7 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
     }
     _previousFocalPoint = details.localFocalPoint;
     _previousScale = math.max(details.scale, .001);
+    _previousTime = details.sourceTimeStamp;
     _pointerCount = details.pointerCount;
   }
 
