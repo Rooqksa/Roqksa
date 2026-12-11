@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect, Size;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/widgets/tribe_march_path.dart';
 import 'package:roqksa/widgets/tribe_world_terrain.dart';
