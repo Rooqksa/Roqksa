@@ -81,7 +81,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   bool _atOverview = true;
   String? _selectedId;
 
-  void _focus(Offset point, {double scale = 1}) {
+  void _focus(Offset point, {double? scale}) {
     final viewport = _viewport;
     if (viewport == null) return;
     _transform.value = tribeMapCamera(
@@ -89,13 +89,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       sceneSize: _sceneSize,
       worldPoint: point,
       screenPoint: viewport.center(Offset.zero),
-      scale: scale,
+      scale: scale ?? tribeMapExplorationScale(viewport, _sceneSize),
     );
   }
 
-  void _showWorldOverview() {
+  void _showExplorationView() {
     _atOverview = true;
-    _focus(Offset(_sceneSize * .46, _sceneSize / 2), scale: 0);
+    _focus(Offset(_sceneSize * .46, _sceneSize / 2));
   }
 
   Future<void> _openWorldOverview() async {
@@ -673,7 +673,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
             return;
           }
           if (previousViewport == null || _atOverview) {
-            _showWorldOverview();
+            _showExplorationView();
             return;
           }
           final point = _transform.toScene(
@@ -1016,12 +1016,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     if (viewport == null) return;
     final point = _transform.toScene(viewport.center(Offset.zero));
     final scale = _transform.value.getMaxScaleOnAxis() * factor;
-    if (scale <= (tribeMapCoverScale(viewport, _sceneSize))) {
-      _showWorldOverview();
-      return;
-    }
     _atOverview = false;
-    _focus(point, scale: math.min(scale, tribeMapMaxScale));
+    _focus(point, scale: scale);
   }
 
   Widget _vacantMarket(Offset point, WorldCastle? home) => Positioned(

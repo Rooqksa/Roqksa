@@ -16,8 +16,13 @@ Matrix4 tribeMapTransform({
     0,
   );
 
-double tribeMapCoverScale(Size viewport, double sceneSize) =>
-    viewport.longestSide / sceneSize;
+// Keep the main viewport inside a larger area so even at minimum zoom
+// there is more than a screen available to explore along each axis.
+double tribeMapMinimumScale(Size viewport, double sceneSize) =>
+    2.2 * viewport.longestSide / sceneSize;
+
+double tribeMapExplorationScale(Size viewport, double sceneSize) =>
+    3.2 * viewport.longestSide / sceneSize;
 
 Matrix4 tribeMapCamera({
   required Size viewport,
@@ -26,9 +31,9 @@ Matrix4 tribeMapCamera({
   required Offset screenPoint,
   required double scale,
 }) {
-  final minimum = tribeMapCoverScale(viewport, sceneSize);
+  final minimum = tribeMapMinimumScale(viewport, sceneSize);
   final zoom = scale
-      .clamp(minimum, math.max(minimum, tribeMapMaxScale))
+      .clamp(minimum, math.max(minimum * 2, tribeMapMaxScale))
       .toDouble();
   final extent = sceneSize * zoom;
   return Matrix4.diagonal3Values(zoom, zoom, zoom)..setTranslationRaw(
