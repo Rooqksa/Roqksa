@@ -2615,3 +2615,25 @@ test('profile photos are free for stills and animated writes respect owner prici
     still, animation: Bytes.fromUint8Array(new Uint8Array(262145)),
   }));
 });
+
+test('resource markets are readable after sign-in and only the server can write them', async () => {
+  const owner = testEnv.authenticatedContext('market-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('market-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const config = db => doc(db, 'appConfig', 'tribeMarkets');
+  const market = db => doc(db, 'tribeMarkets', 'east-castle');
+  const stock = {food: 10, wood: 0, stone: 0};
+  const terms = {enabled: true, price: 20, days: 7};
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(config(db), terms);
+    await setDoc(market(db), {stock});
+  });
+  assert.deepEqual((await assertSucceeds(getDoc(config(member)))).data(), terms);
+  assert.deepEqual((await assertSucceeds(getDoc(market(member)))).data().stock, stock);
+  await assertFails(getDoc(config(guest)));
+  await assertFails(getDoc(market(guest)));
+  await assertFails(setDoc(config(owner), {...terms, price: 0}));
+  await assertFails(setDoc(market(owner), {stock: {...stock, food: 100}}));
+  await assertFails(setDoc(market(member), {stock: {...stock, food: 100}}));
+});

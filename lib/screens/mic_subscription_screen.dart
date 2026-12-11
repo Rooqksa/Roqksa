@@ -17,6 +17,7 @@ import 'last_chair_admin_screen.dart';
 import 'coin_store_screen.dart';
 import 'coin_gifts_screen.dart';
 import 'coin_top_up_screen.dart';
+import 'tribe_market_screen.dart';
 import 'vip_avatar_frames_admin_screen.dart';
 import 'vip_screen.dart';
 import 'voice_wave_catalog_admin_screen.dart';
@@ -348,6 +349,15 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const CoinGiftsScreen()),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.storefront_outlined),
+            title: const Text('إدارة أسواق القلاع'),
+            subtitle: const Text('شروط الإيجار ومنح الموارد للأسواق المستأجرة'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const TribeMarketAdminScreen()),
             ),
           ),
           ListTile(
