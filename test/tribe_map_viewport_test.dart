@@ -21,7 +21,7 @@ void main() {
     expect(controller.value.getMaxScaleOnAxis(), closeTo(.5, .0001));
   });
 
-  test('the map always covers a portrait viewport at minimum zoom', () {
+  test('the map gives each axis room to move at minimum zoom', () {
     const viewport = Size(390, 768);
     const sceneSize = 4200.0;
     final matrix = tribeMapCamera(
@@ -36,11 +36,62 @@ void main() {
       matrix,
       const Offset(sceneSize, sceneSize),
     );
-    expect(matrix.getMaxScaleOnAxis(), closeTo(768 / sceneSize, .0001));
+    expect(matrix.getMaxScaleOnAxis(), closeTo(2.2 * 768 / sceneSize, .0001));
     expect(topLeft.dx, lessThanOrEqualTo(0));
-    expect(topLeft.dy, closeTo(0, .0001));
+    expect(topLeft.dy, lessThan(-viewport.height / 2));
     expect(bottomRight.dx, greaterThanOrEqualTo(viewport.width));
-    expect(bottomRight.dy, closeTo(viewport.height, .0001));
+    expect(bottomRight.dy, greaterThan(1.5 * viewport.height));
+  });
+
+  testWidgets('portrait swipes travel more than a screen at opening zoom', (
+    tester,
+  ) async {
+    await tester.binding.setSurfaceSize(const Size(390, 650));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const viewport = Size(390, 650);
+    const sceneSize = 1260.0;
+    final center = viewport.center(Offset.zero);
+    final opening = tribeMapCamera(
+      viewport: viewport,
+      sceneSize: sceneSize,
+      worldPoint: const Offset(630, 630),
+      screenPoint: center,
+      scale: tribeMapExplorationScale(viewport, sceneSize),
+    );
+    final controller = TransformationController(opening.clone());
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.rtl,
+        child: TribeMapViewport(
+          transform: controller,
+          sceneSize: sceneSize,
+          child: const SizedBox.expand(),
+        ),
+      ),
+    );
+
+    for (final direction in const [
+      Offset(1, 0),
+      Offset(-1, 0),
+      Offset(0, 1),
+      Offset(0, -1),
+    ]) {
+      controller.value = opening.clone();
+      await tester.pump();
+      for (var swipe = 0; swipe < 4; swipe++) {
+        final drag = await tester.startGesture(center);
+        await drag.moveBy(direction * 30);
+        await drag.moveBy(direction * 170);
+        await drag.up();
+      }
+      final movedX = controller.value.entry(0, 3) - opening.entry(0, 3);
+      final movedY = controller.value.entry(1, 3) - opening.entry(1, 3);
+      expect(
+        movedX * direction.dx + movedY * direction.dy,
+        greaterThan(direction.dx == 0 ? viewport.height : viewport.width),
+      );
+    }
   });
 
   testWidgets('dragging toward any edge never reveals another tile', (
@@ -78,7 +129,8 @@ void main() {
       await gesture.moveBy(direction * -40);
       await gesture.moveBy(direction * -80);
       await gesture.up();
-      expect(controller.value.storage, before.storage);
+      expect(controller.value.entry(0, 3), closeTo(before.entry(0, 3), .0001));
+      expect(controller.value.entry(1, 3), closeTo(before.entry(1, 3), .0001));
     }
   });
 
