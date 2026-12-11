@@ -3,6 +3,16 @@ import 'package:roqksa/widgets/tribe_march_path.dart';
 import 'package:roqksa/widgets/tribe_world_terrain.dart';
 
 void main() {
+  test('marches can cross the flattened terrain near the west edge', () {
+    const terrain = TribeWorldTerrain(1000);
+    expect(terrain.canMarch(const Offset(87, 68)), isTrue);
+    expect(terrain.canMarch(const Offset(160, 920)), isTrue);
+    expect(
+      terrain.marchPath(const Offset(75, 910), const Offset(210, 940)),
+      isNotNull,
+    );
+  });
+
   test('march timing follows distance along each route segment', () {
     final route = TribeMarchPath([
       const Offset(40, 70),
