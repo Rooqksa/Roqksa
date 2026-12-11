@@ -10,7 +10,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
-    'panning far in every direction retains the land and sea artwork',
+    'the coast and land are drawn only inside the single world tile',
     () async {
       final asset = await rootBundle.load(
         TribeWorldTerrainLayer.asset.assetName,
@@ -58,13 +58,13 @@ void main() {
       expect(landColor.last, 255);
 
       for (final displacement in [
-        const Offset(-extent * 4, 0),
-        const Offset(extent * 4, 0),
-        const Offset(0, -extent * 4),
-        const Offset(0, extent * 4),
+        const Offset(-extent, 0),
+        const Offset(extent, 0),
+        const Offset(0, -extent),
+        const Offset(0, extent),
       ]) {
-        expect(await sample(sea + displacement), seaColor);
-        expect(await sample(land + displacement), landColor);
+        expect((await sample(sea + displacement)).last, 0);
+        expect((await sample(land + displacement)).last, 0);
       }
     },
   );

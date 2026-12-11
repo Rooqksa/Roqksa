@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
-const tribeMapMinScale = .32;
 const tribeMapMaxScale = 3.0;
 
 Matrix4 tribeMapTransform({
@@ -17,25 +16,29 @@ Matrix4 tribeMapTransform({
     0,
   );
 
-/// Fits every edge of the terrain inside the visible part of the map.
-Matrix4 tribeMapOverview({
+double tribeMapCoverScale(Size viewport, double sceneSize) =>
+    viewport.longestSide / sceneSize;
+
+Matrix4 tribeMapCamera({
   required Size viewport,
   required double sceneSize,
-  double topOverlay = 118,
+  required Offset worldPoint,
+  required Offset screenPoint,
+  required double scale,
 }) {
-  final clear = Rect.fromLTRB(
-    math.min(96, viewport.width * .24),
-    math.min(topOverlay, viewport.height * .24),
-    viewport.width - math.min(15, viewport.width * .05),
-    viewport.height - math.min(62, viewport.height * .15),
-  );
-  return tribeMapTransform(
-    worldPoint: Offset(sceneSize / 2, sceneSize / 2),
-    screenPoint: clear.center,
-    scale: math.min(
-      tribeMapMaxScale,
-      math.min(clear.width, clear.height) / sceneSize,
+  final minimum = tribeMapCoverScale(viewport, sceneSize);
+  final zoom = scale.clamp(minimum, math.max(minimum, tribeMapMaxScale));
+  final extent = sceneSize * zoom;
+  return Matrix4.diagonal3Values(zoom, zoom, zoom)..setTranslationRaw(
+    (screenPoint.dx - worldPoint.dx * zoom).clamp(
+      math.min(0.0, viewport.width - extent),
+      0.0,
     ),
+    (screenPoint.dy - worldPoint.dy * zoom).clamp(
+      math.min(0.0, viewport.height - extent),
+      0.0,
+    ),
+    0,
   );
 }
 
@@ -46,14 +49,12 @@ class TribeMapViewport extends StatefulWidget {
     super.key,
     required this.transform,
     required this.sceneSize,
-    this.minScale = tribeMapMinScale,
     this.onInteraction,
     required this.child,
   });
 
   final TransformationController transform;
   final double sceneSize;
-  final double minScale;
   final VoidCallback? onInteraction;
   final Widget child;
 
@@ -72,16 +73,18 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
     _pointerCount = details.pointerCount;
   }
 
-  void _update(ScaleUpdateDetails details) {
+  void _update(ScaleUpdateDetails details, Size viewport) {
     // Rebase when a finger joins or leaves so the map stays under the touch.
     if (details.pointerCount == _pointerCount && details.scale > 0) {
       final controller = widget.transform;
       final matrix = controller.value;
       final scale = matrix.getMaxScaleOnAxis() * details.scale / _previousScale;
-      final next = tribeMapTransform(
+      final next = tribeMapCamera(
+        viewport: viewport,
+        sceneSize: widget.sceneSize,
         worldPoint: controller.toScene(_previousFocalPoint),
         screenPoint: details.localFocalPoint,
-        scale: scale.clamp(widget.minScale, tribeMapMaxScale),
+        scale: scale,
       );
       widget.onInteraction?.call();
       controller.value = next;
@@ -91,17 +94,19 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
     _pointerCount = details.pointerCount;
   }
 
-  void _scroll(PointerSignalEvent event) {
+  void _scroll(PointerSignalEvent event, Size viewport) {
     if (event is! PointerScrollEvent || event.scrollDelta.dy == 0) return;
     GestureBinding.instance.pointerSignalResolver.register(event, (_) {
       final controller = widget.transform;
       final matrix = controller.value;
       final scale =
           matrix.getMaxScaleOnAxis() * math.exp(-event.scrollDelta.dy / 200);
-      final next = tribeMapTransform(
+      final next = tribeMapCamera(
+        viewport: viewport,
+        sceneSize: widget.sceneSize,
         worldPoint: controller.toScene(event.localPosition),
         screenPoint: event.localPosition,
-        scale: scale.clamp(widget.minScale, tribeMapMaxScale),
+        scale: scale,
       );
       widget.onInteraction?.call();
       controller.value = next;
@@ -109,24 +114,26 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    onPointerSignal: _scroll,
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onScaleStart: _start,
-      onScaleUpdate: _update,
-      child: ClipRect(
-        child: OverflowBox(
-          alignment: Alignment.topLeft,
-          minWidth: widget.sceneSize,
-          maxWidth: widget.sceneSize,
-          minHeight: widget.sceneSize,
-          maxHeight: widget.sceneSize,
-          child: ValueListenableBuilder<Matrix4>(
-            valueListenable: widget.transform,
-            child: widget.child,
-            builder: (_, matrix, child) =>
-                Transform(transform: matrix, child: child),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) => Listener(
+      onPointerSignal: (event) => _scroll(event, bounds.biggest),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onScaleStart: _start,
+        onScaleUpdate: (details) => _update(details, bounds.biggest),
+        child: ClipRect(
+          child: OverflowBox(
+            alignment: Alignment.topLeft,
+            minWidth: widget.sceneSize,
+            maxWidth: widget.sceneSize,
+            minHeight: widget.sceneSize,
+            maxHeight: widget.sceneSize,
+            child: ValueListenableBuilder<Matrix4>(
+              valueListenable: widget.transform,
+              child: widget.child,
+              builder: (_, matrix, child) =>
+                  Transform(transform: matrix, child: child),
+            ),
           ),
         ),
       ),
