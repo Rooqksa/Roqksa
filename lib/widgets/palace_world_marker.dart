@@ -49,11 +49,11 @@ class _PalaceWorldMarkerState extends State<PalaceWorldMarker>
   }
 
   static const _anchors = {
-    PalaceSite.palace: Offset(.50, .51),
-    PalaceSite.north: Offset(.12, .21),
-    PalaceSite.east: Offset(.88, .21),
-    PalaceSite.south: Offset(.90, .78),
-    PalaceSite.west: Offset(.10, .78),
+    PalaceSite.palace: Offset(.50, .52),
+    PalaceSite.north: Offset(.11, .305),
+    PalaceSite.east: Offset(.89, .305),
+    PalaceSite.south: Offset(.925, .695),
+    PalaceSite.west: Offset(.055, .695),
   };
 
   void _open(PalaceSite site) {
@@ -158,11 +158,11 @@ class _PalaceFlagPainter extends CustomPainter {
   final Animation<double> wind;
 
   static const _flags = [
-    (Offset(.117, .088), Color(0xFF922724)),
-    (Offset(.886, .088), Color(0xFF1D5395)),
-    (Offset(.08, .660), Color(0xFF2D6C3F)),
-    (Offset(.908, .660), Color(0xFF673883)),
-    (Offset(.495, .485), Color(0xFFD69D2B)),
+    (Offset(.167, .230), Color(0xFF922724)),
+    (Offset(.818, .230), Color(0xFF1D5395)),
+    (Offset(.123, .604), Color(0xFF2D6C3F)),
+    (Offset(.851, .605), Color(0xFF673883)),
+    (Offset(.500, .515), Color(0xFFD69D2B)),
   ];
 
   @override
