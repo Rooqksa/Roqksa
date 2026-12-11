@@ -430,13 +430,14 @@ class _TribeMarketAdminScreenState extends State<TribeMarketAdminScreen> {
   }
 
   Future<void> _configure(TribeMarketTerms terms) async {
-    final updated = await showDialog<(bool, int, int)>(
+    final updated = await showDialog<(bool, int, int, int)>(
       context: context,
       builder: (_) => _MarketTermsDialog(terms: terms),
     );
     if (mounted && updated != null) {
       await _perform(
-        () => _service.configure(updated.$1, updated.$2, updated.$3),
+        () =>
+            _service.configure(updated.$1, updated.$2, updated.$3, updated.$4),
         'تم حفظ إعدادات التأجير.',
       );
     }
@@ -461,7 +462,7 @@ class _TribeMarketAdminScreenState extends State<TribeMarketAdminScreen> {
                 title: const Text('عقود الإيجار الجديدة'),
                 subtitle: Text(
                   terms.enabled
-                      ? '${terms.price} كونز · ${terms.days} يوم'
+                      ? '${terms.price} كونز · ${terms.days} يوم · الحد ${terms.maxMarkets} أسواق'
                       : 'التأجير موقوف',
                 ),
                 trailing: OutlinedButton(
@@ -538,6 +539,9 @@ class _MarketTermsDialog extends StatefulWidget {
 class _MarketTermsDialogState extends State<_MarketTermsDialog> {
   late final _price = TextEditingController(text: '${widget.terms.price}');
   late final _days = TextEditingController(text: '${widget.terms.days}');
+  late final _maxMarkets = TextEditingController(
+    text: '${widget.terms.maxMarkets}',
+  );
   late bool _enabled = widget.terms.enabled;
   String? _error;
 
@@ -545,17 +549,23 @@ class _MarketTermsDialogState extends State<_MarketTermsDialog> {
   void dispose() {
     _price.dispose();
     _days.dispose();
+    _maxMarkets.dispose();
     super.dispose();
   }
 
   void _save() {
     final price = _number(_price.text, 0, 1000000000);
     final days = _number(_days.text, 1, 365);
+    final maxMarkets = _number(_maxMarkets.text, 1, 2147483647);
     if (price == null || days == null) {
       setState(() => _error = 'أدخل سعرًا صحيحًا ومدة من ١ إلى ٣٦٥ يومًا.');
       return;
     }
-    Navigator.pop(context, (_enabled, price, days));
+    if (maxMarkets == null) {
+      setState(() => _error = 'أدخل عددًا صالحًا للأسواق المتاحة للإيجار.');
+      return;
+    }
+    Navigator.pop(context, (_enabled, price, days, maxMarkets));
   }
 
   @override
@@ -573,6 +583,7 @@ class _MarketTermsDialogState extends State<_MarketTermsDialog> {
         ),
         _numericField(_price, 'الإيجار بالكونز (صفر للمجاني)'),
         _numericField(_days, 'مدة الإيجار بالأيام'),
+        _numericField(_maxMarkets, 'الحد الأقصى للأسواق المستأجرة'),
         if (_error case final error?) Text(error),
       ],
     ),

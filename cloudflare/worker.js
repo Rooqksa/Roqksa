@@ -6,7 +6,7 @@ import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
 import { handleFarmWheel } from './farm-wheel.js';
 import { handleTribe } from './tribes.js';
-import { handleTribeMarket } from './tribe-markets.js';
+import { defaultMarketLimit, handleTribeMarket } from './tribe-markets.js';
 import { handleAlliance } from './alliances.js';
 const { RtcTokenBuilder, RtcRole } = agoraToken;
 const PROJECT_ID = "roqksa", TOKEN_TTL = 3600;
@@ -537,6 +537,25 @@ async function tribeStore(env, transactional = false) {
       if (!response.ok) throw httpError('تعذر تحميل القبيلة.', 503);
       return response.json();
     },
+    async countActiveTribeMarkets(now, limit) {
+      const response = await fetch(root + ':runQuery', {
+        method: 'POST', headers,
+        body: JSON.stringify({
+          transaction,
+          structuredQuery: {
+            from: [{collectionId: 'tribeMarkets'}],
+            select: {fields: [{fieldPath: 'endsAt'}]},
+            where: {fieldFilter: {
+              field: {fieldPath: 'endsAt'}, op: 'GREATER_THAN',
+              value: {timestampValue: new Date(now).toISOString()},
+            }},
+            limit,
+          },
+        }),
+      });
+      if (!response.ok) throw httpError('تعذر التحقق من توفر الأسواق.', 503);
+      return (await response.json()).filter(row => row.document).length;
+    },
     async freeCoinCredits(uid) {
       const response = await fetch(root + ':runQuery', {
         method: 'POST', headers,
@@ -614,7 +633,7 @@ export default { async fetch(request,env) {
   if (request.method === "GET" && new URL(request.url).pathname === "/alliances/capabilities")
     return reply({allianceChallenges:true},200,origin);
   if (request.method === "GET" && new URL(request.url).pathname === "/tribe-markets/capabilities")
-    return reply({resourceMarkets: true}, 200, origin);
+    return reply({resourceMarkets: true, defaultMarketLimit}, 200, origin);
   if(request.method!=="POST") return reply({error:"استخدم POST فقط."},405,origin);
   try {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);

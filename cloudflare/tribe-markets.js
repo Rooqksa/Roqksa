@@ -7,6 +7,9 @@ const map = value => ({mapValue: {fields: Object.fromEntries(
   Object.entries(value).map(([key, amount]) => [key, integer(amount)]),
 )}});
 const configPath = 'appConfig/tribeMarkets';
+const capacityPath = 'tribeMarketCapacity/lock';
+export const defaultMarketLimit = 5;
+const maxQueryLimit = 2147483647;
 const getText = (doc, key) => doc?.fields?.[key]?.stringValue;
 const getNumber = (doc, key) => Number(doc?.fields?.[key]?.integerValue);
 const amountMap = (doc, key) => Object.fromEntries(resources.map(resource =>
@@ -23,6 +26,11 @@ function inputs(input) {
     fail('أدخل كمية أو سعرًا صالحًا لكل مورد.', 400);
   }
   return Object.fromEntries(resources.map(key => [key, input[key]]));
+}
+
+function marketLimit(config) {
+  const configured = getNumber(config, 'maxMarkets');
+  return validAmount(configured, 1, maxQueryLimit) ? configured : defaultMarketLimit;
 }
 
 function marketIsLive(doc, now) {
@@ -63,8 +71,13 @@ export async function handleTribeMarket(action, uid, input, db, isOwner, now = D
       fail('تحقق من سعر الإيجار ومدته.', 400);
     }
     const config = await db.read(configPath);
+    const maxMarkets = input.maxMarkets ?? marketLimit(config);
+    if (!validAmount(maxMarkets, 1, maxQueryLimit)) {
+      fail('أدخل عددًا صالحًا للأسواق المتاحة للإيجار.', 400);
+    }
     await db.commit([db.write(configPath, config, {
       enabled: {booleanValue: enabled}, price: integer(price), days: integer(days),
+      maxMarkets: integer(maxMarkets),
     })]);
     return {ok: true};
   }
@@ -97,12 +110,21 @@ export async function handleTribeMarket(action, uid, input, db, isOwner, now = D
       fail('التأجير غير متاح حاليًا.', 409);
     }
     if (input.price !== price || input.days !== days) fail('تغيّرت شروط الإيجار. راجعها أولًا.', 409);
+    const maxMarkets = marketLimit(config);
+    const capacity = await db.read(capacityPath);
+    if (await db.countActiveTribeMarkets(now, maxMarkets) >= maxMarkets) {
+      fail('كل الأسواق المتاحة مستأجرة حاليًا. جرّب بعد انتهاء أحد العقود.', 409);
+    }
     const leaseId = crypto.randomUUID();
-    const writes = [db.write(marketPath, market, {
-      sellerUid: string(uid), leaseId: string(leaseId),
-      endsAt: {timestampValue: new Date(now + days * 86400000).toISOString()},
-      stock: map({food: 0, wood: 0, stone: 0}), prices: map({food: 0, wood: 0, stone: 0}),
-    })];
+    const writes = [
+      // All leases update the same document to serialize requests for the last spot.
+      db.write(capacityPath, capacity, {lastLeaseId: string(leaseId)}),
+      db.write(marketPath, market, {
+        sellerUid: string(uid), leaseId: string(leaseId),
+        endsAt: {timestampValue: new Date(now + days * 86400000).toISOString()},
+        stock: map({food: 0, wood: 0, stone: 0}), prices: map({food: 0, wood: 0, stone: 0}),
+      }),
+    ];
     if (price) writes.push(
       await spend(db, uid, price),
       db.write('walletLedger/market-rent-' + leaseId, null, {
