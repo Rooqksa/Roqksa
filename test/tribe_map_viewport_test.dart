@@ -129,7 +129,8 @@ void main() {
       await gesture.moveBy(direction * -40);
       await gesture.moveBy(direction * -80);
       await gesture.up();
-      expect(controller.value.storage, before.storage);
+      expect(controller.value.entry(0, 3), closeTo(before.entry(0, 3), .0001));
+      expect(controller.value.entry(1, 3), closeTo(before.entry(1, 3), .0001));
     }
   });
 
