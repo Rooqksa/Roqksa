@@ -1,3 +1,5 @@
+import 'dart:ui' show Rect, Size;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/widgets/tribe_march_path.dart';
 import 'package:roqksa/widgets/tribe_world_terrain.dart';
@@ -20,7 +22,7 @@ void main() {
     expect(plots, hasLength(5));
     expect(plots.toSet(), hasLength(5));
     expect(plots, terrain.marketPlots(5, castles));
-    expect(plots.every(terrain.canPlaceCastle), isTrue);
+    expect(plots.every(terrain.canPlaceMarket), isTrue);
     expect(
       plots.every(
         (point) => castles.every((castle) => (castle - point).distance > 155),
@@ -72,6 +74,30 @@ void main() {
     expect(sites.toSet(), hasLength(50));
     expect(sites.every(terrain.canPlaceCastle), isTrue);
     expect(terrain.castleSites(50), sites);
+  });
+
+  test('world castles occupy exactly two tiles per side without overlap', () {
+    const terrain = TribeWorldTerrain(1600);
+    const reserved = Rect.fromLTWH(594, 580, 455, 430);
+    final sites = terrain.castleSites(50, reserved: reserved);
+    expect(sites, hasLength(50));
+
+    final occupied = <(int, int)>{};
+    for (final site in sites) {
+      final footprint = TribeWorldTerrain.castleFootprint(site);
+      const tile = TribeWorldTerrain.castleTileSize;
+      expect(footprint.size, Size.square(tile * 2));
+      expect(footprint.left % tile, 0);
+      expect(footprint.top % tile, 0);
+      expect(footprint.overlaps(reserved), isFalse);
+      final column = footprint.left ~/ tile;
+      final row = footprint.top ~/ tile;
+      for (var dy = 0; dy < 2; dy++) {
+        for (var dx = 0; dx < 2; dx++) {
+          expect(occupied.add((column + dx, row + dy)), isTrue);
+        }
+      }
+    }
   });
 
   test('nearby castles leave a gap while staying on safe ground', () {
