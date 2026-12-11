@@ -37,10 +37,7 @@ Matrix4 tribeMapCamera({
       .toDouble();
   final extent = sceneSize * zoom;
   return Matrix4.diagonal3Values(zoom, zoom, zoom)..setTranslationRaw(
-    (screenPoint.dx - worldPoint.dx * zoom).clamp(
-      math.min(0.0, viewport.width - extent),
-      0.0,
-    ),
+    screenPoint.dx - worldPoint.dx * zoom,
     (screenPoint.dy - worldPoint.dy * zoom).clamp(
       math.min(0.0, viewport.height - extent),
       0.0,
