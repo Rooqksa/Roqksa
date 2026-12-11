@@ -724,7 +724,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
               child: Stack(
                 children: [
                   Positioned.fromRect(
-                    rect: _palaceArea,
+                    rect: Rect.fromCenter(
+                      center: _palaceArea.center,
+                      width: _palaceArea.width * .82,
+                      height: _palaceArea.height * .82,
+                    ),
                     child: PalaceWorldMarker(
                       canCommand: widget.canCommand,
                       clock: _clock,

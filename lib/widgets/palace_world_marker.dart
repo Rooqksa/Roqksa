@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
@@ -20,8 +22,31 @@ class PalaceWorldMarker extends StatefulWidget {
   State<PalaceWorldMarker> createState() => _PalaceWorldMarkerState();
 }
 
-class _PalaceWorldMarkerState extends State<PalaceWorldMarker> {
+class _PalaceWorldMarkerState extends State<PalaceWorldMarker>
+    with SingleTickerProviderStateMixin {
   final _sites = const PalaceService().objectives();
+
+  late final _wind = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 3200),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _wind.stop();
+      _wind.value = 0;
+    } else if (!_wind.isAnimating) {
+      _wind.repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _wind.dispose();
+    super.dispose();
+  }
 
   static const _anchors = {
     PalaceSite.palace: Offset(.50, .51),
@@ -48,14 +73,11 @@ class _PalaceWorldMarkerState extends State<PalaceWorldMarker> {
           fit: StackFit.expand,
           children: [
             IgnorePointer(
-              child: ShaderMask(
-                blendMode: BlendMode.dstIn,
-                shaderCallback: (bounds) => const RadialGradient(
-                  radius: .9,
-                  colors: [Colors.white, Colors.white, Colors.transparent],
-                  stops: [0, .66, 1],
-                ).createShader(bounds),
-                child: Image.asset(PalaceService.artwork, fit: BoxFit.fill),
+              child: Image.asset(PalaceService.artwork, fit: BoxFit.fill),
+            ),
+            IgnorePointer(
+              child: RepaintBoundary(
+                child: CustomPaint(painter: _PalaceFlagPainter(_wind)),
               ),
             ),
             for (final anchor in _anchors.entries)
@@ -128,4 +150,71 @@ class _PalaceWorldMarkerState extends State<PalaceWorldMarker> {
           ],
         ),
       );
+}
+
+class _PalaceFlagPainter extends CustomPainter {
+  _PalaceFlagPainter(this.wind) : super(repaint: wind);
+
+  final Animation<double> wind;
+
+  static const _flags = [
+    (Offset(.117, .088), Color(0xFF922724)),
+    (Offset(.886, .088), Color(0xFF1D5395)),
+    (Offset(.08, .660), Color(0xFF2D6C3F)),
+    (Offset(.908, .660), Color(0xFF673883)),
+    (Offset(.495, .485), Color(0xFFD69D2B)),
+  ];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scale = size.width;
+    final phase = wind.value * 2 * math.pi;
+    final paint = Paint();
+    for (var index = 0; index < _flags.length; index++) {
+      final (anchor, color) = _flags[index];
+      final base = Offset(anchor.dx * size.width, anchor.dy * size.height);
+      final hoist = base - Offset(0, scale * .049);
+      paint.color = const Color(0xFF654827);
+      paint.strokeWidth = scale * .0036;
+      canvas.drawLine(base, hoist - Offset(0, scale * .006), paint);
+      paint.color = const Color(0xFFFFD483);
+      canvas.drawCircle(hoist - Offset(0, scale * .006), scale * .0032, paint);
+      final cycle = phase + index * 1.37;
+      final gold = index == _flags.length - 1;
+      final length = scale * (gold ? .084 : .068);
+      final height = scale * (gold ? .034 : .027);
+
+      Offset edge(double u, bool low) {
+        final wave = math.sin(cycle - u * 7.5);
+        final droop = u * (.33 + .37 * wave);
+        return hoist +
+            Offset(
+              length * u * (1 + u * .075 * math.cos(cycle - u * 6)),
+              height * (droop + (low ? 1 - .27 * u : 0)),
+            );
+      }
+
+      const divisions = 21;
+      for (var segment = 0; segment < divisions; segment++) {
+        final start = segment / divisions;
+        final end = (segment + 1.05) / divisions;
+        final light = math.cos(cycle - start * 7.5);
+        paint.color = light > 0
+            ? Color.lerp(color, const Color(0xFFFFE3A5), light * start * .31)!
+            : Color.lerp(color, const Color(0xFF241514), -light * start * .34)!;
+        final strip = Path()
+          ..addPolygon([
+            edge(start, false),
+            edge(end, false),
+            edge(end, true),
+            edge(start, true),
+          ], true);
+        canvas.drawPath(strip, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_PalaceFlagPainter oldDelegate) =>
+      wind != oldDelegate.wind;
 }
