@@ -5,16 +5,12 @@ service cloud.firestore {
       return request.auth != null && !exists(/databases/$(database)/documents/accountBans/$(request.auth.uid));
     }
 
-    function mayReviewReports() {
-      return signedIn() && (isAppOwner() || staffHasPermission('reviewReports'));
-    }
-
-    function mayManageAccountBans(uid) {
-      return signedIn() && uid != request.auth.uid
-        && (isAppOwner() || staffMayManageAccount(uid, 'manageAccountBans'));
-    }
-
     match /accountBans/{uid} {
+      function mayManageAccountBans(uid) {
+        return signedIn() && uid != request.auth.uid
+          && (isAppOwner() || staffMayManageAccount(uid, 'manageAccountBans'));
+      }
+
       allow get: if (request.auth != null && request.auth.uid == uid)
         || mayManageAccountBans(uid);
       allow create: if mayManageAccountBans(uid)
@@ -28,6 +24,10 @@ service cloud.firestore {
     }
 
     match /safetyReports/{reportId} {
+      function mayReviewReports() {
+        return signedIn() && (isAppOwner() || staffHasPermission('reviewReports'));
+      }
+
       function reportPath() {
         return /databases/$(database)/documents/safetyReports/$(reportId);
       }
@@ -102,24 +102,6 @@ service cloud.firestore {
         && get(/databases/$(database)/documents/friendships/$(request.auth.uid)/friends/$(ownerId)).data.status == 'accepted';
     }
 
-    function canReadStatus() {
-      return signedIn()
-        && (
-          resource.data.ownerId == request.auth.uid
-          || resource.data.visibility == 'public'
-          || (resource.data.visibility == 'friends'
-            && areAcceptedFriends(resource.data.ownerId))
-          || (resource.data.visibility == 'selected'
-            && request.auth.uid in resource.data.allowedUserIds)
-        );
-    }
-
-    function isConversationMember(conversationId) {
-      return signedIn()
-        && exists(/databases/$(database)/documents/conversations/$(conversationId))
-        && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds;
-    }
-
     // Private account data: only the account owner can read it.
     // Personal room lists never confer room membership or access.
     match /users/{uid}/roomFollows/{roomId} {
@@ -150,14 +132,37 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    function validTrackingMode(data) {
-      return !('roomTrackingMode' in data)
-        || (data.roomTrackingMode in ['off', 'request', 'open']
-          && data.roomTrackingAllowed == (data.roomTrackingMode != 'off'));
-    }
-
     // Public profile contains only safe display fields; counters are server-owned.
     match /publicProfiles/{uid} {
+      function validTrackingMode(data) {
+        return !('roomTrackingMode' in data)
+          || (data.roomTrackingMode in ['off', 'request', 'open']
+            && data.roomTrackingAllowed == (data.roomTrackingMode != 'off'));
+      }
+
+      function validStaffVipChange(uid) {
+        let role = get(staffPath(request.auth.uid)).data;
+        let next = request.resource.data;
+        let auditPath = ownerAuditPath(next.staffVipAuditId);
+        let audit = getAfter(auditPath).data;
+        return role.active == true && uid != request.auth.uid && uid != role.ownerUid
+          && (role.vipTarget == null || role.vipTarget == uid)
+          && next.vipLevel is int && next.vipLevel <= role.vipLimit && next.vipLevel <= 17
+          && next.vipLevel > resource.data.get('vipLevel', 0)
+          && next.vipLevel > resource.data.get('chargeVipLevel', 0)
+          && !exists(auditPath)
+          && audit.action == 'raiseStaffVip' && audit.actorUid == request.auth.uid
+          && audit.targetUid == uid && audit.level == next.vipLevel
+          && audit.previousLevel == resource.data.get('vipLevel', 0);
+      }
+
+      function validChargedLevel(uid, level) {
+        let total = getAfter(vipProgressPath(uid)).data.total;
+        let thresholds = get(vipChargingConfigPath()).data.thresholds;
+        return paidCoinStore() && thresholds[level - 1] <= total
+          && (level == 17 || total < thresholds[level]);
+      }
+
       function validVipLevel(level) {
         return level is int && level >= 0 && level <= 17;
       }
@@ -416,32 +421,6 @@ service cloud.firestore {
       return /databases/$(database)/documents/vipChargingProgress/$(uid);
     }
 
-    function validVipChargingConfig(config) {
-      let levels = config.thresholds;
-      let effects = config.nameEffects;
-      return config.keys().hasOnly(['thresholds', 'nameEffects'])
-        && levels is list && levels.size() == 17
-        && effects is list && effects.size() == 17
-        && levels[0] is int && levels[1] is int && levels[2] is int && levels[3] is int && levels[4] is int
-        && levels[5] is int && levels[6] is int && levels[7] is int && levels[8] is int && levels[9] is int
-        && levels[10] is int && levels[11] is int && levels[12] is int && levels[13] is int && levels[14] is int
-        && levels[15] is int && levels[16] is int
-        && levels[0] > 0 && levels[16] <= 1000000000000
-        && levels[0] < levels[1] && levels[1] < levels[2] && levels[2] < levels[3] && levels[3] < levels[4]
-        && levels[4] < levels[5] && levels[5] < levels[6] && levels[6] < levels[7] && levels[7] < levels[8]
-        && levels[8] < levels[9] && levels[9] < levels[10] && levels[10] < levels[11] && levels[11] < levels[12]
-        && levels[12] < levels[13] && levels[13] < levels[14] && levels[14] < levels[15] && levels[15] < levels[16]
-        && effects.hasOnly([
-          '', 'effect:1', 'effect:2', 'effect:3', 'effect:4', 'effect:5', 'effect:6', 'effect:7',
-          'effect:8', 'effect:9', 'effect:10', 'effect:11', 'effect:12', 'effect:13', 'effect:14', 'effect:15',
-          'effect:16', 'effect:17', 'effect:18', 'effect:19', 'effect:20', 'effect:21', 'effect:22', 'effect:23',
-          'effect:24', 'effect:25', 'effect:26', 'effect:27', 'effect:28', 'effect:29', 'effect:30', 'effect:31',
-          'effect:32', 'effect:33', 'effect:34', 'effect:35', 'effect:36', 'effect:37', 'effect:38', 'effect:39',
-          'effect:40', 'effect:41', 'effect:42', 'effect:43', 'effect:44', 'effect:45', 'effect:46', 'effect:47',
-          'effect:48', 'effect:49', 'effect:50'
-        ]);
-    }
-
     match /appConfig/vipAvatarFrames {
       allow get: if signedIn();
       allow create, update: if isAppOwner()
@@ -454,6 +433,32 @@ service cloud.firestore {
     }
 
     match /appConfig/vipCharging {
+      function validVipChargingConfig(config) {
+        let levels = config.thresholds;
+        let effects = config.nameEffects;
+        return config.keys().hasOnly(['thresholds', 'nameEffects'])
+          && levels is list && levels.size() == 17
+          && effects is list && effects.size() == 17
+          && levels[0] is int && levels[1] is int && levels[2] is int && levels[3] is int && levels[4] is int
+          && levels[5] is int && levels[6] is int && levels[7] is int && levels[8] is int && levels[9] is int
+          && levels[10] is int && levels[11] is int && levels[12] is int && levels[13] is int && levels[14] is int
+          && levels[15] is int && levels[16] is int
+          && levels[0] > 0 && levels[16] <= 1000000000000
+          && levels[0] < levels[1] && levels[1] < levels[2] && levels[2] < levels[3] && levels[3] < levels[4]
+          && levels[4] < levels[5] && levels[5] < levels[6] && levels[6] < levels[7] && levels[7] < levels[8]
+          && levels[8] < levels[9] && levels[9] < levels[10] && levels[10] < levels[11] && levels[11] < levels[12]
+          && levels[12] < levels[13] && levels[13] < levels[14] && levels[14] < levels[15] && levels[15] < levels[16]
+          && effects.hasOnly([
+            '', 'effect:1', 'effect:2', 'effect:3', 'effect:4', 'effect:5', 'effect:6', 'effect:7',
+            'effect:8', 'effect:9', 'effect:10', 'effect:11', 'effect:12', 'effect:13', 'effect:14', 'effect:15',
+            'effect:16', 'effect:17', 'effect:18', 'effect:19', 'effect:20', 'effect:21', 'effect:22', 'effect:23',
+            'effect:24', 'effect:25', 'effect:26', 'effect:27', 'effect:28', 'effect:29', 'effect:30', 'effect:31',
+            'effect:32', 'effect:33', 'effect:34', 'effect:35', 'effect:36', 'effect:37', 'effect:38', 'effect:39',
+            'effect:40', 'effect:41', 'effect:42', 'effect:43', 'effect:44', 'effect:45', 'effect:46', 'effect:47',
+            'effect:48', 'effect:49', 'effect:50'
+          ]);
+      }
+
       allow get: if signedIn();
       allow create, update: if isAppOwner()
         && validVipChargingConfig(request.resource.data);
@@ -469,20 +474,13 @@ service cloud.firestore {
         && after.reviewedAt == request.time;
     }
 
-    function validChargedLevel(uid, level) {
-      let total = getAfter(vipProgressPath(uid)).data.total;
-      let thresholds = get(vipChargingConfigPath()).data.thresholds;
-      return paidCoinStore() && thresholds[level - 1] <= total
-        && (level == 17 || total < thresholds[level]);
-    }
-
-    function chargingLevelUpToDate(uid, total) {
-      let profile = /databases/$(database)/documents/publicProfiles/$(uid);
-      let level = getAfter(profile).data.get('chargeVipLevel', 0);
-      return level == 17 || total < get(vipChargingConfigPath()).data.thresholds[level];
-    }
-
     match /vipChargingProgress/{uid} {
+      function chargingLevelUpToDate(uid, total) {
+        let profile = /databases/$(database)/documents/publicProfiles/$(uid);
+        let level = getAfter(profile).data.get('chargeVipLevel', 0);
+        return level == 17 || total < get(vipChargingConfigPath()).data.thresholds[level];
+      }
+
       function creditsExactOrder(previousTotal) {
         let orderId = request.resource.data.orderId;
         let orderPath = /databases/$(database)/documents/coinTopUpOrders/$(orderId);
@@ -592,11 +590,6 @@ service cloud.firestore {
       allow delete: if false;
     }
 
-    function micSubscriptionVisible() {
-      let config = /databases/$(database)/documents/appConfig/micSubscription;
-      return !exists(config) || get(config).data.visible == true;
-    }
-
     match /voiceWaveListings/{waveId} {
       function validWaveListing(data) {
         let price = data.get('price', null);
@@ -627,6 +620,11 @@ service cloud.firestore {
     }
 
     match /micStyles/{uid} {
+      function micSubscriptionVisible() {
+        let config = /databases/$(database)/documents/appConfig/micSubscription;
+        return !exists(config) || get(config).data.visible == true;
+      }
+
       function validStyle() {
         let style = request.resource.data;
         return style.keys().hasOnly(['design', 'rgb'])
@@ -673,14 +671,6 @@ service cloud.firestore {
         && request.resource.data.freePacks is list
         && request.resource.data.freePacks.size() <= 4
         && request.resource.data.freePacks.hasOnly([1, 2, 3, 4]);
-    }
-
-    function canSendReactionPack(pack) {
-      let config = /databases/$(database)/documents/appConfig/roomReactions;
-      let subscription = /databases/$(database)/documents/roomAppearanceSubscriptions/$(request.auth.uid);
-      let free = exists(config) ? get(config).data.freePacks : [1];
-      return pack in free || (exists(subscription)
-        && get(subscription).data.activatedAt + duration.value(30, 'd') > request.time);
     }
 
     match /appConfig/profilePhotos {
@@ -824,22 +814,6 @@ service cloud.firestore {
       return /databases/$(database)/documents/ownerAudit/$(id);
     }
 
-    function validStaffVipChange(uid) {
-      let role = get(staffPath(request.auth.uid)).data;
-      let next = request.resource.data;
-      let auditPath = ownerAuditPath(next.staffVipAuditId);
-      let audit = getAfter(auditPath).data;
-      return role.active == true && uid != request.auth.uid && uid != role.ownerUid
-        && (role.vipTarget == null || role.vipTarget == uid)
-        && next.vipLevel is int && next.vipLevel <= role.vipLimit && next.vipLevel <= 17
-        && next.vipLevel > resource.data.get('vipLevel', 0)
-        && next.vipLevel > resource.data.get('chargeVipLevel', 0)
-        && !exists(auditPath)
-        && audit.action == 'raiseStaffVip' && audit.actorUid == request.auth.uid
-        && audit.targetUid == uid && audit.level == next.vipLevel
-        && audit.previousLevel == resource.data.get('vipLevel', 0);
-    }
-
     match /appStaff/{uid} {
       function validRole() {
         let role = request.resource.data;
@@ -959,6 +933,12 @@ service cloud.firestore {
     }
 
     match /conversations/{conversationId} {
+      function isConversationMember(conversationId) {
+        return signedIn()
+          && exists(/databases/$(database)/documents/conversations/$(conversationId))
+          && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.memberIds;
+      }
+
       allow read: if signedIn() && request.auth.uid in resource.data.memberIds;
       allow create: if signedIn()
         && request.resource.data.memberIds is list
@@ -986,10 +966,6 @@ service cloud.firestore {
       }
     }
 
-    function directMessageText(data) {
-      return data.text is string && data.text.size() > 0 && data.text.size() <= 2000;
-    }
-
     match /memberPresence/{uid} {
       allow get: if isSelf(uid) || areAcceptedFriends(uid);
       allow create, update: if isSelf(uid)
@@ -1001,6 +977,10 @@ service cloud.firestore {
     }
 
     match /directConversations/{chatId} {
+      function directMessageText(data) {
+        return data.text is string && data.text.size() > 0 && data.text.size() <= 2000;
+      }
+
       allow get: if signedIn() && (resource == null
         ? request.auth.uid in chatId.split('~')
         : request.auth.uid in resource.data.memberIds);
@@ -1163,6 +1143,18 @@ service cloud.firestore {
     }
 
     match /statuses/{statusId} {
+      function canReadStatus() {
+        return signedIn()
+          && (
+            resource.data.ownerId == request.auth.uid
+            || resource.data.visibility == 'public'
+            || (resource.data.visibility == 'friends'
+              && areAcceptedFriends(resource.data.ownerId))
+            || (resource.data.visibility == 'selected'
+              && request.auth.uid in resource.data.allowedUserIds)
+          );
+      }
+
       allow read: if canReadStatus();
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
@@ -1244,11 +1236,6 @@ service cloud.firestore {
       return number is string && number.matches('^[1-9][0-9]{7}$');
     }
 
-    function newPublicRoomNumber(roomId, number) {
-      let reservation = /databases/$(database)/documents/roomPublicIds/$(number);
-      return !exists(reservation) && getAfter(reservation).data.roomId == roomId;
-    }
-
     match /roomPublicIds/{number} {
       function roomMatchesReservation() {
         let id = request.resource.data.roomId;
@@ -1266,6 +1253,19 @@ service cloud.firestore {
     }
 
     match /rooms/{roomId} {
+      function canSendReactionPack(pack) {
+        let config = /databases/$(database)/documents/appConfig/roomReactions;
+        let subscription = /databases/$(database)/documents/roomAppearanceSubscriptions/$(request.auth.uid);
+        let free = exists(config) ? get(config).data.freePacks : [1];
+        return pack in free || (exists(subscription)
+          && get(subscription).data.activatedAt + duration.value(30, 'd') > request.time);
+      }
+
+      function newPublicRoomNumber(roomId, number) {
+        let reservation = /databases/$(database)/documents/roomPublicIds/$(number);
+        return !exists(reservation) && getAfter(reservation).data.roomId == roomId;
+      }
+
       function moderationPath(uid) {
         return /databases/$(database)/documents/rooms/$(roomId)/moderation/$(uid);
       }
@@ -2158,30 +2158,9 @@ service cloud.firestore {
       return {'target': mission.target, 'units': mission.units, 'sentAt': mission.sentAt};
     }
 
-    function armyCount(units) {
-      return units.infantry + units.archers + units.cavalry + units.catapults;
-    }
-
-    function armyPower(units) {
-      return units.infantry + 2 * units.archers + 3 * units.cavalry + 4 * units.catapults;
-    }
-
     function missionArrived(mission) {
       return request.time >= mission.sentAt +
         duration.value(mission.mode == 'scout' ? 20 : 60, 's');
-    }
-
-    function scoutMayRead(target, origin) {
-      let path = tribeGame(origin, 'mission');
-      let mission = get(path).data;
-      return mission.mode == 'scout' && mission.target == target
-        && mission.state == 'marching' && missionArrived(mission)
-        && request.time < mission.sentAt + duration.value(600, 's');
-    }
-
-    function scoutAccess(target) {
-      let origin = get(/databases/$(database)/documents/tribeMemberships/$(request.auth.uid)).data.tribeId;
-      return scoutMayRead(target, origin);
     }
 
     match /appConfig/palace {
@@ -2252,6 +2231,14 @@ service cloud.firestore {
     }
 
     match /tribes/{origin}/game/mission {
+      function armyCount(units) {
+        return units.infantry + units.archers + units.cavalry + units.catapults;
+      }
+
+      function armyPower(units) {
+        return units.infantry + 2 * units.archers + 3 * units.cavalry + 4 * units.catapults;
+      }
+
       function validDispatch() {
         let data = request.resource.data;
         let city = get(tribeGame(origin, 'city')).data;
@@ -2297,6 +2284,19 @@ service cloud.firestore {
     }
 
     match /tribes/{tribeId}/game/city {
+      function scoutMayRead(target, origin) {
+        let path = tribeGame(origin, 'mission');
+        let mission = get(path).data;
+        return mission.mode == 'scout' && mission.target == target
+          && mission.state == 'marching' && missionArrived(mission)
+          && request.time < mission.sentAt + duration.value(600, 's');
+      }
+
+      function scoutAccess(target) {
+        let origin = get(/databases/$(database)/documents/tribeMemberships/$(request.auth.uid)).data.tribeId;
+        return scoutMayRead(target, origin);
+      }
+
       function tribePath() {
         return /databases/$(database)/documents/tribes/$(tribeId);
       }
