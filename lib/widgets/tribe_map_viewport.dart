@@ -27,7 +27,9 @@ Matrix4 tribeMapCamera({
   required double scale,
 }) {
   final minimum = tribeMapCoverScale(viewport, sceneSize);
-  final zoom = scale.clamp(minimum, math.max(minimum, tribeMapMaxScale));
+  final zoom = scale
+      .clamp(minimum, math.max(minimum, tribeMapMaxScale))
+      .toDouble();
   final extent = sceneSize * zoom;
   return Matrix4.diagonal3Values(zoom, zoom, zoom)..setTranslationRaw(
     (screenPoint.dx - worldPoint.dx * zoom).clamp(
