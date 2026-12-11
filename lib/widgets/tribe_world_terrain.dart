@@ -119,6 +119,29 @@ class TribeWorldTerrain {
     ].every((p) => canMarch(p) && !isWater(p) && elevation(p) <= .22);
   }
 
+  List<Offset> marketPlots(int count, Iterable<Offset> castles) {
+    if (count <= 0) return const [];
+    final random = math.Random(418);
+    final candidates = [
+      for (var row = 1; row < 24; row++)
+        for (var column = 1; column < 20; column++)
+          Offset(
+            size * (.06 + (column + random.nextDouble()) * .036),
+            size * (.035 + (row + random.nextDouble()) * .038),
+          ),
+    ]..shuffle(random);
+    final sites = <Offset>[];
+    for (final point in candidates) {
+      if (canPlaceCastle(point) &&
+          castles.every((castle) => (castle - point).distance > 155) &&
+          sites.every((site) => (site - point).distance > 100)) {
+        sites.add(point);
+        if (sites.length == count) break;
+      }
+    }
+    return sites;
+  }
+
   List<Offset> castleSites(int count) {
     if (count == 0) return [];
     final center = Offset(size * .49, size * .49);

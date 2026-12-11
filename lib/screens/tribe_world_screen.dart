@@ -41,6 +41,7 @@ class TribeWorldScreen extends StatefulWidget {
 class _TribeWorldScreenState extends State<TribeWorldScreen> {
   final _service = const TribeWorldService();
   final _markets = const TribeMarketService().markets();
+  final _marketTerms = const TribeMarketService().terms();
   Timer? _allianceTimer;
   bool _alliancesVisible = false;
   bool _loadingAllianceVisibility = false;
@@ -77,14 +78,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
 
   Map<String, Offset> _locations = {};
   Size? _viewport;
-  Matrix4? _overview;
   bool _atOverview = true;
   String? _selectedId;
 
   void _focus(Offset point, {double scale = 1}) {
     final viewport = _viewport;
     if (viewport == null) return;
-    _transform.value = tribeMapTransform(
+    _transform.value = tribeMapCamera(
+      viewport: viewport,
+      sceneSize: _sceneSize,
       worldPoint: point,
       screenPoint: viewport.center(Offset.zero),
       scale: scale,
@@ -92,10 +94,44 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   }
 
   void _showWorldOverview() {
-    final overview = _overview;
-    if (overview == null) return;
     _atOverview = true;
-    _transform.value = overview.clone();
+    _focus(Offset(_sceneSize * .46, _sceneSize / 2), scale: 0);
+  }
+
+  Future<void> _openWorldOverview() async {
+    final point = await showDialog<Offset>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('خريطة العالم'),
+        content: SizedBox(
+          width: 420,
+          child: AspectRatio(
+            aspectRatio: 1,
+            child: LayoutBuilder(
+              builder: (context, bounds) => GestureDetector(
+                onTapUp: (details) => Navigator.pop(
+                  context,
+                  details.localPosition * (_sceneSize / bounds.maxWidth),
+                ),
+                child: Image(
+                  image: TribeWorldTerrainLayer.asset,
+                  fit: BoxFit.fill,
+                ),
+              ),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || point == null) return;
+    _atOverview = false;
+    _focus(point);
   }
 
   void _focusHome() {
@@ -318,12 +354,20 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                         children: [
                           StreamBuilder<List<TribeMarket>>(
                             stream: _markets,
-                            builder: (_, markets) => _map(
-                              castles,
-                              march.data,
-                              attacks.data ?? const {},
-                              markets.data ?? const [],
-                            ),
+                            builder: (_, markets) =>
+                                StreamBuilder<TribeMarketTerms>(
+                                  stream: _marketTerms,
+                                  builder: (_, terms) => _map(
+                                    castles,
+                                    march.data,
+                                    attacks.data ?? const {},
+                                    markets.data ?? const [],
+                                    markets.hasData
+                                        ? terms.data?.maxMarkets ?? 0
+                                        : 0,
+                                    home.data,
+                                  ),
+                                ),
                           ),
                           if (attacks.hasError)
                             const Positioned(
@@ -587,6 +631,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     TribeMarch? march,
     Map<String, TribeMarch> attacks,
     List<TribeMarket> markets,
+    int marketCapacity,
+    WorldCastle? home,
   ) => LayoutBuilder(
     builder: (context, bounds) {
       final viewport = Size(bounds.maxWidth, bounds.maxHeight);
@@ -614,13 +660,10 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
           final distance = distanceA.compareTo(distanceB);
           return distance != 0 ? distance : a.id.compareTo(b.id);
         });
-      final topOverlay = MediaQuery.paddingOf(context).top + 118;
-      _overview = tribeMapOverview(
-        viewport: viewport,
-        sceneSize: _sceneSize,
-        topOverlay: topOverlay,
+      final marketPlots = _terrain.marketPlots(
+        marketCapacity,
+        _locations.values,
       );
-      final minimumScale = _overview!.getMaxScaleOnAxis();
       if (previousViewport != viewport ||
           previousHome != origin ||
           previousSceneSize != _sceneSize) {
@@ -656,12 +699,32 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
           TribeMapViewport(
             transform: _transform,
             sceneSize: _sceneSize,
-            minScale: minimumScale,
             onInteraction: () => _atOverview = false,
             child: SizedBox.square(
               dimension: _sceneSize,
               child: Stack(
                 children: [
+                  if (marketPlots.isNotEmpty)
+                    Positioned.fill(
+                      child: ValueListenableBuilder<DateTime>(
+                        valueListenable: _clock,
+                        builder: (_, now, child) {
+                          final leased = markets
+                              .where((market) => market.activeAt(now))
+                              .length;
+                          final available = math.max(
+                            0,
+                            marketCapacity - leased,
+                          );
+                          return Stack(
+                            children: [
+                              for (final plot in marketPlots.take(available))
+                                _vacantMarket(plot, home),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
                   for (final castle in castles)
                     _marker(castle, _locations[castle.id]!),
                   for (final market in markets)
@@ -814,7 +877,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                 _mapButton(
                   'الخريطة كاملة',
                   Icons.fit_screen_outlined,
-                  _showWorldOverview,
+                  _openWorldOverview,
                 ),
                 if (nearby.length > 1)
                   _mapButton('قلاع القبائل', Icons.castle_outlined, () {
@@ -953,13 +1016,65 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     if (viewport == null) return;
     final point = _transform.toScene(viewport.center(Offset.zero));
     final scale = _transform.value.getMaxScaleOnAxis() * factor;
-    if (scale <= (_overview?.getMaxScaleOnAxis() ?? tribeMapMinScale)) {
+    if (scale <= (tribeMapCoverScale(viewport, _sceneSize))) {
       _showWorldOverview();
       return;
     }
     _atOverview = false;
     _focus(point, scale: math.min(scale, tribeMapMaxScale));
   }
+
+  Widget _vacantMarket(Offset point, WorldCastle? home) => Positioned(
+    left: point.dx - 35,
+    top: point.dy - 48,
+    width: 70,
+    child: Semantics(
+      button: true,
+      label: 'سوق متاح للإيجار',
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          if (home != null && widget.canCommand) {
+            _openMarket(home);
+            return;
+          }
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                widget.canCommand
+                    ? 'أظهر قلعتك على خريطة العالم أولًا حتى تستأجر السوق.'
+                    : 'استئجار السوق متاح لقائد القلعة.',
+              ),
+            ),
+          );
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              TribeMarketService.artwork,
+              height: 48,
+              excludeFromSemantics: true,
+            ),
+            DecoratedBox(
+              decoration: _royalPanel,
+              child: const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Text(
+                  'استأجر شهر',
+                  style: TextStyle(
+                    color: Color(0xFFFFE9B3),
+                    fontWeight: FontWeight.w700,
+                    fontSize: 10,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   void _openMarket(WorldCastle castle) {
     Navigator.of(context).push<void>(

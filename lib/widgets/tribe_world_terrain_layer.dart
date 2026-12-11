@@ -77,27 +77,19 @@ class TribeWorldTerrainPainter extends CustomPainter {
   final double sceneSize;
   final ui.Image image;
 
-  // Reflect adjoining tiles so rivers, coastlines and land meet at each edge.
-  // The first tile stays aligned with the castle and path coordinates.
-  late final Paint _terrain = Paint()
-    ..shader = ui.ImageShader(
-      image,
-      TileMode.mirror,
-      TileMode.mirror,
-      Matrix4.diagonal3Values(
-        sceneSize / image.width,
-        sceneSize / image.height,
-        1,
-      ).storage,
-    )
-    ..filterQuality = FilterQuality.medium;
+  final Paint _terrain = Paint()..filterQuality = FilterQuality.medium;
 
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.clipRect(Offset.zero & size);
     canvas.transform(transform.value.storage);
-    canvas.drawPaint(_terrain);
+    canvas.drawImageRect(
+      image,
+      Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+      Offset.zero & Size.square(sceneSize),
+      _terrain,
+    );
     canvas.restore();
   }
 

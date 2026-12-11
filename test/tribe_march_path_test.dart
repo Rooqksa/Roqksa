@@ -13,6 +13,22 @@ void main() {
     );
   });
 
+  test('five available market plots are stable and sit on open land', () {
+    const terrain = TribeWorldTerrain(1260);
+    final castles = terrain.castleSites(5);
+    final plots = terrain.marketPlots(5, castles);
+    expect(plots, hasLength(5));
+    expect(plots.toSet(), hasLength(5));
+    expect(plots, terrain.marketPlots(5, castles));
+    expect(plots.every(terrain.canPlaceCastle), isTrue);
+    expect(
+      plots.every(
+        (point) => castles.every((castle) => (castle - point).distance > 155),
+      ),
+      isTrue,
+    );
+  });
+
   test('march timing follows distance along each route segment', () {
     final route = TribeMarchPath([
       const Offset(40, 70),

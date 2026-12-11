@@ -39,17 +39,21 @@ function fixture(credits = 100, buyerStock = 30) {
 }
 
 async function prepare(run) {
-  await run('configure', 'owner', {enabled: true, price: 50, days: 7});
-  await run('rent', 'seller', {price: 50, days: 7});
+  await run('configure', 'owner', {enabled: true, price: 50, days: 30});
+  await run('rent', 'seller', {price: 50, days: 30});
 }
 
 test('owner enables rentals and only the castle leader can rent', async () => {
   const {run, docs} = fixture();
+  await assert.rejects(run('rent', 'seller', {price: 50, days: 30}), {status: 409});
+  await assert.rejects(run('configure', 'seller', {enabled: true, price: 50, days: 30}), {status: 403});
+  await run('configure', 'owner', {enabled: true, price: 50, days: 7});
   await assert.rejects(run('rent', 'seller', {price: 50, days: 7}), {status: 409});
-  await assert.rejects(run('configure', 'seller', {enabled: true, price: 50, days: 7}), {status: 403});
-  await prepare(run);
-  await assert.rejects(run('rent', 'ally', {price: 50, days: 7}), {status: 403});
-  await run('rent', 'seller', {price: 50, days: 7});
+  await run('rent', 'seller', {price: 50, days: 30});
+  assert.equal(docs.get('tribeMarkets/east').fields.endsAt.timestampValue,
+    new Date(now + 30 * 86400000).toISOString());
+  await assert.rejects(run('rent', 'ally', {price: 50, days: 30}), {status: 403});
+  await run('rent', 'seller', {price: 50, days: 30});
   assert.equal(docs.get('wallets/seller').fields.spaceCoinDelta.integerValue, '-50');
   assert.equal(docs.get('tribeMarkets/east').fields.stock.mapValue.fields.food.integerValue, '0');
 });
@@ -85,7 +89,7 @@ test('sale is atomic and retries do not duplicate coins or resources', async () 
 });
 
 test('unaffordable, expired and over-capacity sales leave the wallet untouched', async () => {
-  for (const [credits, stock, time] of [[30, 30, now], [100, 748, now], [100, 30, now + 8 * 86400000]]) {
+  for (const [credits, stock, time] of [[30, 30, now], [100, 748, now], [100, 30, now + 31 * 86400000]]) {
     const f = fixture(credits, stock);
     const order = await stocked(f);
     await assert.rejects(f.run('buy', 'buyer', order, time), {status: 409});
@@ -96,21 +100,21 @@ test('unaffordable, expired and over-capacity sales leave the wallet untouched',
 
 test('five existing leases fill capacity and an expired contract frees a place', async () => {
   const {run, docs} = fixture();
-  await run('configure', 'owner', {enabled: true, price: 50, days: 7});
+  await run('configure', 'owner', {enabled: true, price: 50, days: 30});
   for (let i = 1; i <= 5; i++) {
     docs.set('tribeMarkets/leased' + i, {fields: {
       endsAt: {timestampValue: new Date(now + 86400000).toISOString()},
     }});
   }
-  await assert.rejects(run('rent', 'seller', {price: 50, days: 7}), {status: 409});
+  await assert.rejects(run('rent', 'seller', {price: 50, days: 30}), {status: 409});
   assert.equal(docs.has('wallets/seller'), false);
-  await run('rent', 'seller', {price: 50, days: 7}, now + 86400000);
+  await run('rent', 'seller', {price: 50, days: 30}, now + 86400000);
   assert.equal(docs.get('wallets/seller').fields.spaceCoinDelta.integerValue, '-50');
 });
 
 test('the owner can raise capacity while older settings clients preserve it', async () => {
   const {run, docs} = fixture();
-  const terms = {enabled: true, price: 50, days: 7};
+  const terms = {enabled: true, price: 50, days: 30};
   for (let i = 1; i <= 5; i++) {
     docs.set('tribeMarkets/leased' + i, {fields: {
       endsAt: {timestampValue: new Date(now + 86400000).toISOString()},
@@ -120,12 +124,12 @@ test('the owner can raise capacity while older settings clients preserve it', as
   await run('configure', 'owner', {...terms, maxMarkets: 6});
   await run('configure', 'owner', terms);
   assert.equal(docs.get('appConfig/tribeMarkets').fields.maxMarkets.integerValue, '6');
-  await run('rent', 'seller', {price: 50, days: 7});
+  await run('rent', 'seller', {price: 50, days: 30});
 });
 
 test('two simultaneous rental attempts cannot claim the final available place', async () => {
   const {run, docs} = fixture();
-  await run('configure', 'owner', {enabled: true, price: 50, days: 7});
+  await run('configure', 'owner', {enabled: true, price: 50, days: 30});
   for (let i = 1; i <= 4; i++) {
     docs.set('tribeMarkets/leased' + i, {fields: {
       endsAt: {timestampValue: new Date(now + 86400000).toISOString()},
@@ -134,8 +138,8 @@ test('two simultaneous rental attempts cannot claim the final available place', 
   docs.set('tribes/west', {fields: {leaderUid: str('buyer')}});
   docs.set('worldCastles/west', {fields: {}});
   const requests = await Promise.allSettled([
-    run('rent', 'seller', {price: 50, days: 7}),
-    run('rent', 'buyer', {id: 'west', price: 50, days: 7}),
+    run('rent', 'seller', {price: 50, days: 30}),
+    run('rent', 'buyer', {id: 'west', price: 50, days: 30}),
   ]);
   assert.equal(requests.filter(result => result.status === 'fulfilled').length, 1);
   assert.equal([...docs.keys()].filter(path => path.startsWith('tribeMarkets/')).length, 5);

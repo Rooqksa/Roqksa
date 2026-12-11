@@ -5,37 +5,45 @@ import 'package:roqksa/widgets/tribe_map_viewport.dart';
 
 void main() {
   test('pan and zoom keep the world anchor under the focal point', () {
-    const world = Offset(1400, -2100);
+    const world = Offset(1400, 2100);
     const screen = Offset(120, 180);
     final controller = TransformationController(
-      tribeMapTransform(worldPoint: world, screenPoint: screen, scale: .5),
+      tribeMapCamera(
+        viewport: const Size(390, 768),
+        sceneSize: 4200,
+        worldPoint: world,
+        screenPoint: screen,
+        scale: .5,
+      ),
     );
     addTearDown(controller.dispose);
     expect((controller.toScene(screen) - world).distance, lessThan(.0001));
     expect(controller.value.getMaxScaleOnAxis(), closeTo(.5, .0001));
   });
 
-  test('overview fits the whole map on a small portrait screen', () {
+  test('the map always covers a portrait viewport at minimum zoom', () {
     const viewport = Size(390, 768);
     const sceneSize = 4200.0;
-    final matrix = tribeMapOverview(
+    final matrix = tribeMapCamera(
       viewport: viewport,
       sceneSize: sceneSize,
-      topOverlay: 145,
+      worldPoint: const Offset(2100, 2100),
+      screenPoint: viewport.center(Offset.zero),
+      scale: 0,
     );
     final topLeft = MatrixUtils.transformPoint(matrix, Offset.zero);
     final bottomRight = MatrixUtils.transformPoint(
       matrix,
       const Offset(sceneSize, sceneSize),
     );
-    expect(matrix.getMaxScaleOnAxis(), lessThan(tribeMapMinScale));
-    expect(topLeft.dx, greaterThanOrEqualTo(90));
-    expect(topLeft.dy, greaterThanOrEqualTo(145));
-    expect(bottomRight.dx, lessThanOrEqualTo(375.001));
-    expect(bottomRight.dy, lessThanOrEqualTo(706.001));
+    expect(matrix.getMaxScaleOnAxis(), closeTo(768 / sceneSize, .0001));
+    expect(topLeft.dx, lessThanOrEqualTo(0));
+    expect(topLeft.dy, closeTo(0, .0001));
+    expect(bottomRight.dx, greaterThanOrEqualTo(viewport.width));
+    expect(bottomRight.dy, closeTo(viewport.height, .0001));
   });
 
-  testWidgets('the camera can pan past every edge of the castle region', (
+  testWidgets('dragging toward any edge never reveals another tile', (
     tester,
   ) async {
     final controller = TransformationController();
@@ -57,22 +65,20 @@ void main() {
       const Offset(0, -1),
       const Offset(0, 1),
     ]) {
-      final initial = const Offset(750, 750) + direction * 2400;
-      controller.value = tribeMapTransform(
-        worldPoint: initial,
+      controller.value = tribeMapCamera(
+        viewport: const Size(800, 600),
+        sceneSize: 1500,
+        worldPoint: const Offset(750, 750) + direction * 2400,
         screenPoint: center,
         scale: 1,
       );
+      final before = controller.value.clone();
       await tester.pump();
       final gesture = await tester.startGesture(center);
       await gesture.moveBy(direction * -40);
       await gesture.moveBy(direction * -80);
       await gesture.up();
-      final movement = controller.toScene(center) - initial;
-      expect(
-        movement.dx * direction.dx + movement.dy * direction.dy,
-        greaterThan(60),
-      );
+      expect(controller.value.storage, before.storage);
     }
   });
 
@@ -127,7 +133,9 @@ void main() {
     await first.up();
     await second.up();
 
-    controller.value = tribeMapTransform(
+    controller.value = tribeMapCamera(
+      viewport: const Size(800, 600),
+      sceneSize: 1500,
       worldPoint: const Offset(522, 422),
       screenPoint: const Offset(100, 100),
       scale: .75,

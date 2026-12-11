@@ -9,6 +9,7 @@ const map = value => ({mapValue: {fields: Object.fromEntries(
 const configPath = 'appConfig/tribeMarkets';
 const capacityPath = 'tribeMarketCapacity/lock';
 export const defaultMarketLimit = 5;
+export const marketRentalDays = 30;
 const maxQueryLimit = 2147483647;
 const getText = (doc, key) => doc?.fields?.[key]?.stringValue;
 const getNumber = (doc, key) => Number(doc?.fields?.[key]?.integerValue);
@@ -66,8 +67,8 @@ export async function handleTribeMarket(action, uid, input, db, isOwner, now = D
     fail('هذه الصلاحية للمالك فقط.', 403);
   }
   if (action === 'configure') {
-    const {enabled, price, days} = input ?? {};
-    if (typeof enabled !== 'boolean' || !validAmount(price) || !validAmount(days, 1, 365)) {
+    const {enabled, price} = input ?? {};
+    if (typeof enabled !== 'boolean' || !validAmount(price)) {
       fail('تحقق من سعر الإيجار ومدته.', 400);
     }
     const config = await db.read(configPath);
@@ -76,7 +77,7 @@ export async function handleTribeMarket(action, uid, input, db, isOwner, now = D
       fail('أدخل عددًا صالحًا للأسواق المتاحة للإيجار.', 400);
     }
     await db.commit([db.write(configPath, config, {
-      enabled: {booleanValue: enabled}, price: integer(price), days: integer(days),
+      enabled: {booleanValue: enabled}, price: integer(price), days: integer(marketRentalDays),
       maxMarkets: integer(maxMarkets),
     })]);
     return {ok: true};
@@ -104,12 +105,11 @@ export async function handleTribeMarket(action, uid, input, db, isOwner, now = D
     }
     const config = await db.read(configPath);
     const price = getNumber(config, 'price');
-    const days = getNumber(config, 'days');
     if (config?.fields?.enabled?.booleanValue !== true ||
-        !validAmount(price) || !validAmount(days, 1, 365)) {
+        !validAmount(price)) {
       fail('التأجير غير متاح حاليًا.', 409);
     }
-    if (input.price !== price || input.days !== days) fail('تغيّرت شروط الإيجار. راجعها أولًا.', 409);
+    if (input.price !== price || input.days !== marketRentalDays) fail('تغيّرت شروط الإيجار. راجعها أولًا.', 409);
     const maxMarkets = marketLimit(config);
     const capacity = await db.read(capacityPath);
     if (await db.countActiveTribeMarkets(now, maxMarkets) >= maxMarkets) {
@@ -121,7 +121,7 @@ export async function handleTribeMarket(action, uid, input, db, isOwner, now = D
       db.write(capacityPath, capacity, {lastLeaseId: string(leaseId)}),
       db.write(marketPath, market, {
         sellerUid: string(uid), leaseId: string(leaseId),
-        endsAt: {timestampValue: new Date(now + days * 86400000).toISOString()},
+        endsAt: {timestampValue: new Date(now + marketRentalDays * 86400000).toISOString()},
         stock: map({food: 0, wood: 0, stone: 0}), prices: map({food: 0, wood: 0, stone: 0}),
       }),
     ];

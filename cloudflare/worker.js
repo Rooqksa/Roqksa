@@ -6,7 +6,7 @@ import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
 import { handleFarmWheel } from './farm-wheel.js';
 import { handleTribe } from './tribes.js';
-import { defaultMarketLimit, handleTribeMarket } from './tribe-markets.js';
+import { defaultMarketLimit, handleTribeMarket, marketRentalDays } from './tribe-markets.js';
 import { handleAlliance } from './alliances.js';
 const { RtcTokenBuilder, RtcRole } = agoraToken;
 const PROJECT_ID = "roqksa", TOKEN_TTL = 3600;
@@ -633,7 +633,7 @@ export default { async fetch(request,env) {
   if (request.method === "GET" && new URL(request.url).pathname === "/alliances/capabilities")
     return reply({allianceChallenges:true},200,origin);
   if (request.method === "GET" && new URL(request.url).pathname === "/tribe-markets/capabilities")
-    return reply({resourceMarkets: true, defaultMarketLimit}, 200, origin);
+    return reply({resourceMarkets: true, defaultMarketLimit, marketRentalDays}, 200, origin);
   if(request.method!=="POST") return reply({error:"استخدم POST فقط."},405,origin);
   try {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
