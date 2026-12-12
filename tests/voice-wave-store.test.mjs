@@ -55,3 +55,20 @@ test('server checks price, visibility and balance, and free waves skip debit', a
   assert.equal(free.docs.get(owned).fields.price.integerValue, '0');
   assert.equal(free.docs.has(wallet), false);
 });
+
+test('animated waves use preset prices, allow owner overrides, and can be equipped', async () => {
+  const {docs, db} = setup(50, 5000);
+  docs.set('voiceWaveListings/201', {fields: {visible: {booleanValue: true}}});
+  docs.set('voiceWaveListings/250', {fields: {price: int(0)}});
+  docs.set('voiceWaveListings/202', {fields: {visible: {booleanValue: false}}});
+  await assert.rejects(handleVoiceWave('purchase', uid, {id: 251, price: 0}, db), {status: 400});
+  await assert.rejects(handleVoiceWave('purchase', uid, {id: 202, price: 10000}, db), {status: 409});
+  await assert.rejects(handleVoiceWave('purchase', uid, {id: 201, price: 0}, db), {status: 409});
+  await handleVoiceWave('purchase', uid, {id: 201, price: 5000}, db);
+  assert.equal(docs.get(wallet).fields.spaceCoinDelta.integerValue, '-5000');
+  await handleVoiceWave('purchase', uid, {id: 250, price: 0}, db);
+  await handleVoiceWave('equip', uid, {id: 250}, db);
+  assert.equal(docs.get(selection).fields.id.integerValue, '250');
+  await handleVoiceWave('unequip', uid, {id: 250}, db);
+  assert.equal(docs.has(selection), false);
+});

@@ -2676,7 +2676,10 @@ test('voice wave visibility and prices are independently editable by the owner',
   const listing = (db, id = '200') => doc(db, 'voiceWaveListings', id);
 
   await assertFails(setDoc(listing(member), { visible: false }));
-  await assertFails(setDoc(listing(owner, '201'), { price: 0 }));
+  await assertFails(setDoc(listing(member, '201'), { price: 0 }));
+  await assertSucceeds(setDoc(listing(owner, '201'), { price: 0 }));
+  await assertSucceeds(setDoc(listing(owner, '250'), { price: 250000 }));
+  await assertFails(setDoc(listing(owner, '251'), { price: 0 }));
   await assertFails(setDoc(listing(owner, '001'), { price: 0 }));
   await assertFails(setDoc(listing(owner), { price: -1 }));
   await assertFails(setDoc(listing(owner), { price: '100' }));

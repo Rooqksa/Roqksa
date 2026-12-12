@@ -44,7 +44,7 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
 
   void _togglePreview(bool reduceMotion) {
     setState(() => _previewing = !_previewing);
-    if (_previewing && !reduceMotion) {
+    if (_previewing && !reduceMotion && !VoiceWaveCollection.isAnimated(widget.id)) {
       _controller.repeat(reverse: true);
     } else {
       _controller.reset();
@@ -174,7 +174,7 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
                             children: [
                               ScaleTransition(
                                 scale: _scale,
-                                child: VoiceWaveArt(id: widget.id, size: 224),
+                                child: VoiceWaveArt(id: widget.id, size: 224, animate: _previewing),
                               ),
                               Icon(
                                 _previewing ? Icons.mic : Icons.mic_none,

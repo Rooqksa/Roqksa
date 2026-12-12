@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/voice_wave_catalog.dart';
+import 'animated_voice_wave.dart';
 
 class VoiceWaveArt extends StatelessWidget {
   const VoiceWaveArt({
@@ -10,11 +11,15 @@ class VoiceWaveArt extends StatelessWidget {
     required this.id,
     required this.size,
     this.boostGlow = false,
+    this.animate = false,
+    this.volume = .8,
   });
 
   final int id;
   final double size;
   final bool boostGlow;
+  final bool animate;
+  final double volume;
 
   // Preserve the glowing colors while converting the dark atlas backing to
   // transparency, so the ring inherits the store or room surface behind it.
@@ -33,6 +38,9 @@ class VoiceWaveArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (VoiceWaveCollection.isAnimated(id)) {
+      return AnimatedVoiceWave(id: id, size: size, animate: animate, volume: volume);
+    }
     const columns = 5;
     const rows = VoiceWaveCollection.designsPerCollection ~/ columns;
     final offset = (id - 1) % VoiceWaveCollection.designsPerCollection;

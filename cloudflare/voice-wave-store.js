@@ -6,7 +6,7 @@ function fail(message, status) {
 
 export async function handleVoiceWave(action, uid, input, db) {
   const id = input?.id;
-  if (!Number.isInteger(id) || id < 1 || id > 200) {
+  if (!Number.isInteger(id) || id < 1 || id > 250) {
     fail('رقم موجة الصوت غير صالح.', 400);
   }
   const member = encodeURIComponent(uid);
@@ -28,7 +28,8 @@ export async function handleVoiceWave(action, uid, input, db) {
   if (action !== 'purchase') fail('إجراء موجة الصوت غير متاح.', 404);
   if (owned) return { owned: true };
   const listing = await db.read('voiceWaveListings/' + id);
-  const price = Number(listing?.fields?.price?.integerValue);
+  const defaultPrice = id > 200 ? (id - 200) * 5000 : undefined;
+  const price = Number(listing?.fields?.price?.integerValue ?? defaultPrice);
   if (listing?.fields?.visible?.booleanValue === false ||
       !Number.isSafeInteger(price) || price < 0 || price > 1000000000) {
     fail('الموجة غير متاحة للشراء حاليًا.', 409);

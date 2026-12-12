@@ -2510,7 +2510,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       final id = snapshot.data;
                       final waveSize = frame * micWaveDiameter / micFrameDiameter;
                       final reduceMotion = MediaQuery.disableAnimationsOf(context);
-                      final hasCustomWave = id != null && id >= 1 && id <= 200;
+                      final animated = id != null && VoiceWaveCollection.isAnimated(id);
+                      final legacy = id != null && id >= 1 && id < VoiceWaveCollection.firstAnimatedId;
                       return OverflowBox(
                         minWidth: waveSize,
                         maxWidth: waveSize,
@@ -2518,7 +2519,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         maxHeight: waveSize,
                         child: ValueListenableBuilder<double>(
                           valueListenable: level,
-                          child: hasCustomWave
+                          child: legacy
                               ? ClipRect(
                                   child: OverflowBox(
                                     minWidth: waveSize / .76,
@@ -2533,15 +2534,22 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                             tween: Tween(end: volume),
                             duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
                             child: child,
-                            builder: (context, amplitude, art) => art == null
-                                ? BalancedMicWave(
-                                    volume: amplitude,
-                                    color: aqua,
-                                  )
-                                : Transform.scale(
-                                    scale: .94 + amplitude * .06,
-                                    child: art,
-                                  ),
+                            builder: (context, amplitude, art) {
+                              if (animated) {
+                                return VoiceWaveArt(
+                                  id: id,
+                                  size: waveSize,
+                                  animate: true,
+                                  volume: amplitude,
+                                );
+                              }
+                              return art == null
+                                  ? BalancedMicWave(volume: amplitude, color: aqua)
+                                  : Transform.scale(
+                                      scale: .94 + amplitude * .06,
+                                      child: art,
+                                    );
+                            },
                           ),
                         ),
                       );
