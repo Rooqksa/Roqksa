@@ -12,6 +12,7 @@ import '../services/room_gift_audio.dart';
 import '../services/room_gift_catalog.dart';
 import '../services/room_gift_service.dart';
 import 'room_gift_art.dart';
+import 'room_gift_video.dart';
 
 typedef _GiftEvent = ({String id, Map<String, dynamic> data});
 
@@ -44,6 +45,7 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
   Future<void> _soundWork = Future.value();
   RoomGiftDesign? _design;
   String? _eventId;
+  Duration _videoStart = Duration.zero;
   String _sender = '';
   String _recipient = '';
 
@@ -68,6 +70,7 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
       setState(() {
         _design = design;
         _eventId = event.id;
+        _videoStart = age.isNegative ? Duration.zero : age;
         _sender = data['senderName'] as String? ?? 'عضو روكسا';
         _recipient = data['recipientName'] as String? ?? 'عضو روكسا';
       });
@@ -77,7 +80,9 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
             .clamp(0.0, .99)
             .toDouble(),
       );
-      if (widget.sound && age < const Duration(seconds: 3)) {
+      if (design.videoAsset != null) {
+        _soundWork = _soundWork.then((_) => _stopSound());
+      } else if (widget.sound && age < const Duration(seconds: 3)) {
         _soundWork = _soundWork.then((_) => _play(design, event.id));
       }
       break;
@@ -109,15 +114,17 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
     }
   }
 
+  Future<void> _stopSound() async {
+    try {
+      await _player?.stop();
+    } catch (_) {}
+  }
+
   @override
   void didUpdateWidget(LiveRoomGift oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.sound && !widget.sound) {
-      _soundWork = _soundWork.then((_) async {
-        try {
-          await _player?.stop();
-        } catch (_) {}
-      });
+      _soundWork = _soundWork.then((_) => _stopSound());
     }
   }
 
@@ -133,7 +140,27 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
   @override
   Widget build(BuildContext context) {
     final design = _design;
-    if (design == null || widget.typing) return const SizedBox.shrink();
+    if (design == null) return const SizedBox.shrink();
+    if (design.videoAsset != null) {
+      return IgnorePointer(
+        child: Visibility(
+          visible: !widget.typing,
+          maintainState: true,
+          child: Align(
+            alignment: const Alignment(0, .24),
+            child: RoomGiftVideo(
+              key: ValueKey(_eventId),
+              design: design,
+              sender: _sender,
+              recipient: _recipient,
+              sound: widget.sound,
+              startAt: _videoStart,
+            ),
+          ),
+        ),
+      );
+    }
+    if (widget.typing) return const SizedBox.shrink();
     final reduce = MediaQuery.disableAnimationsOf(context);
     return IgnorePointer(
       child: LayoutBuilder(
