@@ -327,8 +327,17 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       ),
       const SizedBox(height: 8),
       const Text('درّب حتى ٥٠٬٠٠٠ وحدة في الدفعة حسب القمح والموارد المتاحة.'),
-      _buildBuilding(city, CityBuilding.barracks),
-      for (final unit in ArmyUnit.values) _buildUnit(city, unit),
+      for (final building in const [
+        CityBuilding.barracks,
+        CityBuilding.stable,
+        CityBuilding.archeryRange,
+        CityBuilding.workshop,
+        CityBuilding.eliteAcademy,
+      ]) ...[
+        _buildBuilding(city, building),
+        for (final unit in ArmyUnit.values)
+          if (unit.building == building) _buildUnit(city, unit),
+      ],
     ],
   );
 
@@ -359,6 +368,8 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                     ),
                     if (city.upgrade case final CityUpgrade upgrade)
                       if (upgrade.building == building) _upgradeStatus(upgrade),
+                    for (final unit in ArmyUnit.values)
+                      if (unit.building == building) _buildUnit(city, unit),
                   ],
                 ),
               );
@@ -443,16 +454,19 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     final level = city.level(building);
     final description = switch (building) {
       CityBuilding.hall => 'تفتح مستويات المباني',
-      CityBuilding.barracks => 'تدرّب المشاة والرماة',
+      CityBuilding.barracks => 'تدرّب حملة الدروع والسيوف والرماح',
       CityBuilding.warehouse => 'يزيد سعة تخزين الموارد',
       CityBuilding.farm => 'تنتج الغذاء',
       CityBuilding.lumberyard => 'تنتج الخشب',
       CityBuilding.quarry => 'ينتج الحجر',
       CityBuilding.stable => 'يدرّب الفرسان من المستوى ٢',
-      CityBuilding.workshop => 'تجهّز المجانيق من المستوى ٢',
+      CityBuilding.workshop => 'تجهّز المجانيق ومدقات الأسوار',
       CityBuilding.academy => 'مبنى الأكاديمية داخل القلعة',
       CityBuilding.market => 'تبادل موارد القبيلة',
       CityBuilding.watchtower => 'برج مراقبة داخل القلعة',
+      CityBuilding.archeryRange => 'يدرّب رماة السهام والنشاب',
+      CityBuilding.eliteAcademy => 'تفتح عند مستوى القلعة ٢٠ وتدرّب وحدات النخبة والملكية',
+
     };
     final upgradeLocked =
         building != CityBuilding.hall && city.level(CityBuilding.hall) <= level;
@@ -479,7 +493,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
             Text(description),
             if (onUpgrade != null && building != CityBuilding.hall)
               Image.asset(
-                'assets/tribes/royal-${building.name}.webp',
+                building.artwork,
                 height: 110,
                 excludeFromSemantics: true,
               ),
@@ -494,9 +508,11 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
             if (building == CityBuilding.warehouse && onUpgrade != null)
               Text('السعة لكل مورد: ${city.storageCapacity}'),
             if (level == 0)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text('اختر أرضًا فارغة من خريطة القلعة للبناء.'),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(city.level(CityBuilding.hall) < building.minimumHall
+                    ? 'يفتح عند مستوى القلعة ${building.minimumHall}.'
+                    : 'اختر أرضًا فارغة من خريطة القلعة للبناء.'),
               ),
             const SizedBox(height: 10),
             Wrap(
@@ -534,12 +550,12 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     return Card(
       child: ListTile(
         title: Text(
-          '${unit.index + 1}. ${unit.label} · ${city.unitCount(unit)}',
+          '${unit.label} · ${city.unitCount(unit)}',
         ),
         subtitle: Text(
           locked
-              ? 'يتطلب ${unit.building.label} بالمستوى ${unit.requiredLevel}'
-              : 'المتاح للتدريب $maximum · تكلفة ١٠ وحدات\n'
+              ? '${unit.role}\nيتطلب ${unit.building.label} بالمستوى ${unit.requiredLevel}'
+              : '${unit.role}\nالمتاح للتدريب $maximum · تكلفة ١٠ وحدات\n'
                     '${_stockLabel(unit.cost)}',
         ),
         trailing: widget.isLeader

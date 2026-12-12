@@ -1,3 +1,5 @@
+import { troopGroups } from './tribe-battles.js';
+
 const units = ['archers', 'infantry', 'cavalry', 'catapults'];
 const configPath = 'allianceControl/visibility';
 const validId = (value) => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
@@ -25,7 +27,8 @@ async function activeChallenge(store, tribeId) {
 async function army(store, id) {
   const doc = await store.read(tribePath(id) + '/game/city');
   const fields = doc?.fields?.units?.mapValue?.fields;
-  const counts = Object.fromEntries(units.map((unit) => [unit, Number(fields?.[unit]?.integerValue ?? 0)]));
+  const counts = troopGroups(Object.fromEntries(Object.entries(fields ?? {})
+    .map(([unit, value]) => [unit, Number(value.integerValue)])));
   requireCondition(
     Object.values(counts).every((count) => Number.isSafeInteger(count) && count >= 0) &&
       Number.isSafeInteger(total(counts)),

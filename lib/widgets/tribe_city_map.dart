@@ -55,6 +55,8 @@ class _TribeCityMapState extends State<TribeCityMap> {
     Offset(.64, .49),
     Offset(.36, .49),
     Offset(.50, .605),
+    Offset(.40, .81),
+    Offset(.57, .84),
   ];
 
   final _camera = TransformationController();
@@ -255,7 +257,8 @@ class _TribeCityMapState extends State<TribeCityMap> {
         widget.onBuild != null &&
         city.upgrade == null &&
         CityBuilding.values.any(
-          (item) => item.expansion && city.level(item) == 0,
+          (item) => item.expansion && city.level(item) == 0 &&
+                      city.level(CityBuilding.hall) >= item.minimumHall,
         );
     void tap() {
       if (existing != null) {
@@ -301,7 +304,7 @@ class _TribeCityMapState extends State<TribeCityMap> {
                   child: Opacity(
                     opacity: existing != null ? 1 : .55,
                     child: Image.asset(
-                      'assets/tribes/royal-${art.name}.webp',
+                      art.artwork,
                       fit: BoxFit.contain,
                       alignment: Alignment.bottomCenter,
                       excludeFromSemantics: true,
@@ -367,10 +370,11 @@ class _TribeCityMapState extends State<TribeCityMap> {
               spacing: 5,
               children: [
                 for (final item in CityBuilding.values)
-                  if (item.expansion && city.level(item) == 0)
+                  if (item.expansion && city.level(item) == 0 &&
+                      city.level(CityBuilding.hall) >= item.minimumHall)
                     ChoiceChip(
                       avatar: Image.asset(
-                        'assets/tribes/royal-${item.name}.webp',
+                        item.artwork,
                         excludeFromSemantics: true,
                       ),
                       label: Text(item.label),
@@ -446,7 +450,7 @@ class _TribeCityMapState extends State<TribeCityMap> {
                   bottom: 19,
                   height: 81,
                   child: Image.asset(
-                    'assets/tribes/royal-${building.name}.webp',
+                    building.artwork,
                     alignment: Alignment.bottomCenter,
                     fit: BoxFit.contain,
                     excludeFromSemantics: true,

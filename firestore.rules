@@ -2217,21 +2217,7 @@ service cloud.firestore {
     }
 
     match /castleFires/{id} {
-      function followsVictory() {
-        let fire = request.resource.data;
-        let mission = tribeGame(fire.origin, 'mission');
-        let before = get(mission).data;
-        let after = getAfter(mission).data;
-        return fire.keys().hasOnly(['origin', 'sentAt', 'startedAt'])
-          && fire.origin != id && tribeLeader(fire.origin)
-          && before.mode == 'attack' && before.target == id
-          && before.state == 'marching' && before.sentAt == fire.sentAt
-          && missionArrived(before) && after.state == 'resolved'
-          && after.victory == true && fire.startedAt == request.time;
-      }
-
       allow read: if signedIn();
-      allow create, update: if followsVictory();
       allow delete: if tribeLeader(id);
     }
 
@@ -2251,11 +2237,11 @@ service cloud.firestore {
 
     match /tribes/{origin}/game/mission {
       function armyCount(units) {
-        return units.infantry + units.archers + units.cavalry + units.catapults;
-      }
-
-      function armyPower(units) {
-        return units.infantry + 2 * units.archers + 3 * units.cavalry + 4 * units.catapults;
+        return units.infantry + units.archers + units.cavalry + units.catapults
+          + units.get('spearmen', 0) + units.get('heavyCavalry', 0)
+          + units.get('crossbowmen', 0) + units.get('rams', 0)
+          + units.get('armoredGuard', 0) + units.get('warElephants', 0)
+          + units.get('eliteArchers', 0) + units.get('royalGuard', 0);
       }
 
       function validDispatch() {
@@ -2281,25 +2267,20 @@ service cloud.firestore {
           : last.state == 'resolved' || request.time >= last.sentAt + duration.value(600, 's');
       }
 
-      function validResolution() {
+      function validScoutResolution() {
         let before = resource.data;
         let after = request.resource.data;
-        let targetCity = get(tribeGame(before.target, 'city')).data;
-        return before.state == 'marching' && after.state == 'resolved'
-          && missionArrived(before)
-          && after.diff(before).affectedKeys().hasOnly(['state', 'report', 'victory'])
-          && ((before.mode == 'scout'
-            && request.time < before.sentAt + duration.value(600, 's')
-            && !('victory' in after)
-            && after.report == {'units': armyCount(targetCity.units), 'stock': targetCity.stock})
-          || (before.mode == 'attack' && !('report' in after)
-            && after.victory == (armyPower(before.units) > armyPower(targetCity.units)
-              + 10 * targetCity.levels.hall)));
+        let target = get(tribeGame(before.target, 'city')).data;
+        return before.mode == 'scout' && before.state == 'marching'
+          && after.state == 'resolved' && missionArrived(before)
+          && request.time < before.sentAt + duration.value(600, 's')
+          && after.diff(before).affectedKeys().hasOnly(['state', 'report'])
+          && after.report == {'units': armyCount(target.units), 'stock': target.stock};
       }
 
       allow get: if tribeMember(origin);
       allow create: if tribeLeader(origin) && validDispatch();
-      allow update: if tribeLeader(origin) && ((canReplace() && validDispatch()) || validResolution());
+      allow update: if tribeLeader(origin) && ((canReplace() && validDispatch()) || validScoutResolution());
     }
 
     match /tribes/{tribeId}/game/city {
@@ -2392,11 +2373,14 @@ service cloud.firestore {
           && after.expansion == {
             'building': building, 'fromLevel': level, 'startedAt': request.time, 'plot': plot
           }
-          && level < before.levels.hall && plot is int && plot >= 0 && plot < 4
+          && level < before.levels.hall && plot is int && plot >= 0 && plot < 6
+          && (building != 'eliteAcademy' || before.levels.hall >= 20)
           && ((level == 0
               && plot != plots.get('academy', -1)
               && plot != plots.get('market', -1)
-              && plot != plots.get('watchtower', -1))
+              && plot != plots.get('watchtower', -1)
+              && plot != plots.get('archeryRange', -1)
+              && plot != plots.get('eliteAcademy', -1))
             || (level > 0 && plots.get(building, -1) == plot))
           && spends(90 * tier, 70 * tier, 50 * tier);
       }
@@ -2455,17 +2439,35 @@ service cloud.firestore {
           && validTrainingCharge(before.stone, after.stone, quantity, stone);
       }
 
+      function trainingSpec(unit) {
+        return {
+          'infantry': ['barracks', 1, 20, 5, 0],
+          'archers': ['archeryRange', 1, 20, 12, 0],
+          'cavalry': ['stable', 2, 32, 12, 0],
+          'catapults': ['workshop', 2, 18, 24, 14],
+          'spearmen': ['barracks', 2, 25, 10, 0],
+          'heavyCavalry': ['stable', 4, 48, 18, 10],
+          'crossbowmen': ['archeryRange', 3, 28, 22, 0],
+          'rams': ['workshop', 4, 28, 38, 22],
+          'armoredGuard': ['eliteAcademy', 1, 70, 30, 20],
+          'warElephants': ['eliteAcademy', 2, 90, 50, 32],
+          'eliteArchers': ['eliteAcademy', 3, 100, 68, 30],
+          'royalGuard': ['eliteAcademy', 4, 120, 74, 48]
+        }.get(unit, []);
+      }
+
       function validTraining(unit) {
         let before = resource.data;
         let after = request.resource.data;
-        let quantity = after.units[unit] - before.units[unit];
-        return after.diff(before).affectedKeys().hasOnly(['units', 'stock', 'action', 'target'])
+        let spec = trainingSpec(unit);
+        let quantity = after.units[unit] - before.units.get(unit, 0);
+        return spec.size() == 5
+          && after.diff(before).affectedKeys().hasOnly(['units', 'stock', 'action', 'target'])
           && after.units.diff(before.units).affectedKeys().hasOnly([unit])
           && after.units[unit] is int && quantity > 0
-          && ((unit == 'infantry' && paysForTraining(quantity, 20, 5, 0))
-            || (unit == 'archers' && paysForTraining(quantity, 20, 12, 0))
-            || (unit == 'cavalry' && before.levels.stable >= 2 && paysForTraining(quantity, 32, 12, 0))
-            || (unit == 'catapults' && before.levels.workshop >= 2 && paysForTraining(quantity, 18, 24, 14)));
+          && before.levels.get(spec[0], 0) >= spec[1]
+          && (spec[0] != 'eliteAcademy' || before.levels.hall >= 20)
+          && paysForTraining(quantity, spec[2], spec[3], spec[4]);
       }
 
       function validMarch() {
@@ -2497,10 +2499,9 @@ service cloud.firestore {
             'lumberyard', 'quarry', 'stable', 'workshop']
           && validUpgradeStart(request.resource.data.target))
         || (request.resource.data.action == 'expansionStart'
-          && request.resource.data.target in ['academy', 'market', 'watchtower']
+          && request.resource.data.target in ['academy', 'market', 'watchtower', 'archeryRange', 'eliteAcademy']
           && validExpansionStart(request.resource.data.target))
         || (request.resource.data.action == 'train'
-          && request.resource.data.target in ['infantry', 'archers', 'cavalry', 'catapults']
           && validTraining(request.resource.data.target)));
       allow update: if tribeMember(tribeId)
         && ((request.resource.data.action == 'upgradeFinish' && validUpgradeFinish())

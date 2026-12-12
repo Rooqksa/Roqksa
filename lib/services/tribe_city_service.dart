@@ -10,15 +10,27 @@ enum CityBuilding {
   lumberyard('منشرة الخشب'),
   quarry('محجر الحجر'),
   stable('الإسطبل'),
-  workshop('ورشة المجانيق'),
+  workshop('ورشة الحرب'),
   academy('الأكاديمية', expansion: true),
   market('السوق', expansion: true),
-  watchtower('برج المراقبة', expansion: true);
+  watchtower('برج المراقبة', expansion: true),
+  archeryRange('ميدان الرماية', expansion: true),
+  eliteAcademy('أكاديمية النخبة', expansion: true, minimumHall: 20);
 
-  const CityBuilding(this.label, {this.expansion = false});
+  const CityBuilding(this.label, {this.expansion = false, this.minimumHall = 1});
 
   final String label;
   final bool expansion;
+  final int minimumHall;
+
+  String get artwork {
+    final model = switch (this) {
+      archeryRange => 'barracks',
+      eliteAcademy => 'academy',
+      _ => name,
+    };
+    return 'assets/tribes/royal-$model.webp';
+  }
 
   Duration upgradeDuration(int level) =>
       Duration(seconds: 30 * math.max(1, level));
@@ -31,19 +43,19 @@ enum CityBuilding {
 
 enum ArmyUnit {
   infantry(
-    'مشاة',
+    'حملة الدروع والسيوف',
     CityBuilding.barracks,
     1,
     CityStock(food: 20, wood: 5, stone: 0),
   ),
   archers(
-    'رماة',
-    CityBuilding.barracks,
+    'رماة السهام',
+    CityBuilding.archeryRange,
     1,
     CityStock(food: 20, wood: 12, stone: 0),
   ),
   cavalry(
-    'فرسان',
+    'فرسان خفيفون',
     CityBuilding.stable,
     2,
     CityStock(food: 32, wood: 12, stone: 0),
@@ -53,7 +65,15 @@ enum ArmyUnit {
     CityBuilding.workshop,
     2,
     CityStock(food: 18, wood: 24, stone: 14),
-  );
+  ),
+  spearmen('حملة الرماح', CityBuilding.barracks, 2, CityStock(food: 25, wood: 10, stone: 0)),
+  heavyCavalry('فرسان ثقيلون', CityBuilding.stable, 4, CityStock(food: 48, wood: 18, stone: 10)),
+  crossbowmen('رماة النشاب', CityBuilding.archeryRange, 3, CityStock(food: 28, wood: 22, stone: 0)),
+  rams('مدقات الأسوار', CityBuilding.workshop, 4, CityStock(food: 28, wood: 38, stone: 22)),
+  armoredGuard('المشاة المدرّعون · جيش ١١', CityBuilding.eliteAcademy, 1, CityStock(food: 70, wood: 30, stone: 20)),
+  warElephants('الفيلة المدرّعة · جيش ١٢', CityBuilding.eliteAcademy, 2, CityStock(food: 90, wood: 50, stone: 32)),
+  eliteArchers('نشّابو النخبة · جيش ١٣', CityBuilding.eliteAcademy, 3, CityStock(food: 100, wood: 68, stone: 30)),
+  royalGuard('الحرس الملكي', CityBuilding.eliteAcademy, 4, CityStock(food: 120, wood: 74, stone: 48));
 
   const ArmyUnit(this.label, this.building, this.requiredLevel, this.cost);
 
@@ -61,6 +81,24 @@ enum ArmyUnit {
   final CityBuilding building;
   final int requiredLevel;
   final CityStock cost;
+
+  ArmyUnit get formationType => switch (this) {
+    spearmen || armoredGuard || royalGuard => infantry,
+    heavyCavalry || warElephants => cavalry,
+    crossbowmen || eliteArchers => archers,
+    rams => catapults,
+    _ => this,
+  };
+
+  String get role => switch (this) {
+    infantry || armoredGuard || royalGuard => 'يحمي الصفوف الخلفية',
+    spearmen => 'يتصدى للفرسان',
+    cavalry => 'يُسرع المسيرة ويضغط على الرماة',
+    heavyCavalry || warElephants => 'هجوم قوي على الصف الخلفي',
+    archers => 'سهام سريعة من بعيد',
+    crossbowmen || eliteArchers => 'ضرر أعلى من مسافة بعيدة',
+    catapults || rams => 'يضعف دفاع الأسوار ويزيد قدرة حمل الغنائم',
+  };
 
   CityStock trainingCost(int quantity) => CityStock(
     food: (cost.food * quantity + 9) ~/ 10,
@@ -162,7 +200,7 @@ class TribeCity {
   static const maxTrainingBatch = 50000;
   static const harvestInterval = Duration(minutes: 1);
 
-  static const plotCount = 4;
+  static const plotCount = 6;
 
   final Map<String, int> levels;
   final Map<String, int> plots;
@@ -180,7 +218,7 @@ class TribeCity {
     return null;
   }
 
-  int unitCount(ArmyUnit unit) => units[unit.name]!;
+  int unitCount(ArmyUnit unit) => units[unit.name] ?? 0;
   int get totalUnits => units.values.fold(0, (sum, count) => sum + count);
   int get storageCapacity => level(CityBuilding.warehouse) * 750;
 
@@ -206,6 +244,7 @@ class TribeCity {
   bool canUpgrade(CityBuilding building, {int? plot}) {
     final current = level(building);
     return upgrade == null &&
+        level(CityBuilding.hall) >= building.minimumHall &&
         (building == CityBuilding.hall || current < level(CityBuilding.hall)) &&
         (current > 0 ||
             (building.expansion &&
@@ -232,7 +271,8 @@ class TribeCity {
   }
 
   int maxTraining(ArmyUnit unit) {
-    if (level(unit.building) < unit.requiredLevel) return 0;
+    if (level(unit.building) < unit.requiredLevel ||
+        level(CityBuilding.hall) < unit.building.minimumHall) return 0;
     var available = stock.food * 10 ~/ unit.cost.food;
     if (unit.cost.wood > 0) {
       available = math.min(available, stock.wood * 10 ~/ unit.cost.wood);
@@ -264,7 +304,7 @@ class TribeCityService {
           for (final building in CityBuilding.values)
             if (!building.expansion) building.name: 1,
         },
-        'units': {for (final unit in ArmyUnit.values) unit.name: 0},
+        'units': {for (final unit in ArmyUnit.values.take(4)) unit.name: 0},
         'stock': const CityStock(food: 300, wood: 300, stone: 300).toData(),
         'lastHarvestAt': FieldValue.serverTimestamp(),
         'action': 'found',

@@ -184,7 +184,7 @@ void main() {
     expect(city.level(CityBuilding.academy), 0);
     expect(city.canUpgrade(CityBuilding.academy), isFalse);
     expect(city.canUpgrade(CityBuilding.academy, plot: 0), isTrue);
-    expect(city.canUpgrade(CityBuilding.academy, plot: 4), isFalse);
+    expect(city.canUpgrade(CityBuilding.academy, plot: TribeCity.plotCount), isFalse);
     await tester.tap(find.bySemanticsLabel('أرض للبناء 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('الأكاديمية'));
