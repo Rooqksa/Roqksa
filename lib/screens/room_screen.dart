@@ -1276,7 +1276,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 final compact = viewport.maxWidth < 600 || viewport.maxHeight < 500;
                 final circular = seatLayout == 2;
                 final seatFraction = circular
-                    ? (compact ? .40 : .54)
+                    ? (compact && viewport.maxHeight < 720 ? .40 : .54)
                     : (viewport.maxHeight < 500 ? .45 : .58);
                 final seatHeight = math.min(circular ? 430.0 : 475.0,
                     viewport.maxHeight * seatFraction);
@@ -1676,7 +1676,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 final rows = visiblePoints.map((point) => point.dy).toSet().toList()..sort();
                 final rowHeight = areaH / math.max(1, rows.length);
                 final seatWidth = math.min(80.0, areaW / columns);
-                final seatHeight = math.min(100.0, circular ? areaH / 3.5 : rowHeight);
+                final seatHeight = math.min(100.0, circular ? areaH * .25 : rowHeight);
                 final horizontalSpread = compact && circular ? .88 : 1.0;
                 final hubSize = math.min(compact ? 40.0 : 54.0, seatHeight);
                 return Stack(clipBehavior: Clip.hardEdge, children: [

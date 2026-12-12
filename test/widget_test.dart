@@ -350,8 +350,13 @@ void main() {
 
     final seats = find.byTooltip('مقعد فارغ');
     expect(seats, findsNWidgets(8));
-    for (final seat in seats.evaluate()) {
-      expect(tester.getBottomLeft(find.byWidget(seat.widget)).dy, lessThan(350));
+    final bounds = [
+      for (final seat in seats.evaluate()) tester.getRect(find.byWidget(seat.widget)),
+    ];
+    for (var index = 0; index < bounds.length; index++) {
+      final seat = bounds[index];
+      expect(seat.bottom, lessThan(350));
+      expect(bounds.skip(index + 1).any(seat.overlaps), isFalse);
     }
 
     tester.view.viewInsets = const FakeViewPadding(bottom: 350);
