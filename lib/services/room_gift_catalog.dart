@@ -37,14 +37,18 @@ class RoomGiftDesign {
     this.symbol,
     this.effect, {
     this.illustrated = true,
+    this.videoAsset,
+    this.posterAsset,
   });
   final int id;
   final String name;
   final String symbol;
   final GiftEffect effect;
   final bool illustrated;
+  final String? videoAsset;
+  final String? posterAsset;
 
-  Duration get duration => Duration(seconds: id <= 2 ? 20 : 5);
+  Duration get duration => Duration(seconds: videoAsset != null ? 22 : id <= 2 ? 20 : 5);
   Color get accent => Colors.primaries[(id * 7 + 1) % Colors.primaries.length];
 
   static RoomGiftDesign? find(int? id) =>
@@ -99,5 +103,14 @@ class RoomGiftDesign {
     RoomGiftDesign(40, 'الشلال البلوري', '💧', GiftEffect.water),
     RoomGiftDesign(41, 'عنقاء الذهب', '🔥', GiftEffect.wings),
     RoomGiftDesign(42, 'شجرة الزمرد', '🌳', GiftEffect.wind),
+    RoomGiftDesign(
+      43,
+      'رقصة الفرح',
+      '🥁',
+      GiftEffect.cheer,
+      illustrated: false,
+      videoAsset: 'assets/room-gifts/celebration-dance.mp4',
+      posterAsset: 'assets/room-gifts/celebration-dance.webp',
+    ),
   ];
 }

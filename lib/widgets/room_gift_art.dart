@@ -12,6 +12,18 @@ class RoomGiftArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (design.posterAsset case final String poster) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(size * .14),
+        child: Image.asset(
+          poster,
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          excludeFromSemantics: true,
+        ),
+      );
+    }
     if (!design.illustrated) {
       return SizedBox.square(
         dimension: size,
