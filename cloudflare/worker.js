@@ -1,3 +1,4 @@
+import { resolveTribeBattle } from './tribe-battles.js';
 import { handleCastleSkin } from './castle-skins.js';
 import { handlePalace, palaceSiteDue, palaceSites, settlePalaceSite } from './palace.js';
 import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
@@ -743,6 +744,14 @@ export default {
       const store = await tribeStore(env, action !== 'status');
       try {
         return reply(await handlePalace(action, user.sub, body, store, isOwner), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
+    }
+    if (path === '/tribe-battles/resolve') {
+      const store = await tribeStore(env, true);
+      try {
+        return reply(await resolveTribeBattle(user.sub, body, store), 200, origin);
       } finally {
         await store.rollback().catch(() => {});
       }

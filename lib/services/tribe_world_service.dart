@@ -1,4 +1,8 @@
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
 
 import 'tribe_city_service.dart';
 
@@ -32,18 +36,22 @@ class CastleFire {
     required this.origin,
     required this.sentAt,
     required this.startedAt,
+    this.battleVisibleAt,
   });
 
   CastleFire.fromData(Map<String, dynamic> data)
     : origin = data['origin'] as String,
       sentAt = (data['sentAt'] as Timestamp).toDate(),
-      startedAt = (data['startedAt'] as Timestamp).toDate();
+      startedAt = (data['startedAt'] as Timestamp).toDate(),
+      battleVisibleAt = (data['visibleAt'] as Timestamp?)?.toDate();
 
   final String origin;
   final DateTime sentAt;
   final DateTime startedAt;
 
-  DateTime get visibleAt => sentAt.add(const Duration(
+  final DateTime? battleVisibleAt;
+
+  DateTime get visibleAt => battleVisibleAt ?? sentAt.add(const Duration(
     seconds: TribeMarch.attackTravelSeconds + TribeMarch.impactSeconds,
   ));
 }
@@ -79,7 +87,13 @@ class TribeMarch {
   static const impactSeconds = 5;
 
   bool get isAttack => mode == MarchMode.attack;
-  int get travelSeconds => isAttack ? attackTravelSeconds : 20;
+  int get travelSeconds {
+    if (!isAttack) return 20;
+    final count = totalUnits;
+    if (count <= 0) return attackTravelSeconds;
+    final speed = (units['cavalry'] ?? 0) * 20 + (units['heavyCavalry'] ?? 0) * 10;
+    return attackTravelSeconds - (speed / count).round();
+  }
   int get totalUnits => units.values.fold(0, (total, count) => total + count);
   int elapsed(DateTime now) => now.difference(sentAt).inSeconds;
 
@@ -245,30 +259,29 @@ class TribeWorldService {
       });
       return;
     }
-    try {
-      await _recordResult(origin, mission, expected, victory: true);
-    } on FirebaseException catch (error) {
-      if (error.code != 'permission-denied') rethrow;
-      await _recordResult(origin, mission, expected, victory: false);
+    final user = FirebaseAuth.instance.currentUser;
+    final token = await user?.getIdToken();
+    if (token == null) throw StateError('سجّل الدخول لاعتماد النتيجة.');
+    final response = await http.post(
+      Uri.https('roqksa-agora.j222j2222.workers.dev', '/tribe-battles/resolve'),
+      headers: {
+        'Authorization': 'Bearer $token',
+        'Content-Type': 'application/json',
+      },
+      body: jsonEncode({
+        'origin': origin,
+        'sentAt': expected.sentAt.millisecondsSinceEpoch,
+      }),
+    ).timeout(const Duration(seconds: 15));
+    final data = jsonDecode(response.body);
+    if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+      throw StateError(
+        data is Map && data['error'] is String
+            ? data['error'] as String
+            : 'تعذّر اعتماد نتيجة المعركة.',
+      );
     }
   }
-
-  Future<void> _recordResult(
-    String origin,
-    DocumentReference<Map<String, dynamic>> mission,
-    TribeMarch expected, {
-    required bool victory,
-  }) => _db.runTransaction<void>((transaction) async {
-    await _checkMission(transaction, mission, expected);
-    transaction.update(mission, {'state': 'resolved', 'victory': victory});
-    if (victory) {
-      transaction.set(_fires.doc(expected.target), {
-        'origin': origin,
-        'sentAt': Timestamp.fromDate(expected.sentAt),
-        'startedAt': FieldValue.serverTimestamp(),
-      });
-    }
-  });
 
   Future<void> _checkMission(
     Transaction transaction,

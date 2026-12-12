@@ -1,3 +1,5 @@
+import { troopGroups } from './tribe-battles.js';
+
 export const palaceSites = ['palace', 'north', 'east', 'south', 'west'];
 const day = 86400000;
 const battleTime = 120000;
@@ -163,7 +165,8 @@ export async function handlePalace(action, uid, input, db, isOwner, now = Date.n
   } else {
     battle = {epoch: config.epoch, battleId: crypto.randomUUID(), closesAt: now + battleTime, gifts: config.gifts};
   }
-  const counts = numbers(field(city, 'units')?.mapValue?.fields, Object.keys(unitWeights));
+  const fields = field(city, 'units')?.mapValue?.fields ?? {};
+  const counts = troopGroups(numbers(fields, Object.keys(fields)));
   const score = Object.entries(unitWeights).reduce((total, [key, weight]) => total + counts[key] * weight, 0);
   ensure(Object.values(counts).every(n => Number.isSafeInteger(n) && n >= 0) &&
     Number.isSafeInteger(score) && score > 0, 'درّب جيشًا حتى تشارك بالهجوم.');

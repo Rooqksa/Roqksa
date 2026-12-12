@@ -1360,7 +1360,7 @@ test('tribe city validates creation, resource collection, building tiers and res
 
   await testEnv.withSecurityRulesDisabled(async (context) => {
     await updateDoc(doc(context.firestore(), path), {
-      levels: {...hall2, hall: 3, barracks: 3, workshop: 2},
+      levels: {...hall2, hall: 3, barracks: 3, workshop: 2, archeryRange: 1},
       units: {...joinState.units, infantry: 280, archers: 10},
       stock: {food: 730, wood: 710, stone: 720},
       lastHarvestAt: new Date(0),
@@ -1401,6 +1401,42 @@ test('tribe city validates creation, resource collection, building tiers and res
   await assertSucceeds(updateDoc(city, {...bulk, units: {...bulk.units, infantry: 100281},
     stock: {food: 0, wood: 0, stone: 100}}));
 
+});
+
+test('new troop keys require their buildings and elite academy unlocks at hall 20', async () => {
+  const id = 'elite-training';
+  const uid = 'elite-training-leader';
+  const path = 'tribes/' + id + '/game/city';
+  const client = testEnv.authenticatedContext(uid).firestore();
+  const seed = fn => testEnv.withSecurityRulesDisabled((context) => fn(context.firestore()));
+  const units = {infantry: 9, archers: 0, cavalry: 0, catapults: 0};
+  const stock = {food: 300, wood: 300, stone: 300};
+  const city = doc(client, path);
+  await seed(async (db) => {
+    await setDoc(doc(db, 'tribes/' + id), {leaderUid: uid});
+    await setDoc(doc(db, path), {levels: {hall: 19, barracks: 2, warehouse: 1}, units, stock});
+  });
+  const expansion = {
+    action: 'expansionStart', target: 'eliteAcademy',
+    expansion: {building: 'eliteAcademy', fromLevel: 0, startedAt: serverTimestamp(), plot: 4},
+    stock: {food: 210, wood: 230, stone: 250},
+  };
+  await assertFails(updateDoc(city, expansion));
+  await seed(db => updateDoc(doc(db, path), {'levels.hall': 20}));
+  await assertSucceeds(updateDoc(city, expansion));
+  await seed(db => updateDoc(doc(db, path), {'expansion.startedAt': new Date(Date.now() - 31000)}));
+  await assertSucceeds(updateDoc(city, {
+    action: 'expansionFinish', target: 'eliteAcademy', 'levels.eliteAcademy': 1,
+    plots: {eliteAcademy: 4}, expansion: deleteField(),
+  }));
+  await assertFails(updateDoc(city, {
+    action: 'train', target: 'royalGuard', units: {...units, royalGuard: 10},
+    stock: {food: 90, wood: 156, stone: 202},
+  }));
+  await assertSucceeds(updateDoc(city, {
+    action: 'train', target: 'armoredGuard', units: {...units, armoredGuard: 10},
+    stock: {food: 140, wood: 200, stone: 230},
+  }));
 });
 
 test('tribe world registers real castles and enforces private timed scouts and verified attacks', async () => {
@@ -1486,28 +1522,20 @@ test('tribe world registers real castles and enforces private timed scouts and v
   await seed((db) => updateDoc(doc(db, missionPath), {sentAt}));
   const ignition = {origin, sentAt, startedAt: serverTimestamp()};
   await assertFails(setDoc(fire, ignition));
-  const resolve = (victory) => {
-    const batch = writeBatch(leader);
-    batch.update(mission, {state: 'resolved', victory});
-    batch.set(fire, ignition);
-    return batch.commit();
-  };
-  await assertFails(resolve(false));
-  await assertSucceeds(resolve(true));
+  await assertFails(updateDoc(mission, {state: 'resolved', victory: false}));
+  const forged = writeBatch(leader);
+  forged.update(mission, {state: 'resolved', victory: true});
+  forged.set(fire, ignition);
+  await assertFails(forged.commit());
+
+  await seed(async (db) => {
+    await updateDoc(doc(db, missionPath), {state: 'resolved', victory: true});
+    await setDoc(doc(db, fire.path), {...ignition, startedAt: new Date()});
+  });
   assert.equal((await assertSucceeds(getDoc(doc(guest, fire.path)))).exists(), true);
-  await assertFails(setDoc(fire, ignition));
   await assertFails(deleteDoc(fire));
   const defender = testEnv.authenticatedContext('world-rival').firestore();
   await assertSucceeds(deleteDoc(doc(defender, fire.path)));
-  assert.equal((await assertSucceeds(getDoc(doc(guest, fire.path)))).exists(), false);
-
-  // A successful defense settles without leaving any fire behind.
-  await seed(async (db) => {
-    await updateDoc(doc(db, missionPath), {state: 'marching'});
-    await updateDoc(doc(db, cityPath(target)), {units: army});
-  });
-  await assertFails(resolve(false));
-  await assertSucceeds(updateDoc(mission, {state: 'resolved', victory: false}));
   assert.equal((await assertSucceeds(getDoc(doc(guest, fire.path)))).exists(), false);
   await assertSucceeds(getDoc(guestProjection));
   await assertFails(setDoc(mission, scout));

@@ -39,7 +39,9 @@ class TribeMarchFormation extends StatefulWidget {
         ArmyUnit.archers,
         ArmyUnit.catapults,
       ])
-        if ((units[unit.name] ?? 0) > 0) unit,
+        if (ArmyUnit.values.any((entry) =>
+            entry.formationType == unit && (units[entry.name] ?? 0) > 0))
+          unit,
     ];
     // The roster chooses the ranks; troop counts never multiply the sprites.
     return switch (ranks.length) {
@@ -202,7 +204,7 @@ class _MarchFormationPainter extends CustomPainter {
           ArmyUnit.cavalry => _Sprite.horse,
           ArmyUnit.infantry => _Sprite.infantry,
           ArmyUnit.archers => _Sprite.archer,
-          ArmyUnit.catapults => _Sprite.catapult,
+          _ => _Sprite.catapult,
         },
     ];
     return [

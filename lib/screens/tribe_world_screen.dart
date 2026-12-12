@@ -669,7 +669,18 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (stock != null)
+                if (mission.isAttack) ...[
+                  Text(mission.victory == true ? 'انتصر جيشك.' : 'صدّ المدافعون الهجوم.'),
+                  if (mission.victory == true && report != null)
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        Chip(label: Text('غنائم القمح ${report['food'] ?? 0}')),
+                        Chip(label: Text('غنائم الخشب ${report['wood'] ?? 0}')),
+                        Chip(label: Text('غنائم الحجر ${report['stone'] ?? 0}')),
+                      ],
+                    ),
+                ] else if (stock != null)
                   Wrap(
                     spacing: 8,
                     runSpacing: 4,
@@ -681,11 +692,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                     ],
                   )
                 else
-                  Text(
-                    mission.victory == true
-                        ? 'انتصر جيشك.'
-                        : 'صدّ المدافعون الهجوم.',
-                  ),
+                  const Text('لا يتوفر تقرير الاستطلاع.'),
               ],
             ),
           ),

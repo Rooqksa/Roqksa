@@ -4,7 +4,7 @@ import 'package:roqksa/widgets/tribe_march_formation.dart';
 
 void main() {
   test('a large army keeps the same bounded display as a small army', () {
-    const types = ArmyUnit.values;
+    final types = ArmyUnit.values.take(4).toList();
     for (var mask = 1; mask < (1 << types.length); mask++) {
       final small = {
         for (var i = 0; i < types.length; i++)
@@ -36,5 +36,9 @@ void main() {
     ]);
     expect(layout.columns, 3);
     expect(TribeMarchFormation.layoutFor({}).rows, isEmpty);
+    final advanced = TribeMarchFormation.layoutFor({
+      'warElephants': 5, 'spearmen': 25, 'eliteArchers': 12, 'rams': 4,
+    });
+    expect(advanced.rows, layout.rows);
   });
 }
