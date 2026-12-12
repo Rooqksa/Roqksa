@@ -41,6 +41,8 @@ import '../widgets/vip_color.dart';
 import '../widgets/vip_avatar_frame.dart';
 import '../widgets/vip_chat_style.dart';
 import '../services/vip_service.dart';
+import '../services/vip_room_visuals.dart';
+import '../widgets/vip_mic_frame.dart';
 import '../services/vip_charging_service.dart';
 import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
@@ -169,6 +171,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   Stream<QuerySnapshot<Map<String, dynamic>>>? _roomMessages;
   late final bool _hasSharedChat =
       Firebase.apps.isNotEmpty && widget.roomId != null && _currentUser != null;
+  late final _vipRoomVisuals = _hasSharedChat
+      ? const VipRoomVisualService().watch()
+      : null;
   late final _chatVipColors = _hasSharedChat ? const VipService().watchColors() : null;
   late final _vipChargingConfig = _hasSharedChat
       ? const VipChargingService().watchConfig()
@@ -1262,13 +1267,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           final design = visibility.data == true && !visibility.hasError &&
                   !snapshot.hasError && subscription?.active == true
               ? subscription!.design : officialRoomAppearance;
-          return _buildRoom(design);
+          return StreamBuilder<Map<int, Map<String, dynamic>>>(
+            stream: _vipRoomVisuals,
+            builder: (context, visuals) => _buildRoom(design, visuals.data ?? const {}),
+          );
         },
       ),
     );
   }
 
-  Widget _buildRoom(int design) {
+  Widget _buildRoom(int design, Map<int, Map<String, dynamic>> visuals) {
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final appearance = RoomAppearance.designs[design - 1];
     return Scaffold(
@@ -1300,11 +1308,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   if (!typing && viewport.maxHeight >= 220)
                     SizedBox(
                       height: seatHeight,
-                      child: _seatsArea(participants, compact: compact),
+                      child: _seatsArea(participants, compact: compact, visuals: visuals),
                     )
                   else if (typing && viewport.maxHeight >= 225)
-                    _typingSeats(participants.data),
-                  Expanded(child: _chatArea()),
+                    _typingSeats(participants.data, visuals),
+                  Expanded(child: _chatArea(visuals)),
                   _roomControls(),
                 ]);
               },
@@ -1624,6 +1632,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   Widget _seatsArea(
     AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot, {
     required bool compact,
+    required Map<int, Map<String, dynamic>> visuals,
   }) {
     final points = _seatPoints(seatLayout);
     return Padding(
@@ -1699,7 +1708,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       child: SizedBox(
                         width: seatWidth,
                         height: seatHeight,
-                        child: _seat(i, seatMembers[i], seatColumns: seatColumns),
+                        child: _seat(i, seatMembers[i], seatColumns: seatColumns, visuals: visuals),
                       ),
                     ),
                   if (snapshot.hasError)
@@ -1734,7 +1743,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _typingSeats(QuerySnapshot<Map<String, dynamic>>? snapshot) {
+  Widget _typingSeats(
+    QuerySnapshot<Map<String, dynamic>>? snapshot,
+    Map<int, Map<String, dynamic>> visuals,
+  ) {
     final seated = _activeRoomMembers(snapshot)
         .where((member) => (member['displaySeatIndex'] ?? member['seatIndex']) is int)
         .toList();
@@ -1757,6 +1769,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 (member['displaySeatIndex'] ?? member['seatIndex']) as int,
                 member,
                 seatColumns: seatColumns,
+                visuals: visuals,
               ),
             ),
         ],
@@ -2310,6 +2323,34 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     int index,
     Map<String, dynamic>? member, {
     required Map<String, double> seatColumns,
+    required Map<int, Map<String, dynamic>> visuals,
+  }) {
+    final uid = member?['uid'];
+    if (uid is! String || Firebase.apps.isEmpty) {
+      return _seatContents(index, member, seatColumns: seatColumns);
+    }
+    return StreamBuilder<Map<String, dynamic>?>(
+      key: ValueKey(uid),
+      stream: _chatProfiles.putIfAbsent(uid, () => const VipService().watchProfile(uid)),
+      builder: (context, snapshot) {
+        final level = VipService.levelOf(snapshot.data);
+        return _seatContents(
+          index,
+          member,
+          seatColumns: seatColumns,
+          vipLevel: level,
+          vip: VipRoomVisuals.forLevel(level, visuals[level]),
+        );
+      },
+    );
+  }
+
+  Widget _seatContents(
+    int index,
+    Map<String, dynamic>? member, {
+    required Map<String, double> seatColumns,
+    int vipLevel = 0,
+    VipRoomVisuals? vip,
   }) {
     final occupied = member != null;
     final name = member?['displayName'] as String? ?? '';
@@ -2357,6 +2398,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     frame: frame,
                     speaking: speaking,
                     level: _speechLevels[rtcUid],
+                    vip: vip,
                     portrait: (waveActive) => Container(
                       width: d, height: d,
                       decoration: BoxDecoration(
@@ -2435,14 +2477,14 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             Flexible(
               child: occupied
                   ? Row(mainAxisSize: MainAxisSize.min, children: [
-                      Flexible(child: _micSeatName(memberUid is String ? memberUid : null, name)),
+                      Flexible(child: _micSeatName(name, vipLevel: vipLevel, vip: vip)),
                       const SizedBox(width: 3),
                       Text('${index + 1}', style: const TextStyle(
                         color: Colors.white70, fontSize: 10, height: 1,
                         shadows: [Shadow(color: Colors.black, blurRadius: 6)],
                       )),
                     ])
-                  : _micSeatName(null, '${index + 1}'),
+                  : _micSeatName('${index + 1}'),
             ),
           ]);
         }),
@@ -2450,7 +2492,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _micSeatName(String? uid, String name) {
+  Widget _micSeatName(String name, {int vipLevel = 0, VipRoomVisuals? vip}) {
     Widget label(Color color) => Text(
       name,
       maxLines: 1,
@@ -2460,13 +2502,20 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         shadows: const [Shadow(color: Colors.black, blurRadius: 6)],
       ),
     );
-    if (uid == null || Firebase.apps.isEmpty) return label(Colors.white);
-    return StreamBuilder<Map<String, dynamic>?>(
-      key: ValueKey(uid),
-      stream: _chatProfiles.putIfAbsent(uid, () => const VipService().watchProfile(uid)),
-      builder: (context, snapshot) {
-        final level = VipService.levelOf(snapshot.data);
-        return level == 0 ? label(Colors.white) : VipColor(level: level, builder: label);
+    if (vipLevel == 0) return label(Colors.white);
+    return VipColor(
+      level: vipLevel,
+      builder: (color) {
+        if (vip == null || (color.toARGB32() & 0xFFFFFF) != VipService.defaultColors[vipLevel - 1]) {
+          return label(color);
+        }
+        return ShaderMask(
+          blendMode: BlendMode.srcIn,
+          shaderCallback: LinearGradient(
+            colors: vip.theme.map((color) => Color.lerp(color, Colors.white, .35)!).toList(),
+          ).createShader,
+          child: label(Colors.white),
+        );
       },
     );
   }
@@ -2476,6 +2525,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required double frame,
     required bool speaking,
     required ValueNotifier<double>? level,
+    required VipRoomVisuals? vip,
     required Widget Function(bool waveActive) portrait,
   }) {
     final waveActive = speaking && frame > 0;
@@ -2535,19 +2585,24 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                             duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
                             child: child,
                             builder: (context, amplitude, art) {
-                              if (animated) {
-                                return VoiceWaveArt(
-                                  id: id,
-                                  size: waveSize,
-                                  animate: true,
+                              final equipped = animated
+                                  ? VoiceWaveArt(id: id, size: waveSize, animate: true, volume: amplitude)
+                                  : art == null
+                                  ? null
+                                  : Transform.scale(scale: .94 + amplitude * .06, child: art);
+                              if (equipped == null) {
+                                return BalancedMicWave(
                                   volume: amplitude,
+                                  color: vip?.colorFor(VipRoomEffect.wave) ?? aqua,
+                                  rings: vip?.waveRings ?? 2,
                                 );
                               }
-                              return art == null
-                                  ? BalancedMicWave(volume: amplitude, color: aqua)
-                                  : Transform.scale(
-                                      scale: .94 + amplitude * .06,
-                                      child: art,
+                              final tint = vip?.equippedWaveTint;
+                              return tint == null
+                                  ? equipped
+                                  : ColorFiltered(
+                                      colorFilter: ColorFilter.mode(tint, BlendMode.srcIn),
+                                      child: equipped,
                                     );
                             },
                           ),
@@ -2559,6 +2614,23 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
             ),
           styled,
+          if (vip != null && frame > 0) ...[
+            Positioned.fill(
+              child: IgnorePointer(
+                child: VipMicFrame(colors: vip.frameColors, animate: vip.animatedFrame),
+              ),
+            ),
+            Positioned(
+              top: 0,
+              width: frame * .66,
+              child: IgnorePointer(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: VipRankBadge(level: vip.level, color: vip.theme.first),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -2579,6 +2651,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     Map<String, dynamic> data,
     List<int> vipColors,
     VipChargingConfig? charging,
+    Map<int, Map<String, dynamic>> visuals,
   ) {
     final uid = data['senderId'];
     final name = data['senderName'] as String?;
@@ -2651,6 +2724,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           final profile = profileSnapshot.data;
           final photo = profile?['photoUrl'] as String?;
           final vip = VipService.levelOf(profile);
+          final perk = VipRoomVisuals.forLevel(vip, visuals[vip]);
           final frameLevel = VipService.equippedFrameLevelOf(profile);
           final vipColor = vip > 0 ? Color(0xFF000000 | vipColors[vip - 1]) : null;
           final nameColor = MemberName.assignedEffect(profile)
@@ -2699,7 +2773,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                           ),
                         ),
                         if (vipColor != null)
-                          VipRankBadge(level: vip, color: vipColor),
+                          VipRankBadge(level: vip, color: perk?.theme.first ?? vipColor),
                         if (tribe != null)
                           TribeBadge(
                             tribe: tribe,
@@ -2711,7 +2785,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     ),
                     const SizedBox(height: 4),
                     if (vipColor != null)
-                      VipChatBubble(level: vip, color: vipColor, text: text)
+                      VipChatBubble(
+                        level: vip,
+                        color: perk?.colorFor(VipRoomEffect.bubble) ?? vipColor,
+                        backgroundColors: perk?.bubbleColors,
+                        text: text,
+                      )
                     else
                       _messageBubble(text),
                   ],
@@ -2759,7 +2838,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
-  Widget _chatArea() => _hasSharedChat && _roomMessages == null
+  Widget _chatArea(Map<int, Map<String, dynamic>> visuals) => _hasSharedChat && _roomMessages == null
       ? Center(child: TextButton(onPressed: _joinRoomPresence, child: const Text('تحميل محادثة الروم')))
       : StreamBuilder(
     stream: _roomMessages,
@@ -2785,7 +2864,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             itemBuilder: (context, index) {
               final doc = _roomMessages == null ? null : docs[index];
               final data = doc?.data() ?? {'text': _localMessages[_localMessages.length - 1 - index]};
-              final message = _roomMessage(data, palette.data ?? VipService.defaultColors, charging.data);
+              final message = _roomMessage(data, palette.data ?? VipService.defaultColors, charging.data, visuals);
               final sender = data['senderId'];
               final staff = _staffRole;
               final canDelete = _staffCan(StaffPermission.deleteChat) &&

@@ -320,6 +320,21 @@ service cloud.firestore {
         && request.resource.data.rgb >= 0 && request.resource.data.rgb <= 16777215;
     }
 
+    match /vipRoomVisuals/{level} {
+      function validRgb(data, key) {
+        return !(key in data) || (data[key] is int
+          && data[key] >= 0 && data[key] <= 16777215);
+      }
+
+      allow read: if signedIn();
+      allow create, update: if isAppOwner()
+        && level.matches('^([6-9]|1[0-7])$')
+        && request.resource.data.keys().hasOnly(['frame', 'wave', 'bubble'])
+        && validRgb(request.resource.data, 'frame')
+        && validRgb(request.resource.data, 'wave')
+        && validRgb(request.resource.data, 'bubble');
+    }
+
     match /appConfig/appPalette {
       allow get: if true;
       allow create, update: if isAppOwner()

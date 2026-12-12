@@ -43,11 +43,13 @@ class VipChatBubble extends StatelessWidget {
     required this.level,
     required this.color,
     required this.text,
+    this.backgroundColors,
   });
 
   final int level;
   final Color color;
   final String text;
+  final List<Color>? backgroundColors;
 
   @override
   Widget build(BuildContext context) {
@@ -64,14 +66,18 @@ class VipChatBubble extends StatelessWidget {
         gradient: LinearGradient(
           begin: AlignmentDirectional.topStart,
           end: AlignmentDirectional.bottomEnd,
-          colors: [
+          colors: backgroundColors ?? [
             dark,
             const Color(0xFF11131B),
             if (level >= 9) dark,
           ],
         ),
         borderRadius: radius,
-        border: Border.all(color: accent.withValues(alpha: level >= 5 ? .84 : .62)),
+        border: Border.all(
+          color: backgroundColors != null
+              ? color
+              : accent.withValues(alpha: level >= 5 ? .84 : .62),
+        ),
         boxShadow: [
           if (level >= 13)
             BoxShadow(color: color.withValues(alpha: .28), blurRadius: 7),

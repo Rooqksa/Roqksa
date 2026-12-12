@@ -4,10 +4,16 @@ import 'package:flutter/material.dart';
 import 'mic_seat_style.dart';
 
 class BalancedMicWave extends StatefulWidget {
-  const BalancedMicWave({super.key, required this.volume, required this.color});
+  const BalancedMicWave({
+    super.key,
+    required this.volume,
+    required this.color,
+    this.rings = 2,
+  });
 
   final double volume;
   final Color color;
+  final int rings;
 
   @override
   State<BalancedMicWave> createState() => _BalancedMicWaveState();
@@ -43,6 +49,7 @@ class _BalancedMicWaveState extends State<BalancedMicWave>
       pulse: _pulse,
       volume: widget.volume,
       color: widget.color,
+      rings: widget.rings,
     ),
   );
 }
@@ -52,11 +59,13 @@ class _SymmetricWavePainter extends CustomPainter {
     required this.pulse,
     required this.volume,
     required this.color,
+    required this.rings,
   }) : super(repaint: pulse);
 
   final Animation<double> pulse;
   final double volume;
   final Color color;
+  final int rings;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -70,8 +79,8 @@ class _SymmetricWavePainter extends CustomPainter {
     final lineWidth = size.shortestSide / 30;
     final ring = Paint()..style = PaintingStyle.stroke;
 
-    for (final offset in [0.0, .5]) {
-      final phase = (pulse.value + offset) % 1;
+    for (var i = 0; i < rings; i++) {
+      final phase = (pulse.value + i / rings) % 1;
       final strength = 1 - phase;
       final radius = baseRadius + spread * phase;
       ring
@@ -85,6 +94,7 @@ class _SymmetricWavePainter extends CustomPainter {
   @override
   bool shouldRepaint(_SymmetricWavePainter oldDelegate) =>
       oldDelegate.pulse != pulse ||
+      oldDelegate.rings != rings ||
       oldDelegate.volume != volume ||
       oldDelegate.color != color;
 }
