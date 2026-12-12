@@ -25,6 +25,7 @@ import 'castle_skins_screen.dart';
 import 'palace_screen.dart';
 import 'vip_avatar_frames_admin_screen.dart';
 import 'vip_screen.dart';
+import 'vip_room_visuals_admin_screen.dart';
 import 'voice_wave_catalog_admin_screen.dart';
 import 'profile_photo_admin_screen.dart';
 import 'room_appearance_screen.dart';
@@ -422,6 +423,15 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const VipAdminScreen()),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.color_lens_outlined),
+            title: const Text('مظهر VIP في الروم'),
+            subtitle: const Text('ألوان الإطار وموجة الصوت وفقاعة الدردشة لكل مستوى'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const VipRoomVisualsAdminScreen()),
             ),
           ),
           ListTile(

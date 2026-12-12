@@ -2795,3 +2795,23 @@ test('castle skin listings respect visibility and purchase records are private',
   await assertFails(setDoc(doc(buyer, purchasePath), {price: 0}));
   await assertFails(updateDoc(doc(owner, hiddenPath), {visible: true}));
 });
+
+
+test('only the owner can customize independent VIP room effect colors', async () => {
+  const owner = testEnv.authenticatedContext('vip-room-visual-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('vip-room-visual-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const effect = (db, level = '6') => doc(db, 'vipRoomVisuals', level);
+  await assertFails(setDoc(effect(member), {frame: 1}));
+  await assertFails(setDoc(effect(owner, '5'), {frame: 1}));
+  await assertFails(setDoc(effect(owner, '18'), {frame: 1}));
+  await assertFails(setDoc(effect(owner), {bubble: 'FF00FF'}));
+  await assertFails(setDoc(effect(owner), {frame: 16777216}));
+  await assertFails(setDoc(effect(owner), {enabled: true}));
+  await assertSucceeds(setDoc(effect(owner), {frame: 255}));
+  await assertSucceeds(setDoc(effect(owner), {bubble: 0, wave: 16777215}, {merge: true}));
+  await assertFails(getDoc(effect(guest)));
+  assert.deepEqual((await assertSucceeds(getDoc(effect(member)))).data(),
+    {frame: 255, bubble: 0, wave: 16777215});
+  await assertSucceeds(getDocs(collection(member, 'vipRoomVisuals')));
+});
