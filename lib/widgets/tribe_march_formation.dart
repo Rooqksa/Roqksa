@@ -1,6 +1,5 @@
 // ignore_for_file: deprecated_member_use
 
-import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -19,12 +18,37 @@ class TribeMarchFormation extends StatefulWidget {
     required this.march,
     required this.now,
     required this.terrain,
+    required this.frames,
+    required this.transform,
+    required this.viewport,
   });
 
   final TribeMarchPath route;
   final TribeMarch march;
   final DateTime now;
   final TribeWorldTerrain terrain;
+  final ValueListenable<DateTime> frames;
+  final TransformationController transform;
+  final Size viewport;
+
+  static ({List<ArmyUnit> rows, int columns}) layoutFor(Map<String, int> units) {
+    final ranks = [
+      for (final unit in const [
+        ArmyUnit.cavalry,
+        ArmyUnit.infantry,
+        ArmyUnit.archers,
+        ArmyUnit.catapults,
+      ])
+        if ((units[unit.name] ?? 0) > 0) unit,
+    ];
+    // The roster chooses the ranks; troop counts never multiply the sprites.
+    return switch (ranks.length) {
+      0 => (rows: const [], columns: 0),
+      1 => (rows: [ranks.first, ranks.first], columns: 2),
+      2 => (rows: [ranks.first, ranks.first, ranks.last], columns: 3),
+      _ => (rows: ranks, columns: 3),
+    };
+  }
 
   @override
   State<TribeMarchFormation> createState() => _TribeMarchFormationState();
@@ -33,8 +57,6 @@ class TribeMarchFormation extends StatefulWidget {
 class _TribeMarchFormationState extends State<TribeMarchFormation> {
   static const _atlas = AssetImage('assets/tribes/world-march-directions.webp');
 
-  final _frames = ValueNotifier(DateTime.now());
-  Timer? _animation;
   ImageStream? _stream;
   ImageInfo? _image;
   late final ImageStreamListener _listener = ImageStreamListener(
@@ -53,7 +75,6 @@ class _TribeMarchFormationState extends State<TribeMarchFormation> {
       _stream?.removeListener(_listener);
       _stream = stream..addListener(_listener);
     }
-    _syncAnimation();
   }
 
   void _onImage(ImageInfo image, bool synchronousCall) {
@@ -63,28 +84,12 @@ class _TribeMarchFormationState extends State<TribeMarchFormation> {
     if (previous != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
     }
-    _syncAnimation();
-  }
-
-  void _syncAnimation() {
-    final animate = _image != null && !MediaQuery.disableAnimationsOf(context);
-    if (animate) {
-      _animation ??= Timer.periodic(
-        const Duration(milliseconds: 55),
-        (_) => _frames.value = DateTime.now(),
-      );
-    } else {
-      _animation?.cancel();
-      _animation = null;
-    }
   }
 
   @override
   void dispose() {
     _stream?.removeListener(_listener);
     _image?.dispose();
-    _animation?.cancel();
-    _frames.dispose();
     super.dispose();
   }
 
@@ -115,7 +120,9 @@ class _TribeMarchFormationState extends State<TribeMarchFormation> {
           march: widget.march,
           now: widget.now,
           terrain: widget.terrain,
-          frames: _animation == null ? null : _frames,
+          frames: MediaQuery.disableAnimationsOf(context) ? null : widget.frames,
+          transform: widget.transform,
+          viewport: widget.viewport,
         ),
       ),
     );
@@ -165,8 +172,10 @@ class _MarchFormationPainter extends CustomPainter {
     required this.now,
     required this.frames,
     required this.terrain,
+    required this.transform,
+    required this.viewport,
   }) : _troops = _formation(march),
-       super(repaint: frames);
+       super(repaint: Listenable.merge([frames, transform]));
 
   final ui.Image atlas;
   final TribeMarchPath route;
@@ -174,6 +183,8 @@ class _MarchFormationPainter extends CustomPainter {
   final DateTime now;
   final ValueListenable<DateTime>? frames;
   final TribeWorldTerrain terrain;
+  final TransformationController transform;
+  final Size viewport;
   final List<_Troop> _troops;
 
   // The atlas contains equally sized cells with a shared ground anchor.
@@ -183,71 +194,30 @@ class _MarchFormationPainter extends CustomPainter {
   static List<_Troop> _formation(TribeMarch march) {
     if (!march.isAttack) return const [_Troop(_Sprite.horse, 0, 0, 0)];
 
-    Iterable<_Troop> ranks(
-      ArmyUnit unit,
-      _Sprite sprite, {
-      required double lead,
-      required double lane,
-      required int columns,
-      required double spacing,
-      required int maximum,
-    }) sync* {
-      final count = march.units[unit.name] ?? 0;
-      if (count <= 0) return;
-      final visible = math.min(maximum, count);
-      final width = math.min(columns, visible);
-      for (var i = 0; i < visible; i++) {
-        yield _Troop(
-          sprite,
-          lead - (i ~/ width) * spacing,
-          lane + (i % width - (width - 1) / 2) * spacing,
-          i * .21 + unit.index * .14,
-          standard:
-              i == width ~/ 2 &&
-              visible >= 5 &&
-              sprite != _Sprite.horse &&
-              sprite != _Sprite.catapult,
-        );
-      }
-    }
-
+    final layout = TribeMarchFormation.layoutFor(march.units);
+    final columns = layout.columns;
+    final rows = [
+      for (final unit in layout.rows)
+        switch (unit) {
+          ArmyUnit.cavalry => _Sprite.horse,
+          ArmyUnit.infantry => _Sprite.infantry,
+          ArmyUnit.archers => _Sprite.archer,
+          ArmyUnit.catapults => _Sprite.catapult,
+        },
+    ];
     return [
-      ...ranks(
-        ArmyUnit.cavalry,
-        _Sprite.horse,
-        lead: 16,
-        lane: 0,
-        columns: 7,
-        spacing: 11,
-        maximum: 42,
-      ),
-      ...ranks(
-        ArmyUnit.infantry,
-        _Sprite.infantry,
-        lead: -14,
-        lane: 0,
-        columns: 11,
-        spacing: 9,
-        maximum: 110,
-      ),
-      ...ranks(
-        ArmyUnit.archers,
-        _Sprite.archer,
-        lead: -113,
-        lane: 0,
-        columns: 9,
-        spacing: 9,
-        maximum: 81,
-      ),
-      ...ranks(
-        ArmyUnit.catapults,
-        _Sprite.catapult,
-        lead: -204,
-        lane: 0,
-        columns: 3,
-        spacing: 16,
-        maximum: 12,
-      ),
+      for (var row = 0; row < rows.length; row++)
+        for (var column = 0; column < columns; column++)
+          _Troop(
+            rows[row],
+            ((rows.length - 1) / 2 - row) * 16,
+            (column - (columns - 1) / 2) * 16,
+            row * .19 + column * .29,
+            standard:
+                row == 0 &&
+                column == columns ~/ 2 &&
+                (rows.first == _Sprite.horse || rows.first == _Sprite.infantry),
+          ),
     ];
   }
 
@@ -261,16 +231,20 @@ class _MarchFormationPainter extends CustomPainter {
     if (progress <= 0 || progress >= 1) return;
 
     final direction = route.directionAt(progress);
-    final across = Offset(-direction.dy, direction.dx);
     final center = route.pointAt(progress);
-    if (!canvas.getLocalClipBounds().inflate(260).contains(center)) return;
+    final visible = Rect.fromPoints(
+      transform.toScene(Offset.zero),
+      transform.toScene(viewport.bottomRight(Offset.zero)),
+    );
+    if (!visible.inflate(72).contains(center)) return;
     final edge = math.min(progress, 1 - progress) * distance;
     // Compress the convoy at the gates without sending units beyond the route.
-    final spread = math.min(1.0, edge / 225);
+    final spread = math.min(1.0, edge / 45);
     final opacity = math.min(1.0, edge / 9);
     final phaseTime = frames == null ? 0.0 : elapsed;
     final positions = [
-      for (final troop in _troops) _position(troop, progress, spread, distance),
+      for (final troop in _troops)
+        _position(troop, center, direction, progress, spread, distance),
     ]..sort((a, b) => a.foot.dy.compareTo(b.foot.dy));
 
     final shadow = Paint()
@@ -285,26 +259,6 @@ class _MarchFormationPainter extends CustomPainter {
         ),
         shadow,
       );
-    }
-
-    if (frames != null) {
-      final dust = Paint()
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.8);
-      for (var i = 0; i < 9; i++) {
-        final unit = positions[i % positions.length];
-        final age = (elapsed * 1.5 + i * .37) % 1;
-        final p =
-            unit.foot -
-            direction * (age * 19) +
-            across * ((i % 3 - 1) * age * 6);
-        dust.color = const Color(0xFFC4A478).withValues(
-          alpha: math.sin(age * math.pi) * (1 - age) * .33 * opacity,
-        );
-        canvas.drawOval(
-          Rect.fromCenter(center: p, width: 4 + age * 12, height: 2 + age * 5),
-          dust,
-        );
-      }
     }
 
     final paint = Paint()
@@ -369,7 +323,7 @@ class _MarchFormationPainter extends CustomPainter {
         paint,
       );
       if (troop.standard) {
-        final height = -sprite.size - 13;
+        final height = -sprite.size - 6;
         final end = height + 6 + math.sin(phaseTime * 7 + troop.phase) * 1.5;
         canvas.drawLine(Offset(-4, height), Offset(-4, -9), trim);
         canvas.drawPath(
@@ -390,24 +344,25 @@ class _MarchFormationPainter extends CustomPainter {
 
   ({_Troop troop, Offset foot, Offset heading}) _position(
     _Troop troop,
+    Offset center,
+    Offset direction,
     double progress,
     double spread,
     double distance,
   ) {
-    final along = (progress + troop.along * spread / distance).clamp(0.0, 1.0);
-    final ground = route.pointAt(along);
-    final heading = route.directionAt(along);
-    final across = Offset(-heading.dy, heading.dx) * (troop.across * spread);
-    final foot = ground + across;
-    final middle = ground + across / 2;
+    final lateral = troop.across * spread;
+    final forward = troop.along * spread + lateral * .34;
+    final cross = Offset(-direction.dy, direction.dx) * (lateral * .78);
+    final projected = center + direction * forward + cross;
+    final middle = Offset.lerp(center, projected, .5)!;
+    if (terrain.canMarch(projected) && terrain.canMarch(middle)) {
+      return (troop: troop, foot: projected, heading: direction);
+    }
+    final along = (progress + forward / distance).clamp(0.0, 1.0);
     return (
       troop: troop,
-      foot: terrain.canMarch(foot) && terrain.canMarch(middle)
-          ? foot
-          : terrain.canMarch(middle)
-          ? middle
-          : ground,
-      heading: heading,
+      foot: route.pointAt(along),
+      heading: route.directionAt(along),
     );
   }
 
@@ -418,5 +373,7 @@ class _MarchFormationPainter extends CustomPainter {
       route != oldDelegate.route ||
       march != oldDelegate.march ||
       frames != oldDelegate.frames ||
+      transform != oldDelegate.transform ||
+      viewport != oldDelegate.viewport ||
       (frames == null && now != oldDelegate.now);
 }

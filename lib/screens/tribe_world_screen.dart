@@ -56,6 +56,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       : null;
   final _transform = TransformationController();
   final _clock = ValueNotifier(DateTime.now());
+  final _marchFrames = ValueNotifier(DateTime.now());
   late final Timer _ticker;
   late final _attacks = _service.worldAttacks();
   var _terrain = const TribeWorldTerrain(1260);
@@ -209,8 +210,12 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       (_) => _loadAllianceVisibility(),
     );
     _ticker = Timer.periodic(
-      const Duration(milliseconds: 150),
-      (_) => _clock.value = DateTime.now(),
+      const Duration(milliseconds: 55),
+      (timer) {
+        final now = DateTime.now();
+        _marchFrames.value = now;
+        if (timer.tick % 3 == 0) _clock.value = now;
+      },
     );
   }
 
@@ -219,6 +224,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     _ticker.cancel();
     _allianceTimer?.cancel();
     _clock.dispose();
+    _marchFrames.dispose();
     _transform.dispose();
     super.dispose();
   }
@@ -801,6 +807,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                                     terrain: _terrain,
                                     march: route.value,
                                     now: now,
+                                    frames: _marchFrames,
+                                    transform: _transform,
+                                    viewport: viewport,
                                   ),
                                 ),
                           ],
@@ -1316,12 +1325,18 @@ class _MarchOverlay extends StatelessWidget {
     required this.terrain,
     required this.march,
     required this.now,
+    required this.frames,
+    required this.transform,
+    required this.viewport,
   });
 
   final TribeMarchPath route;
   final TribeWorldTerrain terrain;
   final TribeMarch march;
   final DateTime now;
+  final ValueNotifier<DateTime> frames;
+  final TransformationController transform;
+  final Size viewport;
 
   @override
   Widget build(BuildContext context) {
@@ -1365,6 +1380,9 @@ class _MarchOverlay extends StatelessWidget {
             march: march,
             now: now,
             terrain: terrain,
+            frames: frames,
+            transform: transform,
+            viewport: viewport,
           ),
         ),
         if (march.isAttack)
