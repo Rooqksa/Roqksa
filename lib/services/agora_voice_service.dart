@@ -140,7 +140,7 @@ class AgoraVoiceService {
     required ValueChanged<int> onRemoteUserLeft,
     required VoidCallback onLocalJoin,
     required ValueChanged<ConnectionStateType> onConnectionStateChanged,
-    required ValueChanged<int> onSpeechDetected,
+    required void Function(int uid, double level) onSpeechDetected,
   }) async {
     if (_joined) return;
     final role = seated ? 'speaker' : 'listener';
@@ -234,11 +234,14 @@ class AgoraVoiceService {
                 if (!identical(_engine, engine) || !_joined) return;
                 for (final speaker in speakers) {
                   final speakerUid = speaker.uid;
-                  if (speakerUid == null || (speaker.volume ?? 0) <= 15)
-                    continue;
+                  final volume = speaker.volume ?? 0;
+                  if (speakerUid == null || volume <= 15) continue;
                   final reportingUid = speakerUid == 0 ? uid : speakerUid;
                   if (!_moderatedUids.contains(reportingUid))
-                    onSpeechDetected(reportingUid);
+                    onSpeechDetected(
+                      reportingUid,
+                      (volume / 255).clamp(0.0, 1.0).toDouble(),
+                    );
                 }
               },
           onUserJoined: (connection, remoteUid, elapsed) async {
@@ -310,7 +313,7 @@ class AgoraVoiceService {
     required ValueChanged<int> onRemoteUserLeft,
     required VoidCallback onLocalJoin,
     required ValueChanged<ConnectionStateType> onConnectionStateChanged,
-    required ValueChanged<int> onSpeechDetected,
+    required void Function(int uid, double level) onSpeechDetected,
   }) async {
     _webVoice = session;
     var firstConnection = true;
@@ -325,8 +328,8 @@ class AgoraVoiceService {
         roomAudioMuted: roomAudioMuted,
         onRemoteJoined: onRemoteUserJoined,
         onRemoteLeft: onRemoteUserLeft,
-        onSpeech: (uid) {
-          if (!_moderatedUids.contains(uid)) onSpeechDetected(uid);
+        onSpeech: (uid, level) {
+          if (!_moderatedUids.contains(uid)) onSpeechDetected(uid, level);
         },
         onState: (state) {
           if (!identical(_webVoice, session)) return;

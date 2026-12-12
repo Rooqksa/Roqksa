@@ -41,7 +41,7 @@ class WebRoomVoice {
     required bool roomAudioMuted,
     required void Function(int) onRemoteJoined,
     required void Function(int) onRemoteLeft,
-    required void Function(int) onSpeech,
+    required void Function(int uid, double level) onSpeech,
     required void Function(String) onState,
     required void Function() onTokenNeeded,
   }) async {
@@ -54,7 +54,10 @@ class WebRoomVoice {
           roomAudioMuted.toJS,
           ((JSNumber n) => onRemoteJoined(n.toDartInt)).toJS,
           ((JSNumber n) => onRemoteLeft(n.toDartInt)).toJS,
-          ((JSNumber n) => onSpeech(n.toDartInt)).toJS,
+          ((JSNumber n, [JSNumber? level]) => onSpeech(
+            n.toDartInt,
+            level?.toDartDouble ?? .5,
+          )).toJS,
           ((JSString s) => onState(s.toDart)).toJS,
           onTokenNeeded.toJS,
         )

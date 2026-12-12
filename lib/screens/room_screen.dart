@@ -8,7 +8,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
-import 'package:lottie/lottie.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
 import '../services/direct_chat_service.dart';
@@ -21,6 +20,7 @@ import '../services/mic_style_service.dart';
 import '../services/voice_wave_catalog.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/mic_speaking_wave.dart';
+import '../widgets/balanced_mic_wave.dart';
 import '../widgets/voice_wave_art.dart';
 import '../games/room_game_round.dart';
 import '../services/room_game_service.dart';
@@ -142,6 +142,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   late final _lastChair = LastChairService(_roomDocumentId);
   late final _lastChairOwner = _currentUser?.getIdTokenResult();
   final _speaking = <int, Timer>{};
+  final _speechLevels = <int, ValueNotifier<double>>{};
   final _micStyles = <String, Stream<({int design, int? rgb})?>>{};
   final _equippedWaves = <String, Stream<int?>>{};
   late final _subscriptionVisible = const MicStyleService().visibility();
@@ -666,6 +667,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     _voiceService.onAudioInterrupted = null;
     _presenceHeartbeat?.cancel();
     _clearSpeech();
+    for (final level in _speechLevels.values) {
+      level.dispose();
+    }
     _trackingSettings?.cancel();
     final trackingSession = _trackingSession;
     final trackingUid = _presenceRef?.id;
@@ -1096,11 +1100,13 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
   }
 
-  void _onSpeechDetected(int uid) {
+  void _onSpeechDetected(int uid, double level) {
     if (!mounted || !_voiceJoined) return;
     final owner = _currentUser?.uid;
     if (_micMuted && owner != null &&
         uid == _rtcUids.putIfAbsent(owner, () => AgoraVoiceService.rtcUidFor(owner))) return;
+    final normalizedLevel = level.clamp(0.0, 1.0).toDouble();
+    _speechLevels.putIfAbsent(uid, () => ValueNotifier(normalizedLevel)).value = normalizedLevel;
     final previous = _speaking[uid];
     previous?.cancel();
     _speaking[uid] = Timer(const Duration(milliseconds: 750), () {
@@ -2317,8 +2323,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         : reaction?.isTarget ?? false;
     final isMe = memberUid != null && memberUid == _currentUser?.uid;
     final muted = _mutedSeats.contains(index) || (isMe && _micMuted);
-    final speaking = memberUid is String && !muted &&
-        _speaking.containsKey(_rtcUids.putIfAbsent(memberUid, () => AgoraVoiceService.rtcUidFor(memberUid)));
+    final rtcUid = memberUid is String
+        ? _rtcUids.putIfAbsent(memberUid, () => AgoraVoiceService.rtcUidFor(memberUid))
+        : null;
+    final speaking = !muted && _speaking.containsKey(rtcUid);
     final lockedSeats = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
     final seatLocked = lockedSeats.contains(index);
     return Tooltip(
@@ -2348,6 +2356,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     uid: memberUid is String ? memberUid : null,
                     frame: frame,
                     speaking: speaking,
+                    level: _speechLevels[rtcUid],
                     portrait: (waveActive) => Container(
                       width: d, height: d,
                       decoration: BoxDecoration(
@@ -2466,6 +2475,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required String? uid,
     required double frame,
     required bool speaking,
+    required ValueNotifier<double>? level,
     required Widget Function(bool waveActive) portrait,
   }) {
     final waveActive = speaking && frame > 0;
@@ -2487,7 +2497,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         alignment: Alignment.center,
         clipBehavior: Clip.none,
         children: [
-          if (frame > 0 && uid != null && Firebase.apps.isNotEmpty)
+          if (frame > 0 && level != null && uid != null && Firebase.apps.isNotEmpty)
             Positioned.fill(
               child: IgnorePointer(
                 child: MicSpeakingWave(
@@ -2498,7 +2508,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     stream: _equippedWaves.putIfAbsent(uid, () => const VoiceWaveCatalog().watchEquipped(uid)),
                     builder: (context, snapshot) {
                       final id = snapshot.data;
-                      final waveSize = frame * 90 / micFrameDiameter;
+                      final waveSize = frame * micWaveDiameter / micFrameDiameter;
                       final reduceMotion = MediaQuery.disableAnimationsOf(context);
                       final hasCustomWave = id != null && id >= 1 && id <= 200;
                       return OverflowBox(
@@ -2506,15 +2516,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         maxWidth: waveSize,
                         minHeight: waveSize,
                         maxHeight: waveSize,
-                        child: hasCustomWave
-                            ? TweenAnimationBuilder<double>(
-                                key: ValueKey(id),
-                                tween: Tween(begin: .91, end: 1),
-                                duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
-                                curve: Curves.easeOut,
-                                builder: (context, scale, child) =>
-                                    Transform.scale(scale: scale, child: child),
-                                child: ClipRect(
+                        child: ValueListenableBuilder<double>(
+                          valueListenable: level,
+                          child: hasCustomWave
+                              ? ClipRect(
                                   child: OverflowBox(
                                     minWidth: waveSize / .76,
                                     maxWidth: waveSize / .76,
@@ -2522,13 +2527,23 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                                     maxHeight: waveSize / .76,
                                     child: VoiceWaveArt(id: id, size: waveSize / .76, boostGlow: true),
                                   ),
-                                ),
-                              )
-                            : Lottie.asset(
-                                'assets/voice-waves/speaking-pulse.json',
-                                animate: !reduceMotion,
-                                fit: BoxFit.contain,
-                              ),
+                                )
+                              : null,
+                          builder: (context, volume, child) => TweenAnimationBuilder<double>(
+                            tween: Tween(end: volume),
+                            duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 180),
+                            child: child,
+                            builder: (context, amplitude, art) => art == null
+                                ? BalancedMicWave(
+                                    volume: amplitude,
+                                    color: aqua,
+                                  )
+                                : Transform.scale(
+                                    scale: .94 + amplitude * .06,
+                                    child: art,
+                                  ),
+                          ),
+                        ),
                       );
                     },
                   ),

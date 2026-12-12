@@ -8,11 +8,13 @@ const script = readFileSync(new URL('../web/room-voice.js', import.meta.url), 'u
 test('listeners play existing and new speakers, then publish only after taking a seat', async () => {
   const callbacks = new Map();
   const played = [];
+  const speech = [];
+  let sampleSpeech;
   const publications = [];
   let captures = 0;
   let stopped = 0;
   const microphone = {readyState: 'live', muted: false, stop: () => stopped++};
-  const local = {close() {}, setMuted: async () => {}};
+  const local = {close() {}, setMuted: async () => {}, getVolumeLevel: () => .75};
   const existingSpeaker = {uid: 12, hasAudio: true};
   const client = {
     remoteUsers: [existingSpeaker],
@@ -24,6 +26,7 @@ test('listeners play existing and new speakers, then publish only after taking a
     async subscribe(user) {
       user.audioTrack = {
         isPlaying: false,
+        getVolumeLevel: () => user.level ?? 0,
         play() { this.isPlaying = true; played.push(user.uid); },
         stop() { this.isPlaying = false; },
       };
@@ -49,14 +52,17 @@ test('listeners play existing and new speakers, then publish only after taking a
       microphone.readyState = 'live';
       return {getAudioTracks: () => [microphone], getTracks: () => [microphone]};
     }}},
-    setInterval: () => 0,
+    setInterval: (sample) => { sampleSpeech = sample; return 0; },
     clearInterval() {},
     console,
   });
 
   const voice = new window.RoqksaRoomVoice();
   const noop = () => {};
-  await voice.connect('app', 'room', 'audience-token', 1, false, noop, noop, noop, noop, noop);
+  await voice.connect(
+    'app', 'room', 'audience-token', 1, false, noop, noop,
+    (uid, level) => speech.push([uid, level]), noop, noop,
+  );
   await new Promise(setImmediate);
   assert.deepEqual(played, [12]);
   assert.equal(captures, 0);
@@ -67,13 +73,21 @@ test('listeners play existing and new speakers, then publish only after taking a
   callbacks.get('user-published')(newSpeaker, 'audio');
   await new Promise(setImmediate);
   assert.deepEqual(played, [12, 34]);
+  existingSpeaker.level = .2;
+  newSpeaker.level = .05;
+  sampleSpeech();
+  assert.deepEqual(speech.splice(0), [[12, .2]]);
 
   await voice.startMicrophone();
   assert.equal(captures, 1);
   assert.deepEqual(publications, [['published', local]]);
+  sampleSpeech();
+  assert.deepEqual(speech.splice(0), [[1, .75], [12, .2]]);
   await voice.recoverMicrophone();
   assert.equal(captures, 1, 'a healthy input is preserved');
   await voice.setMicrophoneMuted(true);
+  sampleSpeech();
+  assert.deepEqual(speech.splice(0), [[12, .2]]);
   microphone.readyState = 'ended';
   await voice.recoverMicrophone();
   assert.equal(captures, 1, 'recovery must never reopen a user-muted microphone');

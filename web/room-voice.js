@@ -64,10 +64,14 @@
       this.subscribeExistingAudio();
       this.speechTimer = setInterval(() => {
         if (client.connectionState !== "CONNECTED") return;
-        if (!this.microphoneMuted && (this.local?.getVolumeLevel() ?? 0) >= 0.045) onSpeech(uid);
+        if (!this.microphoneMuted) {
+          const localLevel = this.local?.getVolumeLevel() ?? 0;
+          if (localLevel > 0.05) onSpeech(uid, localLevel);
+        }
         if (!this.roomMuted) {
           for (const user of client.remoteUsers) {
-            if ((user.audioTrack?.getVolumeLevel() ?? 0) >= 0.045) onSpeech(Number(user.uid));
+            const remoteLevel = user.audioTrack?.getVolumeLevel() ?? 0;
+            if (remoteLevel > 0.05) onSpeech(Number(user.uid), remoteLevel);
           }
         }
       }, 200);
