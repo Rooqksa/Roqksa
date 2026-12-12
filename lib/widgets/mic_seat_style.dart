@@ -39,21 +39,17 @@ class MicSeatStyle extends StatelessWidget {
         return Stack(
           alignment: Alignment.center,
           children: [
+            SizedBox.square(dimension: portraitSize, child: child),
             Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: LinearGradient(colors: colors),
-                  boxShadow: [
-                    BoxShadow(
-                      color: colors.first.withValues(alpha: .6),
-                      blurRadius: size * .15,
-                    ),
-                  ],
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _MicFramePainter(
+                    colors: colors,
+                    portraitDiameter: portraitSize,
+                  ),
                 ),
               ),
             ),
-            SizedBox.square(dimension: portraitSize, child: child),
             if (throne)
               Positioned(
                 top: 0,
@@ -69,4 +65,57 @@ class MicSeatStyle extends StatelessWidget {
       },
     );
   }
+}
+
+class _MicFramePainter extends CustomPainter {
+  const _MicFramePainter({
+    required this.colors,
+    required this.portraitDiameter,
+  });
+
+  final List<Color> colors;
+  final double portraitDiameter;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    final center = bounds.center;
+    final opening = Rect.fromCircle(
+      center: center,
+      radius: portraitDiameter / 2,
+    );
+    final ring = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addOval(bounds)
+      ..addOval(opening);
+    canvas
+      ..save()
+      // Keep the glow out of the portrait opening.
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect(bounds.inflate(size.shortestSide))
+          ..addOval(opening),
+      )
+      ..drawPath(
+        ring,
+        Paint()
+          ..color = colors.first.withValues(alpha: .55)
+          ..maskFilter = MaskFilter.blur(
+            BlurStyle.normal,
+            size.shortestSide * .06,
+          ),
+      )
+      ..restore()
+      ..drawPath(
+        ring,
+        Paint()..shader = LinearGradient(colors: colors).createShader(bounds),
+      );
+  }
+
+  @override
+  bool shouldRepaint(_MicFramePainter oldDelegate) =>
+      oldDelegate.portraitDiameter != portraitDiameter ||
+      oldDelegate.colors[0] != colors[0] ||
+      oldDelegate.colors[1] != colors[1];
 }

@@ -20,6 +20,7 @@ import '../services/last_chair_service.dart';
 import '../services/mic_style_service.dart';
 import '../services/voice_wave_catalog.dart';
 import '../widgets/mic_seat_style.dart';
+import '../widgets/mic_speaking_wave.dart';
 import '../widgets/voice_wave_art.dart';
 import '../games/room_game_round.dart';
 import '../services/room_game_service.dart';
@@ -2372,28 +2373,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  if (occupied && d > 0)
-                    PositionedDirectional(
-                      end: (box.maxWidth - d) / 2 - 2,
-                      bottom: (frame - d) / 2 - 1,
-                      child: Tooltip(
-                        message: muted ? 'المايك مكتوم' : 'المايك',
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: muted ? const Color(0xFF982943) : const Color(0xFF173B49),
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(2),
-                            child: Icon(
-                              muted ? Icons.mic_off_rounded : Icons.mic_rounded,
-                              color: Colors.white,
-                              size: math.min(18.0, d * .32),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
                   if (reaction != null)
                     Positioned.fill(
                       child: IgnorePointer(
@@ -2414,6 +2393,28 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                             ),
                             builder: (context, scale, child) =>
                                 Transform.scale(scale: scale, child: child),
+                          ),
+                        ),
+                      ),
+                    ),
+                  if (occupied && d > 0)
+                    Positioned(
+                      right: (box.maxWidth - d) / 2 - 2,
+                      bottom: (frame - d) / 2 - 1,
+                      child: Tooltip(
+                        message: muted ? 'المايك مكتوم' : 'المايك',
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: muted ? const Color(0xFF982943) : const Color(0xFF173B49),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(2),
+                            child: Icon(
+                              muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                              color: Colors.white,
+                              size: math.min(18.0, d * .32),
+                            ),
                           ),
                         ),
                       ),
@@ -2486,47 +2487,51 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         alignment: Alignment.center,
         clipBehavior: Clip.none,
         children: [
-          if (waveActive && uid != null && Firebase.apps.isNotEmpty)
+          if (frame > 0 && uid != null && Firebase.apps.isNotEmpty)
             Positioned.fill(
               child: IgnorePointer(
-                child: StreamBuilder<int?>(
+                child: MicSpeakingWave(
                   key: ValueKey(uid),
-                  stream: _equippedWaves.putIfAbsent(uid, () => const VoiceWaveCatalog().watchEquipped(uid)),
-                  builder: (context, snapshot) {
-                    final id = snapshot.data;
-                    final waveSize = frame * 90 / micFrameDiameter;
-                    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-                    final hasCustomWave = id != null && id >= 1 && id <= 200;
-                    return OverflowBox(
-                      minWidth: waveSize,
-                      maxWidth: waveSize,
-                      minHeight: waveSize,
-                      maxHeight: waveSize,
-                      child: hasCustomWave
-                          ? TweenAnimationBuilder<double>(
-                              key: ValueKey(id),
-                              tween: Tween(begin: .91, end: 1),
-                              duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
-                              curve: Curves.easeOut,
-                              builder: (context, scale, child) =>
-                                  Transform.scale(scale: scale, child: child),
-                              child: ClipRect(
-                                child: OverflowBox(
-                                  minWidth: waveSize / .76,
-                                  maxWidth: waveSize / .76,
-                                  minHeight: waveSize / .76,
-                                  maxHeight: waveSize / .76,
-                                  child: VoiceWaveArt(id: id, size: waveSize / .76, boostGlow: true),
+                  speaking: waveActive,
+                  child: StreamBuilder<int?>(
+                    key: ValueKey(uid),
+                    stream: _equippedWaves.putIfAbsent(uid, () => const VoiceWaveCatalog().watchEquipped(uid)),
+                    builder: (context, snapshot) {
+                      final id = snapshot.data;
+                      final waveSize = frame * 90 / micFrameDiameter;
+                      final reduceMotion = MediaQuery.disableAnimationsOf(context);
+                      final hasCustomWave = id != null && id >= 1 && id <= 200;
+                      return OverflowBox(
+                        minWidth: waveSize,
+                        maxWidth: waveSize,
+                        minHeight: waveSize,
+                        maxHeight: waveSize,
+                        child: hasCustomWave
+                            ? TweenAnimationBuilder<double>(
+                                key: ValueKey(id),
+                                tween: Tween(begin: .91, end: 1),
+                                duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
+                                curve: Curves.easeOut,
+                                builder: (context, scale, child) =>
+                                    Transform.scale(scale: scale, child: child),
+                                child: ClipRect(
+                                  child: OverflowBox(
+                                    minWidth: waveSize / .76,
+                                    maxWidth: waveSize / .76,
+                                    minHeight: waveSize / .76,
+                                    maxHeight: waveSize / .76,
+                                    child: VoiceWaveArt(id: id, size: waveSize / .76, boostGlow: true),
+                                  ),
                                 ),
+                              )
+                            : Lottie.asset(
+                                'assets/voice-waves/speaking-pulse.json',
+                                animate: !reduceMotion,
+                                fit: BoxFit.contain,
                               ),
-                            )
-                          : Lottie.asset(
-                              'assets/voice-waves/speaking-pulse.json',
-                              animate: !reduceMotion,
-                              fit: BoxFit.contain,
-                            ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
