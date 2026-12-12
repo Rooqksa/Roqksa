@@ -16,6 +16,7 @@ enum _GiftTab {
   flowers('الورد'),
   celebrations('المناسبات'),
   luxury('الفاخرة'),
+  tribes('قبائل'),
   symbolic('الرمزية');
 
   const _GiftTab(this.label);
@@ -24,7 +25,8 @@ enum _GiftTab {
   bool includes(RoomGiftDesign gift) => switch (this) {
         all => true,
         flowers => gift.effect == GiftEffect.bloom,
-        celebrations => const {
+        tribes => gift.id == 43,
+        celebrations => gift.id != 43 && const {
             GiftEffect.float,
             GiftEffect.kiss,
             GiftEffect.open,
