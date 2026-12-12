@@ -1235,7 +1235,7 @@ test('royal construction locks a plot, validates payment, and preserves existing
   });
   const cost = {food: 210, wood: 230, stone: 250};
   await assertFails(updateDoc(doc(member, path), start('academy', 1, cost)));
-  await assertFails(updateDoc(city, start('academy', 4, cost)));
+  await assertFails(updateDoc(city, start('academy', 6, cost)));
   await assertFails(updateDoc(city, start('academy', 1, {food: 300, wood: 300, stone: 300})));
   await assertSucceeds(updateDoc(city, start('academy', 1, cost)));
   await assertFails(updateDoc(city, {
