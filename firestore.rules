@@ -612,6 +612,13 @@ service cloud.firestore {
       allow get: if signedIn();
     }
 
+    match /appConfig/accountOptions {
+      allow get: if true;
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['visible'])
+        && request.resource.data.visible is bool;
+    }
+
     match /appConfig/micSubscription {
       allow get: if signedIn();
       allow create, update: if isAppOwner()

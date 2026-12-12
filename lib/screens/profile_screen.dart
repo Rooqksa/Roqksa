@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'profile_visitors_screen.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
@@ -12,6 +13,7 @@ import 'my_decorations_screen.dart';
 import 'profile_photo_screen.dart';
 import 'vip_screen.dart';
 import '../services/vip_service.dart';
+import '../services/account_options_service.dart';
 import '../widgets/vip_color.dart';
 import 'mic_subscription_screen.dart';
 import '../services/friends_service.dart';
@@ -48,6 +50,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final String uid => const VipService().watchProfile(uid),
     _ => null,
   };
+  late final _moreOptionsVisibility = Firebase.apps.isEmpty
+      ? null
+      : const AccountOptionsService().visibility();
   Tribe? _tribe;
   static final _memberIdPattern = RegExp(r'^[0-9]{8}$');
 
@@ -501,11 +506,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                         if (user != null)
                           SubscriptionMenu(
                               key: ValueKey(user.uid), uid: user.uid),
-                        _AccountAction(
-                          icon: Icons.more_horiz,
-                          label: 'المزيد من خيارات الحساب',
-                          onTap: _openOtherAccountOptions,
-                          listRow: true,
+                        StreamBuilder<bool>(
+                          stream: _moreOptionsVisibility,
+                          builder: (context, snapshot) => snapshot.data == false
+                              ? const SizedBox.shrink()
+                              : _AccountAction(
+                                  icon: Icons.more_horiz,
+                                  label: 'المزيد من خيارات الحساب',
+                                  onTap: _openOtherAccountOptions,
+                                  listRow: true,
+                                ),
                         ),
                       ],
                     ),
