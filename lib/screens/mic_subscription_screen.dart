@@ -3,6 +3,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
+import '../services/account_options_service.dart';
 import '../services/app_staff_service.dart';
 import '../services/mic_style_service.dart';
 import '../widgets/room_reaction_picker.dart';
@@ -240,7 +241,25 @@ class SubscriptionControl extends StatefulWidget {
 class _SubscriptionControlState extends State<SubscriptionControl> {
   final _service = const MicStyleService();
   late final _visibility = _service.visibility();
+  final _accountOptions = const AccountOptionsService();
+  late final _accountOptionsVisibility = _accountOptions.visibility();
   bool _saving = false;
+  bool _savingAccountOptions = false;
+
+  Future<void> _setAccountOptionsVisible(bool value) async {
+    setState(() => _savingAccountOptions = true);
+    try {
+      await _accountOptions.setVisible(value);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تعذر حفظ إعداد خيارات الحساب.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingAccountOptions = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -273,6 +292,18 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                         if (mounted) setState(() => _saving = false);
                       }
                     },
+            ),
+          ),
+          StreamBuilder<bool>(
+            stream: _accountOptionsVisibility,
+            builder: (context, snapshot) => SwitchListTile(
+              title: const Text('إظهار المزيد من خيارات الحساب'),
+              subtitle: const Text('إظهار الزر في صفحة «حسابي» للجميع'),
+              secondary: const Icon(Icons.more_horiz),
+              value: snapshot.data ?? true,
+              onChanged: _savingAccountOptions || !snapshot.hasData
+                  ? null
+                  : _setAccountOptionsVisible,
             ),
           ),
           const Divider(),

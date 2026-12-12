@@ -1107,6 +1107,26 @@ test('room entry records are atomic and a new entry has a fresh chat cutoff', as
   assert.equal((await getDoc(doc(messages, 'history'))).exists(), true);
 });
 
+test('only the app owner can hide or show more account options', async () => {
+  const path = 'appConfig/accountOptions';
+  const owner = testEnv.authenticatedContext('app-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('account-options-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+
+  assert.equal((await assertSucceeds(getDoc(doc(guest, path)))).exists(), false);
+  await assertFails(setDoc(doc(member, path), {visible: false}));
+  await assertFails(setDoc(doc(guest, path), {visible: false}));
+  await assertFails(setDoc(doc(owner, path), {visible: 'false'}));
+  await assertFails(setDoc(doc(owner, path), {visible: false, extra: true}));
+
+  await assertSucceeds(setDoc(doc(owner, path), {visible: false}));
+  assert.equal((await assertSucceeds(getDoc(doc(member, path)))).data().visible, false);
+  await assertFails(updateDoc(doc(member, path), {visible: true}));
+
+  await assertSucceeds(updateDoc(doc(owner, path), {visible: true}));
+  assert.equal((await assertSucceeds(getDoc(doc(guest, path)))).data().visible, true);
+});
+
 test('the owner controls subscription visibility and users can only save their own valid mic style', async () => {
   const owner = testEnv.authenticatedContext('app-owner', {roqksaOwner: true}).firestore();
   const member = testEnv.authenticatedContext('mic-style-member').firestore();
