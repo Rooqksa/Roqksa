@@ -1,3 +1,4 @@
+import { handleRoomGift } from './room-gifts.js';
 import { resolveTribeBattle } from './tribe-battles.js';
 import { handleCastleSkin } from './castle-skins.js';
 import { handlePalace, palaceSiteDue, palaceSites, settlePalaceSite } from './palace.js';
@@ -752,6 +753,17 @@ export default {
       const store = await tribeStore(env, true);
       try {
         return reply(await resolveTribeBattle(user.sub, body, store), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
+    }
+    if (path.startsWith('/room-gifts/')) {
+      const action = path.slice('/room-gifts/'.length);
+      const isOwner = user.roqksaOwner === true &&
+        (!env.ROQKSA_OWNER_UID || user.sub === env.ROQKSA_OWNER_UID);
+      const store = await tribeStore(env, true);
+      try {
+        return reply(await handleRoomGift(action, user.sub, body, store, isOwner), 200, origin);
       } finally {
         await store.rollback().catch(() => {});
       }

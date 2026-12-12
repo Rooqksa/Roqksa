@@ -1,4 +1,9 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
 
 const roomGiftSymbols = ['🌹', '🚗', '❤️', '🎁', '💎', '👑', '🦋', '⭐', '🎉'];
 
@@ -24,6 +29,68 @@ Query<Map<String, dynamic>> receivedProfileGifts(String uid) => _profileGifts(
   FirebaseFirestore.instance,
   uid,
 ).orderBy('createdAt', descending: true);
+
+class RoomGiftCatalog {
+  const RoomGiftCatalog();
+
+  Stream<Map<int, int>> prices() => FirebaseFirestore.instance
+      .collection('roomGiftListings')
+      .snapshots()
+      .map(
+        (snapshot) => {
+          for (final doc in snapshot.docs)
+            if (int.tryParse(doc.id) case final int id)
+              if (doc.data()['price'] case final int price) id: price,
+        },
+      );
+
+  Future<void> setPrice(int id, int price) =>
+      _request('configure', {'id': id, 'price': price});
+
+  Future<void> _request(String action, Map<String, Object> body) async {
+    final user = FirebaseAuth.instance.currentUser;
+    final token = await user?.getIdToken();
+    if (token == null) throw StateError('سجّل الدخول أولًا.');
+    Future<http.Response> post() => http
+        .post(
+          Uri.https(
+            'roqksa-agora.j222j2222.workers.dev',
+            '/room-gifts/$action',
+          ),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 14));
+
+    final http.Response response;
+    try {
+      response = await post();
+    } on TimeoutException {
+      if (action != 'send' ||
+          FirebaseAuth.instance.currentUser?.uid != user?.uid) {
+        rethrow;
+      }
+      final retry = await post();
+      _requireSuccess(retry);
+      return;
+    }
+    _requireSuccess(response);
+  }
+
+  void _requireSuccess(http.Response response) {
+    final data = jsonDecode(response.body);
+    if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
+      throw StateError(
+        data is Map && data['error'] is String
+            ? data['error'] as String
+            : 'تعذر إتمام عملية الهدية.',
+      );
+    }
+  }
+}
 
 enum RoomGiftPeriod {
   day('يومي'),
@@ -73,6 +140,31 @@ class RoomGiftService {
 
   CollectionReference<Map<String, dynamic>> get _gifts =>
       room.collection('symbolicGifts');
+
+  Stream<List<({String id, Map<String, dynamic> data})>> live(
+    DateTime joinedAt,
+  ) => _gifts
+      .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(joinedAt))
+      .orderBy('createdAt', descending: true)
+      .limit(25)
+      .snapshots()
+      .map(
+        (snapshot) => [
+          for (final change in snapshot.docChanges)
+            if (change.type == DocumentChangeType.added)
+              if (change.doc.data() case final Map<String, dynamic> data)
+                (id: change.doc.id, data: data),
+        ],
+      );
+
+  Future<void> sendDesign(int id, int price, String recipient) =>
+      const RoomGiftCatalog()._request('send', {
+        'roomId': room.id,
+        'recipient': recipient,
+        'id': id,
+        'price': price,
+        'requestId': _gifts.doc().id,
+      });
 
   Future<void> send({
     required String senderUid,

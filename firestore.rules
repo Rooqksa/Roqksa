@@ -1192,6 +1192,10 @@ service cloud.firestore {
     }
 
     // Keep room and sender information outside the contents of the public profile.
+    match /roomGiftListings/{id} {
+      allow read: if signedIn();
+    }
+
     match /profileGiftOrigins/{giftId} {
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly(['roomId'])

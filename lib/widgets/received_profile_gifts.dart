@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import '../services/room_gift_service.dart';
+import '../services/room_gift_catalog.dart';
+import 'room_gift_art.dart';
 import 'profile_reference_panel.dart';
 
 class ReceivedProfileGifts extends StatefulWidget {
@@ -36,7 +38,7 @@ class _ReceivedProfileGiftsState extends State<ReceivedProfileGifts> {
             return _ReferenceGiftGallery(
               gifts: gifts
                   ?.take(3)
-                  .map((gift) => gift.data()['gift'] as String)
+                  .map((gift) => gift.data())
                   .toList(),
               hasError: snapshot.hasError,
               onViewAll: gifts == null || gifts.isEmpty
@@ -92,7 +94,7 @@ class _ReceivedProfileGiftsState extends State<ReceivedProfileGifts> {
                         shrinkWrap: true,
                         children: [
                           for (final gift in gifts.take(3))
-                            _GiftPreview(symbol: gift.data()['gift'] as String),
+                            _GiftPreview(symbol: gift.data()['gift'] as String, designId: gift.data()['design'] as int?),
                         ],
                       )
                     else
@@ -104,7 +106,8 @@ class _ReceivedProfileGiftsState extends State<ReceivedProfileGifts> {
                             Chip(
                               avatar: Text(gift.data()['gift'] as String),
                               label: Text(
-                                roomGiftName(gift.data()['gift'] as String),
+                                RoomGiftDesign.find(gift.data()['design'] as int?)?.name ??
+                                    roomGiftName(gift.data()['gift'] as String),
                               ),
                             ),
                         ],
@@ -133,7 +136,7 @@ class _ReferenceGiftGallery extends StatelessWidget {
     this.onSend,
   });
 
-  final List<String>? gifts;
+  final List<Map<String, dynamic>>? gifts;
   final bool hasError;
   final VoidCallback? onViewAll;
   final VoidCallback? onSend;
@@ -196,9 +199,10 @@ class _ReferenceGiftGallery extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  for (final symbol in items)
+                  for (final gift in items)
                     Expanded(
-                      child: _GiftPreview(symbol: symbol, reference: true),
+                      child: _GiftPreview(symbol: gift['gift'] as String,
+                        designId: gift['design'] as int?, reference: true),
                     ),
                   for (var index = items.length; index < 3; index++)
                     const Spacer(),
@@ -250,14 +254,27 @@ class _GiftPreview extends StatelessWidget {
     required this.symbol,
     this.reference = false,
     this.showName = true,
+    this.designId,
   });
 
   final String symbol;
+  final int? designId;
   final bool reference;
   final bool showName;
 
   @override
   Widget build(BuildContext context) {
+    final design = RoomGiftDesign.find(designId);
+    if (design != null) {
+      return Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          RoomGiftArt(design: design, size: reference ? 70 : 44),
+          if (showName) Text(design.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+        ],
+      );
+    }
     final image = switch (symbol) {
       '🌹' => 'rose',
       '🚗' => 'car',
@@ -392,9 +409,12 @@ class _ReceivedGiftsHistoryState extends State<_ReceivedGiftsHistory> {
               final date = (data['createdAt'] as Timestamp?)
                   ?.toDate()
                   .toLocal();
+              final design = RoomGiftDesign.find(data['design'] as int?);
               return ListTile(
-                leading: Text(gift, style: const TextStyle(fontSize: 28)),
-                title: Text(roomGiftName(gift)),
+                leading: design == null
+                    ? Text(gift, style: const TextStyle(fontSize: 28))
+                    : RoomGiftArt(design: design, size: 42),
+                title: Text(design?.name ?? roomGiftName(gift)),
                 subtitle: date == null
                     ? null
                     : Text(

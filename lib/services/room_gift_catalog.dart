@@ -1,0 +1,103 @@
+// ignore_for_file: deprecated_member_use
+
+import 'package:flutter/material.dart';
+
+enum GiftEffect {
+  bloom,
+  float,
+  kiss,
+  drive,
+  launch,
+  crown,
+  castle,
+  pour,
+  wings,
+  light,
+  mist,
+  water,
+  open,
+  hoof,
+  spark,
+  chime,
+  throne,
+  cheer,
+  silk,
+  wind,
+  drum,
+  coin,
+  tick,
+  gate,
+  dragon,
+}
+
+class RoomGiftDesign {
+  const RoomGiftDesign(
+    this.id,
+    this.name,
+    this.symbol,
+    this.effect, {
+    this.illustrated = true,
+  });
+  final int id;
+  final String name;
+  final String symbol;
+  final GiftEffect effect;
+  final bool illustrated;
+
+  Duration get duration => Duration(seconds: id <= 2 ? 20 : 5);
+  Color get accent => Colors.primaries[(id * 7 + 1) % Colors.primaries.length];
+
+  static RoomGiftDesign? find(int? id) =>
+      id == null || id < 1 || id > gifts.length ? null : gifts[id - 1];
+
+  static const gifts = [
+    RoomGiftDesign(1, 'باقة الورد', '💐', GiftEffect.bloom),
+    RoomGiftDesign(2, 'منطاد الأحلام', '🎈', GiftEffect.float),
+    RoomGiftDesign(3, 'بوسة', '💋', GiftEffect.kiss, illustrated: false),
+    RoomGiftDesign(4, 'سيارة الياقوت', '🚗', GiftEffect.drive),
+    RoomGiftDesign(
+      5,
+      'صاروخ النجوم',
+      '🚀',
+      GiftEffect.launch,
+      illustrated: false,
+    ),
+    RoomGiftDesign(6, 'وردة مخملية', '🌹', GiftEffect.bloom),
+    RoomGiftDesign(7, 'تاج الياقوت', '👑', GiftEffect.crown),
+    RoomGiftDesign(8, 'قصر الياقوت', '🏰', GiftEffect.castle),
+    RoomGiftDesign(9, 'الدلّة الذهبية', '☕', GiftEffect.pour),
+    RoomGiftDesign(10, 'صقر الصحراء', '🦅', GiftEffect.wings),
+    RoomGiftDesign(11, 'فانوس الفيروز', '🏮', GiftEffect.light),
+    RoomGiftDesign(12, 'عطر العنبر', '🫧', GiftEffect.mist),
+    RoomGiftDesign(13, 'لؤلؤة الخليج', '🦪', GiftEffect.water),
+    RoomGiftDesign(14, 'صندوق الهدية', '🎁', GiftEffect.open),
+    RoomGiftDesign(15, 'خيل عربية', '🐎', GiftEffect.hoof),
+    RoomGiftDesign(16, 'زخرفة بنفسجية', '💠', GiftEffect.spark),
+    RoomGiftDesign(17, 'خاتم الياقوت', '💍', GiftEffect.chime),
+    RoomGiftDesign(18, 'العرش المخملي', '👑', GiftEffect.throne),
+    RoomGiftDesign(19, 'كأس الياقوت', '🏆', GiftEffect.cheer),
+    RoomGiftDesign(20, 'صندوق الفيروز', '🎁', GiftEffect.open),
+    RoomGiftDesign(21, 'الجناح الذهبي', '⛺', GiftEffect.silk),
+    RoomGiftDesign(22, 'النخلة الذهبية', '🌴', GiftEffect.wind),
+    RoomGiftDesign(23, 'طبل الاحتفال', '🥁', GiftEffect.drum),
+    RoomGiftDesign(24, 'هجان أبيض', '🐪', GiftEffect.hoof),
+    RoomGiftDesign(25, 'راية المجلس', '🎏', GiftEffect.silk),
+    RoomGiftDesign(26, 'المبخرة الفضية', '🫧', GiftEffect.mist),
+    RoomGiftDesign(27, 'الهلال البلوري', '🌙', GiftEffect.chime),
+    RoomGiftDesign(28, 'الوشاح القرمزي', '🧣', GiftEffect.silk),
+    RoomGiftDesign(29, 'صندوق الذهب', '💰', GiftEffect.coin),
+    RoomGiftDesign(30, 'فناجين القهوة', '☕', GiftEffect.pour),
+    RoomGiftDesign(31, 'بوصلة المجلس', '🧭', GiftEffect.tick),
+    RoomGiftDesign(32, 'البوابة النجدية', '🏰', GiftEffect.gate),
+    RoomGiftDesign(33, 'الأسطرلاب', '✨', GiftEffect.tick),
+    RoomGiftDesign(34, 'باقة الياسمين', '💐', GiftEffect.bloom),
+    RoomGiftDesign(35, 'النجمة البلورية', '🌟', GiftEffect.spark),
+    RoomGiftDesign(36, 'اليخت الذهبي', '🛥️', GiftEffect.water),
+    RoomGiftDesign(37, 'التنين البنفسجي', '🐉', GiftEffect.dragon),
+    RoomGiftDesign(38, 'العربة الملكية', '🎠', GiftEffect.hoof),
+    RoomGiftDesign(39, 'برج الفانوس', '🏮', GiftEffect.light),
+    RoomGiftDesign(40, 'الشلال البلوري', '💧', GiftEffect.water),
+    RoomGiftDesign(41, 'عنقاء الذهب', '🔥', GiftEffect.wings),
+    RoomGiftDesign(42, 'شجرة الزمرد', '🌳', GiftEffect.wind),
+  ];
+}
