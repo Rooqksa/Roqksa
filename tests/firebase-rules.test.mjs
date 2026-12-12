@@ -1608,6 +1608,57 @@ test('room appearance designs require an active 30-day entitlement and owner vis
   await assertSucceeds(updateDoc(selection, {design: 7}));
 });
 
+test('only the owner manages subscription tiers and members can activate free tiers', async () => {
+  const uid = 'tier-member';
+  const owner = testEnv.authenticatedContext('tier-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext(uid).firestore();
+  const stranger = testEnv.authenticatedContext('tier-stranger').firestore();
+  const catalog = (db) => doc(db, 'appConfig', 'subscriptionTiers');
+  const plan = (db) => doc(db, 'roomAppearanceSubscriptions', uid);
+  const profile = (db) => doc(db, 'profileAppearances', uid);
+  const settings = {
+    basic: {name: 'عادي', mode: 'free'},
+    standard: {name: 'متوسط', mode: 'subscription'},
+    strong: {name: 'قوي', mode: 'free'},
+  };
+  const activate = (db, tierId) => setDoc(
+    plan(db), {activatedAt: serverTimestamp(), tierId}, {merge: true},
+  );
+
+  await assertFails(activate(member, 'basic'));
+  await assertFails(setDoc(catalog(member), settings));
+  await assertFails(setDoc(catalog(owner), {...settings, strong: {name: '  ', mode: 'free'}}));
+  await assertSucceeds(setDoc(catalog(owner), settings));
+  assert.equal((await getDoc(catalog(member))).data().standard.name, 'متوسط');
+  await assertFails(activate(stranger, 'basic'));
+  await assertFails(activate(member, 'standard'));
+  await assertFails(activate(member, 'invalid'));
+  await assertSucceeds(activate(member, 'basic'));
+  await assertFails(activate(member, 'strong'));
+  await assertSucceeds(activate(owner, 'standard'));
+
+  const expired = Timestamp.fromMillis(Date.now() - 31 * 86400000);
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await updateDoc(plan(db), {activatedAt: expired, design: 6});
+    await setDoc(profile(db), {activatedAt: expired, design: 2});
+  });
+
+  const visibility = doc(owner, 'appConfig', 'roomAppearances');
+  await assertSucceeds(setDoc(visibility, {visible: false}));
+  await assertFails(activate(member, 'basic'));
+  await assertSucceeds(setDoc(visibility, {visible: true}));
+
+  const renewal = writeBatch(member);
+  renewal.update(plan(member), {activatedAt: serverTimestamp(), tierId: 'strong'});
+  renewal.update(profile(member), {activatedAt: serverTimestamp()});
+  await assertSucceeds(renewal.commit());
+  const renewed = (await getDoc(plan(member))).data();
+  assert.equal(renewed.tierId, 'strong');
+  assert.equal(renewed.design, 6);
+  assert.ok(renewed.activatedAt.isEqual((await getDoc(profile(member))).data().activatedAt));
+});
+
 test('room rankings accept only valid current-member symbolic gifts', async () => {
   const path = 'rooms/gift-ranking-test';
   const sender = testEnv.authenticatedContext('ranking-sender').firestore();

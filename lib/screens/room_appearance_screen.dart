@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/friends_service.dart';
 import '../services/room_appearance_service.dart';
+import '../services/subscription_tier.dart';
 import '../widgets/room_appearance.dart';
 
 class RoomAppearanceScreen extends StatefulWidget {
@@ -138,15 +139,42 @@ class _RoomAppearanceControlState extends State<RoomAppearanceControl> {
 
   Future<void> _activateMember() async {
     String input = '';
-    final memberId = await showDialog<String>(
+    String? tierId;
+    final tiers = _service.watchTiers();
+    final selection = await showDialog<({String memberId, String? tierId})>(
       context: context,
       builder: (dialog) => AlertDialog(
         title: const Text('تفعيل اشتراك لمدة ٣٠ يومًا'),
-        content: TextField(
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          onChanged: (value) => input = value.trim(),
-          decoration: const InputDecoration(labelText: 'معرّف العضو الرقمي'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              onChanged: (value) => input = value.trim(),
+              decoration: const InputDecoration(labelText: 'معرّف العضو الرقمي'),
+            ),
+            StreamBuilder<List<SubscriptionTier>>(
+              stream: tiers,
+              builder: (context, snapshot) => DropdownButtonFormField<String>(
+                isExpanded: true,
+                initialValue: '',
+                decoration: const InputDecoration(labelText: 'الباقة'),
+                items: [
+                  const DropdownMenuItem(
+                    value: '',
+                    child: Text('اشتراك الأشكال العام'),
+                  ),
+                  for (final tier in snapshot.data ?? SubscriptionTier.defaults)
+                    DropdownMenuItem(
+                      value: tier.id,
+                      child: Text(tier.name, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (value) => tierId = value == '' ? null : value,
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -154,16 +182,20 @@ class _RoomAppearanceControlState extends State<RoomAppearanceControl> {
             child: const Text('إلغاء'),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(dialog, input),
+            onPressed: () {
+              if (input.isNotEmpty) {
+                Navigator.pop(dialog, (memberId: input, tierId: tierId));
+              }
+            },
             child: const Text('تفعيل'),
           ),
         ],
       ),
     );
-    if (!mounted || memberId == null || memberId.isEmpty) return;
+    if (!mounted || selection == null) return;
     await _save(() async {
-      final profile = await FriendsService().findByMemberId(memberId);
-      await _service.activate(profile['uid'] as String);
+      final profile = await FriendsService().findByMemberId(selection.memberId);
+      await _service.activate(profile['uid'] as String, tierId: selection.tierId);
     }, success: 'تم تفعيل الاشتراك لمدة ٣٠ يومًا من اليوم.');
   }
 
