@@ -234,7 +234,7 @@ class AgoraVoiceService {
                 if (!identical(_engine, engine) || !_joined) return;
                 for (final speaker in speakers) {
                   final speakerUid = speaker.uid;
-                  if (speakerUid == null || (speaker.volume ?? 0) < 10)
+                  if (speakerUid == null || (speaker.volume ?? 0) <= 15)
                     continue;
                   final reportingUid = speakerUid == 0 ? uid : speakerUid;
                   if (!_moderatedUids.contains(reportingUid))
