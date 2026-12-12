@@ -27,8 +27,9 @@ export async function handleVoiceWave(action, uid, input, db) {
   }
   if (action !== 'purchase') fail('إجراء موجة الصوت غير متاح.', 404);
   if (owned) return { owned: true };
+  if (id <= 200) fail('هذه الموجة لم تعد معروضة في المتجر.', 409);
   const listing = await db.read('voiceWaveListings/' + id);
-  const defaultPrice = id > 200 ? (id - 200) * 5000 : undefined;
+  const defaultPrice = (id - 200) * 5000;
   const price = Number(listing?.fields?.price?.integerValue ?? defaultPrice);
   if (listing?.fields?.visible?.booleanValue === false ||
       !Number.isSafeInteger(price) || price < 0 || price > 1000000000) {

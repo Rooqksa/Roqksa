@@ -4,25 +4,19 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
-enum VoiceWaveCollection {
-  circular('موجات حول المايك'),
-  pulse('موجات النبض'),
-  rotating('الموجات الدوّارة'),
-  fantasy('الموجات الخيالية'),
-  animated('الموجات المتحركة');
-
-  const VoiceWaveCollection(this.label);
-
-  final String label;
+abstract final class VoiceWaveCollection {
+  static const animatedLabel = 'الموجات المتحركة';
   static const designsPerCollection = 50;
   static const firstAnimatedId = 201;
   static const lastId = 250;
 
   static bool isAnimated(int id) => id >= firstAnimatedId && id <= lastId;
 
-  Iterable<int> get ids => Iterable<int>.generate(
-    designsPerCollection,
-    (offset) => index * designsPerCollection + offset + 1,
+  static final animatedIds = List<int>.unmodifiable(
+    Iterable<int>.generate(
+      lastId - firstAnimatedId + 1,
+      (index) => firstAnimatedId + index,
+    ),
   );
 }
 

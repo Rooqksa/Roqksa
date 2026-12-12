@@ -8,7 +8,7 @@ void main() {
   testWidgets('all 50 animated presets paint as static store thumbnails', (
     tester,
   ) async {
-    final ids = VoiceWaveCollection.animated.ids.toList();
+    final ids = VoiceWaveCollection.animatedIds;
     expect(ids.length, 50);
     expect(ids.first, 201);
     expect(ids.last, 250);
