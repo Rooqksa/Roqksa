@@ -142,20 +142,18 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
     final design = _design;
     if (design == null) return const SizedBox.shrink();
     if (design.videoAsset != null) {
-      return IgnorePointer(
-        child: Visibility(
-          visible: !widget.typing,
-          maintainState: true,
-          child: Align(
-            alignment: const Alignment(0, .24),
-            child: RoomGiftVideo(
-              key: ValueKey(_eventId),
-              design: design,
-              sender: _sender,
-              recipient: _recipient,
-              sound: widget.sound,
-              startAt: _videoStart,
-            ),
+      return Visibility(
+        visible: !widget.typing,
+        maintainState: true,
+        child: Align(
+          alignment: const Alignment(0, .24),
+          child: RoomGiftVideo(
+            key: ValueKey(_eventId),
+            design: design,
+            sender: _sender,
+            recipient: _recipient,
+            sound: widget.sound,
+            startAt: _videoStart,
           ),
         ),
       );
