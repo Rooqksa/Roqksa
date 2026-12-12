@@ -6,12 +6,12 @@ import 'package:flutter/material.dart';
 import '../services/account_options_service.dart';
 import '../services/app_staff_service.dart';
 import '../services/mic_style_service.dart';
+import '../services/room_appearance_service.dart';
 import '../widgets/room_reaction_picker.dart';
 import '../widgets/home_campaign_banner.dart';
 import '../widgets/app_palette_control.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
-import '../widgets/subscription_tier_picker.dart';
 import 'admin_permissions_screen.dart';
 import 'alliance_challenge_screen.dart';
 import 'farm_wheel_screen.dart';
@@ -28,6 +28,7 @@ import 'vip_screen.dart';
 import 'voice_wave_catalog_admin_screen.dart';
 import 'profile_photo_admin_screen.dart';
 import 'room_appearance_screen.dart';
+import 'subscription_plans_screen.dart';
 import 'subscription_tiers_admin_screen.dart';
 
 class MicSubscriptionScreen extends StatefulWidget {
@@ -125,13 +126,10 @@ class _MicSubscriptionScreenState extends State<MicSubscriptionScreen> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('الاشتراك')),
+      appBar: AppBar(title: const Text('مظهر المايكات')),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          SubscriptionTierPicker(uid: widget.uid),
-          ProfileAppearanceChoices(uid: widget.uid),
-          const SizedBox(height: 18),
           StreamBuilder<bool>(
             stream: _visibility,
             builder: (context, visibility) {
@@ -139,7 +137,13 @@ class _MicSubscriptionScreenState extends State<MicSubscriptionScreen> {
                 return const Center(child: CircularProgressIndicator());
               }
               if (visibility.data != true) {
-                return const SizedBox.shrink();
+                return Center(
+                  child: Text(
+                    visibility.hasError
+                        ? 'تعذّر تحميل أشكال المايك.'
+                        : 'أشكال المايك غير متاحة حاليًا.',
+                  ),
+                );
               }
               return StreamBuilder<({int design, int? rgb})?>(
                 stream: _selection,
@@ -148,14 +152,6 @@ class _MicSubscriptionScreenState extends State<MicSubscriptionScreen> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
-                        'مظهر المايك',
-                        style: TextStyle(
-                          fontSize: 21,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 6),
                       const Text(
                         'اختر تصميماً ليظهر حول صورتك عند جلوسك على المايك. الخيارات متاحة مجاناً حالياً.',
                       ),
@@ -227,6 +223,92 @@ class _MicSubscriptionScreenState extends State<MicSubscriptionScreen> {
                 },
               );
             },
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class SubscriptionOptionsScreen extends StatefulWidget {
+  const SubscriptionOptionsScreen({super.key, required this.uid});
+
+  final String uid;
+
+  @override
+  State<SubscriptionOptionsScreen> createState() =>
+      _SubscriptionOptionsScreenState();
+}
+
+class _SubscriptionOptionsScreenState extends State<SubscriptionOptionsScreen> {
+  late final _micVisibility = const MicStyleService().visibility();
+  late final _planVisibility = const RoomAppearanceService().visibility();
+
+  Widget _option(
+    BuildContext context, {
+    required String title,
+    required String subtitle,
+    required IconData icon,
+    required WidgetBuilder builder,
+  }) => Card(
+    child: ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Text(subtitle),
+      trailing: const Icon(Icons.chevron_left_rounded),
+      onTap: () => Navigator.of(context).push<void>(
+        MaterialPageRoute(builder: builder),
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('الاشتراك')),
+      body: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          StreamBuilder<bool>(
+            stream: _micVisibility,
+            builder: (context, snapshot) => snapshot.data == true
+                ? _option(
+                    context,
+                    title: 'مظهر المايكات',
+                    subtitle: 'أشكال المايك ولونه',
+                    icon: Icons.mic_outlined,
+                    builder: (_) => MicSubscriptionScreen(uid: widget.uid),
+                  )
+                : const SizedBox.shrink(),
+          ),
+          _option(
+            context,
+            title: 'الملف الشخصي',
+            subtitle: 'معاينة تصاميم الملف الشخصي واختيار المظهر',
+            icon: Icons.account_circle_outlined,
+            builder: (_) => Directionality(
+              textDirection: TextDirection.rtl,
+              child: Scaffold(
+                appBar: AppBar(title: const Text('الملف الشخصي')),
+                body: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [ProfileAppearanceChoices(uid: widget.uid)],
+                ),
+              ),
+            ),
+          ),
+          StreamBuilder<bool>(
+            stream: _planVisibility,
+            builder: (context, snapshot) => snapshot.data == true
+                ? _option(
+                    context,
+                    title: 'باقات الاشتراك',
+                    subtitle: 'الباقات والمزايا والتفعيل',
+                    icon: Icons.workspace_premium_outlined,
+                    builder: (_) => SubscriptionPlansScreen(uid: widget.uid),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),
@@ -493,7 +575,7 @@ class _SubscriptionMenuState extends State<SubscriptionMenu> {
         trailing: const Icon(Icons.chevron_left),
         onTap: () => Navigator.of(context).push(
           MaterialPageRoute(
-            builder: (_) => MicSubscriptionScreen(uid: widget.uid),
+            builder: (_) => SubscriptionOptionsScreen(uid: widget.uid),
           ),
         ),
       ),
