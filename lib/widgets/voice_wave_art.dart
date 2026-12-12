@@ -92,28 +92,3 @@ class _WaveRingClipper extends CustomClipper<Path> {
   @override
   bool shouldReclip(_WaveRingClipper oldClipper) => false;
 }
-
-class VoiceWaveCollectionPicker extends StatelessWidget {
-  const VoiceWaveCollectionPicker({
-    super.key,
-    required this.collection,
-    required this.onChanged,
-  });
-
-  final VoiceWaveCollection collection;
-  final ValueChanged<VoiceWaveCollection> onChanged;
-
-  @override
-  Widget build(BuildContext context) => DropdownButtonFormField<VoiceWaveCollection>(
-    initialValue: collection,
-    decoration: const InputDecoration(labelText: 'مجموعة الموجات'),
-    isExpanded: true,
-    items: [
-      for (final entry in VoiceWaveCollection.values)
-        DropdownMenuItem(value: entry, child: Text(entry.label)),
-    ],
-    onChanged: (value) {
-      if (value != null) onChanged(value);
-    },
-  );
-}

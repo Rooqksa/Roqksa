@@ -55,7 +55,6 @@ class _MallScreenState extends State<MallScreen> {
   late final _frames = const VipAvatarFramesService().watch();
   late final _colors = const VipService().watchColors();
   late final _waveListings = const VoiceWaveCatalog().watch();
-  VoiceWaveCollection _waveCollection = VoiceWaveCollection.circular;
   late final _alias = FirebaseFirestore.instance
       .collection('memberAliases')
       .doc(widget.uid)
@@ -203,15 +202,15 @@ class _MallScreenState extends State<MallScreen> {
       }
       final listings = snapshot.data;
       if (listings == null) return const LinearProgressIndicator();
-      final visible = _waveCollection.ids.where(
+      final visible = VoiceWaveCollection.animatedIds.where(
         (id) => listings[id]?.visible ?? true,
       );
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          VoiceWaveCollectionPicker(
-            collection: _waveCollection,
-            onChanged: (collection) => setState(() => _waveCollection = collection),
+          Text(
+            VoiceWaveCollection.animatedLabel,
+            style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 12),
           if (visible.isEmpty)
@@ -225,7 +224,7 @@ class _MallScreenState extends State<MallScreen> {
                     fit: BoxFit.scaleDown,
                     child: VoiceWaveArt(id: id, size: 62),
                   ),
-                  subtitle: (VoiceWaveListing.resolve(id, listings[id])).priceLabel,
+                  subtitle: VoiceWaveListing.resolve(id, listings[id]).priceLabel,
                   onTap: () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
                       builder: (_) => VoiceWaveDetailsScreen(

@@ -18,7 +18,6 @@ class _VoiceWaveCatalogAdminScreenState
   final _service = const VoiceWaveCatalog();
   late final _listings = _service.watch();
   final _saving = <int>{};
-  VoiceWaveCollection _collection = VoiceWaveCollection.circular;
 
   Future<void> _save(int id, Future<void> Function() update) async {
     if (_saving.contains(id)) return;
@@ -48,7 +47,7 @@ class _VoiceWaveCatalogAdminScreenState
 
   @override
   Widget build(BuildContext context) {
-    final ids = _collection.ids.toList(growable: false);
+    final ids = VoiceWaveCollection.animatedIds;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -63,48 +62,37 @@ class _VoiceWaveCatalogAdminScreenState
               return const Center(child: CircularProgressIndicator());
             }
             final listings = snapshot.data!;
-            return Column(
-              children: [
-                Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: VoiceWaveCollectionPicker(
-                    collection: _collection,
-                    onChanged: (collection) =>
-                        setState(() => _collection = collection),
+            return ListView.builder(
+              itemCount: ids.length,
+              itemBuilder: (context, index) {
+                final id = ids[index];
+                final listing = VoiceWaveListing.resolve(id, listings[id]);
+                final price = listing.price;
+                final saving = _saving.contains(id);
+                return ListTile(
+                  leading: VoiceWaveArt(id: id, size: 52),
+                  title: Text(VoiceWaveListing.labelFor(id)),
+                  subtitle: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton(
+                      onPressed: saving ? null : () => _editPrice(id, price),
+                      child: Text(
+                        price == null ? 'تحديد السعر' : '$price كونز · تعديل',
+                      ),
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: ListView.builder(
-                    key: ValueKey(_collection),
-                    itemCount: ids.length,
-                    itemBuilder: (context, index) {
-                      final id = ids[index];
-                      final listing = VoiceWaveListing.resolve(id, listings[id]);
-                      final price = listing.price;
-                      final saving = _saving.contains(id);
-                      return ListTile(
-                        leading: VoiceWaveArt(id: id, size: 52),
-                        title: Text(VoiceWaveListing.labelFor(id)),
-                        subtitle: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: TextButton(
-                            onPressed: saving ? null : () => _editPrice(id, price),
-                            child: Text(price == null ? 'تحديد السعر' : '$price كونز · تعديل'),
-                          ),
-                        ),
-                        trailing: Tooltip(
-                          message: listing.visible ? 'إخفاء الموجة' : 'إظهار الموجة',
-                          child: Switch(
-                            value: listing.visible,
-                            onChanged: saving ? null : (value) =>
+                  trailing: Tooltip(
+                    message: listing.visible ? 'إخفاء الموجة' : 'إظهار الموجة',
+                    child: Switch(
+                      value: listing.visible,
+                      onChanged: saving
+                          ? null
+                          : (value) =>
                                 _save(id, () => _service.setVisible(id, value)),
-                          ),
-                        ),
-                      );
-                    },
+                    ),
                   ),
-                ),
-              ],
+                );
+              },
             );
           },
         ),
@@ -125,7 +113,9 @@ class _WavePriceDialog extends StatefulWidget {
 
 class _WavePriceDialogState extends State<_WavePriceDialog> {
   final _form = GlobalKey<FormState>();
-  late final _controller = TextEditingController(text: widget.price?.toString());
+  late final _controller = TextEditingController(
+    text: widget.price?.toString(),
+  );
 
   @override
   void dispose() {
@@ -136,7 +126,8 @@ class _WavePriceDialogState extends State<_WavePriceDialog> {
   int? _priceOf(String input) {
     var digits = input.trim();
     for (var i = 0; i < 10; i++) {
-      digits = digits.replaceAll('٠١٢٣٤٥٦٧٨٩'[i], '$i')
+      digits = digits
+          .replaceAll('٠١٢٣٤٥٦٧٨٩'[i], '$i')
           .replaceAll('۰۱۲۳۴۵۶۷۸۹'[i], '$i');
     }
     if (!RegExp(r'^[0-9]+$').hasMatch(digits)) return null;
