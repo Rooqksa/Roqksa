@@ -11,6 +11,7 @@ import '../services/tribe_city_service.dart';
 import '../services/tribe_market_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
+import '../widgets/castle_battle_effect.dart';
 import '../widgets/palace_world_marker.dart';
 import '../widgets/tribe_market_map_marker.dart';
 import '../widgets/tribe_march_formation.dart';
@@ -59,6 +60,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   final _marchFrames = ValueNotifier(DateTime.now());
   late final Timer _ticker;
   late final _attacks = _service.worldAttacks();
+  late final _fires = _service.castleFires();
+  DateTime? _autoCollectedAt;
   var _terrain = const TribeWorldTerrain(1260);
   int _siteCount = -1;
   List<Offset> _sites = const [];
@@ -309,125 +312,132 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      body: StreamBuilder<WorldCastle?>(
-        stream: _home,
-        builder: (context, home) => StreamBuilder<List<WorldCastle>>(
-          stream: _castles,
-          builder: (context, world) {
-            if (home.hasError || world.hasError) {
-              return const Center(child: Text('تعذر تحميل قلاع القبائل.'));
-            }
-            if (home.connectionState == ConnectionState.waiting ||
-                !world.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final participants = {
-              for (final castle in world.data!) castle.id: castle,
-              if (home.data case final WorldCastle castle) castle.id: castle,
-            };
-            final castles = participants.values.toList()
-              ..sort((a, b) => a.id.compareTo(b.id));
-            if (home.data == null &&
-                !participants.containsKey(widget.tribeId)) {
-              castles.add(
-                WorldCastle(
-                  id: widget.tribeId,
-                  name: widget.tribeName,
-                  style: widget.castle,
-                ),
-              );
-            }
-            final selected = castles
-                .where((entry) => entry.id == _selectedId)
-                .firstOrNull;
-            return StreamBuilder<TribeMarch?>(
-              stream: _march,
-              builder: (context, march) => Column(
-                children: [
-                  if (widget.canCommand && home.data?.name != widget.tribeName)
-                    ListTile(
-                      title: Text(
-                        home.data == null
-                            ? 'أظهر قلعتك على خريطة العالم'
-                            : 'حدّث اسم قلعتك على الخريطة',
-                      ),
-                      subtitle: const Text(
-                        'تستطيع القلاع المشاركة استطلاع قلعتك ومهاجمتها.',
-                      ),
-                      trailing: FilledButton(
-                        onPressed: _working
-                            ? null
-                            : () => _perform(
-                                () => _service.register(
-                                  widget.tribeId,
-                                  widget.tribeName,
-                                  widget.castle,
-                                ),
-                              ),
-                        child: Text(home.data == null ? 'انضمام' : 'تحديث'),
-                      ),
-                    ),
-                  if (march.hasError)
-                    const ListTile(title: Text('تعذر تحميل الحملة الحالية.')),
-                  Expanded(
-                    child: StreamBuilder<Map<String, TribeMarch>>(
-                      stream: _attacks,
-                      builder: (context, attacks) => Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          StreamBuilder<List<TribeMarket>>(
-                            stream: _markets,
-                            builder: (_, markets) =>
-                                StreamBuilder<TribeMarketTerms>(
-                                  stream: _marketTerms,
-                                  builder: (_, terms) => _map(
-                                    castles,
-                                    march.data,
-                                    attacks.data ?? const {},
-                                    markets.data ?? const [],
-                                    markets.hasData
-                                        ? terms.data?.maxMarkets ?? 0
-                                        : 0,
-                                    home.data,
-                                  ),
-                                ),
+      body: StreamBuilder<Map<String, CastleFire>>(
+        stream: _fires,
+        builder: (_, snapshot) => _worldBody(snapshot.data ?? const {}),
+      ),
+    ),
+  );
+
+  Widget _worldBody(Map<String, CastleFire> fires) => StreamBuilder<WorldCastle?>(
+    stream: _home,
+    builder: (context, home) => StreamBuilder<List<WorldCastle>>(
+      stream: _castles,
+      builder: (context, world) {
+        if (home.hasError || world.hasError) {
+          return const Center(child: Text('تعذر تحميل قلاع القبائل.'));
+        }
+        if (home.connectionState == ConnectionState.waiting ||
+            !world.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final participants = {
+          for (final castle in world.data!) castle.id: castle,
+          if (home.data case final WorldCastle castle) castle.id: castle,
+        };
+        final castles = participants.values.toList()
+          ..sort((a, b) => a.id.compareTo(b.id));
+        if (home.data == null &&
+            !participants.containsKey(widget.tribeId)) {
+          castles.add(
+            WorldCastle(
+              id: widget.tribeId,
+              name: widget.tribeName,
+              style: widget.castle,
+            ),
+          );
+        }
+        final selected = castles
+            .where((entry) => entry.id == _selectedId)
+            .firstOrNull;
+        return StreamBuilder<TribeMarch?>(
+          stream: _march,
+          builder: (context, march) => Column(
+            children: [
+              if (widget.canCommand && home.data?.name != widget.tribeName)
+                ListTile(
+                  title: Text(
+                    home.data == null
+                        ? 'أظهر قلعتك على خريطة العالم'
+                        : 'حدّث اسم قلعتك على الخريطة',
+                  ),
+                  subtitle: const Text(
+                    'تستطيع القلاع المشاركة استطلاع قلعتك ومهاجمتها.',
+                  ),
+                  trailing: FilledButton(
+                    onPressed: _working
+                        ? null
+                        : () => _perform(
+                            () => _service.register(
+                              widget.tribeId,
+                              widget.tribeName,
+                              widget.castle,
+                            ),
                           ),
-                          if (attacks.hasError)
-                            const Positioned(
-                              bottom: 8,
-                              left: 8,
-                              child: IgnorePointer(
-                                child: Chip(
-                                  padding: EdgeInsets.zero,
-                                  label: Text('تعذر تحميل الهجمات المشتركة'),
-                                ),
+                    child: Text(home.data == null ? 'انضمام' : 'تحديث'),
+                  ),
+                ),
+              if (march.hasError)
+                const ListTile(title: Text('تعذر تحميل الحملة الحالية.')),
+              Expanded(
+                child: StreamBuilder<Map<String, TribeMarch>>(
+                  stream: _attacks,
+                  builder: (context, attacks) => Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      StreamBuilder<List<TribeMarket>>(
+                        stream: _markets,
+                        builder: (_, markets) =>
+                            StreamBuilder<TribeMarketTerms>(
+                              stream: _marketTerms,
+                              builder: (_, terms) => _map(
+                                castles,
+                                march.data,
+                                attacks.data ?? const {},
+                                markets.data ?? const [],
+                                markets.hasData
+                                    ? terms.data?.maxMarkets ?? 0
+                                    : 0,
+                                home.data,
+                                fires,
                               ),
                             ),
-                        ],
                       ),
-                    ),
+                      if (attacks.hasError)
+                        const Positioned(
+                          bottom: 8,
+                          left: 8,
+                          child: IgnorePointer(
+                            child: Chip(
+                              padding: EdgeInsets.zero,
+                              label: Text('تعذر تحميل الهجمات المشتركة'),
+                            ),
+                          ),
+                        ),
+                    ],
                   ),
-                  if (selected != null)
-                    ValueListenableBuilder(
-                      valueListenable: _clock,
-                      builder: (_, now, child) => _actions(
-                        selected,
-                        march: march.data,
-                        canUse:
-                            home.data != null &&
-                            !march.hasError &&
-                            march.connectionState != ConnectionState.waiting,
-                        now: now,
-                      ),
-                    ),
-                  if (march.data case final TribeMarch mission)
-                    _missionBar(mission, castles),
-                ],
+                ),
               ),
-            );
-          },
-        ),
-      ),
+              if (selected != null)
+                ValueListenableBuilder(
+                  valueListenable: _clock,
+                  builder: (_, now, child) => _actions(
+                    selected,
+                    fire: fires[selected.id],
+                    march: march.data,
+                    canUse:
+                        home.data != null &&
+                        !march.hasError &&
+                        march.connectionState != ConnectionState.waiting,
+                    now: now,
+                  ),
+                ),
+              if (march.data case final TribeMarch mission)
+                _missionBar(mission, castles),
+            ],
+          ),
+        );
+      },
     ),
   );
 
@@ -459,6 +469,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   Widget _actions(
     WorldCastle castle, {
     required TribeMarch? march,
+    required CastleFire? fire,
     required bool canUse,
     required DateTime now,
   }) {
@@ -496,6 +507,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                   icon: const Icon(Icons.close, color: Color(0xFFFFE9B3)),
                 ),
               ),
+              if (home && widget.canCommand &&
+                  fire != null && !now.isBefore(fire.visibleAt))
+                FilledButton.icon(
+                  onPressed: _working
+                      ? null
+                      : () => _perform(() => _service.extinguish(castle.id, fire)),
+                  icon: const Icon(Icons.water_drop_outlined),
+                  label: const Text('إطفاء الحريق'),
+                ),
               if (home)
                 OutlinedButton.icon(
                   onPressed: () => Navigator.push<void>(
@@ -565,6 +585,16 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
               left <= 0 &&
               !mission.resolved &&
               (mission.isAttack || mission.elapsed(now) < 600);
+          if (mission.isAttack && canCollect &&
+              left <= -TribeMarch.impactSeconds &&
+              _autoCollectedAt != mission.sentAt) {
+            _autoCollectedAt = mission.sentAt;
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && !_working) {
+                _perform(() => _service.collect(widget.tribeId, mission));
+              }
+            });
+          }
           final String status;
           if (mission.resolved) {
             status = mission.isAttack
@@ -671,6 +701,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     List<TribeMarket> markets,
     int marketCapacity,
     WorldCastle? home,
+    Map<String, CastleFire> fires,
   ) => LayoutBuilder(
     builder: (context, bounds) {
       final viewport = Size(bounds.maxWidth, bounds.maxHeight);
@@ -793,27 +824,50 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                     child: IgnorePointer(
                       child: ValueListenableBuilder(
                         valueListenable: _clock,
-                        builder: (_, now, child) => Stack(
-                          children: [
-                            for (final route in routes.entries)
-                              if (paths.containsKey(route.key) &&
-                                  route.value.elapsed(now) <
-                                      route.value.travelSeconds +
-                                          TribeMarch.impactSeconds)
-                                Positioned.fill(
-                                  key: ValueKey(route.key),
-                                  child: _MarchOverlay(
-                                    route: paths[route.key]!,
-                                    terrain: _terrain,
-                                    march: route.value,
-                                    now: now,
-                                    frames: _marchFrames,
-                                    transform: _transform,
-                                    viewport: viewport,
+                        builder: (_, now, child) {
+                          final visible = Rect.fromPoints(
+                            _transform.toScene(Offset.zero),
+                            _transform.toScene(viewport.bottomRight(Offset.zero)),
+                          ).inflate(CastleBattleEffect.height);
+                          return Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              for (final entry in fires.entries)
+                                if (_locations[entry.key] case final Offset at)
+                                  if (!now.isBefore(entry.value.visibleAt) &&
+                                      visible.contains(at))
+                                    Positioned(
+                                      key: ValueKey(('fire', entry.key)),
+                                      left: at.dx - CastleBattleEffect.anchor.dx,
+                                      top: at.dy - CastleBattleEffect.anchor.dy,
+                                      child: CastleBattleEffect(
+                                        frames: _marchFrames,
+                                        startedAt: entry.value.startedAt,
+                                      ),
+                                    ),
+                              for (final route in routes.entries)
+                                if (paths.containsKey(route.key) &&
+                                    route.value.elapsed(now) <
+                                        route.value.travelSeconds +
+                                            TribeMarch.impactSeconds)
+                                  Positioned.fill(
+                                    key: ValueKey(route.key),
+                                    child: _MarchOverlay(
+                                      route: paths[route.key]!,
+                                      terrain: _terrain,
+                                      march: route.value,
+                                      now: now,
+                                      frames: _marchFrames,
+                                      transform: _transform,
+                                      viewport: viewport,
+                                      defensiveFire: castles.any((castle) =>
+                                          castle.id == route.value.target &&
+                                          (castle.hallLevel ?? 1) >= 3),
+                                    ),
                                   ),
-                                ),
-                          ],
-                        ),
+                            ],
+                          );
+                        },
                       ),
                     ),
                   ),
@@ -1328,6 +1382,7 @@ class _MarchOverlay extends StatelessWidget {
     required this.frames,
     required this.transform,
     required this.viewport,
+    required this.defensiveFire,
   });
 
   final TribeMarchPath route;
@@ -1337,6 +1392,7 @@ class _MarchOverlay extends StatelessWidget {
   final ValueNotifier<DateTime> frames;
   final TransformationController transform;
   final Size viewport;
+  final bool defensiveFire;
 
   @override
   Widget build(BuildContext context) {
@@ -1347,20 +1403,24 @@ class _MarchOverlay extends StatelessWidget {
       if (!march.isAttack ||
           ageMs >= finishMs + TribeMarch.impactSeconds * 1000)
         return const SizedBox.shrink();
-      final size = 24 + 5 * math.sin(ageMs / 170);
+      final visible = Rect.fromPoints(
+        transform.toScene(Offset.zero),
+        transform.toScene(viewport.bottomRight(Offset.zero)),
+      ).inflate(CastleBattleEffect.width);
+      if (!visible.contains(to)) return const SizedBox.shrink();
       return Stack(
+        clipBehavior: Clip.none,
         children: [
-          for (final shift in [-16.0, 12.0])
-            Positioned(
-              left: to.dx + shift - size / 2,
-              top: to.dy - size - 19,
-              child: Icon(
-                Icons.local_fire_department_rounded,
-                color: Colors.deepOrangeAccent,
-                size: size,
-                shadows: const [Shadow(color: Colors.amber, blurRadius: 16)],
-              ),
+          Positioned(
+            left: to.dx - CastleBattleEffect.anchor.dx,
+            top: to.dy - CastleBattleEffect.anchor.dy,
+            child: CastleBattleEffect(
+              frames: frames,
+              startedAt: march.sentAt.add(Duration(seconds: march.travelSeconds)),
+              attackDirection: route.directionAt(1),
+              defensiveFire: defensiveFire,
             ),
+          ),
         ],
       );
     }
