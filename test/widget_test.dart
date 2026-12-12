@@ -282,6 +282,31 @@ void main() {
         findsOneWidget);
   });
 
+  testWidgets('room seat grid fits the new mic dimensions on a tall phone', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MaterialApp(
+      home: RoomScreen(roomName: 'غرفة الاختبار'),
+    ));
+    await tester.pumpAndSettle();
+
+    final seats = find.byTooltip('مقعد فارغ');
+    expect(seats, findsNWidgets(12));
+    final bounds = [
+      for (final seat in seats.evaluate()) tester.getRect(find.byWidget(seat.widget)),
+    ];
+    for (var index = 0; index < bounds.length; index++) {
+      final seat = bounds[index];
+      expect(seat.width, inInclusiveRange(70, 80));
+      expect(seat.height, inInclusiveRange(90, 100));
+      expect(bounds.skip(index + 1).any(seat.overlaps), isFalse);
+    }
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('room header and controls fit a narrow phone', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;

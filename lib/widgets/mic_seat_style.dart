@@ -2,6 +2,9 @@
 
 import 'package:flutter/material.dart';
 
+const micFrameDiameter = 78.0;
+const micPortraitDiameter = 60.0;
+
 const micSeatStyles = [
   (name: 'نيون أزرق', colors: [Color(0xFF20CFFF), Color(0xFF3769FF)]),
   (name: 'نيون أحمر', colors: [Color(0xFFFF6654), Color(0xFFDF234D)]),
@@ -32,19 +35,10 @@ class MicSeatStyle extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, box) {
         final size = box.biggest.shortestSide;
+        final portraitSize = size * micPortraitDiameter / micFrameDiameter;
         return Stack(
-          clipBehavior: Clip.none,
           alignment: Alignment.center,
           children: [
-            if (throne)
-              Positioned(
-                top: -size * .12,
-                child: Icon(
-                  Icons.chair_rounded,
-                  size: size * 1.18,
-                  color: colors.last,
-                ),
-              ),
             Positioned.fill(
               child: DecoratedBox(
                 decoration: BoxDecoration(
@@ -53,23 +47,21 @@ class MicSeatStyle extends StatelessWidget {
                   boxShadow: [
                     BoxShadow(
                       color: colors.first.withValues(alpha: .6),
-                      blurRadius: 12,
+                      blurRadius: size * .15,
                     ),
                   ],
                 ),
-                child: Padding(
-                  padding: EdgeInsets.all(size * .07),
-                  child: child,
-                ),
               ),
             ),
+            SizedBox.square(dimension: portraitSize, child: child),
             if (throne)
               Positioned(
-                top: -size * .23,
+                top: 0,
                 child: Icon(
                   Icons.workspace_premium_rounded,
-                  size: size * .33,
+                  size: size * .25,
                   color: colors.first,
+                  shadows: const [Shadow(color: Colors.black87, blurRadius: 5)],
                 ),
               ),
           ],

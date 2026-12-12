@@ -8,6 +8,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:lottie/lottie.dart';
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
 import '../services/direct_chat_service.dart';
@@ -1274,8 +1275,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               builder: (context, viewport) {
                 final compact = viewport.maxWidth < 600 || viewport.maxHeight < 500;
                 final circular = seatLayout == 2;
-                final seatFraction = !compact ? .54 : circular ? .40 : .45;
-                final seatHeight = math.min(compact ? 330.0 : 430.0,
+                final seatFraction = circular
+                    ? (compact ? .40 : .54)
+                    : (viewport.maxHeight < 500 ? .45 : .58);
+                final seatHeight = math.min(circular ? 430.0 : 475.0,
                     viewport.maxHeight * seatFraction);
                 return Column(children: [
                   if (viewport.maxHeight >= 175) _roomHeader(),
@@ -1669,9 +1672,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 final areaW = area.maxWidth;
                 final areaH = area.maxHeight;
                 final columns = seatLayout == 3 || seatLayout == 6 || seatLayout == 8 ? 6 : 4;
-                final seatWidth = math.min(compact ? 58.0 : 70.0, areaW / columns);
-                final seatHeight = math.min(78.0, areaH / (seatLayout == 7 || seatLayout == 0 || seatLayout == 8 ? 4 : 3.5));
                 final circular = seatLayout == 2;
+                final rows = visiblePoints.map((point) => point.dy).toSet().toList()..sort();
+                final rowHeight = areaH / math.max(1, rows.length);
+                final seatWidth = math.min(80.0, areaW / columns);
+                final seatHeight = math.min(100.0, circular ? areaH / 3.5 : rowHeight);
                 final horizontalSpread = compact && circular ? .88 : 1.0;
                 final hubSize = math.min(compact ? 40.0 : 54.0, seatHeight);
                 return Stack(clipBehavior: Clip.hardEdge, children: [
@@ -1679,7 +1684,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     Positioned(
                       left: ((.5 + (visiblePoints[i].dx - .5) * horizontalSpread) * areaW - seatWidth / 2)
                           .clamp(0.0, areaW - seatWidth).toDouble(),
-                      top: (visiblePoints[i].dy * areaH - seatHeight / 2).clamp(0.0, areaH - seatHeight).toDouble(),
+                      top: ((circular
+                                  ? visiblePoints[i].dy * areaH
+                                  : (rows.indexOf(visiblePoints[i].dy) + .5) * rowHeight) -
+                              seatHeight / 2)
+                          .clamp(0.0, areaH - seatHeight).toDouble(),
                       child: SizedBox(
                         width: seatWidth,
                         height: seatHeight,
@@ -2306,7 +2315,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         ? myColumn > partnerColumn
         : reaction?.isTarget ?? false;
     final isMe = memberUid != null && memberUid == _currentUser?.uid;
-    final speaking = memberUid is String && !_mutedSeats.contains(index) && (!isMe || !_micMuted) &&
+    final muted = _mutedSeats.contains(index) || (isMe && _micMuted);
+    final speaking = memberUid is String && !muted &&
         _speaking.containsKey(_rtcUids.putIfAbsent(memberUid, () => AgoraVoiceService.rtcUidFor(memberUid)));
     final lockedSeats = ((_roomData?['lockedSeats'] as List?) ?? const []).whereType<int>().toSet();
     final seatLocked = lockedSeats.contains(index);
@@ -2320,9 +2330,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         ),
         child: LayoutBuilder(builder: (context, box) {
           final labelGap = math.min(3.0, box.maxHeight);
-          final labelSpace = math.max(20.0, MediaQuery.textScalerOf(context).scale(12) + labelGap);
-          final d = math.min(box.maxWidth * .76, box.maxHeight - labelSpace)
-              .clamp(0.0, 74.0).toDouble();
+          final labelSpace = math.max(17.0, MediaQuery.textScalerOf(context).scale(12) + labelGap);
+          final frame = math.min(box.maxWidth, box.maxHeight - labelSpace)
+              .clamp(0.0, micFrameDiameter).toDouble();
+          final d = frame * micPortraitDiameter / micFrameDiameter;
           final reactionSize = d * (reaction?.sticker.isDoubleKiss == true ? 1.34 : 1.2);
           final hasPhoto = photoUrl.startsWith('https://') || photoUrl.startsWith('http://');
           return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -2334,7 +2345,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 children: [
                   _styledMicSeat(
                     uid: memberUid is String ? memberUid : null,
-                    size: d,
+                    frame: frame,
                     speaking: speaking,
                     portrait: (waveActive) => Container(
                       width: d, height: d,
@@ -2361,6 +2372,28 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
+                  if (occupied && d > 0)
+                    PositionedDirectional(
+                      end: (box.maxWidth - d) / 2 - 2,
+                      bottom: (frame - d) / 2 - 1,
+                      child: Tooltip(
+                        message: muted ? 'المايك مكتوم' : 'المايك',
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: muted ? const Color(0xFF982943) : const Color(0xFF173B49),
+                          ),
+                          child: Padding(
+                            padding: const EdgeInsets.all(2),
+                            child: Icon(
+                              muted ? Icons.mic_off_rounded : Icons.mic_rounded,
+                              color: Colors.white,
+                              size: math.min(18.0, d * .32),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   if (reaction != null)
                     Positioned.fill(
                       child: IgnorePointer(
@@ -2390,10 +2423,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             ),
             SizedBox(height: labelGap),
             Flexible(
-              child: _micSeatName(
-                memberUid is String ? memberUid : null,
-                occupied ? name : '${index + 1}',
-              ),
+              child: occupied
+                  ? Row(mainAxisSize: MainAxisSize.min, children: [
+                      Flexible(child: _micSeatName(memberUid is String ? memberUid : null, name)),
+                      const SizedBox(width: 3),
+                      Text('${index + 1}', style: const TextStyle(
+                        color: Colors.white70, fontSize: 10, height: 1,
+                        shadows: [Shadow(color: Colors.black, blurRadius: 6)],
+                      )),
+                    ])
+                  : _micSeatName(null, '${index + 1}'),
             ),
           ]);
         }),
@@ -2424,71 +2463,76 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   Widget _styledMicSeat({
     required String? uid,
-    required double size,
+    required double frame,
     required bool speaking,
     required Widget Function(bool waveActive) portrait,
   }) {
-    final child = portrait(false);
-    if (uid == null || Firebase.apps.isEmpty) return child;
-    final styled = StreamBuilder<({int design, int? rgb})?>(
-      stream: _micStyles.putIfAbsent(uid, () => const MicStyleService().watch(uid)),
-      builder: (context, snapshot) {
-        final style = snapshot.data;
-        if (style == null || style.design == 0) return child;
-        return SizedBox.square(
-          dimension: size,
-          child: MicSeatStyle(design: style.design, rgb: style.rgb, child: child),
-        );
-      },
-    );
-    return StreamBuilder<int?>(
-      key: ValueKey(uid),
-      stream: _equippedWaves.putIfAbsent(uid, () => const VoiceWaveCatalog().watchEquipped(uid)),
-      builder: (context, snapshot) {
-        final id = snapshot.data;
-        if (!speaking || id == null || id < 1 || id > 200 || size <= 0) {
-          return styled;
-        }
-        // The atlas cells include transparent space around the visible ring.
-        final ringSize = size * 2.34;
-        final reduceMotion = MediaQuery.disableAnimationsOf(context);
-        return SizedBox.square(
-          dimension: size,
-          child: Stack(
-            alignment: Alignment.center,
-            clipBehavior: Clip.none,
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: OverflowBox(
-                    minWidth: ringSize,
-                    maxWidth: ringSize,
-                    minHeight: ringSize,
-                    maxHeight: ringSize,
-                    child: TweenAnimationBuilder<double>(
-                      key: ValueKey(id),
-                      tween: Tween(begin: .95, end: 1),
-                      duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
-                      curve: Curves.easeOut,
-                      builder: (context, scale, child) => Transform.scale(
-                        scaleX: scale,
-                        scaleY: scale * 1.12,
-                        child: child,
-                      ),
-                      child: VoiceWaveArt(
-                        id: id,
-                        size: ringSize,
-                        boostGlow: true,
-                      ),
-                    ),
-                  ),
+    final waveActive = speaking && frame > 0;
+    final child = portrait(waveActive);
+    final styled = uid == null || Firebase.apps.isEmpty
+        ? child
+        : StreamBuilder<({int design, int? rgb})?>(
+            key: ValueKey(uid),
+            stream: _micStyles.putIfAbsent(uid, () => const MicStyleService().watch(uid)),
+            builder: (context, snapshot) {
+              final style = snapshot.data;
+              if (frame == 0 || style == null || style.design == 0) return child;
+              return MicSeatStyle(design: style.design, rgb: style.rgb, child: child);
+            },
+          );
+    return SizedBox.square(
+      dimension: frame,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          if (waveActive && uid != null && Firebase.apps.isNotEmpty)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: StreamBuilder<int?>(
+                  key: ValueKey(uid),
+                  stream: _equippedWaves.putIfAbsent(uid, () => const VoiceWaveCatalog().watchEquipped(uid)),
+                  builder: (context, snapshot) {
+                    final id = snapshot.data;
+                    final waveSize = frame * 90 / micFrameDiameter;
+                    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+                    final hasCustomWave = id != null && id >= 1 && id <= 200;
+                    return OverflowBox(
+                      minWidth: waveSize,
+                      maxWidth: waveSize,
+                      minHeight: waveSize,
+                      maxHeight: waveSize,
+                      child: hasCustomWave
+                          ? TweenAnimationBuilder<double>(
+                              key: ValueKey(id),
+                              tween: Tween(begin: .91, end: 1),
+                              duration: reduceMotion ? Duration.zero : const Duration(milliseconds: 240),
+                              curve: Curves.easeOut,
+                              builder: (context, scale, child) =>
+                                  Transform.scale(scale: scale, child: child),
+                              child: ClipRect(
+                                child: OverflowBox(
+                                  minWidth: waveSize / .76,
+                                  maxWidth: waveSize / .76,
+                                  minHeight: waveSize / .76,
+                                  maxHeight: waveSize / .76,
+                                  child: VoiceWaveArt(id: id, size: waveSize / .76, boostGlow: true),
+                                ),
+                              ),
+                            )
+                          : Lottie.asset(
+                              'assets/voice-waves/speaking-pulse.json',
+                              animate: !reduceMotion,
+                              fit: BoxFit.contain,
+                            ),
+                    );
+                  },
                 ),
               ),
-              portrait(true),
-            ],
-          ),
-        );
-      },
+            ),
+          styled,
+        ],
+      ),
     );
   }
 
