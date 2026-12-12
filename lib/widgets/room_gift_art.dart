@@ -1,0 +1,46 @@
+// ignore_for_file: deprecated_member_use
+
+import 'package:flutter/material.dart';
+
+import '../services/room_gift_catalog.dart';
+
+class RoomGiftArt extends StatelessWidget {
+  const RoomGiftArt({super.key, required this.design, required this.size});
+
+  final RoomGiftDesign design;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!design.illustrated) {
+      return SizedBox.square(
+        dimension: size,
+        child: Center(
+          child: Text(design.symbol, style: TextStyle(fontSize: size * .65)),
+        ),
+      );
+    }
+    final index = design.id - 1;
+    return SizedBox.square(
+      dimension: size,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * .14),
+        child: OverflowBox(
+          alignment: Alignment.topLeft,
+          minWidth: size * 7,
+          maxWidth: size * 7,
+          minHeight: size * 6,
+          maxHeight: size * 6,
+          child: Transform.translate(
+            offset: Offset(-(index % 7) * size, -(index ~/ 7) * size),
+            child: Image.asset(
+              'assets/room-gifts/catalog.webp',
+              fit: BoxFit.fill,
+              excludeFromSemantics: true,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

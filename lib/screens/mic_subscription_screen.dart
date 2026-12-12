@@ -16,6 +16,7 @@ import 'farm_wheel_screen.dart';
 import 'last_chair_admin_screen.dart';
 import 'coin_store_screen.dart';
 import 'coin_gifts_screen.dart';
+import 'room_gift_prices_screen.dart';
 import 'coin_top_up_screen.dart';
 import 'tribe_market_screen.dart';
 import 'castle_skins_screen.dart';
@@ -351,6 +352,14 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const CoinGiftsScreen()),
+            ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.redeem_outlined),
+            title: const Text('أسعار هدايا الرومات'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(builder: (_) => const RoomGiftPricesScreen()),
             ),
           ),
           ListTile(

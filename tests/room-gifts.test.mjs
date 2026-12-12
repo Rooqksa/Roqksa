@@ -1,0 +1,71 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handleRoomGift } from '../cloudflare/room-gifts.js';
+import { roomGiftSymbols } from '../cloudflare/room-gift-symbols.js';
+
+const now = Date.parse('2027-01-01T00:00:00Z');
+const doc = (fields) => ({fields});
+const str = (stringValue) => ({stringValue});
+const bool = (booleanValue) => ({booleanValue});
+const fresh = (name) => doc({displayName: str(name), lastSeenAt: {timestampValue: new Date(now - 1000).toISOString()}});
+const requestId = 'Ab123456789012345678';
+const eventId = 'alice_' + requestId;
+const input = {id: 3, roomId: 'room', recipient: 'bob', requestId, price: 40};
+function setup() {
+  const records = new Map([
+    ['rooms/room', doc({active: bool(true), visibility: str('public')})],
+    ['rooms/room/participants/alice', fresh('أليس')],
+    ['rooms/room/participants/bob', fresh('بوب')],
+  ]);
+  const db = {
+    read: async path => records.get(path),
+    freeCoinCredits: async () => 100,
+    write: (path, previous, fields, timestamp) => ({path, previous, fields, timestamp}),
+    async commit(writes) {
+      for (const w of writes) assert.equal(records.get(w.path), w.previous ?? undefined);
+      for (const {path, previous, fields, timestamp} of writes) {
+        const merged = {...previous?.fields, ...fields};
+        if (timestamp) merged[timestamp] = {timestampValue: new Date(now).toISOString()};
+        records.set(path, doc(merged));
+      }
+    },
+  };
+  return {records, db};
+}
+
+test('room catalog includes 42 gifts and only the owner configures prices', async () => {
+  assert.equal(roomGiftSymbols.length, 42);
+  const {db} = setup();
+  await assert.rejects(handleRoomGift('configure', 'alice', {id: 3, price: 40}, db, false, now), {status: 403});
+  await assert.rejects(handleRoomGift('send', 'alice', input, db, false, now), {status: 409});
+  await handleRoomGift('configure', 'owner', {id: 3, price: 40}, db, true, now);
+  await assert.rejects(handleRoomGift('send', 'alice', {...input, price: 5}, db, false, now), {status: 409});
+});
+
+test('purchase writes one event and profile receipt and debits only once on retry', async () => {
+  const {db, records} = setup();
+  await handleRoomGift('configure', 'owner', {id: 3, price: 40}, db, true, now);
+  await handleRoomGift('send', 'alice', input, db, false, now);
+  await handleRoomGift('send', 'alice', input, db, false, now);
+  assert.equal(records.get('wallets/alice').fields.spaceCoinDelta.integerValue, '-40');
+  assert.equal(records.get('rooms/room/symbolicGifts/' + eventId).fields.design.integerValue, '3');
+  assert.equal(records.get('receivedProfileGifts/bob/gifts/' + eventId).fields.gift.stringValue, '💋');
+  assert.equal(records.get('rooms/room/messages/' + eventId).fields.text.stringValue, '💋');
+  assert.equal([...records.keys()].filter(path => path.startsWith('walletLedger/')).length, 1);
+});
+
+test('room access, fresh participation, kicking and insufficient funds prevent charging', async () => {
+  const {db, records} = setup();
+  await handleRoomGift('configure', 'owner', {id: 3, price: 200}, db, true, now);
+  await assert.rejects(handleRoomGift('send', 'alice', {...input, price: 200}, db, false, now), {status: 409});
+  await handleRoomGift('configure', 'owner', {id: 3, price: 40}, db, true, now);
+  records.set('rooms/room/moderation/bob', doc({kicked: bool(true)}));
+  await assert.rejects(handleRoomGift('send', 'alice', input, db, false, now), {status: 403});
+  records.delete('rooms/room/moderation/bob');
+  records.set('rooms/room', doc({active: bool(true), visibility: str('private'), hostId: str('alice')}));
+  await assert.rejects(handleRoomGift('send', 'alice', input, db, false, now), {status: 403});
+  records.set('rooms/room', doc({active: bool(true), visibility: str('public')}));
+  records.delete('rooms/room/participants/bob');
+  await assert.rejects(handleRoomGift('send', 'alice', input, db, false, now), {status: 403});
+  assert.equal(records.has('wallets/alice'), false);
+});

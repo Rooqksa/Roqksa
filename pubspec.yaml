@@ -29,6 +29,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/rooms/evening-valley.webp
+    - assets/room-gifts/
     - assets/rooms/popular/
     - assets/rooms/appearances/
     - assets/tribes/
