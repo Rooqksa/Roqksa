@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/widgets/room_gift_sheet.dart';
@@ -27,7 +29,7 @@ void main() {
                 prices: Stream.value(const {1: 19}),
                 soundEnabled: true,
                 onToggleSound: () => false,
-                onSendSymbol: (_, _) {},
+                onSendSymbol: (symbol, recipientUid) {},
                 onSendGift: (gift, price, recipient) async {
                   sent = (gift.id, price, recipient.uid);
                 },
