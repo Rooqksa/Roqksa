@@ -210,7 +210,7 @@ class _AllianceChallengeScreenState extends State<AllianceChallengeScreen> {
         onRemoteUserLeft: (_) {},
         onLocalJoin: () {},
         onConnectionStateChanged: (_) {},
-        onSpeechDetected: (_, _) {},
+        onSpeechDetected: (_, __) {},
       );
       if (!mounted) {
         await voice.leave();
