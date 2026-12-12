@@ -13,7 +13,7 @@ class WebRoomVoice {
     required bool roomAudioMuted,
     required void Function(int) onRemoteJoined,
     required void Function(int) onRemoteLeft,
-    required void Function(int) onSpeech,
+    required void Function(int uid, double level) onSpeech,
     required void Function(String) onState,
     required void Function() onTokenNeeded,
   }) async {}

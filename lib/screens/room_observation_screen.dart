@@ -200,7 +200,7 @@ class _PublicRoomFeedState extends State<_PublicRoomFeed> {
       onRemoteUserLeft: (_) {},
       onLocalJoin: () {},
       onConnectionStateChanged: (_) {},
-      onSpeechDetected: (_) {},
+      onSpeechDetected: (_, __) {},
     );
     setState(() {
       _joining = join;

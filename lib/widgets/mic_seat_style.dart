@@ -2,8 +2,9 @@
 
 import 'package:flutter/material.dart';
 
-const micFrameDiameter = 78.0;
-const micPortraitDiameter = 60.0;
+const micWaveDiameter = 90.0;
+const micFrameDiameter = micWaveDiameter * .84;
+const micPortraitDiameter = micWaveDiameter * .62;
 
 const micSeatStyles = [
   (name: 'نيون أزرق', colors: [Color(0xFF20CFFF), Color(0xFF3769FF)]),
