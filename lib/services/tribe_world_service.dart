@@ -27,6 +27,27 @@ class WorldCastle {
   final int? equippedSkin;
 }
 
+class CastleFire {
+  const CastleFire({
+    required this.origin,
+    required this.sentAt,
+    required this.startedAt,
+  });
+
+  CastleFire.fromData(Map<String, dynamic> data)
+    : origin = data['origin'] as String,
+      sentAt = (data['sentAt'] as Timestamp).toDate(),
+      startedAt = (data['startedAt'] as Timestamp).toDate();
+
+  final String origin;
+  final DateTime sentAt;
+  final DateTime startedAt;
+
+  DateTime get visibleAt => sentAt.add(const Duration(
+    seconds: TribeMarch.attackTravelSeconds + TribeMarch.impactSeconds,
+  ));
+}
+
 class TribeMarch {
   TribeMarch.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc)
     : target = doc.data()!['target'] as String,
@@ -55,7 +76,7 @@ class TribeMarch {
   final bool resolved;
 
   static const attackTravelSeconds = 60;
-  static const impactSeconds = 20;
+  static const impactSeconds = 5;
 
   bool get isAttack => mode == MarchMode.attack;
   int get travelSeconds => isAttack ? attackTravelSeconds : 20;
@@ -80,6 +101,8 @@ class TribeWorldService {
       _db.collection('worldCastles');
   CollectionReference<Map<String, dynamic>> get _worldMarches =>
       _db.collection('worldMarches');
+  CollectionReference<Map<String, dynamic>> get _fires =>
+      _db.collection('castleFires');
   DocumentReference<Map<String, dynamic>> _mission(String id) =>
       _db.doc('tribes/$id/game/mission');
   DocumentReference<Map<String, dynamic>> _city(String id) =>
@@ -120,6 +143,29 @@ class TribeWorldService {
               doc.id: TribeMarch.fromWorldAttack(doc.data()),
         },
       );
+
+  Stream<Map<String, CastleFire>> castleFires() => _fires.snapshots().map(
+    (event) => {
+      for (final doc in event.docs)
+        if (doc.data()['startedAt'] is Timestamp)
+          doc.id: CastleFire.fromData(doc.data()),
+    },
+  );
+
+  Future<void> extinguish(String id, CastleFire expected) async {
+    await _db.runTransaction<void>((transaction) async {
+      final ref = _fires.doc(id);
+      final data = (await transaction.get(ref)).data();
+      if (data == null) return;
+      final current = CastleFire.fromData(data);
+      if (current.origin != expected.origin ||
+          current.sentAt != expected.sentAt ||
+          current.startedAt != expected.startedAt) {
+        throw StateError('تغيّرت حالة الحريق. حاول مرة أخرى.');
+      }
+      transaction.delete(ref);
+    });
+  }
 
   Future<void> register(String id, String name, int castle) async {
     await _db.runTransaction<void>((transaction) async {
@@ -215,7 +261,13 @@ class TribeWorldService {
   }) => _db.runTransaction<void>((transaction) async {
     await _checkMission(transaction, mission, expected);
     transaction.update(mission, {'state': 'resolved', 'victory': victory});
-    transaction.delete(_worldMarches.doc(origin));
+    if (victory) {
+      transaction.set(_fires.doc(expected.target), {
+        'origin': origin,
+        'sentAt': Timestamp.fromDate(expected.sentAt),
+        'startedAt': FieldValue.serverTimestamp(),
+      });
+    }
   });
 
   Future<void> _checkMission(

@@ -1481,13 +1481,35 @@ test('tribe world registers real castles and enforces private timed scouts and v
   await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), projection.path)));
   await assertFails(deleteDoc(projection));
   await assertFails(updateDoc(mission, {state: 'resolved', victory: true}));
-  await seed((db) => updateDoc(doc(db, missionPath), {sentAt: new Date(Date.now() - 61000)}));
-  await assertFails(updateDoc(mission, {state: 'resolved', victory: false}));
-  const result = writeBatch(leader);
-  result.update(mission, {state: 'resolved', victory: true});
-  result.delete(projection);
-  await assertSucceeds(result.commit());
-  assert.equal((await assertSucceeds(getDoc(guestProjection))).exists(), false);
+  const fire = doc(leader, 'castleFires/' + target);
+  const sentAt = new Date(Date.now() - 61000);
+  await seed((db) => updateDoc(doc(db, missionPath), {sentAt}));
+  const ignition = {origin, sentAt, startedAt: serverTimestamp()};
+  await assertFails(setDoc(fire, ignition));
+  const resolve = (victory) => {
+    const batch = writeBatch(leader);
+    batch.update(mission, {state: 'resolved', victory});
+    batch.set(fire, ignition);
+    return batch.commit();
+  };
+  await assertFails(resolve(false));
+  await assertSucceeds(resolve(true));
+  assert.equal((await assertSucceeds(getDoc(doc(guest, fire.path)))).exists(), true);
+  await assertFails(setDoc(fire, ignition));
+  await assertFails(deleteDoc(fire));
+  const defender = testEnv.authenticatedContext('world-rival').firestore();
+  await assertSucceeds(deleteDoc(doc(defender, fire.path)));
+  assert.equal((await assertSucceeds(getDoc(doc(guest, fire.path)))).exists(), false);
+
+  // A successful defense settles without leaving any fire behind.
+  await seed(async (db) => {
+    await updateDoc(doc(db, missionPath), {state: 'marching'});
+    await updateDoc(doc(db, cityPath(target)), {units: army});
+  });
+  await assertFails(resolve(false));
+  await assertSucceeds(updateDoc(mission, {state: 'resolved', victory: false}));
+  assert.equal((await assertSucceeds(getDoc(doc(guest, fire.path)))).exists(), false);
+  await assertSucceeds(getDoc(guestProjection));
   await assertFails(setDoc(mission, scout));
   await seed((db) => updateDoc(doc(db, missionPath), {sentAt: new Date(Date.now() - 91000)}));
   await assertSucceeds(setDoc(mission, scout));

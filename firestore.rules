@@ -2216,6 +2216,25 @@ service cloud.firestore {
       allow update: if tribeMember(id) && rankMatchesCity();
     }
 
+    match /castleFires/{id} {
+      function followsVictory() {
+        let fire = request.resource.data;
+        let mission = tribeGame(fire.origin, 'mission');
+        let before = get(mission).data;
+        let after = getAfter(mission).data;
+        return fire.keys().hasOnly(['origin', 'sentAt', 'startedAt'])
+          && fire.origin != id && tribeLeader(fire.origin)
+          && before.mode == 'attack' && before.target == id
+          && before.state == 'marching' && before.sentAt == fire.sentAt
+          && missionArrived(before) && after.state == 'resolved'
+          && after.victory == true && fire.startedAt == request.time;
+      }
+
+      allow read: if signedIn();
+      allow create, update: if followsVictory();
+      allow delete: if tribeLeader(id);
+    }
+
     match /worldMarches/{origin} {
       function matchesDispatch() {
         let mission = getAfter(tribeGame(origin, 'mission')).data;
