@@ -26,7 +26,7 @@ import '../services/room_service.dart';
 import '../services/room_gift_service.dart';
 import '../services/room_gift_catalog.dart';
 import '../widgets/live_room_gift.dart';
-import '../widgets/room_gift_art.dart';
+import '../widgets/room_gift_sheet.dart';
 import '../widgets/room_gift_ranking.dart';
 import '../services/room_moderation_service.dart';
 import '../services/app_staff_service.dart';
@@ -2963,157 +2963,70 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   void _giftSheet({BuildContext? contextOverride, String? recipient}) {
     if (_sendingGift || !mounted) return;
-    String? selectedRecipient = recipient;
-    final service = _roomGifts;
+    final hasCatalog = _roomGifts != null;
     showModalBottomSheet<void>(
       context: contextOverride ?? context,
-      backgroundColor: _darkCopper,
+      backgroundColor: RoomGiftSheet.background,
+      clipBehavior: Clip.antiAlias,
       isScrollControlled: true,
-      builder: (sheet) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: SafeArea(
-          child: FractionallySizedBox(
-            heightFactor: .72,
-            child: StatefulBuilder(
-              builder: (context, updateSheet) => StreamBuilder(
-                stream: service == null ? null : _participantsStream,
-                builder: (context, snapshot) {
-                  final recipients = _activeRoomMembers(snapshot.data)
-                      .where((member) => member['uid'] != _currentUser?.uid).toList();
-                  final active = recipients.where((m) => m['uid'] == selectedRecipient).firstOrNull;
-                  final activeUid = active?['uid'] as String?;
-                  final activeName = active?['displayName'] as String? ?? 'عضو روكسا';
-                  return Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        Row(
-                          children: [
-                            const Expanded(child: Text('هدايا الروم',
-                              style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold))),
-                            if (service != null)
-                              PopupMenuButton<String>(
-                                tooltip: 'هدايا رمزية مجانية',
-                                icon: const Icon(Icons.emoji_emotions_outlined),
-                                onSelected: (symbol) {
-                                  Navigator.pop(sheet);
-                                  unawaited(_sendSymbolicRoomGift(symbol, activeUid));
-                                },
-                                itemBuilder: (_) => [
-                                  for (final symbol in roomGiftSymbols)
-                                    PopupMenuItem(value: symbol, child: Text('$symbol ${roomGiftName(symbol)}')),
-                                ],
-                              ),
-                            if (service != null)
-                              IconButton(
-                                tooltip: _giftSound ? 'كتم صوت الهدايا' : 'تشغيل صوت الهدايا',
-                                icon: Icon(_giftSound ? Icons.volume_up_outlined : Icons.volume_off_outlined),
-                                onPressed: () {
-                                  setState(() => _giftSound = !_giftSound);
-                                  updateSheet(() {});
-                                },
-                              ),
-                          ],
-                        ),
-                        if (recipients.isNotEmpty)
-                          DropdownButton<String>(
-                            isExpanded: true,
-                            hint: const Text('اختر مستلِم الهدية'),
-                            value: activeUid,
-                            items: [
-                              for (final member in recipients)
-                                DropdownMenuItem(
-                                  value: member['uid'] as String,
-                                  child: Text(member['displayName'] as String? ?? 'عضو روكسا',
-                                    overflow: TextOverflow.ellipsis),
-                                ),
-                            ],
-                            onChanged: (value) => updateSheet(() => selectedRecipient = value),
-                          ),
-                        if (service != null && recipients.isEmpty)
-                          const Padding(
-                            padding: EdgeInsets.only(bottom: 8),
-                            child: Text('تحتاج عضوًا حاضرًا في الروم لإرسال هدية.'),
-                          ),
-                        Expanded(
-                          child: service == null
-                              ? Wrap(
-                                  children: [
-                                    for (final symbol in roomGiftSymbols)
-                                      TextButton(
-                                        onPressed: () {
-                                          Navigator.pop(sheet);
-                                          unawaited(sendMessage(quickText: symbol));
-                                        },
-                                        child: Text(symbol, style: const TextStyle(fontSize: 30)),
-                                      ),
-                                  ],
-                                )
-                              : StreamBuilder<Map<int, int>>(
-                                  stream: _giftPrices,
-                                  builder: (context, prices) {
-                                    if (prices.hasError) {
-                                      return const Center(child: Text('تعذر تحميل أسعار الهدايا.'));
-                                    }
-                                    if (!prices.hasData) {
-                                      return const Center(child: CircularProgressIndicator());
-                                    }
-                                    return GridView.builder(
-                                      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                                        maxCrossAxisExtent: 130, mainAxisExtent: 125,
-                                        mainAxisSpacing: 6, crossAxisSpacing: 6,
-                                      ),
-                                      itemCount: RoomGiftDesign.gifts.length,
-                                      itemBuilder: (context, index) {
-                                        final gift = RoomGiftDesign.gifts[index];
-                                        final price = prices.data![gift.id];
-                                        final label = price == null ? 'السعر قيد التحديد'
-                                            : price == 0 ? 'مجانية' : '$price كونز';
-                                        return Card(
-                                          clipBehavior: Clip.antiAlias,
-                                          child: InkWell(
-                                            onTap: price == null || activeUid == null ? null : () async {
-                                              final accepted = await showDialog<bool>(
-                                                context: sheet,
-                                                builder: (dialog) => AlertDialog(
-                                                  title: Text('إرسال ${gift.name}؟'),
-                                                  content: Text('إلى $activeName مقابل $label'),
-                                                  actions: [
-                                                    TextButton(onPressed: () => Navigator.pop(dialog),
-                                                      child: const Text('إلغاء')),
-                                                    FilledButton(onPressed: () => Navigator.pop(dialog, true),
-                                                      child: const Text('إرسال')),
-                                                  ],
-                                                ),
-                                              );
-                                              if (accepted == true && mounted && sheet.mounted) {
-                                                Navigator.pop(sheet);
-                                                await _sendRoomGift(gift, price, activeUid);
-                                              }
-                                            },
-                                            child: Column(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                RoomGiftArt(design: gift, size: 58),
-                                                const SizedBox(height: 4),
-                                                Text(gift.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                                                Text(label, maxLines: 1,
-                                                  overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11)),
-                                              ],
-                                            ),
-                                          ),
-                                        );
-                                      },
-                                    );
-                                  },
-                                ),
-                        ),
-                      ],
+      constraints: const BoxConstraints(maxWidth: 600),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      builder: (sheet) => FractionallySizedBox(
+        heightFactor: .65,
+        child: StreamBuilder(
+          stream: hasCatalog ? _participantsStream : null,
+          builder: (context, snapshot) => RoomGiftSheet(
+            recipients: [
+              for (final member in _activeRoomMembers(snapshot.data))
+                if (member['uid'] case final String uid)
+                  if (uid != _currentUser?.uid)
+                    (
+                      uid: uid,
+                      name: member['displayName'] as String? ?? 'عضو روكسا',
+                      photoUrl: member['photoUrl'] as String?,
                     ),
-                  );
-                },
-              ),
-            ),
+            ],
+            initialRecipient: recipient,
+            senderUid: hasCatalog ? _currentUser?.uid : null,
+            prices: hasCatalog ? _giftPrices : null,
+            soundEnabled: _giftSound,
+            onToggleSound: () {
+              setState(() => _giftSound = !_giftSound);
+              return _giftSound;
+            },
+            onSendSymbol: (symbol, uid) {
+              Navigator.pop(sheet);
+              unawaited(_sendSymbolicRoomGift(symbol, uid));
+            },
+            onSendGift: (gift, price, target) async {
+              final label = price == 0 ? 'مجانًا' : 'مقابل $price كونز';
+              final accepted = await showDialog<bool>(
+                context: sheet,
+                builder: (dialog) => Directionality(
+                  textDirection: TextDirection.rtl,
+                  child: AlertDialog(
+                    title: Text('إرسال ${gift.name}؟'),
+                    content: Text('إلى ${target.name} $label'),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(dialog),
+                        child: const Text('إلغاء'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(dialog, true),
+                        child: const Text('إرسال'),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+              if (accepted == true && mounted && sheet.mounted) {
+                Navigator.pop(sheet);
+                await _sendRoomGift(gift, price, target.uid);
+              }
+            },
           ),
         ),
       ),
