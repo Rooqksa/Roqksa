@@ -79,7 +79,7 @@ class _VoiceWaveCatalogAdminScreenState
                     itemCount: ids.length,
                     itemBuilder: (context, index) {
                       final id = ids[index];
-                      final listing = listings[id] ?? const VoiceWaveListing();
+                      final listing = VoiceWaveListing.resolve(id, listings[id]);
                       final price = listing.price;
                       final saving = _saving.contains(id);
                       return ListTile(
