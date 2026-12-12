@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
@@ -33,7 +34,7 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
     videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
   );
   bool _playing = false;
-  bool _mutedByBrowser = false;
+  bool _webSound = false;
 
   @override
   void initState() {
@@ -51,16 +52,7 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
       if (!mounted) return;
       await _setVolume();
       if (!mounted) return;
-      try {
-        await _player.play();
-      } catch (_) {
-        if (!mounted) return;
-        // Some browsers permit automatic video playback only when muted.
-        _mutedByBrowser = true;
-        await _setVolume();
-        if (!mounted) return;
-        await _player.play();
-      }
+      await _player.play();
       if (mounted) setState(() => _playing = true);
     } catch (_) {
       // Keep the poster and sender visible when video playback is unavailable.
@@ -68,8 +60,13 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
   }
 
   Future<void> _setVolume() => _player.setVolume(
-    widget.sound && !_mutedByBrowser ? .65 : 0,
+    widget.sound && (!kIsWeb || _webSound) ? .65 : 0,
   );
+
+  void _toggleWebSound() {
+    setState(() => _webSound = !_webSound);
+    unawaited(_setVolume().catchError((Object _) {}));
+  }
 
   @override
   void didUpdateWidget(RoomGiftVideo oldWidget) {
@@ -117,19 +114,44 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
             child: AspectRatio(
               aspectRatio: _playing ? _player.value.aspectRatio : 690 / 576,
               child: _playing
-                  ? VideoPlayer(_player)
-                  : Image.asset(widget.design.posterAsset!, fit: BoxFit.cover),
+                  ? IgnorePointer(child: VideoPlayer(_player))
+                  : Image.asset(
+                      widget.design.posterAsset!,
+                      fit: BoxFit.cover,
+                    ),
             ),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 8, 8, 5),
-            child: Text(
-              '${widget.sender} أرسل ${widget.design.name} إلى ${widget.recipient}',
+            child: Row(
               textDirection: TextDirection.rtl,
-              textAlign: TextAlign.center,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+              children: [
+                Expanded(
+                  child: Text(
+                    '${widget.sender} أرسل ${widget.design.name} إلى ${widget.recipient}',
+                    textDirection: TextDirection.rtl,
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+                if (kIsWeb && widget.sound && _playing)
+                  IconButton(
+                    tooltip: _webSound ? 'كتم صوت المقطع' : 'تشغيل صوت المقطع',
+                    icon: Icon(
+                      _webSound ? Icons.volume_up : Icons.volume_off,
+                      size: 17,
+                      color: const Color(0xFFFFB78D),
+                    ),
+                    constraints: const BoxConstraints.tightFor(
+                      width: 34,
+                      height: 30,
+                    ),
+                    padding: EdgeInsets.zero,
+                    onPressed: _toggleWebSound,
+                  ),
+              ],
             ),
           ),
         ],
