@@ -3156,7 +3156,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     builder: (context, snapshot) => snapshot.data == true
                         ? _toolTile('الاشتراك', Icons.workspace_premium_outlined,
                             const Color(0xFF76542F), () => run(() {
-                              final page = MicSubscriptionScreen(uid: user.uid);
+                              final page = SubscriptionOptionsScreen(uid: user.uid);
                               final browse = widget.onBrowse;
                               if (browse != null) {
                                 unawaited(browse(page));
