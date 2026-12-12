@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'subscription_tier.dart';
+
 const officialRoomAppearance = 4;
 const officialProfileAppearance = 6;
 const subscribedProfileAppearances = [2, 3, 4];
@@ -10,10 +12,12 @@ const roomAppearanceTerm = Duration(days: 30);
 class RoomAppearanceSubscription {
   const RoomAppearanceSubscription({
     this.expiresAt,
+    this.tierId,
     this.design = officialRoomAppearance,
   });
 
   final DateTime? expiresAt;
+  final String? tierId;
   final int design;
 
   bool get active => expiresAt?.isAfter(DateTime.now()) ?? false;
@@ -24,6 +28,16 @@ class RoomAppearanceService {
 
   DocumentReference<Map<String, dynamic>> get _config =>
       FirebaseFirestore.instance.doc('appConfig/roomAppearances');
+
+  DocumentReference<Map<String, dynamic>> get _tiers =>
+      FirebaseFirestore.instance.doc('appConfig/subscriptionTiers');
+
+  Stream<List<SubscriptionTier>> watchTiers() => _tiers.snapshots().map(
+    (snapshot) => SubscriptionTier.fromConfig(snapshot.data()),
+  );
+
+  Future<void> saveTiers(List<SubscriptionTier> tiers) =>
+      _tiers.set({for (final tier in tiers) tier.id: tier.toConfig()});
 
   DocumentReference<Map<String, dynamic>> _subscription(String uid) =>
       FirebaseFirestore.instance.doc('roomAppearanceSubscriptions/$uid');
@@ -45,6 +59,7 @@ class RoomAppearanceService {
         final activatedAt = data?['activatedAt'];
         final design = data?['design'];
         final state = RoomAppearanceSubscription(
+          tierId: data?['tierId'] as String?,
           expiresAt: activatedAt is Timestamp
               ? activatedAt.toDate().add(roomAppearanceTerm)
               : null,
@@ -119,12 +134,15 @@ class RoomAppearanceService {
     });
   }
 
-  Future<void> activate(String uid) async {
+  Future<void> activate(String uid, {String? tierId}) async {
     final profile = _profileAppearance(uid);
     await profile.firestore.runTransaction((transaction) async {
       final current = await transaction.get(profile);
       final activation = {'activatedAt': FieldValue.serverTimestamp()};
-      transaction.set(_subscription(uid), activation, SetOptions(merge: true));
+      transaction.set(_subscription(uid), {
+        ...activation,
+        'tierId': tierId ?? FieldValue.delete(),
+      }, SetOptions(merge: true));
       if (current.exists) transaction.update(profile, activation);
     });
   }

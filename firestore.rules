@@ -716,6 +716,23 @@ service cloud.firestore {
             && canUploadAnimation()));
     }
 
+    match /appConfig/subscriptionTiers {
+      function validTier(tier) {
+        return tier.keys().hasOnly(['name', 'mode'])
+          && tier.name is string
+          && tier.name.size() <= 30
+          && tier.name.matches('.*[^\\s].*')
+          && tier.mode in ['free', 'subscription'];
+      }
+
+      allow get: if signedIn();
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['basic', 'standard', 'strong'])
+        && validTier(request.resource.data.basic)
+        && validTier(request.resource.data.standard)
+        && validTier(request.resource.data.strong);
+    }
+
     match /appConfig/roomAppearances {
       allow get: if signedIn();
       allow create, update: if isAppOwner()
@@ -746,7 +763,7 @@ service cloud.firestore {
       function validSelection() {
         return request.resource.data.keys().hasOnly(['design', 'activatedAt'])
           && request.resource.data.design in [2, 3, 4]
-          && request.resource.data.activatedAt == get(subscription()).data.activatedAt
+          && request.resource.data.activatedAt == getAfter(subscription()).data.activatedAt
           && request.resource.data.activatedAt + duration.value(30, 'd') > request.time;
       }
       allow get: if signedIn();
@@ -759,13 +776,28 @@ service cloud.firestore {
     }
 
     match /roomAppearanceSubscriptions/{uid} {
+      function validActivation() {
+        let data = request.resource.data;
+        return data.activatedAt == request.time
+          && (!('tierId' in data) || data.tierId in ['basic', 'standard', 'strong']);
+      }
+
+      function mayActivate() {
+        let tiers = /databases/$(database)/documents/appConfig/subscriptionTiers;
+        let tierId = request.resource.data.get('tierId', '');
+        return isAppOwner()
+          || (isSelf(uid) && roomAppearancesVisible()
+            && tierId in ['basic', 'standard', 'strong']
+            && exists(tiers) && get(tiers).data[tierId].mode == 'free'
+            && (resource == null
+              || resource.data.activatedAt + duration.value(30, 'd') <= request.time));
+      }
+
       allow get: if isSelf(uid) || isAppOwner();
-      allow create: if isAppOwner()
-        && request.resource.data.keys().hasOnly(['activatedAt'])
-        && request.resource.data.activatedAt == request.time;
-      allow update: if (isAppOwner()
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['activatedAt'])
-          && request.resource.data.activatedAt == request.time)
+      allow create: if request.resource.data.keys().hasOnly(['activatedAt', 'tierId'])
+        && validActivation() && mayActivate();
+      allow update: if (request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['activatedAt', 'tierId']) && validActivation() && mayActivate())
         || (isSelf(uid) && roomAppearancesVisible()
           && resource.data.activatedAt + duration.value(30, 'd') > request.time
           && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['design'])

@@ -11,6 +11,7 @@ import '../widgets/home_campaign_banner.dart';
 import '../widgets/app_palette_control.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
+import '../widgets/subscription_tier_picker.dart';
 import 'admin_permissions_screen.dart';
 import 'alliance_challenge_screen.dart';
 import 'farm_wheel_screen.dart';
@@ -27,6 +28,7 @@ import 'vip_screen.dart';
 import 'voice_wave_catalog_admin_screen.dart';
 import 'profile_photo_admin_screen.dart';
 import 'room_appearance_screen.dart';
+import 'subscription_tiers_admin_screen.dart';
 
 class MicSubscriptionScreen extends StatefulWidget {
   const MicSubscriptionScreen({super.key, required this.uid});
@@ -127,6 +129,7 @@ class _MicSubscriptionScreenState extends State<MicSubscriptionScreen> {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          SubscriptionTierPicker(uid: widget.uid),
           ProfileAppearanceChoices(uid: widget.uid),
           const SizedBox(height: 18),
           StreamBuilder<bool>(
@@ -318,6 +321,16 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
           ),
           const AppPaletteControl(),
           const HomeCampaignBannerControl(),
+          ListTile(
+            leading: const Icon(Icons.tune_rounded),
+            title: const Text('إدارة باقات الاشتراك'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => const SubscriptionTiersAdminScreen(),
+              ),
+            ),
+          ),
           const RoomAppearanceControl(),
           const RoomReactionPackControl(),
           const AllianceVisibilityControl(),
