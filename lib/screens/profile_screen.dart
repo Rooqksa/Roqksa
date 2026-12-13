@@ -23,6 +23,7 @@ import '../widgets/roqksa_palette.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
+import '../widgets/profile_tribe_banner.dart';
 import '../widgets/premium_id_catalog.dart';
 import '../widgets/member_name.dart';
 import '../services/remembered_accounts.dart';
@@ -442,21 +443,29 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                         _accountCard(
                                           context,
                                           user,
-                                          tribe,
                                           vip,
                                           frameLevel: VipService.equippedFrameLevelOf(profile),
                                           vipBadgeColor: color,
                                           nameAppearance: nameAppearance,
                                         ),
                                   )
-                                : _accountCard(context, user, tribe, vip, nameAppearance: nameAppearance);
+                                : _accountCard(context, user, vip, nameAppearance: nameAppearance);
                           },
                         ),
                         if (user != null) ...[
-                          Align(
-                            alignment: AlignmentDirectional.centerEnd,
-                            child: OwnerBadgeButton(key: ValueKey(user.uid), viewer: user),
-                          ),
+                          if (tribe == null)
+                            Align(
+                              alignment: AlignmentDirectional.centerEnd,
+                              child: OwnerBadgeButton(key: ValueKey(user.uid), viewer: user),
+                            )
+                          else
+                            ProfileTribeBanner(
+                              name: tribe.name,
+                              trailing: OwnerBadgeButton(key: ValueKey(user.uid), viewer: user),
+                              onTap: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(builder: (_) => TribeScreen(id: tribe.id)),
+                              ),
+                            ),
                           ProfileBadges(key: ValueKey(user.uid), uid: user.uid),
                         ],
                         const SizedBox(height: 12),
@@ -542,7 +551,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Widget _accountCard(BuildContext context, User? user, Tribe? tribe, int vip,
+  Widget _accountCard(BuildContext context, User? user, int vip,
       {int? frameLevel, Color? vipBadgeColor, Object? nameAppearance}) {
     final palette = RoqksaPalette.of(context);
     final Widget regularId;
@@ -610,17 +619,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             label: 'VIP',
             onTap: _openVip,
           ),
-        if (tribe != null) ...[
-          const SizedBox(height: 6),
-          _AccountBadge(
-            icon: Icons.shield_outlined,
-            label: tribe.name,
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                  builder: (_) => TribeScreen(id: tribe.id)),
-            ),
-          ),
-        ],
         if (bio.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(bio,
