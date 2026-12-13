@@ -168,7 +168,7 @@ class _TrackingNoticeState extends State<_TrackingNotice> {
     future: _profile,
     builder: (context, snapshot) {
       final data = snapshot.data?.data();
-      final name = data?['displayName'] as String? ?? 'عضو روقكسا';
+      final name = data?['displayName'] as String? ?? 'عضو همس الخليج';
       final photo = data?['photoUrl'] as String?;
       final date = (widget.request.data()['requestedAt'] as Timestamp?)
           ?.toDate();

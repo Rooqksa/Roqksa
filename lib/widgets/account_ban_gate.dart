@@ -87,7 +87,7 @@ class _AccountSessionState extends State<_AccountSession> {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           const Icon(Icons.block, size: 44),
-                          const Text('هذا الحساب موقوف من روقكسا.'),
+                          const Text('هذا الحساب موقوف من همس الخليج.'),
                           if (ban.data()?['reason'] case final String reason)
                             Text(reason),
                           TextButton(

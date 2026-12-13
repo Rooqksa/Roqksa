@@ -622,7 +622,7 @@ class _DelegateTileState extends State<_DelegateTile> {
     future: _profile,
     builder: (context, snapshot) => ListTile(
       leading: const Icon(Icons.person_outline),
-      title: Text(snapshot.data?['displayName'] as String? ?? 'عضو روقكسا'),
+      title: Text(snapshot.data?['displayName'] as String? ?? 'عضو همس الخليج'),
       subtitle: snapshot.data?['displayName'] == null ? Text(widget.uid) : null,
       onTap: () => Navigator.pop(context, widget.uid),
     ),

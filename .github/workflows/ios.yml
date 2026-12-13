@@ -39,6 +39,19 @@ jobs:
       - name: Generate iOS project
         run: flutter create --platforms=ios --org com.roqksa .
 
+      - name: Set iOS display name
+        run: |
+          python3 - <<'PY_PLIST'
+          import plistlib
+          from pathlib import Path
+
+          path = Path("ios/Runner/Info.plist")
+          info = plistlib.loads(path.read_bytes())
+          info["CFBundleDisplayName"] = "همس الخليج"
+          info["CFBundleName"] = "همس الخليج"
+          path.write_bytes(plistlib.dumps(info, sort_keys=False))
+          PY_PLIST
+
       - name: Install iOS Firebase configuration
         run: |
           mkdir -p ios/Runner

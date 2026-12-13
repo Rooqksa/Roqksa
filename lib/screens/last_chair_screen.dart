@@ -514,7 +514,7 @@ class _ChairMemberState extends State<_ChairMember> {
     builder: (context, snapshot) {
       final data = snapshot.data?.data();
       final name = Text(
-        data?['displayName'] as String? ?? 'عضو روقكسا',
+        data?['displayName'] as String? ?? 'عضو همس الخليج',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: const TextStyle(

@@ -219,7 +219,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
       _memberSearch(owner: true),
       if (_member case final member?) ...[
         const SizedBox(height: 12),
-        Text((member['displayName'] ?? 'عضو روقكسا').toString()),
+        Text((member['displayName'] ?? 'عضو همس الخليج').toString()),
         if (member['uid'] != _actor?.uid) _banControl(member['uid'] as String),
         OwnerBadgeButton(
           key: ValueKey(member['uid']),
@@ -384,7 +384,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
           _memberSearch(owner: false),
         if (_member != null) ...[
           const SizedBox(height: 12),
-          Text('${_member?['displayName'] ?? 'عضو روقكسا'} · VIP $current'),
+          Text('${_member?['displayName'] ?? 'عضو همس الخليج'} · VIP $current'),
           if (manageBans && uid != null && uid != role.uid && uid != role.ownerUid) _banControl(uid),
           if (role.vipLimit > 0)
             if (allowed) ...[
@@ -575,7 +575,7 @@ class _BanDialogState extends State<_BanDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     title: Text(widget.banned ? 'رفع حظر الحساب؟' : 'حظر الحساب؟'),
-    content: widget.banned ? const Text('سيتمكن العضو من استخدام روقكسا مجددًا.') : Form(
+    content: widget.banned ? const Text('سيتمكن العضو من استخدام همس الخليج مجددًا.') : Form(
       key: _form,
       child: TextFormField(
         controller: _reason, maxLength: 300,

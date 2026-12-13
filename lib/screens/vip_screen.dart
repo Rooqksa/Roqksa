@@ -289,7 +289,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
     final result = await showDialog<String>(
       context: context,
       builder: (context) => MemberNameColorPicker(
-        name: member['displayName'] as String? ?? 'عضو روقكسا',
+        name: member['displayName'] as String? ?? 'عضو همس الخليج',
         initialColor: appearance is String ? appearance : '',
         isOwner: uid == editor,
       ),
@@ -409,7 +409,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
                 if (_member case final member?) ...[
                   const SizedBox(height: 8),
                   MemberName(
-                    member['displayName'] as String? ?? 'عضو روقكسا',
+                    member['displayName'] as String? ?? 'عضو همس الخليج',
                     appearance: MemberName.appearanceOf(member),
                     style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
                   ),

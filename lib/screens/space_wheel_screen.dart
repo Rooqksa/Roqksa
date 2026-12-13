@@ -534,7 +534,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen> {
       child: Scaffold(
         backgroundColor: const Color(0xFF100820),
         appBar: AppBar(
-          title: const Text('عجلة روقكسا'),
+          title: const Text('عجلة همس الخليج'),
           backgroundColor: const Color(0xFF210E3C),
           foregroundColor: Colors.white,
         ),

@@ -166,7 +166,7 @@ class _VisitorCardState extends State<_VisitorCard> {
       final displayName = profile?['displayName'];
       final name = displayName is String && displayName.trim().isNotEmpty
           ? displayName.trim()
-          : 'عضو روقكسا';
+          : 'عضو همس الخليج';
       final photo = profile?['photoUrl'];
       final visits = widget.visitCount;
       final counter = visits == null

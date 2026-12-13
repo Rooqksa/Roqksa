@@ -6,7 +6,7 @@ class CastleStorePack extends StatelessWidget {
   const CastleStorePack({super.key});
 
   static const _asset = 'assets/tribes/castle-store-pack.webp';
-  static const _title = 'باقة روقكسا';
+  static const _title = 'باقة همس الخليج';
   static const _price = 'شراء بـ 250 ريال';
 
   void _showDetails(BuildContext context) {

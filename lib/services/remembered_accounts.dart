@@ -20,7 +20,7 @@ class RememberedAccount {
   }) => RememberedAccount(
     uid: user.uid,
     email: user.email ?? '',
-    name: name ?? user.displayName ?? 'عضو روقكسا',
+    name: name ?? user.displayName ?? 'عضو همس الخليج',
     memberId: memberId,
     photoUrl: photoUrl ?? user.photoURL,
   );

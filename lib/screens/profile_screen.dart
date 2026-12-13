@@ -38,7 +38,7 @@ class ProfileScreen extends StatefulWidget {
 
 class _ProfileScreenState extends State<ProfileScreen> {
 
-  String displayName = 'عضو Roqksa';
+  String displayName = 'عضو همس الخليج';
   String bio = 'أهلاً بكم في عالمي الصوتي ❤️';
   String country = 'السعودية';
   int? age;
@@ -299,7 +299,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('تم نسخ رابط روقكسا لدعوة الأصدقاء.')),
+      const SnackBar(content: Text('تم نسخ رابط همس الخليج لدعوة الأصدقاء.')),
     );
   }
 

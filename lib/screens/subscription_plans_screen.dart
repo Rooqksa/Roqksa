@@ -47,7 +47,7 @@ class _SubscriptionPlansScreenState extends State<SubscriptionPlansScreen> {
           child: AlertDialog(
             title: Text('اشتراك ${tier.name}'),
             content: const Text(
-              'اطلب التفعيل من مالك روقكسا باستخدام معرّفك الرقمي. تبدأ مدة الباقة البالغة ٣٠ يومًا عند التفعيل.',
+              'اطلب التفعيل من مالك همس الخليج باستخدام معرّفك الرقمي. تبدأ مدة الباقة البالغة ٣٠ يومًا عند التفعيل.',
             ),
             actions: [
               TextButton(

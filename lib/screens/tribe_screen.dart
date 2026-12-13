@@ -271,7 +271,7 @@ class _TribeMemberState extends State<_TribeMember> {
               : null,
           child: const Icon(Icons.person_outline),
         ),
-        title: Text(name is String && name.isNotEmpty ? name : 'عضو روقكسا'),
+        title: Text(name is String && name.isNotEmpty ? name : 'عضو همس الخليج'),
         subtitle: widget.leader ? const Text('قائد القبيلة') : null,
         trailing: widget.trailing,
       );

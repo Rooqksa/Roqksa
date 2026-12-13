@@ -415,7 +415,7 @@ class _BadgeGrantFormState extends State<_BadgeGrantForm> {
             ] else
               ListTile(
                 leading: const Icon(Icons.person_outline),
-                title: Text(_recipientName ?? 'عضو روقكسا'),
+                title: Text(_recipientName ?? 'عضو همس الخليج'),
                 subtitle: const Text('مستلم الشارة'),
                 trailing: widget.recipientUid != null
                     ? null

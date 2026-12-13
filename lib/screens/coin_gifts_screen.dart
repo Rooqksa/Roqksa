@@ -128,7 +128,7 @@ class _CoinGiftsScreenState extends State<CoinGiftsScreen> {
     final memberId = all ? null : _memberId.text.trim();
     final profile = memberId == null ? null : await FriendsService().findByMemberId(memberId);
     if (!mounted) return;
-    final targetName = profile?['displayName'] as String? ?? 'عضو روقكسا';
+    final targetName = profile?['displayName'] as String? ?? 'عضو همس الخليج';
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
