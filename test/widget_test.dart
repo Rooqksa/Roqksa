@@ -277,13 +277,13 @@ void main() {
 
 
 
-  testWidgets('all six local game prototypes open their expected controls', (tester) async {
+  testWidgets('all six local games open their expected controls', (tester) async {
     const games = [
       ('كيرم', 0, 'اضرب القرص'),
       ('لودو', 1, 'ارمِ النرد'),
       ('جاكارو مجنونة', 2, 'ارمِ النرد'),
       ('جاكارو عادية', 3, 'ارمِ النرد'),
-      ('كاندي', 4, 'كاندي: اجمع الحلوى'),
+      ('كاندي', 4, 'تدريب ضد الكمبيوتر'),
       ('من سيربح المليون؟', 5, 'السؤال 1 من 5'),
     ];
 
@@ -293,8 +293,12 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
-      expect(find.text('نسخة تجريبية محلية'), findsOneWidget,
-          reason: 'The local-play notice should appear in ${game.$1}.');
+      if (game.$2 == 4) {
+        expect(find.byKey(const ValueKey('candy-grid')), findsOneWidget);
+      } else {
+        expect(find.text('نسخة تجريبية محلية'), findsOneWidget,
+            reason: 'The local-play notice should appear in ${game.$1}.');
+      }
       expect(find.text(game.$3), findsOneWidget,
           reason: 'The expected game control should appear in ${game.$1}.');
     }
