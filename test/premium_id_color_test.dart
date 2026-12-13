@@ -49,7 +49,7 @@ void main() {
   testWidgets('a premium ID replaces the regular ID until it is revoked', (
     tester,
   ) async {
-    final changes = StreamController<PremiumIdAlias?>();
+    final changes = StreamController<PremiumIdAlias?>(sync: true);
     addTearDown(changes.close);
     const numericId = 'ID 12345678';
     await tester.pumpWidget(
@@ -66,16 +66,16 @@ void main() {
     expect(find.text(numericId), findsNothing);
 
     changes.add(null);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text(numericId), findsOneWidget);
 
     changes.add((displayId: 'لقب', style: 'ember'));
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text('لقب'), findsOneWidget);
     expect(find.text(numericId), findsNothing);
 
     changes.add(null);
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(find.text(numericId), findsOneWidget);
     expect(find.text('لقب'), findsNothing);
   });
