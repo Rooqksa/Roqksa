@@ -2921,3 +2921,17 @@ test('only the app owner can gift, edit or revoke a named microphone wave', asyn
   await assertFails(deleteDoc(doc(recipient, path)));
   await assertSucceeds(deleteDoc(doc(owner, path)));
 });
+
+test('premium ID listings are readable after login and only written by the backend', async () => {
+  const path = 'premiumIdListings/hams';
+  const member = testEnv.authenticatedContext('premium-listing-member').firestore();
+  const owner = testEnv.authenticatedContext('premium-listing-owner', {roqksaOwner: true}).firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  await testEnv.withSecurityRulesDisabled(context =>
+    setDoc(doc(context.firestore(), path), {displayId: 'Hams', price: 80}));
+  assert.equal((await assertSucceeds(getDoc(doc(member, path)))).data().price, 80);
+  await assertFails(getDoc(doc(guest, path)));
+  await assertFails(updateDoc(doc(member, path), {price: 0}));
+  await assertFails(updateDoc(doc(owner, path), {price: 0}));
+  await assertFails(deleteDoc(doc(owner, path)));
+});

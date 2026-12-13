@@ -839,6 +839,11 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    match /premiumIdListings/{normalizedId} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
     // Public display alias is separate from the permanent account identity.
     match /memberAliases/{uid} {
       allow read: if signedIn();

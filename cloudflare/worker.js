@@ -6,6 +6,8 @@ import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
 import { handleCoinGift } from './coin-gifts.js';
 import { activateProfilePhotoSubscription } from './profile-photo-subscription.js';
 import { handleVoiceWave } from './voice-wave-store.js';
+import { handlePremiumIdStore, normalizePremiumId } from './premium-id-store.js';
+export { normalizePremiumId } from './premium-id-store.js';
 import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
 import { handleFarmWheel } from './farm-wheel.js';
@@ -117,17 +119,6 @@ export async function authorizeRoom(channel, uid, idToken, fetchImpl = fetch, ro
 
   if (micMode === "open" || hostId === uid) return true;
   throw httpError("إعدادات الغرفة لا تسمح بالصعود إلى المايك.", 403);
-}
-// Canonical premium aliases share one namespace across Arabic and Latin IDs.
-export function normalizePremiumId(value) {
-  if (typeof value !== "string") throw httpError("الأيدي غير صالح.", 400);
-  const alias = value.normalize("NFKC").trim()
-    .replace(/[\u0660-\u0669]/g, c => String(c.charCodeAt(0)-0x660))
-    .replace(/[\u06f0-\u06f9]/g, c => String(c.charCodeAt(0)-0x6f0));
-  if (!/^[A-Za-z0-9\u0621-\u063a\u0641-\u064a]{1,24}$/u.test(alias) ||
-      /^[1-9][0-9]{7}$/.test(alias))
-    throw httpError("الأيدي غير صالح أو محجوز للأيديات الأساسية.", 400);
-  return { display: alias, key: alias.toLowerCase() };
 }
 // Prepare a grant for a trusted transactional persistence layer.
 export function preparePremiumGrant(actor, targetUid, value) {
@@ -270,6 +261,11 @@ async function grantPremiumId(actor, body, env) {
   const profile = await fetch(root+"/users/"+encodeURIComponent(body.targetUid),{headers});
   if (profile.status === 404) throw httpError("العضو غير موجود.",404);
   if (!profile.ok) throw httpError("تعذر التحقق من العضو.",503);
+  const alias = normalizePremiumId(body.premiumId);
+  writes.push({
+    verify: `projects/${PROJECT_ID}/databases/(default)/documents/premiumIdListings/${alias.key}`,
+    currentDocument: { exists: false },
+  });
   const result = await fetch(root+":commit",{method:"POST",headers,body:JSON.stringify({writes})});
   if (!result.ok) {
     const failure = await result.json().catch(()=>({}));
@@ -570,7 +566,7 @@ async function tribeStore(env, transactional = false) {
     async freeCoinCredits(uid) {
       const response = await fetch(root + ':runQuery', {
         method: 'POST', headers,
-        body: JSON.stringify({ structuredQuery: {
+        body: JSON.stringify({ transaction, structuredQuery: {
           from: [{ collectionId: 'coinTopUpOrders' }],
           select: { fields: ['coins', 'status', 'purchaseMode', 'priceHalalas']
             .map(fieldPath => ({ fieldPath })) },
@@ -678,6 +674,19 @@ export default {
     if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
     const body=await request.json();
     const path = new URL(request.url).pathname;
+    if (path.startsWith('/premium-ids/')) {
+      const action = path.slice('/premium-ids/'.length);
+      const isOwner = user.roqksaOwner === true &&
+        Boolean(env.ROQKSA_OWNER_UID) && user.sub === env.ROQKSA_OWNER_UID;
+      if (action !== 'purchase' && !isOwner)
+        throw httpError('هذه الصلاحية للمالك فقط.', 403);
+      const store = await tribeStore(env, true);
+      try {
+        return reply(await handlePremiumIdStore(action, user.sub, body, store, isOwner), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
+    }
     if (path.startsWith('/voice-waves/')) {
       const store = await tribeStore(env, true);
       try {
