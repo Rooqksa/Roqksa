@@ -307,6 +307,18 @@ service cloud.firestore {
         && (isAppOwner() || staffMayManageAccount(uid, 'revokeBadge'));
     }
 
+    match /giftedMicWaves/{uid} {
+      allow get: if signedIn();
+      allow create, update: if isAppOwner()
+        && exists(/databases/$(database)/documents/publicProfiles/$(uid))
+        && request.resource.data.keys().hasOnly(['text', 'updatedAt'])
+        && request.resource.data.text is string
+        && request.resource.data.text.matches('^.{1,24}$')
+        && request.resource.data.text.matches('.*[^\\s].*')
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isAppOwner();
+    }
+
     match /vipColors/{level} {
       function validLevel() {
         return level.matches('^([1-9]|1[0-7])$');

@@ -2896,3 +2896,28 @@ test('castle ranks unlock exactly one independently upgradeable second city', as
   assert.deepEqual((await getDoc(doc(member, marker))).data(),
     {name: 'قبيلة الاختبار', castle: 1, hallLevel: 35, secondHallLevel: 2});
 });
+
+test('only the app owner can gift, edit or revoke a named microphone wave', async () => {
+  const uid = 'wave-recipient';
+  const path = 'giftedMicWaves/' + uid;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'publicProfiles/' + uid), {displayName: 'Wave'});
+  });
+  const owner = testEnv.authenticatedContext('wave-owner', {roqksaOwner: true}).firestore();
+  const recipient = testEnv.authenticatedContext(uid).firestore();
+  const listener = testEnv.authenticatedContext('wave-listener').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const gift = (text) => ({text, updatedAt: serverTimestamp()});
+  await assertFails(setDoc(doc(recipient, path), gift('توهج')));
+  await assertFails(setDoc(doc(owner, 'giftedMicWaves/missing-member'), gift('توهج')));
+  await assertFails(setDoc(doc(owner, path), gift('سطر\nآخر')));
+  await assertFails(setDoc(doc(owner, path), gift('   ')));
+  await assertFails(setDoc(doc(owner, path), gift('أ'.repeat(25))));
+  await assertSucceeds(setDoc(doc(owner, path), gift('همس الخليج')));
+  assert.equal((await assertSucceeds(getDoc(doc(listener, path)))).data().text, 'همس الخليج');
+  await assertFails(getDoc(doc(guest, path)));
+  await assertFails(updateDoc(doc(listener, path), gift('موجة')));
+  await assertSucceeds(updateDoc(doc(owner, path), gift('موجة')));
+  await assertFails(deleteDoc(doc(recipient, path)));
+  await assertSucceeds(deleteDoc(doc(owner, path)));
+});
