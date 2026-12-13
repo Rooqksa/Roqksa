@@ -21,7 +21,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
   static const turquoise = Color(0xFF27D7D0);
 
   final posts = <Map<String, dynamic>>[
-    {'name': 'صديق 3ynksa', 'vip': 8, 'text': 'مساء الخير يا أجمل مجتمع ❤️', 'likes': 12},
+    {'name': 'صديق همس الخليج', 'vip': 8, 'text': 'مساء الخير يا أجمل مجتمع ❤️', 'likes': 12},
     {'name': 'عضو مميز', 'vip': 4, 'text': 'نلتقي الليلة في الغرف الصوتية 🌙', 'likes': 7},
   ];
 
@@ -135,7 +135,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
                   color: Colors.transparent,
                   child: ListTile(
                     leading: const Icon(Icons.auto_awesome_rounded, color: gold),
-                    title: const Text('عجلة روقكسا'),
+                    title: const Text('عجلة همس الخليج'),
                     subtitle: const Text('ملاهي الفضاء'),
                     trailing: const Icon(Icons.chevron_left),
                     onTap: () => Navigator.of(context).push<void>(
@@ -155,7 +155,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                heading('جميع خدمات Roqksa', Icons.apps_rounded),
+                heading('جميع خدمات همس الخليج', Icons.apps_rounded),
                 const SizedBox(height: 6),
                 const Text('هذه خارطة الوظائف المعتمدة؛ تظهر هنا للتوضيح، وتُفعّل الخدمات تدريجياً بعد ربط الخوادم وقواعد البيانات.', style: TextStyle(color: Colors.white60, fontSize: 12)),
                 const SizedBox(height: 10),
@@ -209,7 +209,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
                   )),
                 )),
                 const SizedBox(height: 12),
-                heading('متجر Roqksa', Icons.shopping_bag),
+                heading('متجر همس الخليج', Icons.shopping_bag),
                 const SizedBox(height: 10),
                 GridView.builder(
                   shrinkWrap: true,

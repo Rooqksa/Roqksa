@@ -105,7 +105,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
             final name =
                 data?['displayName'] as String? ??
                 widget.fallbackName ??
-                'عضو روقكسا';
+                'عضو همس الخليج';
             final photo = data?['photoUrl'] as String? ?? widget.fallbackPhoto;
             final id = data?['memberId'] as String?;
             final bio = (data?['bio'] as String?)?.trim() ?? '';

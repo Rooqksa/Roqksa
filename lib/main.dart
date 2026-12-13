@@ -68,7 +68,7 @@ class _RoqksaAppState extends State<RoqksaApp> {
     );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: '3ynksa',
+      title: 'همس الخليج',
       theme: ThemeData(
         brightness: Brightness.dark,
         scaffoldBackgroundColor: background,

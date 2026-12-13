@@ -152,7 +152,7 @@ class _RoomGiftRankingState extends State<RoomGiftRanking>
         ),
         builder: (context, snapshot) {
           final profile = snapshot.data;
-          final name = profile?['displayName'] as String? ?? 'عضو روقكسا';
+          final name = profile?['displayName'] as String? ?? 'عضو همس الخليج';
           final photo = profile?['photoUrl'] as String?;
           final vip = profile?['vipLevel'];
           return ListTile(

@@ -75,7 +75,7 @@ class _RoomObservationScreenState extends State<RoomObservationScreen> {
               ),
               for (final room in rooms)
                 ListTile(
-                  title: Text(room.data()['title'] as String? ?? 'روم روقكسا'),
+                  title: Text(room.data()['title'] as String? ?? 'روم همس الخليج'),
                   trailing: const Icon(Icons.visibility_outlined),
                   onTap: _opening ? null : () => _open(room),
                 ),

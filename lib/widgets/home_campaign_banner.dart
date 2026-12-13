@@ -33,7 +33,7 @@ class _HomeCampaignBannerState extends State<HomeCampaignBanner> {
             child: Image.network(
               url,
               fit: BoxFit.cover,
-              semanticLabel: 'إعلان روقكسا',
+              semanticLabel: 'إعلان همس الخليج',
               errorBuilder: (context, error, stackTrace) => const SizedBox.shrink(),
             ),
           ),

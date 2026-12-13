@@ -57,7 +57,7 @@ jobs:
               shutil.rmtree(old)
           manifest = Path("android/app/src/main/AndroidManifest.xml")
           if manifest.exists():
-              manifest.write_text(manifest.read_text().replace('android:label="roqksa"', 'android:label="Roqksa"'))
+              manifest.write_text(manifest.read_text().replace('android:label="roqksa"', 'android:label="همس الخليج"'))
           PY
 
       - name: Generate Android launcher icons from Roqksa star-eye artwork

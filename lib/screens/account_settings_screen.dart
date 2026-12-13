@@ -101,11 +101,11 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
           onTap: _clearImageCache,
         ),
         _entry(
-          'حول روقكسا',
+          'حول همس الخليج',
           Icons.info_outline,
           onTap: () => _show(
-            'حول روقكسا',
-            'روقكسا تطبيق للغرف الصوتية والدردشة والألعاب.',
+            'حول همس الخليج',
+            'همس الخليج تطبيق للغرف الصوتية والدردشة والألعاب.',
           ),
         ),
         _entry(

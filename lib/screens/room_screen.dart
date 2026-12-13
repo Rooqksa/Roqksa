@@ -1986,7 +1986,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         () => FriendsService().loadPublicProfile(uid).catchError((Object _) => null)) : null,
       builder: (context, snapshot) {
         final member = presence ?? snapshot.data;
-        final name = member?['displayName'] as String? ?? 'عضو روقكسا';
+        final name = member?['displayName'] as String? ?? 'عضو همس الخليج';
         final photo = member?['photoUrl'] as String?;
         final control = controls[uid];
         final role = _moderation.roleFor(uid, _roomData, control);
@@ -3135,7 +3135,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   if (uid != _currentUser?.uid)
                     (
                       uid: uid,
-                      name: member['displayName'] as String? ?? 'عضو روكسا',
+                      name: member['displayName'] as String? ?? 'عضو همس الخليج',
                       photoUrl: member['photoUrl'] as String?,
                     ),
             ],
@@ -3425,7 +3425,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               for (final member in seated)
                 ListTile(
                   leading: RoomMemberAvatar(url: member['photoUrl'] as String?),
-                  title: Text(member['displayName'] as String? ?? 'عضو روقكسا'),
+                  title: Text(member['displayName'] as String? ?? 'عضو همس الخليج'),
                   onTap: () => Navigator.pop(sheet, member['uid'] as String),
                 ),
             ],

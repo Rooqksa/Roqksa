@@ -34,7 +34,7 @@ class SignInChoices extends StatelessWidget {
             'assets/profile/roqksa-account-mark.webp',
             height: 206,
             fit: BoxFit.contain,
-            semanticLabel: 'روقكسا',
+            semanticLabel: 'همس الخليج',
           ),
         ),
         const SizedBox(height: 30),
@@ -46,7 +46,7 @@ class SignInChoices extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         const AccountAction(
-          label: 'تسجيل الدخول بواسطة معرّف روقكسا',
+          label: 'تسجيل الدخول بواسطة معرّف همس الخليج',
           icon: Icons.person_outline,
           onPressed: null,
         ),

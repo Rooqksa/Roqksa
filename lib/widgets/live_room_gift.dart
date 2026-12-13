@@ -71,8 +71,8 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
         _design = design;
         _eventId = event.id;
         _videoStart = age.isNegative ? Duration.zero : age;
-        _sender = data['senderName'] as String? ?? 'عضو روكسا';
-        _recipient = data['recipientName'] as String? ?? 'عضو روكسا';
+        _sender = data['senderName'] as String? ?? 'عضو همس الخليج';
+        _recipient = data['recipientName'] as String? ?? 'عضو همس الخليج';
       });
       _motion.duration = design.duration;
       _motion.forward(

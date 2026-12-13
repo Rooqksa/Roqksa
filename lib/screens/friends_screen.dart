@@ -196,7 +196,7 @@ class _FriendsScreenState extends State<FriendsScreen>
       return Card(child: ListTile(
         onTap: uid == null ? null : () => _openProfile(uid),
         leading: CircleAvatar(backgroundImage: photo != null && photo.isNotEmpty ? NetworkImage(photo) : null, child: photo == null || photo.isEmpty ? const Icon(Icons.person) : null),
-        title: Text(data['displayName'] as String? ?? 'عضو Roqksa'),
+        title: Text(data['displayName'] as String? ?? 'عضو همس الخليج'),
         subtitle: Text('ID: $memberId'),
         trailing: FilledButton(onPressed: _working || memberId.isEmpty ? null : () => _send(memberId), child: const Text('إضافة')),
       ));
