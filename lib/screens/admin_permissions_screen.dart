@@ -11,6 +11,7 @@ import '../services/vip_service.dart';
 import '../widgets/profile_badges.dart';
 import '../widgets/owner_mic_wave_control.dart';
 import '../widgets/premium_id_catalog.dart';
+import '../widgets/premium_id_color.dart';
 import 'coin_top_up_screen.dart';
 import 'room_observation_screen.dart';
 import 'safety_reports_screen.dart';
@@ -34,6 +35,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
   final _title = TextEditingController();
   final _scopeId = TextEditingController();
   final _premiumId = TextEditingController();
+  String _premiumIdStyle = 'ember';
   late final _actor = FirebaseAuth.instance.currentUser;
   late final _token = _actor?.getIdTokenResult();
   late final _myRole = _service.watchRole(_actor!.uid);
@@ -83,6 +85,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
     _title.clear();
     _scopeId.clear();
     _premiumId.clear();
+    _premiumIdStyle = 'ember';
     _limit = 0;
     _restricted = false;
     _vipEnabled = false;
@@ -148,7 +151,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
     }
     final alias = _premiumId.text.trim();
     if (alias.isEmpty) throw StateError('اكتب الآيدي المميز أولًا.');
-    final saved = await FriendsService().grantPremiumId(uid, alias);
+    final saved = await FriendsService().grantPremiumId(uid, alias, style: _premiumIdStyle);
     if (mounted) _feedback = 'تم منح الآيدي $saved.';
   });
 
@@ -297,10 +300,27 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
         ExpansionTile(
           title: const Text('الآيدي المميز للعضو'),
           children: [
+            OwnerPremiumIdColor(
+              key: ValueKey(member['uid']),
+              uid: member['uid'] as String,
+            ),
             TextField(
               controller: _premiumId,
               maxLength: 24,
               decoration: const InputDecoration(labelText: 'الآيدي المميز'),
+            ),
+            OutlinedButton.icon(
+              icon: const Icon(Icons.palette_outlined),
+              label: Text(premiumIdColorName(_premiumIdStyle)),
+              onPressed: _busy ? null : () async {
+                final id = _premiumId.text.trim();
+                final style = await choosePremiumIdColor(
+                  context, id: id.isEmpty ? '2222282' : id, current: _premiumIdStyle,
+                );
+                if (mounted && style != null) {
+                  setState(() => _premiumIdStyle = style);
+                }
+              },
             ),
             Wrap(
               spacing: 8,

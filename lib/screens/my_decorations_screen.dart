@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/voice_wave_catalog.dart';
 import '../services/premium_id_store.dart';
 import '../widgets/voice_wave_art.dart';
+import '../widgets/premium_id_catalog.dart';
 import 'mall_screen.dart';
 import 'vip_screen.dart';
 
@@ -221,7 +222,7 @@ class _MyDecorationsScreenState extends State<MyDecorationsScreen> {
                 children: [
                   _ownedWaves(),
                   _message('ما عندك خلفيات مشتراة.'),
-                  StreamBuilder<String?>(
+                  StreamBuilder<PremiumIdAlias?>(
                     stream: _alias,
                     builder: (context, snapshot) {
                       if (snapshot.hasError) return _message('تعذّر تحميل الآيدي المميز.');
@@ -229,9 +230,9 @@ class _MyDecorationsScreenState extends State<MyDecorationsScreen> {
                         return const Center(child: CircularProgressIndicator());
                       }
                       final alias = snapshot.data;
-                      return _message(alias == null || alias.isEmpty
-                          ? 'ما عندك آيدي مميز حاليًا.'
-                          : 'الآيدي المميز المفعّل · $alias');
+                      return alias == null
+                          ? _message('ما عندك آيدي مميز حاليًا.')
+                          : Center(child: PremiumIdBadge(alias: alias));
                     },
                   ),
                 ],

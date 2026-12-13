@@ -1,9 +1,9 @@
 // ignore_for_file: deprecated_member_use
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/premium_id_store.dart';
 import '../services/vip_avatar_frames_service.dart';
 import '../services/vip_service.dart';
 import '../services/voice_wave_catalog.dart';
@@ -56,10 +56,7 @@ class _MallScreenState extends State<MallScreen> {
   late final _frames = const VipAvatarFramesService().watch();
   late final _colors = const VipService().watchColors();
   late final _waveListings = const VoiceWaveCatalog().watch();
-  late final _alias = FirebaseFirestore.instance
-      .collection('memberAliases')
-      .doc(widget.uid)
-      .snapshots();
+  late final _alias = const PremiumIdStore().watchAlias(widget.uid);
 
   Future<void> _copyId(String value) async {
     await Clipboard.setData(ClipboardData(text: value));
@@ -390,7 +387,7 @@ class _MallScreenState extends State<MallScreen> {
       final memberId = currentId is String && currentId.isNotEmpty
           ? currentId
           : widget.memberId;
-      final alias = snapshot.data?.data()?['displayId'];
+      final alias = snapshot.data;
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -400,16 +397,17 @@ class _MallScreenState extends State<MallScreen> {
             const ListTile(title: Text('تعذّر تحميل الآيدي المميز.'))
           else if (snapshot.connectionState == ConnectionState.waiting)
             const LinearProgressIndicator()
+          else if (alias == null)
+            _idCard('الآيدي المميز', '', empty: 'ما عندك آيدي مميز حاليًا.')
           else
-            _idCard(
-              'الآيدي المميز',
-              alias is String ? alias : '',
-              empty: 'ما عندك آيدي مميز حاليًا.',
+            Card(
+              child: ListTile(
+                title: const Text('الآيدي المميز'),
+                subtitle: PremiumIdBadge(alias: alias),
+              ),
             ),
           const SizedBox(height: 12),
-          PremiumIdCatalog(
-            hasAlias: alias is String && alias.isNotEmpty,
-          ),
+          PremiumIdCatalog(hasAlias: alias != null),
         ],
       );
     },

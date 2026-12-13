@@ -564,6 +564,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
               height: 1.18),
         ),
         const SizedBox(height: 4),
+        if (user != null)
+          PremiumIdLabel(key: ValueKey(user.uid), uid: user.uid),
         if (memberId.isNotEmpty)
           Semantics(
             button: true,
@@ -588,12 +590,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: () => _ensureMemberId(user),
             child: Text('إعادة تحميل المعرّف',
                 style: TextStyle(color: palette.accent)),
-          ),
-        if (user != null)
-          PremiumIdLabel(
-            key: ValueKey(user.uid),
-            uid: user.uid,
-            color: palette.accent,
           ),
         const SizedBox(height: 8),
         if (vipBadgeColor != null)

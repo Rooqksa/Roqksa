@@ -6,7 +6,7 @@ import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
 import { handleCoinGift } from './coin-gifts.js';
 import { activateProfilePhotoSubscription } from './profile-photo-subscription.js';
 import { handleVoiceWave } from './voice-wave-store.js';
-import { handlePremiumIdStore, normalizePremiumId } from './premium-id-store.js';
+import { handlePremiumIdStore, normalizePremiumId, normalizePremiumStyle } from './premium-id-store.js';
 export { normalizePremiumId } from './premium-id-store.js';
 import { handleFarmRounds } from './farm-rounds.js';
 import agoraToken from "agora-token";
@@ -135,7 +135,7 @@ export function preparePremiumGrant(actor, targetUid, value) {
   };
 }
 // Firestore atomic commit: all documents are created together or none are.
-export function premiumGrantWrites(actor, targetUid, value, auditId) {
+export function premiumGrantWrites(actor, targetUid, value, auditId, style) {
   const grant = preparePremiumGrant(actor, targetUid, value);
   if (typeof auditId !== "string" || !/^[a-zA-Z0-9-]{1,128}$/.test(auditId))
     throw httpError("معرف العملية غير صالح.", 400);
@@ -148,7 +148,11 @@ export function premiumGrantWrites(actor, targetUid, value, auditId) {
   return [
     create("premiumMemberIds/" + grant.registryKey, grant.asset),
     create("premiumAssets/" + grant.registryKey, grant.asset),
-    create("memberAliases/" + targetUid, {displayId:grant.asset.displayId, normalizedId:grant.registryKey}),
+    create("memberAliases/" + targetUid, {
+      displayId: grant.asset.displayId,
+      normalizedId: grant.registryKey,
+      style: normalizePremiumStyle(style),
+    }),
     {...create("ownerAudit/" + auditId, grant.audit),
       updateTransforms:[{fieldPath:"createdAt",setToServerValue:"REQUEST_TIME"}]}
   ];
@@ -254,7 +258,7 @@ async function farmWheelStore(env) {
 }
 
 async function grantPremiumId(actor, body, env) {
-  const writes = premiumGrantWrites(actor, body?.targetUid, body?.premiumId, crypto.randomUUID());
+  const writes = premiumGrantWrites(actor, body?.targetUid, body?.premiumId, crypto.randomUUID(), body?.style);
   const token = await firestoreAccessToken(env);
   const root = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents`;
   const headers = {authorization:"Bearer "+token,"content-type":"application/json"};

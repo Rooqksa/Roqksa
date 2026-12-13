@@ -126,6 +126,8 @@ class ProfileIdentity extends StatelessWidget {
             fontWeight: FontWeight.w800,
           ),
         ),
+        if (photoUid case final uid?)
+          PremiumIdLabel(key: ValueKey(uid), uid: uid),
         if (id case final String publicId)
           Semantics(
             button: true,
@@ -142,8 +144,6 @@ class ProfileIdentity extends StatelessWidget {
               ),
             ),
           ),
-        if (photoUid case final uid?)
-          PremiumIdLabel(key: ValueKey(uid), uid: uid, color: accent),
         if (role != null)
           Text(role!, style: TextStyle(color: accent, fontSize: 12)),
         if (official && vipBadge != null) ...[

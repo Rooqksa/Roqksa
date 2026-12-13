@@ -98,3 +98,32 @@ test('Arabic IDs use the same document key when listed and claimed', async () =>
   assert.equal(db.docs.has('premiumMemberIds/همس7'), true);
   assert.equal(db.docs.get('memberAliases/buyer').fields.displayId.stringValue, 'همس7');
 });
+
+test('the listing color is controlled by the owner and follows the ID at purchase', async () => {
+  const db = store();
+  const item = {premiumId: 'Tone', price: 5};
+  await assert.rejects(
+    handlePremiumIdStore('list', 'owner', {...item, style: 'transparent'}, db, true),
+    {status: 400},
+  );
+  await handlePremiumIdStore('list', 'owner', {...item, style: 'gold'}, db, true);
+  await handlePremiumIdStore('list', 'owner', {...item, price: 7}, db, true);
+  assert.equal(db.docs.get('premiumIdListings/tone').fields.style.stringValue, 'gold');
+  await handlePremiumIdStore('purchase', 'buyer', {...item, price: 7, style: 'ruby'}, db, false);
+  assert.equal(db.docs.get('memberAliases/buyer').fields.style.stringValue, 'gold');
+});
+
+test('only the owner recolors the expected active alias without changing the ID', async () => {
+  const db = store();
+  const path = 'memberAliases/buyer';
+  db.docs.set(path, {name: path, fields: {displayId: string('Hams'), normalizedId: string('hams')}});
+  const fields = {targetUid: 'buyer', premiumId: 'Hams', style: '#caff06'};
+  await assert.rejects(handlePremiumIdStore('set-style', 'buyer', fields, db, false), {status: 403});
+  await assert.rejects(handlePremiumIdStore('set-style', 'owner', {...fields, style: '#BAD'}, db, true), {status: 400});
+  await assert.rejects(handlePremiumIdStore('set-style', 'owner', {...fields, premiumId: 'Old'}, db, true), {status: 409});
+  await handlePremiumIdStore('set-style', 'owner', fields, db, true);
+  assert.equal(db.docs.get(path).fields.style.stringValue, '#CAFF06');
+  assert.equal(db.docs.get(path).fields.displayId.stringValue, 'Hams');
+  assert.equal(db.docs.get(path).fields.normalizedId.stringValue, 'hams');
+  assert.equal(db.commits, 1);
+});
