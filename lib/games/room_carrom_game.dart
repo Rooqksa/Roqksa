@@ -38,7 +38,8 @@ class CarromPiece {
 }
 
 class RoomCarromGame {
-  RoomCarromGame(int players) : scores = List.filled(players, 0) {
+  RoomCarromGame(int players, {this.seatSides = false})
+    : scores = List.filled(players, 0) {
     // A hexagonal rack centred on the queen.
     var index = 0;
     for (var row = -2; row <= 2; row++) {
@@ -65,6 +66,7 @@ class RoomCarromGame {
     );
   }
 
+  static const seatSidesVersion = 2;
   static const size = 320.0;
   static const baseline = 271.0;
   static const turnSeconds = 30;
@@ -80,6 +82,7 @@ class RoomCarromGame {
     math.Point(301.0, 301.0),
   ];
 
+  final bool seatSides;
   final List<int> scores;
   final pieces = <CarromPiece>[];
   int nextShot = 0;
@@ -94,14 +97,56 @@ class RoomCarromGame {
           pieces.every((p) => p.kind == CarromPieceKind.striker || p.pocketed));
   CarromPiece get striker => pieces.last;
 
+  bool get hasTeams => seatSides && scores.length == 4;
+
+  int teamScore(int seat) =>
+      hasTeams ? scores[seat] + scores[(seat + 2) % 4] : scores[seat];
+
+  int _side(int seat) => !seatSides
+      ? 0
+      : scores.length == 2
+      ? seat * 2
+      : seat;
+
+  static CarromPoint _rotate(CarromPoint vector, int quarters) =>
+      switch (quarters % 4) {
+        1 => math.Point(vector.y, -vector.x),
+        2 => math.Point(-vector.x, -vector.y),
+        3 => math.Point(-vector.y, vector.x),
+        _ => vector,
+      };
+
+  static const _center = math.Point(size / 2, size / 2);
+
+  CarromPoint _aroundCenter(CarromPoint position, int quarters) =>
+      _center + _rotate(position - _center, quarters);
+
+  CarromPoint viewPoint(CarromPoint position, {required int viewerSeat}) =>
+      _aroundCenter(position, viewerSeat < 0 ? 0 : -_side(viewerSeat));
+
+  CarromPoint viewStriker(double x, {required int viewerSeat}) => viewPoint(
+    _aroundCenter(math.Point(x, baseline), _side(turn)),
+    viewerSeat: viewerSeat,
+  );
+
+  void _advanceTurn() {
+    nextShot++;
+    striker.position = viewStriker(size / 2, viewerSeat: -1);
+    striker.pocketed = false;
+  }
+
   void start(CarromShot shot) {
     if (finished || moving) return;
     if (shot.skipped) {
-      nextShot++;
+      _advanceTurn();
       return;
     }
-    striker.position = math.Point(shot.x.toDouble(), baseline);
-    striker.velocity = math.Point(shot.dx * 11.0, shot.dy * 11.0);
+    striker.position = viewStriker(shot.x.toDouble(), viewerSeat: -1);
+    var aim = math.Point(shot.dx.toDouble(), shot.dy.toDouble());
+    if (seatSides && aim.magnitude > maxPull) {
+      aim *= maxPull / aim.magnitude;
+    }
+    striker.velocity = _rotate(aim, _side(turn)) * 11.0;
     striker.pocketed = false;
     moving = true;
     _scratched = false;
@@ -145,10 +190,8 @@ class RoomCarromGame {
     for (final piece in pieces) {
       piece.velocity = const math.Point(0.0, 0.0);
     }
-    striker.position = const math.Point(160.0, baseline);
-    striker.pocketed = false;
     moving = false;
-    nextShot++;
+    _advanceTurn();
   }
 
   void _bounce(CarromPiece piece) {

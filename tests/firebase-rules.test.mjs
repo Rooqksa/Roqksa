@@ -1993,7 +1993,9 @@ test('room games allow spectators and automatically start at the selected player
   await assertFails(sit(chris, 's0', ''));
 
   await assertSucceeds(update(alice, {phase: 'closed'}));
-  await assertSucceeds(setDoc(table(alice), {...lobby, id: 'O'.repeat(20)}));
+  await assertFails(setDoc(table(alice), {...lobby, id: 'O'.repeat(20), physics: 99}));
+  await assertSucceeds(setDoc(table(alice), {...lobby, id: 'O'.repeat(20), physics: 2}));
+  await assertFails(update(alice, {physics: 1}));
   await assertSucceeds(sit(alice, 's1', 'carromA'));
   await assertFails(sit(bob, 's3', 'carromB'));
   await assertSucceeds(sit(bob, 's3', 'carromB', 'playing'));

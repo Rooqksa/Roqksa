@@ -1747,7 +1747,8 @@ service cloud.firestore {
         }
 
         function initialLobby(next) {
-          return next.keys().hasOnly(['id', 'owner', 'phase', 'target', 'seats', 'shots', 'updatedAt'])
+          return next.keys().hasOnly(['id', 'owner', 'phase', 'target', 'seats', 'shots', 'updatedAt', 'physics'])
+            && (!('physics' in next) || (gameCollection == 'carrom' && next.physics is int && next.physics == 2))
             && next.id is string && next.id.matches('^[A-Za-z0-9]{20}$')
             && next.owner == request.auth.uid && next.phase == 'lobby'
             && chosenTarget(next) == 2

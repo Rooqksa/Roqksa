@@ -138,7 +138,10 @@ class _RoomGameScreenState extends State<RoomGameScreen>
             .toList(growable: false);
         if (_game == null || _data?['id'] != data['id']) {
           _stopAnimation();
-          _game = RoomCarromGame(RoomGameService.players(data).length);
+          _game = RoomCarromGame(
+            RoomGameService.players(data).length,
+            seatSides: data['physics'] == RoomCarromGame.seatSidesVersion,
+          );
           if (_shots.isNotEmpty) {
             _replayingCarrom = true;
             boardToRestore = _game;
@@ -159,7 +162,10 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     _registerView();
   }
 
-  Future<void> _restoreBoard(RoomCarromGame game, List<CarromShot> history) async {
+  Future<void> _restoreBoard(
+    RoomCarromGame game,
+    List<CarromShot> history,
+  ) async {
     for (var index = 0; index < history.length && !game.finished; index++) {
       if (index.isEven) {
         await Future<void>.delayed(const Duration(milliseconds: 1));
@@ -685,6 +691,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   List<Widget> _match(RoomGameData data, RoomCarromGame game) {
     final players = RoomGameService.players(data);
     final uid = widget.service.uid;
+    final viewerSeat = uid == null ? -1 : players.indexOf(uid);
     final remaining = _remaining;
     final finished = game.finished;
     final current = players[game.turn];
@@ -710,8 +717,23 @@ class _RoomGameScreenState extends State<RoomGameScreen>
       );
     }
 
-    final best = game.scores.reduce(math.max);
+    final results = [
+      for (var seat = 0; seat < players.length; seat++) game.teamScore(seat),
+    ];
+    final best = results.reduce(math.max);
+    final tied = game.hasTeams
+        ? results[0] == results[1]
+        : results.where((score) => score == best).length > 1;
     return [
+      if (game.hasTeams)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            'الفريق الأول ${results[0]}  ·  الفريق الثاني ${results[1]}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: _gold, fontWeight: FontWeight.w800),
+          ),
+        ),
       for (var index = 0; index < players.length; index += 2)
         Padding(
           padding: const EdgeInsets.only(bottom: 7),
@@ -722,7 +744,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
                   players[index],
                   score: game.scores[index],
                   active: !finished && index == game.turn,
-                  winner: finished && game.scores[index] == best,
+                  winner: finished && results[index] == best,
                 ),
               ),
               if (index + 1 < players.length) ...[
@@ -732,7 +754,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
                     players[index + 1],
                     score: game.scores[index + 1],
                     active: !finished && index + 1 == game.turn,
-                    winner: finished && game.scores[index + 1] == best,
+                    winner: finished && results[index + 1] == best,
                   ),
                 ),
               ],
@@ -753,9 +775,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
             _replayingCarrom
                 ? 'جارٍ تحديث لوحة الكيرم'
                 : finished
-                ? (game.scores.where((score) => score == best).length > 1
-                      ? 'انتهت بالتعادل'
-                      : 'انتهت المباراة')
+                ? (tied ? 'انتهت بالتعادل' : 'انتهت المباراة')
                 : game.moving
                 ? 'الضربة جارية'
                 : current == uid
@@ -771,10 +791,11 @@ class _RoomGameScreenState extends State<RoomGameScreen>
         child: LayoutBuilder(
           builder: (context, bounds) {
             final scale = bounds.maxWidth / RoomCarromGame.size;
-            final striker = Offset(
+            final strikerPoint = game.viewStriker(
               _strikerX.toDouble(),
-              RoomCarromGame.baseline,
-            ) * scale;
+              viewerSeat: viewerSeat,
+            );
+            final striker = Offset(strikerPoint.x, strikerPoint.y) * scale;
             final touchSize = math.max(48.0, 64 * scale);
             return Stack(
               fit: StackFit.expand,
@@ -784,6 +805,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
                     painter: _CarromBoard(
                       game: game,
                       strikerX: _strikerX,
+                      viewerSeat: viewerSeat,
                       aim: enabled ? _pull : null,
                       repaint: _boardRepaint,
                     ),
@@ -830,7 +852,10 @@ class _RoomGameScreenState extends State<RoomGameScreen>
               ? null
               : () {
                   const center = RoomCarromGame.size / 2;
-                  final aim = Offset(center - _strikerX, center - RoomCarromGame.baseline);
+                  final aim = Offset(
+                    center - _strikerX,
+                    center - RoomCarromGame.baseline,
+                  );
                   shoot(aim / aim.distance * 72);
                 },
           icon: const Icon(Icons.sports_esports_outlined),
@@ -872,12 +897,14 @@ class _CarromBoard extends CustomPainter {
   const _CarromBoard({
     required this.game,
     this.strikerX = 160,
+    this.viewerSeat = -1,
     this.aim,
     super.repaint,
   });
 
   final RoomCarromGame game;
   final int strikerX;
+  final int viewerSeat;
   final Offset? aim;
 
   @override
@@ -917,9 +944,10 @@ class _CarromBoard extends CustomPainter {
       );
     }
     for (final piece in game.pieces.where((piece) => !piece.pocketed)) {
-      final point = piece.kind == CarromPieceKind.striker && !game.moving
-          ? Offset(strikerX.toDouble(), RoomCarromGame.baseline)
-          : Offset(piece.position.x, piece.position.y);
+      final pointOnBoard = piece.kind == CarromPieceKind.striker && !game.moving
+          ? game.viewStriker(strikerX.toDouble(), viewerSeat: viewerSeat)
+          : game.viewPoint(piece.position, viewerSeat: viewerSeat);
+      final point = Offset(pointOnBoard.x, pointOnBoard.y);
       final color = switch (piece.kind) {
         CarromPieceKind.ivory => const Color(0xFFFFE5AC),
         CarromPieceKind.charcoal => const Color(0xFF392829),
