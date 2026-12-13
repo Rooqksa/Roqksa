@@ -10,6 +10,7 @@ import '../games/room_carrom_game.dart';
 import '../games/room_game_round.dart';
 import '../services/room_game_service.dart';
 import '../widgets/carrom_striker_control.dart';
+import '../widgets/royal_carrom_design.dart';
 
 class RoomGameScreen extends StatefulWidget {
   const RoomGameScreen({
@@ -355,15 +356,17 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   @override
   Widget build(BuildContext context) {
     final data = _data;
+    final royal = _kind == RoomGame.carrom;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: _wine,
+        backgroundColor: royal ? royalCarromBackground : _wine,
         appBar: AppBar(
-          title: Text(_kind.title),
+          title: royal ? null : Text(_kind.title),
+          toolbarHeight: royal ? 42 : null,
           centerTitle: true,
-          foregroundColor: _gold,
-          backgroundColor: _wine,
+          foregroundColor: royal ? royalCarromGold : _gold,
+          backgroundColor: royal ? royalCarromBackground : _wine,
         ),
         body: SafeArea(
           child: Center(
@@ -372,6 +375,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
               child: ListView(
                 padding: const EdgeInsets.all(14),
                 children: [
+                  if (royal) const RoyalCarromTitle(),
                   if (_loading)
                     const Center(child: CircularProgressIndicator()),
                   if (_failed)
@@ -463,54 +467,80 @@ class _RoomGameScreenState extends State<RoomGameScreen>
       unawaited(_act(() => widget.service.seat(id, slot)));
     }
 
+    final royal = _kind == RoomGame.carrom;
+    final owner = data['owner'] == uid;
+    bool canSelect(int count) => !_busy && count >= seated.length;
+    void choose(int count) =>
+        unawaited(_act(() => widget.service.setTarget(id, count)));
+    final status = Text(
+      _spectating && !joined
+          ? 'أنت تشاهد · ${seated.length} / $target'
+          : '${seated.length} / $target لاعبين',
+      textAlign: TextAlign.center,
+      style: const TextStyle(color: _gold, fontSize: 18),
+    );
+    final seatTiles = [
+      for (final (index, slot) in RoomGameService.slots.indexed)
+        if (royal)
+          _royalPlayer(
+            index,
+            seats[slot] as String,
+            onTap: seats[slot] == '' && !_busy ? () => join(slot) : null,
+          )
+        else
+          _seat(
+            index,
+            seats[slot] as String,
+            seats[slot] == '' && !_busy ? () => join(slot) : null,
+          ),
+    ];
+
     return [
-      if (_kind == RoomGame.carrom)
-        const _CarromBoardPreview()
-      else
+      if (royal) ...[
+        RoyalCarromModes(
+          selected: target,
+          canSelect: canSelect,
+          onSelect: owner ? choose : null,
+        ),
+        _playerRow(seatTiles.take(2)),
+        const SizedBox(height: 9),
+        const AspectRatio(aspectRatio: 1, child: _CarromBoardPreview()),
+        const SizedBox(height: 9),
+        _playerRow(seatTiles.skip(2)),
+        if (owner && target != 3)
+          TextButton(
+            onPressed: canSelect(3) ? () => choose(3) : null,
+            child: const Text('٣ لاعبين'),
+          ),
+      ] else ...[
         const Icon(Icons.sports_esports_rounded, size: 112, color: _gold),
+      ],
       const SizedBox(height: 16),
-      Text(
-        _spectating && !joined
-            ? 'أنت تشاهد · ${seated.length} / $target'
-            : '${seated.length} / $target لاعبين',
-        textAlign: TextAlign.center,
-        style: const TextStyle(color: _gold, fontSize: 18),
-      ),
+      status,
       const Text(
         'تبدأ المباراة تلقائيًا عند اكتمال العدد',
         textAlign: TextAlign.center,
         style: TextStyle(color: _gold),
       ),
-      if (data['owner'] == uid)
-        Wrap(
-          alignment: WrapAlignment.center,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          spacing: 8,
-          children: [
-            const Text('عدد اللاعبين', style: TextStyle(color: _gold)),
-            for (final count in [2, 3, 4])
-              ChoiceChip(
-                label: Text(['٢', '٣', '٤'][count - 2]),
-                selected: count == target,
-                onSelected: _busy || count < seated.length
-                    ? null
-                    : (_) => _act(() => widget.service.setTarget(id, count)),
-              ),
-          ],
-        ),
-      const SizedBox(height: 14),
-      Row(
-        children: [
-          for (final (index, slot) in RoomGameService.slots.indexed)
-            Expanded(
-              child: _seat(
-                index,
-                seats[slot] as String,
-                seats[slot] == '' && !_busy ? () => join(slot) : null,
-              ),
-            ),
-        ],
-      ),
+      if (!royal) ...[
+        if (owner)
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            children: [
+              const Text('عدد اللاعبين', style: TextStyle(color: _gold)),
+              for (final count in [2, 3, 4])
+                ChoiceChip(
+                  label: Text(['٢', '٣', '٤'][count - 2]),
+                  selected: count == target,
+                  onSelected: canSelect(count) ? (_) => choose(count) : null,
+                ),
+            ],
+          ),
+        const SizedBox(height: 14),
+        _playerRow(seatTiles),
+      ],
       const SizedBox(height: 16),
       if (!joined && free.isNotEmpty)
         FilledButton(
@@ -688,6 +718,40 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     ];
   }
 
+  Widget _royalPlayer(
+    int seat,
+    String uid, {
+    int? score,
+    int? seconds,
+    bool active = false,
+    bool winner = false,
+    VoidCallback? onTap,
+  }) => FutureBuilder<RoomGameData?>(
+    future: uid.isEmpty ? null : _profile(uid),
+    builder: (context, snapshot) => RoyalCarromPlayer(
+      number: seat + 1,
+      name: uid.isEmpty
+          ? 'انضم'
+          : uid == widget.service.uid
+          ? 'أنت'
+          : snapshot.data?['displayName'] as String? ?? 'لاعب',
+      score: score,
+      seconds: seconds,
+      active: active,
+      winner: winner,
+      onTap: onTap,
+    ),
+  );
+
+  Widget _playerRow(Iterable<Widget> items) => Row(
+    children: [
+      for (final (index, item) in items.indexed) ...[
+        if (index > 0) const SizedBox(width: 8),
+        Expanded(child: item),
+      ],
+    ],
+  );
+
   List<Widget> _match(RoomGameData data, RoomCarromGame game) {
     final players = RoomGameService.players(data);
     final uid = widget.service.uid;
@@ -724,68 +788,23 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     final tied = game.hasTeams
         ? results[0] == results[1]
         : results.where((score) => score == best).length > 1;
+    final cards = [
+      for (final (seat, player) in players.indexed)
+        _royalPlayer(
+          seat,
+          player,
+          score: game.scores[seat],
+          active: !finished && seat == game.turn,
+          seconds: !finished && !game.moving && seat == game.turn
+              ? remaining
+              : null,
+          winner: finished && results[seat] == best,
+        ),
+    ];
     return [
-      if (game.hasTeams)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            'الفريق الأول ${results[0]}  ·  الفريق الثاني ${results[1]}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: _gold, fontWeight: FontWeight.w800),
-          ),
-        ),
-      for (var index = 0; index < players.length; index += 2)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 7),
-          child: Row(
-            children: [
-              Expanded(
-                child: _player(
-                  players[index],
-                  score: game.scores[index],
-                  active: !finished && index == game.turn,
-                  winner: finished && results[index] == best,
-                ),
-              ),
-              if (index + 1 < players.length) ...[
-                const SizedBox(width: 7),
-                Expanded(
-                  child: _player(
-                    players[index + 1],
-                    score: game.scores[index + 1],
-                    active: !finished && index + 1 == game.turn,
-                    winner: finished && results[index + 1] == best,
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ),
-      if (remaining != null && !finished)
-        LinearProgressIndicator(
-          value: remaining / RoomCarromGame.turnSeconds,
-          color: _pink,
-          backgroundColor: const Color(0xFF5A1431),
-        ),
-      Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: FutureBuilder<RoomGameData?>(
-          future: _profile(current),
-          builder: (context, snapshot) => Text(
-            _replayingCarrom
-                ? 'جارٍ تحديث لوحة الكيرم'
-                : finished
-                ? (tied ? 'انتهت بالتعادل' : 'انتهت المباراة')
-                : game.moving
-                ? 'الضربة جارية'
-                : current == uid
-                ? 'دورك'
-                : 'دور ${snapshot.data?['displayName'] ?? 'اللاعب التالي'}',
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: _gold, fontSize: 17),
-          ),
-        ),
-      ),
+      RoyalCarromModes(selected: players.length),
+      _playerRow(cards.take(2)),
+      const SizedBox(height: 9),
       AspectRatio(
         aspectRatio: 1,
         child: LayoutBuilder(
@@ -800,15 +819,13 @@ class _RoomGameScreenState extends State<RoomGameScreen>
             return Stack(
               fit: StackFit.expand,
               children: [
-                RepaintBoundary(
-                  child: CustomPaint(
-                    painter: _CarromBoard(
-                      game: game,
-                      strikerX: _strikerX,
-                      viewerSeat: viewerSeat,
-                      aim: enabled ? _pull : null,
-                      repaint: _boardRepaint,
-                    ),
+                _CarromSurface(
+                  painter: _CarromBoard(
+                    game: game,
+                    strikerX: _strikerX,
+                    viewerSeat: viewerSeat,
+                    aim: enabled ? _pull : null,
+                    repaint: _boardRepaint,
                   ),
                 ),
                 if (enabled)
@@ -829,6 +846,38 @@ class _RoomGameScreenState extends State<RoomGameScreen>
           },
         ),
       ),
+      if (cards.length > 2) ...[
+        const SizedBox(height: 9),
+        _playerRow(cards.skip(2)),
+      ],
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: FutureBuilder<RoomGameData?>(
+          future: _profile(current),
+          builder: (context, snapshot) => Text(
+            _replayingCarrom
+                ? 'جارٍ تحديث لوحة الكيرم'
+                : finished
+                ? (tied ? 'انتهت بالتعادل' : 'انتهت المباراة')
+                : game.moving
+                ? 'الضربة جارية'
+                : current == uid
+                ? 'اسحب المضرب ثم أفلت للتسديد'
+                : 'دور ${snapshot.data?['displayName'] ?? 'اللاعب التالي'}',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: royalCarromInk, fontSize: 16),
+          ),
+        ),
+      ),
+      if (game.hasTeams)
+        Text(
+          'الفريق الأول ${results[0]}  ·  الفريق الثاني ${results[1]}',
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: royalCarromGold,
+            fontWeight: FontWeight.w800,
+          ),
+        ),
       if (!finished) ...[
         Slider(
           value: _strikerX.toDouble(),
@@ -839,13 +888,6 @@ class _RoomGameScreenState extends State<RoomGameScreen>
           onChanged: !enabled || _pull != null
               ? null
               : (value) => setState(() => _strikerX = value.round()),
-        ),
-        Text(
-          enabled
-              ? 'اسحب المضرب للأسفل وأفلت للتسديد.'
-              : 'انتظر دورك أو تابع المباراة.',
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: _gold),
         ),
         FilledButton.icon(
           onPressed: !enabled || _pull != null
@@ -885,10 +927,29 @@ class _CarromBoardPreview extends StatelessWidget {
   const _CarromBoardPreview();
 
   @override
-  Widget build(BuildContext context) => Center(
-    child: SizedBox.square(
-      dimension: 210,
-      child: CustomPaint(painter: _CarromBoard(game: RoomCarromGame(2))),
+  Widget build(BuildContext context) =>
+      _CarromSurface(painter: _CarromBoard(game: RoomCarromGame(2)));
+}
+
+class _CarromSurface extends StatelessWidget {
+  const _CarromSurface({required this.painter});
+  final _CarromBoard painter;
+
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+    borderRadius: BorderRadius.circular(20),
+    child: Stack(
+      fit: StackFit.expand,
+      children: [
+        const RepaintBoundary(
+          child: Image(
+            image: AssetImage('assets/games/royal-carrom-board.webp'),
+            fit: BoxFit.fill,
+            excludeFromSemantics: true,
+          ),
+        ),
+        RepaintBoundary(child: CustomPaint(painter: painter)),
+      ],
     ),
   );
 }
@@ -912,55 +973,102 @@ class _CarromBoard extends CustomPainter {
     const width = RoomCarromGame.size;
     canvas.save();
     canvas.scale(size.width / width, size.height / width);
-    final board = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(0, 0, width, width),
-      const Radius.circular(16),
-    );
-    canvas.drawRRect(board, Paint()..color = const Color(0xFF861B41));
-    final field = board.deflate(6);
-    canvas.drawRRect(
-      field,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFFFFDFB0), Color(0xFFE8AB79), Color(0xFFF7C892)],
-        ).createShader(field.outerRect),
+    final field = RRect.fromRectAndRadius(
+      const Rect.fromLTWH(10, 10, width - 20, width - 20),
+      const Radius.circular(10),
     );
     final line = Paint()
-      ..color = const Color(0xFFA65A48)
-      ..strokeWidth = 1.3
+      ..color = const Color(0xFF572120)
+      ..strokeWidth = 1.1
       ..style = PaintingStyle.stroke;
-    canvas.drawRect(const Rect.fromLTWH(48, 48, 224, 224), line);
-    canvas.drawRect(const Rect.fromLTWH(53, 53, 214, 214), line);
-    const center = Offset(width / 2, width / 2);
-    canvas.drawCircle(center, 39, line);
-    canvas.drawCircle(center, 44, line);
-    for (final pocket in RoomCarromGame.pockets) {
-      canvas.drawCircle(
-        Offset(pocket.x, pocket.y),
-        14,
-        Paint()..color = const Color(0xFF38131B),
+    const lineStart = 49.0;
+    const center = width / 2;
+    const baseline = RoomCarromGame.baseline;
+    canvas.save();
+    canvas.translate(center, center);
+    for (var side = 0; side < 4; side++) {
+      final y = baseline - center;
+      canvas.drawLine(
+        Offset(lineStart - center, y),
+        Offset(center - lineStart, y),
+        line,
       );
+      for (final x in [lineStart - center, center - lineStart]) {
+        canvas.drawCircle(Offset(x, y), 4.5, line);
+      }
+      canvas.drawArc(
+        Rect.fromCircle(center: Offset(0, y), radius: 21),
+        math.pi,
+        math.pi,
+        false,
+        line,
+      );
+      canvas.rotate(math.pi / 2);
+    }
+    canvas.restore();
+
+    for (final pocket in RoomCarromGame.pockets) {
+      final point = Offset(pocket.x, pocket.y);
+      const radius = 13.0;
+      final rim = Paint()..color = const Color(0xFFFFCC71);
+      final shade = Paint()
+        ..shader = const RadialGradient(
+          colors: [Color(0xFF31221B), Color(0xFF080505)],
+        ).createShader(Rect.fromCircle(center: point, radius: radius));
+      canvas.drawCircle(point, radius + 1.1, rim);
+      canvas.drawCircle(point, radius, shade);
     }
     for (final piece in game.pieces.where((piece) => !piece.pocketed)) {
       final pointOnBoard = piece.kind == CarromPieceKind.striker && !game.moving
           ? game.viewStriker(strikerX.toDouble(), viewerSeat: viewerSeat)
           : game.viewPoint(piece.position, viewerSeat: viewerSeat);
       final point = Offset(pointOnBoard.x, pointOnBoard.y);
-      final color = switch (piece.kind) {
-        CarromPieceKind.ivory => const Color(0xFFFFE5AC),
-        CarromPieceKind.charcoal => const Color(0xFF392829),
-        CarromPieceKind.queen => const Color(0xFFA82A49),
-        CarromPieceKind.striker => const Color(0xFFFFF0BE),
+      final (highlight, color, edge) = switch (piece.kind) {
+        CarromPieceKind.ivory => (
+          const Color(0xFFFFF0CD),
+          const Color(0xFFE2BB7B),
+          const Color(0xFFFBE1AE),
+        ),
+        CarromPieceKind.charcoal => (
+          const Color(0xFF555058),
+          const Color(0xFF17151A),
+          const Color(0xFF49424C),
+        ),
+        CarromPieceKind.queen => (
+          const Color(0xFFF63652),
+          const Color(0xFF810F26),
+          royalCarromGold,
+        ),
+        CarromPieceKind.striker => (
+          const Color(0xFFFFE184),
+          const Color(0xFFC98109),
+          const Color(0xFFFFF1D1),
+        ),
       };
+      final radius = piece.kind.radius;
       canvas.drawCircle(
-        point + const Offset(0, 1.5),
-        piece.kind.radius,
-        Paint()..color = const Color(0x7A4B221F),
+        point + const Offset(0, 1.7),
+        radius + .45,
+        Paint()..color = const Color(0x88341818),
       );
-      canvas.drawCircle(point, piece.kind.radius, Paint()..color = color);
-      canvas.drawCircle(point, piece.kind.radius - 2, line);
+      canvas.drawCircle(point, radius, Paint()..color = edge);
+      canvas.drawCircle(
+        point,
+        radius - 1,
+        Paint()
+          ..shader = RadialGradient(
+            center: const Alignment(-.36, -.45),
+            colors: [highlight, color],
+          ).createShader(Rect.fromCircle(center: point, radius: radius)),
+      );
+      canvas.drawCircle(
+        point,
+        radius * .65,
+        Paint()
+          ..color = edge.withValues(alpha: .72)
+          ..strokeWidth = .8
+          ..style = PaintingStyle.stroke,
+      );
       if (aim case final direction?
           when piece.kind == CarromPieceKind.striker) {
         if (direction.distance < 5) continue;
