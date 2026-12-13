@@ -14,6 +14,8 @@ class WorldCastle {
     required this.name,
     required this.style,
     this.hallLevel,
+    this.secondHallLevel,
+    this.primaryId,
     this.equippedSkin,
   });
 
@@ -22,12 +24,31 @@ class WorldCastle {
       name = doc.data()!['name'] as String,
       style = doc.data()!['castle'] as int,
       hallLevel = doc.data()!['hallLevel'] as int?,
+      secondHallLevel = doc.data()!['secondHallLevel'] as int?,
+      primaryId = null,
       equippedSkin = doc.data()!['skin'] as int?;
 
   final String id;
   final String name;
   final int style;
   final int? hallLevel;
+  final int? secondHallLevel;
+  final String? primaryId;
+  bool get secondary => primaryId != null;
+  String get tribeId => primaryId ?? id;
+
+  WorldCastle? get secondCastle {
+    final level = secondHallLevel;
+    if (level == null || level < 1) return null;
+    return WorldCastle(
+      id: '$id:second',
+      primaryId: id,
+      name: name,
+      style: style,
+      hallLevel: level,
+    );
+  }
+
   final int? equippedSkin;
 }
 
@@ -51,9 +72,13 @@ class CastleFire {
 
   final DateTime? battleVisibleAt;
 
-  DateTime get visibleAt => battleVisibleAt ?? sentAt.add(const Duration(
-    seconds: TribeMarch.attackTravelSeconds + TribeMarch.impactSeconds,
-  ));
+  DateTime get visibleAt =>
+      battleVisibleAt ??
+      sentAt.add(
+        const Duration(
+          seconds: TribeMarch.attackTravelSeconds + TribeMarch.impactSeconds,
+        ),
+      );
 }
 
 class TribeMarch {
@@ -91,9 +116,11 @@ class TribeMarch {
     if (!isAttack) return 20;
     final count = totalUnits;
     if (count <= 0) return attackTravelSeconds;
-    final speed = (units['cavalry'] ?? 0) * 20 + (units['heavyCavalry'] ?? 0) * 10;
+    final speed =
+        (units['cavalry'] ?? 0) * 20 + (units['heavyCavalry'] ?? 0) * 10;
     return attackTravelSeconds - (speed / count).round();
   }
+
   int get totalUnits => units.values.fold(0, (total, count) => total + count);
   int elapsed(DateTime now) => now.difference(sentAt).inSeconds;
 
@@ -185,10 +212,16 @@ class TribeWorldService {
     await _db.runTransaction<void>((transaction) async {
       final city = (await transaction.get(_city(id))).data();
       if (city == null) throw StateError('أسّس المدينة أولاً.');
+      final second = (await transaction.get(
+        _db.doc('tribes/$id/game/secondCity'),
+      )).data();
       transaction.set(_castles.doc(id), {
         'name': name,
         'castle': castle,
         'hallLevel': TribeCity.fromData(city).level(CityBuilding.hall),
+        if (second != null)
+          'secondHallLevel': TribeCity.fromData(second)
+              .level(CityBuilding.hall),
       }, SetOptions(merge: true));
     });
   }
@@ -262,17 +295,22 @@ class TribeWorldService {
     final user = FirebaseAuth.instance.currentUser;
     final token = await user?.getIdToken();
     if (token == null) throw StateError('سجّل الدخول لاعتماد النتيجة.');
-    final response = await http.post(
-      Uri.https('roqksa-agora.j222j2222.workers.dev', '/tribe-battles/resolve'),
-      headers: {
-        'Authorization': 'Bearer $token',
-        'Content-Type': 'application/json',
-      },
-      body: jsonEncode({
-        'origin': origin,
-        'sentAt': expected.sentAt.millisecondsSinceEpoch,
-      }),
-    ).timeout(const Duration(seconds: 15));
+    final response = await http
+        .post(
+          Uri.https(
+            'roqksa-agora.j222j2222.workers.dev',
+            '/tribe-battles/resolve',
+          ),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({
+            'origin': origin,
+            'sentAt': expected.sentAt.millisecondsSinceEpoch,
+          }),
+        )
+        .timeout(const Duration(seconds: 15));
     final data = jsonDecode(response.body);
     if (response.statusCode != 200 || data is! Map || data['ok'] != true) {
       throw StateError(

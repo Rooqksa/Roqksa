@@ -435,7 +435,7 @@ class _TribeCityMapState extends State<TribeCityMap> {
       height: widget.royalInterior ? 102 : 88,
       child: Semantics(
         button: true,
-        label: '${building.label}، المستوى $level',
+        label: '${building.label}، ${building == CityBuilding.hall ? CastleRank.label(level) : 'المستوى $level'}',
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => widget.onBuilding!(building),

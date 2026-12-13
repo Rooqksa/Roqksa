@@ -63,6 +63,9 @@ enum TribeCastleTheme {
   final Color onAccent;
   final Color border;
 
+  String get selectionArt =>
+      id <= 3 ? 'assets/tribes/castle-selection-$id.webp' : art;
+
   String get art => 'assets/tribes/tribe-banner-$id.webp';
   String get crest => 'assets/tribes/tribe-crest-$id.webp';
 

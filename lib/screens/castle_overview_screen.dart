@@ -10,6 +10,7 @@ import '../services/tribe_city_service.dart';
 import '../services/tribe_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_castle_theme.dart';
+import '../widgets/castle_detail_card.dart';
 import '../widgets/tribe_controls.dart';
 import 'tribe_city_screen.dart';
 import 'tribe_screen.dart';
@@ -114,6 +115,8 @@ class _CastleDashboard extends StatefulWidget {
 class _CastleDashboardState extends State<_CastleDashboard> {
   late final _setup = const TribeArmyService().watch(widget.tribe.id);
   late final _city = const TribeCityService().watch(widget.tribe.id);
+  late final _second = const TribeCityService(secondary: true)
+      .watch(widget.tribe.id);
   late final _marker = const TribeWorldService().castle(widget.tribe.id);
 
   Future<void> _openTribe() async {
@@ -133,7 +136,7 @@ class _CastleDashboardState extends State<_CastleDashboard> {
         final design = TribeCastleTheme.forCastle(castle);
         final city = citySnapshot.data;
         final loading = setup.connectionState == ConnectionState.waiting;
-        void openCity() {
+        void openCity({bool secondary = false}) {
           Navigator.of(context).push<void>(
             MaterialPageRoute(
               builder: (_) => TribeCityScreen(
@@ -141,6 +144,7 @@ class _CastleDashboardState extends State<_CastleDashboard> {
                 isLeader: widget.isLeader,
                 castle: castle!,
                 tribeName: widget.tribe.name,
+                secondary: secondary,
               ),
             ),
           );
@@ -163,12 +167,79 @@ class _CastleDashboardState extends State<_CastleDashboard> {
                   padding: const EdgeInsets.fromLTRB(12, 12, 12, 0),
                   child: StreamBuilder<WorldCastle?>(
                     stream: _marker,
-                    builder: (_, marker) => _CastleHero(
-                      castle: castle ?? 1,
-                      tribe: widget.tribe,
-                      hallLevel: city?.level(CityBuilding.hall),
-                      equippedSkin: marker.data?.equippedSkin,
-                    ),
+                    builder: (context, marker) {
+                      final equipped = marker.data?.equippedSkin;
+                      final artwork = equipped == null
+                          ? design.selectionArt
+                          : CastleSkin.preview(equipped);
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: AspectRatio(
+                              aspectRatio: 4 / 3,
+                              child: Image.asset(
+                                artwork,
+                                fit: equipped == null
+                                    ? BoxFit.cover
+                                    : BoxFit.contain,
+                                excludeFromSemantics: true,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          CastleDetailCard(
+                            name: widget.tribe.name,
+                            artwork: artwork,
+                            level: city?.level(CityBuilding.hall),
+                            primaryLabel: castle == null
+                                ? 'إعداد القلعة'
+                                : 'دخول القلعة',
+                            onPrimary: loading || setup.hasError
+                                ? null
+                                : castle == null
+                                ? _openTribe
+                                : () => openCity(),
+                          ),
+                          if (castle != null &&
+                              city != null &&
+                              city.level(CityBuilding.hall) >=
+                                  CastleRank.finalLevel)
+                            StreamBuilder<TribeCity?>(
+                              stream: _second,
+                              builder: (context, second) {
+                                if (second.hasError) {
+                                  return const Padding(
+                                    padding: EdgeInsets.only(top: 8),
+                                    child: Text('تعذّر تحميل القلعة الثانية.'),
+                                  );
+                                }
+                                if (second.connectionState ==
+                                        ConnectionState.waiting ||
+                                    (second.data == null && !widget.isLeader)) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: CastleDetailCard(
+                                    name: widget.tribe.name,
+                                    artwork: design.selectionArt,
+                                    level: second.data?.level(
+                                      CityBuilding.hall,
+                                    ),
+                                    secondary: true,
+                                    primaryLabel: second.data == null
+                                        ? 'بناء القلعة الثانية'
+                                        : 'دخول القلعة الثانية',
+                                    onPrimary: () => openCity(secondary: true),
+                                  ),
+                                );
+                              },
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
                 Padding(
@@ -176,36 +247,11 @@ class _CastleDashboardState extends State<_CastleDashboard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      FilledButton(
-                        style: FilledButton.styleFrom(
-                          backgroundColor: design.accent,
-                          foregroundColor: design.onAccent,
-                          minimumSize: const Size.fromHeight(50),
-                        ),
-                        onPressed: loading || setup.hasError
-                            ? null
-                            : castle == null
-                            ? _openTribe
-                            : openCity,
-                        child: Text(
-                          castle == null && !loading && !setup.hasError
-                              ? 'إعداد القلعة'
-                              : 'ادخل القلعة',
-                        ),
-                      ),
                       if (setup.hasError || citySnapshot.hasError) ...[
                         const SizedBox(height: 14),
                         const Text('تعذر تحميل بعض بيانات القلعة.'),
                       ],
                       const SizedBox(height: 16),
-                      Text(
-                        widget.tribe.name,
-                        style: const TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 12),
                       if (city != null)
                         _CitySummary(city: city)
                       else if (citySnapshot.connectionState ==
@@ -248,17 +294,21 @@ class _CastleDashboardState extends State<_CastleDashboard> {
                         _DashboardCard(
                           child: Column(
                             children: [
-                              _GoalRow('تأسيس المدينة', city != null, openCity),
+                              _GoalRow(
+                                'تأسيس المدينة',
+                                city != null,
+                                () => openCity(),
+                              ),
                               _GoalRow(
                                 'ترقية القاعة للمستوى ٢',
                                 city != null &&
                                     city.level(CityBuilding.hall) >= 2,
-                                openCity,
+                                () => openCity(),
                               ),
                               _GoalRow(
                                 'تدريب أول دفعة من الجنود',
                                 city != null && city.totalUnits > 0,
-                                openCity,
+                                () => openCity(),
                               ),
                             ],
                           ),
@@ -277,32 +327,15 @@ class _CastleDashboardState extends State<_CastleDashboard> {
 }
 
 class _CastleHero extends StatelessWidget {
-  const _CastleHero({
-    required this.castle,
-    this.tribe,
-    this.hallLevel,
-    this.equippedSkin,
-  });
+  const _CastleHero({required this.castle});
 
   final int castle;
-  final Tribe? tribe;
-  final int? hallLevel;
-  final int? equippedSkin;
 
   @override
-  Widget build(BuildContext context) {
-    final design = TribeCastleTheme.forCastle(castle);
-    final currentTribe = tribe;
-    final skin = CastleSkin.resolve(castle, hallLevel, equippedSkin);
-    return TribeCastleBanner(
-      design: design,
-      artwork: skin == null ? null : CastleSkin.preview(skin),
-      title: currentTribe?.name ?? 'قلعة القبيلة',
-      subtitle: currentTribe == null
-          ? null
-          : '${design.label} · المستوى ${hallLevel ?? currentTribe.level}',
-    );
-  }
+  Widget build(BuildContext context) => TribeCastleBanner(
+    design: TribeCastleTheme.forCastle(castle),
+    title: 'قلعة القبيلة',
+  );
 }
 
 class _CitySummary extends StatelessWidget {
@@ -333,7 +366,7 @@ class _CitySummary extends StatelessWidget {
                 icon: Icons.construction_rounded,
                 iconColor: const Color(0xFFFFB064),
                 child: Text(
-                  'القاعة · المستوى ${format(city.level(CityBuilding.hall))}',
+                  'القاعة · ${CastleRank.label(city.level(CityBuilding.hall))}',
                   style: const TextStyle(fontWeight: FontWeight.w700),
                 ),
               ),

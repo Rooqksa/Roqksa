@@ -2815,3 +2815,84 @@ test('only the owner can customize independent VIP room effect colors', async ()
     {frame: 255, bubble: 0, wave: 16777215});
   await assertSucceeds(getDocs(collection(member, 'vipRoomVisuals')));
 });
+
+test('castle ranks unlock exactly one independently upgradeable second city', async () => {
+  const id = 'castle-rank-test';
+  const tribe = 'tribes/' + id;
+  const path = tribe + '/game/';
+  const marker = 'worldCastles/' + id;
+  const leader = testEnv.authenticatedContext('rank-leader').firestore();
+  const member = testEnv.authenticatedContext('rank-member').firestore();
+  const outsider = testEnv.authenticatedContext('rank-outsider').firestore();
+  const levels = {hall: 1, barracks: 1, warehouse: 1, farm: 1, lumberyard: 1, quarry: 1, stable: 1, workshop: 1};
+  const founding = () => ({
+    levels, units: {infantry: 0, archers: 0, cavalry: 0, catapults: 0},
+    stock: {food: 300, wood: 300, stone: 300}, lastHarvestAt: serverTimestamp(),
+    action: 'found', target: '',
+  });
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, tribe), {name: 'قبيلة الاختبار', leaderUid: 'rank-leader', memberUids: ['rank-member']});
+    await setDoc(doc(db, path + 'setup'), {castle: 1, soldiers: [5]});
+    await setDoc(doc(db, path + 'city'), {
+      ...founding(), levels: {...levels, hall: 34},
+      stock: {food: 6000, wood: 6000, stone: 6000},
+    });
+    await setDoc(doc(db, marker), {name: 'قبيلة الاختبار', castle: 1, hallLevel: 34});
+  });
+
+  const foundSecond = (db) => {
+    const batch = writeBatch(db);
+    batch.set(doc(db, path + 'secondCity'), founding());
+    batch.update(doc(db, marker), {secondHallLevel: 1});
+    return batch.commit();
+  };
+  await assertFails(foundSecond(leader));
+  await assertFails(updateDoc(doc(leader, marker), {secondHallLevel: 1}));
+
+  const begin = (db, city, level, food, wood, stone) => updateDoc(doc(db, path + city), {
+    action: 'upgradeStart', target: 'hall',
+    stock: {food, wood, stone},
+    upgrade: {building: 'hall', fromLevel: level, startedAt: serverTimestamp()},
+  });
+  await assertSucceeds(begin(leader, 'city', 34, 2940, 3620, 4300));
+  await assertFails(foundSecond(leader));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), path + 'city'), {
+      'upgrade.startedAt': new Date(Date.now() - 1021000),
+    });
+  });
+
+  const finish = (db, city, hall, markerField) => {
+    const batch = writeBatch(db);
+    batch.update(doc(db, path + city), {
+      action: 'upgradeFinish', target: 'hall', levels: {...levels, hall}, upgrade: deleteField(),
+    });
+    batch.update(doc(db, marker), {[markerField]: hall});
+    return batch.commit();
+  };
+  await assertSucceeds(finish(member, 'city', 35, 'hallLevel'));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), path + 'city'), {
+      stock: {food: 6000, wood: 6000, stone: 6000},
+    });
+  });
+  await assertFails(begin(leader, 'city', 35, 2850, 3550, 4250));
+  await assertFails(foundSecond(member));
+  await assertFails(setDoc(doc(leader, path + 'secondCity'), founding()));
+  await assertSucceeds(foundSecond(leader));
+  await assertFails(foundSecond(leader));
+  await assertFails(setDoc(doc(leader, path + 'thirdCity'), founding()));
+  await assertFails(getDoc(doc(outsider, path + 'secondCity')));
+  await assertSucceeds(getDoc(doc(member, path + 'secondCity')));
+  await assertSucceeds(begin(leader, 'secondCity', 1, 210, 230, 250));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), path + 'secondCity'), {
+      'upgrade.startedAt': new Date(Date.now() - 31000),
+    });
+  });
+  await assertFails(finish(member, 'secondCity', 2, 'hallLevel'));
+  await assertSucceeds(finish(member, 'secondCity', 2, 'secondHallLevel'));
+  assert.deepEqual((await getDoc(doc(member, marker))).data(),
+    {name: 'قبيلة الاختبار', castle: 1, hallLevel: 35, secondHallLevel: 2});
+});

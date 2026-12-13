@@ -11,6 +11,7 @@ import '../services/tribe_city_service.dart';
 import '../services/tribe_market_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
+import '../widgets/castle_detail_card.dart';
 import '../widgets/castle_battle_effect.dart';
 import '../widgets/palace_world_marker.dart';
 import '../widgets/tribe_market_map_marker.dart';
@@ -21,6 +22,7 @@ import '../widgets/tribe_world_terrain_layer.dart';
 import 'alliance_challenge_screen.dart';
 import 'castle_skins_screen.dart';
 import 'tribe_city_sections.dart';
+import 'tribe_city_screen.dart';
 import 'tribe_screen.dart';
 import 'tribe_market_screen.dart';
 
@@ -168,7 +170,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     final target = _locations[castle.id];
     if (focus && target != null) {
       _atOverview = false;
-      _focus(target);
+      final targetScale = (_viewport?.shortestSide ?? 0) * .60 /
+          TribeWorldTerrain.castleFootprintSize;
+      _focus(target, scale: math.max(_transform.value.getMaxScaleOnAxis(), targetScale));
     }
   }
 
@@ -347,6 +351,10 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
             ),
           );
         }
+        castles.addAll([
+          for (final castle in participants.values)
+            if (castle.secondCastle case final second?) second,
+        ]);
         final selected = castles
             .where((entry) => entry.id == _selectedId)
             .firstOrNull;
@@ -454,7 +462,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
             return ChoiceChip(
               label: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 180),
-                child: Text(entry.name, overflow: TextOverflow.ellipsis),
+                child: Text(entry.secondary ? '${entry.name} · الثانية' : entry.name, overflow: TextOverflow.ellipsis),
               ),
               selected: entry.id == _selectedId,
               onSelected: (_) {
@@ -477,9 +485,10 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
         !_working &&
         canUse &&
         widget.canCommand &&
-        castle.id != widget.tribeId &&
+        !castle.secondary &&
+        castle.tribeId != widget.tribeId &&
         (march?.canReplace(now) ?? true);
-    final home = castle.id == widget.tribeId;
+    final home = castle.tribeId == widget.tribeId;
     return Material(
       color: const Color(0xFF073322),
       shape: const RoundedRectangleBorder(
@@ -493,21 +502,27 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ListTile(
-                dense: true,
-                title: Text(
-                  home ? 'قلعتك · ${castle.name}' : 'قلعة ${castle.name}',
-                  style: _royalText,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: IconButton(
-                  tooltip: 'إغلاق تفاصيل القلعة',
-                  onPressed: () => setState(() => _selectedId = null),
-                  icon: const Icon(Icons.close, color: Color(0xFFFFE9B3)),
-                ),
+              CastleDetailCard(
+                name: castle.name,
+                artwork: CastleSkin.mapArtwork(castle.style, castle.hallLevel, castle.equippedSkin),
+                level: castle.hallLevel,
+                secondary: castle.secondary,
+                onClose: () => setState(() => _selectedId = null),
+                primaryLabel: home ? 'دخول القلعة' : null,
+                onPrimary: home ? () => Navigator.push<void>(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => TribeCityScreen(
+                      tribeId: castle.tribeId,
+                      tribeName: castle.name,
+                      isLeader: widget.canCommand,
+                      castle: castle.style,
+                      secondary: castle.secondary,
+                    ),
+                  ),
+                ) : null,
               ),
-              if (home && widget.canCommand &&
+              if (home && !castle.secondary && widget.canCommand &&
                   fire != null && !now.isBefore(fire.visibleAt))
                 FilledButton.icon(
                   onPressed: _working
@@ -516,7 +531,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                   icon: const Icon(Icons.water_drop_outlined),
                   label: const Text('إطفاء الحريق'),
                 ),
-              if (home)
+              if (home && !castle.secondary)
                 OutlinedButton.icon(
                   onPressed: () => Navigator.push<void>(
                     context,
@@ -531,7 +546,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                   icon: const Icon(Icons.auto_awesome_outlined),
                   label: const Text('زينة'),
                 )
-              else
+              else if (!home)
                 Wrap(
                   alignment: WrapAlignment.center,
                   spacing: 8,
@@ -541,19 +556,19 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                       onPressed: () => Navigator.push<void>(
                         context,
                         MaterialPageRoute(
-                          builder: (_) => TribeScreen(id: castle.id),
+                          builder: (_) => TribeScreen(id: castle.tribeId),
                         ),
                       ),
                       icon: const Icon(Icons.castle_outlined),
                       label: const Text('زيارة القبيلة'),
                     ),
-                    if (_alliancesVisible && widget.canCommand)
+                    if (!castle.secondary && _alliancesVisible && widget.canCommand)
                       OutlinedButton.icon(
                         onPressed: () => _openAlliance(castle),
                         icon: const Icon(Icons.flag_outlined),
                         label: const Text('تحدي الحلفاء'),
                       ),
-                    if (widget.canCommand) ...[
+                    if (!castle.secondary && widget.canCommand) ...[
                       OutlinedButton.icon(
                         onPressed: eligible ? () => _scout(castle) : null,
                         icon: const Icon(Icons.visibility_outlined),
@@ -1277,7 +1292,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
 
   Widget _marker(WorldCastle castle, Offset at) {
     const footprint = TribeWorldTerrain.castleFootprintSize;
-    final home = castle.id == widget.tribeId;
+    final home = castle.tribeId == widget.tribeId;
     final active = castle.id == _selectedId;
     final accent = home ? const Color(0xFF88E5BC) : const Color(0xFFFFD98D);
     final level = math.max(1, castle.hallLevel ?? 1);
@@ -1287,7 +1302,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       selected: active,
       label: home ? 'قلعتك، ${castle.name}' : castle.name,
       child: GestureDetector(
-        onTap: () => _select(castle),
+        onTap: () => _select(castle, focus: true),
         behavior: HitTestBehavior.opaque,
         child: Column(
           children: [
@@ -1357,7 +1372,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                 ),
               ),
               child: Text(
-                '${castle.name} · $level',
+                '${castle.name} · ${castle.secondary ? 'الثانية · ' : ''}${CastleRank.label(level)}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
