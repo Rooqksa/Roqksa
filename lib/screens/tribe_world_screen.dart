@@ -12,6 +12,7 @@ import '../services/tribe_market_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
 import '../widgets/castle_detail_card.dart';
+import '../widgets/najdi_castle_ui.dart';
 import '../widgets/castle_battle_effect.dart';
 import '../widgets/palace_world_marker.dart';
 import '../widgets/tribe_market_map_marker.dart';
@@ -52,6 +53,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   bool _alliancesVisible = false;
   bool _loadingAllianceVisibility = false;
   late final _city = const TribeCityService().watch(widget.tribeId);
+  late final _secondCity = const TribeCityService(secondary: true).watch(widget.tribeId);
   late final _castles = _service.castles();
   late final _home = _service.castle(widget.tribeId);
   late final Stream<TribeMarch?>? _march = widget.canCommand
@@ -490,11 +492,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
         (march?.canReplace(now) ?? true);
     final home = castle.tribeId == widget.tribeId;
     return Material(
-      color: const Color(0xFF073322),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-        side: BorderSide(color: Color(0xFFC89D4D)),
-      ),
+      color: Colors.transparent,
       child: SafeArea(
         top: false,
         child: Padding(
@@ -504,7 +502,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
             children: [
               CastleDetailCard(
                 name: castle.name,
-                artwork: CastleSkin.mapArtwork(castle.style, castle.hallLevel, castle.equippedSkin),
+                artwork: _mapArtwork(castle),
                 level: castle.hallLevel,
                 secondary: castle.secondary,
                 onClose: () => setState(() => _selectedId = null),
@@ -749,6 +747,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       final home = castles
           .where((castle) => castle.id == widget.tribeId)
           .firstOrNull;
+      final showingSecondCity =
+          _selectedId != null && _selectedId == home?.secondCastle?.id;
       final nearby = [...castles]
         ..sort((a, b) {
           final center = origin ?? Offset.zero;
@@ -905,6 +905,12 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
               bottom: false,
               child: Column(
                 children: [
+                  StreamBuilder<TribeCity?>(
+                    key: ValueKey(showingSecondCity),
+                    stream: showingSecondCity ? _secondCity : _city,
+                    builder: (context, snapshot) => CastleResourceBar(city: snapshot.data),
+                  ),
+                  const SizedBox(height: 5),
                   Row(
                     children: [
                       _mapButton(
@@ -944,11 +950,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                         ),
                       ),
                     ),
-                  StreamBuilder<TribeCity?>(
-                    stream: _city,
-                    builder: (context, snapshot) =>
-                        _resources(snapshot.data?.stock),
-                  ),
                 ],
               ),
             ),
@@ -1076,39 +1077,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     height: size,
     fit: BoxFit.contain,
     excludeFromSemantics: true,
-  );
-
-  Widget _resources(CityStock? stock) => DecoratedBox(
-    decoration: _royalPanel,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 4),
-      child: Row(
-        children: [
-          _resource('قمح', 'wheat', stock?.food),
-          _resource('خشب', 'wood', stock?.wood),
-          _resource('حجر', 'stone', stock?.stone),
-        ],
-      ),
-    ),
-  );
-
-  Widget _resource(String label, String art, int? amount) => Expanded(
-    child: Row(
-      children: [
-        _art(art, size: 37),
-        Expanded(
-          child: Column(
-            children: [
-              Text(label, style: _royalText, maxLines: 1),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(amount?.toString() ?? '—', style: _royalText),
-              ),
-            ],
-          ),
-        ),
-      ],
-    ),
   );
 
   Widget _shortcut(CitySection section, String art) => InkWell(
@@ -1290,11 +1258,17 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     );
   }
 
+  String _mapArtwork(WorldCastle castle) =>
+      castle.style == 1 && castle.equippedSkin == null
+          ? 'assets/tribes/world-castle-najdi-selection.webp'
+          : CastleSkin.mapArtwork(castle.style, castle.hallLevel, castle.equippedSkin);
+
   Widget _marker(WorldCastle castle, Offset at) {
     const footprint = TribeWorldTerrain.castleFootprintSize;
     final home = castle.tribeId == widget.tribeId;
     final active = castle.id == _selectedId;
-    final accent = home ? const Color(0xFF88E5BC) : const Color(0xFFFFD98D);
+    const accent = Color(0xFFFFCF62);
+    final newNajdiArt = castle.style == 1 && castle.equippedSkin == null;
     final level = math.max(1, castle.hallLevel ?? 1);
     final skin = CastleSkin.resolve(castle.style, level, castle.equippedSkin);
     final marker = Semantics(
@@ -1320,17 +1294,22 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                       ),
                     ),
                   ),
-                  if (home || active)
+                  if (active)
                     Container(
-                      width: 79,
-                      height: 28,
+                      width: footprint * .90,
+                      height: footprint * .34,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(40),
-                        border: Border.all(color: accent, width: 2),
-                        color: accent.withOpacity(.22),
+                        borderRadius: BorderRadius.circular(50),
+                        border: Border.all(color: accent, width: 1.8),
+                        boxShadow: [
+                          BoxShadow(
+                            color: accent.withValues(alpha: .45),
+                            blurRadius: 4,
+                          ),
+                        ],
                       ),
                     ),
-                  if (skin == null && level >= 3)
+                  if (!newNajdiArt && skin == null && level >= 3)
                     for (final side in level >= 6 ? [-1.0, 1.0] : [1.0])
                       Align(
                         alignment: Alignment(side, .84),
@@ -1341,7 +1320,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                           excludeFromSemantics: true,
                         ),
                       ),
-                  if (skin == null && level >= 10)
+                  if (!newNajdiArt && skin == null && level >= 10)
                     Positioned(
                       bottom: 7,
                       left: 12,
@@ -1349,11 +1328,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                       child: Divider(color: accent, thickness: 2),
                     ),
                   Image.asset(
-                    skin == null
-                        ? 'assets/tribes/world-castle-${castle.style}.webp'
-                        : CastleSkin.sprite(skin),
-                    width: footprint - 10,
-                    height: footprint - 12,
+                    _mapArtwork(castle),
+                    width: footprint - (newNajdiArt ? 3 : 10),
+                    height: footprint - (newNajdiArt ? 3 : 12),
                     fit: BoxFit.contain,
                     excludeFromSemantics: true,
                     errorBuilder: (_, error, stack) =>
@@ -1362,25 +1339,10 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0xED18241A),
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(
-                  color: accent.withOpacity(home || active ? 1 : .55),
-                ),
-              ),
-              child: Text(
-                '${castle.name} · ${castle.secondary ? 'الثانية · ' : ''}${CastleRank.label(level)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: accent,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
+            CastleNameplate(
+              name: castle.name,
+              level: level,
+              secondary: castle.secondary,
             ),
           ],
         ),
