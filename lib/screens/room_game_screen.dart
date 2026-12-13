@@ -6,9 +6,11 @@ import 'dart:math' as math;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
+import '../games/candy_battle.dart';
 import '../games/room_carrom_game.dart';
 import '../games/room_game_round.dart';
 import '../services/room_game_service.dart';
+import '../widgets/candy_battle_board.dart';
 import '../widgets/carrom_striker_control.dart';
 import '../widgets/royal_carrom_design.dart';
 
@@ -39,6 +41,9 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   RoomGameData? _data;
   RoomCarromGame? _game;
   RoomGameRound? _round;
+  CandyBattle? _candyBattle;
+  Future<List<String>>? _candyNames;
+  int? _candyTarget;
   Stream<QuerySnapshot<RoomGameData>>? _viewers;
   DateTime? _viewedAt;
   late bool _spectating = widget.watchOnly;
@@ -121,7 +126,30 @@ class _RoomGameScreenState extends State<RoomGameScreen>
                   .where('matchId', isEqualTo: id)
                   .snapshots();
       }
-      _round = playable && _kind != RoomGame.carrom
+      final candy = playable && RoomGameService.isCandyBattle(next);
+      if (candy) {
+        final players = RoomGameService.players(next!);
+        if (_candyBattle == null || _data?['id'] != next['id']) {
+          _candyTarget = null;
+          _candyNames = Future.wait([
+            for (final player in players)
+              _profile(player)
+                  .then(
+                    (profile) => profile?['displayName'] as String? ?? 'لاعب',
+                  )
+                  .catchError((Object _) => 'لاعب'),
+          ]);
+        }
+        final battle = CandyBattle(next['id'] as String, players.length);
+        for (final move in next['shots'] as List) {
+          battle.replay(move as Map);
+        }
+        _candyBattle = battle;
+      } else {
+        _candyBattle = null;
+        _candyNames = null;
+      }
+      _round = playable && _kind != RoomGame.carrom && !candy
           ? RoomGameRound(
               _kind,
               next!['id'] as String,
@@ -228,9 +256,19 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     final time = _data?['updatedAt'];
     if (time is! Timestamp) return null;
     final passed = DateTime.now().difference(time.toDate()).inMilliseconds;
-    return (RoomCarromGame.turnSeconds - passed ~/ 1000).clamp(
+    final limit = RoomGameService.isCandyBattle(_data)
+        ? CandyBattle.turnSeconds
+        : RoomCarromGame.turnSeconds;
+    return (limit - passed ~/ 1000).clamp(0, limit);
+  }
+
+  int? get _candySeconds {
+    final start = _data?['battleStartedAt'];
+    if (start is! Timestamp) return null;
+    final elapsed = DateTime.now().difference(start.toDate()).inMilliseconds;
+    return (CandyBattle.seconds - elapsed ~/ 1000).clamp(
       0,
-      RoomCarromGame.turnSeconds,
+      CandyBattle.seconds,
     );
   }
 
@@ -254,6 +292,33 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   void _tick() {
     _registerView();
     if (_data != null) setState(() {});
+    final candy = _candyBattle;
+    final activeTable = _data;
+    if (candy != null && activeTable != null) {
+      final last = _lastSkip;
+      final now = DateTime.now();
+      if (!candy.finished &&
+          (_candySeconds ?? 0) > 0 &&
+          _remaining == 0 &&
+          RoomGameService.available(activeTable) &&
+          RoomGameService.players(activeTable).contains(widget.service.uid) &&
+          !_busy &&
+          (last == null || now.difference(last).inSeconds >= 3)) {
+        _lastSkip = now;
+        unawaited(
+          _act(
+            () => widget.service.play(
+              activeTable['id'] as String,
+              candy.index,
+              const {'pass': 1},
+              pass: true,
+            ),
+            silent: true,
+          ),
+        );
+      }
+      return;
+    }
     final round = _round;
     final table = _data;
     if (round != null &&
@@ -408,6 +473,8 @@ class _RoomGameScreenState extends State<RoomGameScreen>
                       ..._lobby(data)
                     else if (_game case final game?)
                       ..._match(data, game)
+                    else if (_candyBattle case final battle?)
+                      ..._matchCandy(data, battle)
                     else if (_round case final round?)
                       ..._matchOther(data, round),
                   ],
@@ -530,7 +597,11 @@ class _RoomGameScreenState extends State<RoomGameScreen>
             spacing: 8,
             children: [
               const Text('عدد اللاعبين', style: TextStyle(color: _gold)),
-              for (final count in [2, 3, 4])
+              for (final count in [
+                2,
+                if (!RoomGameService.isCandyBattle(data)) 3,
+                4,
+              ])
                 ChoiceChip(
                   label: Text(['٢', '٣', '٤'][count - 2]),
                   selected: count == target,
@@ -615,6 +686,90 @@ class _RoomGameScreenState extends State<RoomGameScreen>
         );
       },
     );
+  }
+
+  List<Widget> _matchCandy(RoomGameData data, CandyBattle battle) {
+    final players = RoomGameService.players(data);
+    final uid = widget.service.uid;
+    final seat = uid == null ? -1 : players.indexOf(uid);
+    final seconds = _candySeconds;
+    final finished = battle.finished || seconds == 0;
+    final canMove =
+        seat >= 0 &&
+        seat == battle.turn &&
+        battle.health[seat] > 0 &&
+        !_busy &&
+        !finished &&
+        (seconds ?? 0) > 0 &&
+        (_remaining ?? 0) > 0;
+    final target = seat >= 0 ? battle.opponent(seat, _candyTarget) : null;
+    final best = battle.health.reduce(math.max);
+
+    return [
+      FutureBuilder<List<String>>(
+        future: _candyNames,
+        builder: (context, snapshot) {
+          final names = [
+            for (var i = 0; i < players.length; i++)
+              i == seat ? 'أنت' : snapshot.data?[i] ?? 'لاعب ${i + 1}',
+          ];
+          final winners = [
+            for (var i = 0; i < players.length; i++)
+              if (battle.health[i] == best) names[i],
+          ];
+          final status = finished
+              ? (winners.length > 1
+                    ? 'انتهت بالتعادل'
+                    : 'الفائز: ${winners.single}')
+              : seconds == null
+              ? 'جارٍ بدء المباراة…'
+              : canMove
+              ? 'دورك · ${_remaining ?? 0} ث · اختر هدفك وطابق الحلوى'
+              : 'دور ${names[battle.turn]} · ${_remaining ?? 0} ث';
+          return CandyBattleBoard(
+            key: ValueKey(data['id']),
+            battle: battle,
+            names: names,
+            secondsLeft: seconds ?? CandyBattle.seconds,
+            status: status,
+            enabled: canMove,
+            actor: seat >= 0 ? seat : null,
+            target: target,
+            active: finished ? null : battle.turn,
+            onTarget: (value) => setState(() => _candyTarget = value),
+            onMove: (from, to) {
+              if (!canMove || target == null) return;
+              if (!battle.validMove(from, to)) {
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    const SnackBar(
+                      content: Text('بدّل قطعتين لتطابق ثلاث حلوى.'),
+                    ),
+                  );
+                return;
+              }
+              unawaited(
+                _act(
+                  () => widget.service.play(
+                    data['id'] as String,
+                    battle.index,
+                    {'from': from, 'to': to, 'target': target},
+                  ),
+                ),
+              );
+            },
+          );
+        },
+      ),
+      if (seat >= 0)
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => _act(() => widget.service.close(data['id'] as String)),
+          child: Text(finished ? 'إغلاق الطاولة' : 'إنهاء المباراة'),
+        ),
+    ];
   }
 
   List<Widget> _matchOther(RoomGameData data, RoomGameRound round) {

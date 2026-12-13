@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../games/room_game_round.dart';
+import 'candy_battle_screen.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, required this.gameName, required this.gameIndex});
@@ -20,7 +21,9 @@ class _GameScreenState extends State<GameScreen> {
   String message = 'ابدأ اللعب واستمتع!';
   static const quiz = roomQuizQuestions;
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => widget.gameIndex == 4
+      ? const CandyBattleScreen()
+      : Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
       backgroundColor: bg,
@@ -47,7 +50,6 @@ class _GameScreenState extends State<GameScreen> {
   Widget _body() {
     if (widget.gameIndex == 0) return _carrom();
     if (widget.gameIndex == 1 || widget.gameIndex == 2 || widget.gameIndex == 3) return _race();
-    if (widget.gameIndex == 4) return _candy();
     return _million();
   }
 
@@ -107,43 +109,6 @@ class _GameScreenState extends State<GameScreen> {
           : 1 - turn;
     });
   }
-
-  Widget _candy() => _box(
-    Column(
-      children: [
-        const Text('كاندي: اجمع الحلوى', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-        const SizedBox(height: 12),
-        Text(score.toString(), style: const TextStyle(fontSize: 46, color: aqua, fontWeight: FontWeight.w900)),
-        const Text('نقطة'),
-        const SizedBox(height: 16),
-        Wrap(
-          alignment: WrapAlignment.center,
-          spacing: 12,
-          runSpacing: 12,
-          children: List.generate(9, (i) {
-            const sweets = ['🍬', '🍭', '🍫', '🍡', '🍩'];
-            return InkWell(
-              onTap: () => setState(() {
-                score += random.nextInt(3) + 1;
-                message = 'جميل! واصل جمع الحلوى.';
-              }),
-              child: Container(
-                width: 68,
-                height: 68,
-                decoration: BoxDecoration(
-                  color: Colors.pink.withValues(alpha: .2),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Center(child: Text(sweets[i % sweets.length], style: const TextStyle(fontSize: 30))),
-              ),
-            );
-          }),
-        ),
-        const SizedBox(height: 12),
-        const Text('اضغط على الحلوى لزيادة نقاطك.', style: TextStyle(color: Colors.white54)),
-      ],
-    ),
-  );
 
   Widget _million() {
     if (question >= quiz.length) {
