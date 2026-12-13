@@ -42,10 +42,11 @@ void main() {
       expect(game.viewStriker(160, viewerSeat: seat), sides[0]);
       game.start(const CarromShot(160, 0, -45));
       expect(game.striker.position, position);
-      game.step();
+      final shotVelocity = game.striker.velocity;
+      final inward = const math.Point(160.0, 160.0) - position;
       expect(
-        game.striker.position.distanceTo(const math.Point(160.0, 160.0)),
-        lessThan(position.distanceTo(const math.Point(160.0, 160.0))),
+        shotVelocity.x * inward.x + shotVelocity.y * inward.y,
+        greaterThan(0),
       );
       while (game.moving) {
         game.step();
