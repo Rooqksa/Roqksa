@@ -29,7 +29,11 @@ class FriendsService {
 
   String? get currentUid => _auth.currentUser?.uid;
 
-  Future<Map<String, dynamic>> _memberCall(String path, Map<String, dynamic> body) async {
+  Future<Map<String, dynamic>> _memberCall(
+    String path,
+    Map<String, dynamic> body, {
+    bool showServerError = false,
+  }) async {
     final user = _auth.currentUser;
     if (user == null) throw StateError('يجب تسجيل الدخول أولاً.');
     final token = await user.getIdToken();
@@ -42,7 +46,11 @@ class FriendsService {
     if (_auth.currentUser?.uid != user.uid) throw StateError('تغير الحساب.');
     final data = jsonDecode(response.body);
     if (response.statusCode != 200 || data is! Map) {
-      throw StateError('تعذر إكمال الطلب. حاول مرة أخرى.');
+      throw StateError(
+        showServerError && data is Map && data['error'] is String
+            ? data['error'] as String
+            : 'تعذر إكمال الطلب. حاول مرة أخرى.',
+      );
     }
     return Map<String, dynamic>.from(data);
   }
@@ -71,14 +79,16 @@ class FriendsService {
     final result = await _memberCall('owner/premium-id/grant', {
       'targetUid': uid,
       'premiumId': premiumId.trim(),
-    });
+    }, showServerError: true);
     final alias = result['displayId'];
     if (result['ok'] != true || alias is! String) throw StateError('تعذّر منح الآيدي.');
     return alias;
   }
 
   Future<void> revokePremiumId(String uid) async {
-    final result = await _memberCall('owner/premium-id/revoke', {'targetUid': uid});
+    final result = await _memberCall(
+      'owner/premium-id/revoke', {'targetUid': uid}, showServerError: true,
+    );
     if (result['ok'] != true) throw StateError('تعذّر سحب الآيدي.');
   }
 

@@ -10,6 +10,7 @@ import '../services/friends_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/profile_badges.dart';
 import '../widgets/owner_mic_wave_control.dart';
+import '../widgets/premium_id_catalog.dart';
 import 'coin_top_up_screen.dart';
 import 'room_observation_screen.dart';
 import 'safety_reports_screen.dart';
@@ -194,6 +195,11 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
     children: [
       _reportQueue(),
       _observeRooms(owner: true),
+      const ExpansionTile(
+        title: Text('متجر الآيديات المميزة'),
+        subtitle: Text('عرض الآيديات وتحديد أسعارها بالكونز'),
+        children: [PremiumIdCatalog(owner: true)],
+      ),
       StreamBuilder<List<AppStaffRole>>(
         stream: _staff,
         builder: (context, snapshot) => ExpansionTile(

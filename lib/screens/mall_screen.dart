@@ -9,6 +9,7 @@ import '../services/vip_service.dart';
 import '../services/voice_wave_catalog.dart';
 import '../widgets/account_card.dart';
 import '../widgets/profile_appearance_choices.dart';
+import '../widgets/premium_id_catalog.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/roqksa_palette.dart';
 import '../widgets/voice_wave_art.dart';
@@ -405,6 +406,10 @@ class _MallScreenState extends State<MallScreen> {
               alias is String ? alias : '',
               empty: 'ما عندك آيدي مميز حاليًا.',
             ),
+          const SizedBox(height: 12),
+          PremiumIdCatalog(
+            hasAlias: alias is String && alias.isNotEmpty,
+          ),
         ],
       );
     },

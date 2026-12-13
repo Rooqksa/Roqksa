@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../services/voice_wave_catalog.dart';
+import '../services/premium_id_store.dart';
 import '../widgets/voice_wave_art.dart';
 import 'mall_screen.dart';
 import 'vip_screen.dart';
@@ -30,6 +31,7 @@ class _MyDecorationsScreenState extends State<MyDecorationsScreen> {
   static const _muted = Color(0xFFBEB0BC);
   late final _waves = _catalog.watchOwnedWaves(widget.uid);
   late final _equipped = _catalog.watchEquipped(widget.uid);
+  late final _alias = const PremiumIdStore().watchAlias(widget.uid);
   bool _busy = false;
 
   void _openStore() => Navigator.of(context).push<void>(
@@ -219,7 +221,19 @@ class _MyDecorationsScreenState extends State<MyDecorationsScreen> {
                 children: [
                   _ownedWaves(),
                   _message('ما عندك خلفيات مشتراة.'),
-                  _message('ما عندك آيدي مميز مشترى.'),
+                  StreamBuilder<String?>(
+                    stream: _alias,
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) return _message('تعذّر تحميل الآيدي المميز.');
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
+                      final alias = snapshot.data;
+                      return _message(alias == null || alias.isEmpty
+                          ? 'ما عندك آيدي مميز حاليًا.'
+                          : 'الآيدي المميز المفعّل · $alias');
+                    },
+                  ),
                 ],
               )),
             ],

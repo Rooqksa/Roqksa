@@ -11,6 +11,7 @@ import 'vip_color.dart';
 import 'profile_reference_panel.dart';
 import 'room_member_avatar.dart';
 import 'profile_photo_view.dart';
+import 'premium_id_catalog.dart';
 
 class ProfileIdentity extends StatelessWidget {
   const ProfileIdentity({
@@ -141,6 +142,8 @@ class ProfileIdentity extends StatelessWidget {
               ),
             ),
           ),
+        if (photoUid case final uid?)
+          PremiumIdLabel(key: ValueKey(uid), uid: uid, color: accent),
         if (role != null)
           Text(role!, style: TextStyle(color: accent, fontSize: 12)),
         if (official && vipBadge != null) ...[

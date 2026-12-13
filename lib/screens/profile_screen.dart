@@ -23,6 +23,7 @@ import '../widgets/roqksa_palette.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
+import '../widgets/premium_id_catalog.dart';
 import '../widgets/member_name.dart';
 import '../services/remembered_accounts.dart';
 import 'account_settings_screen.dart';
@@ -587,6 +588,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: () => _ensureMemberId(user),
             child: Text('إعادة تحميل المعرّف',
                 style: TextStyle(color: palette.accent)),
+          ),
+        if (user != null)
+          PremiumIdLabel(
+            key: ValueKey(user.uid),
+            uid: user.uid,
+            color: palette.accent,
           ),
         const SizedBox(height: 8),
         if (vipBadgeColor != null)
