@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -105,20 +106,9 @@ class _AuthScreenState extends State<AuthScreen> {
         }
       }
 
-      try {
-        await RememberedAccounts().save(
-          RememberedAccount.fromUser(
-            user,
-            name: _isCreatingAccount ? _nameController.text.trim() : null,
-          ),
-        );
-      } catch (_) {
-        // Local account prefill is optional and must not block sign-in.
-      }
-      if (!mounted) return;
-      Navigator.of(context).pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const HomeScreen()),
-        (_) => false,
+      await _openHome(
+        user,
+        name: _isCreatingAccount ? _nameController.text.trim() : null,
       );
     } on FirebaseAuthException catch (error) {
       if (!mounted) return;
@@ -156,10 +146,109 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  Future<void> _continueWithGoogle() async {
+    if (_isLoading) return;
+    setState(() => _isLoading = true);
+
+    try {
+      final provider = GoogleAuthProvider()
+        ..setCustomParameters({'prompt': 'select_account'});
+      final credential = await FirebaseAuth.instance.signInWithPopup(provider);
+      final user = credential.user;
+      if (user == null) {
+        throw FirebaseAuthException(code: 'user-not-found');
+      }
+
+      await _ensureGoogleProfile(user);
+      try {
+        await FriendsService().ensureMemberId();
+      } catch (_) {
+        // The profile screen retries allocation if the service is unavailable.
+      }
+      await _openHome(user);
+    } on FirebaseAuthException catch (error) {
+      final message = switch (error.code) {
+        'popup-closed-by-user' || 'cancelled-popup-request' => null,
+        'popup-blocked' =>
+          'اسمح بالنوافذ المنبثقة أو افتح همس الخليج في المتصفح وحاول مجدداً.',
+        'account-exists-with-different-credential' =>
+          'هذا البريد مرتبط بحساب. استخدم طريقة الدخول التي سجلت بها.',
+        'user-disabled' => 'هذا الحساب موقوف.',
+        'network-request-failed' => 'تحقق من اتصال الإنترنت وحاول مجدداً.',
+        _ => 'تعذر تسجيل الدخول بقوقل حالياً (${error.code}).',
+      };
+      if (mounted && message != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تعذر تجهيز حسابك. حاول مرة أخرى.')),
+      );
+    } finally {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _ensureGoogleProfile(User user) async {
+    final firestore = FirebaseFirestore.instance;
+    final privateRef = firestore.collection('users').doc(user.uid);
+    final publicRef = firestore.collection('publicProfiles').doc(user.uid);
+    final googleName = user.displayName?.trim();
+    await firestore.runTransaction((transaction) async {
+      final privateProfile = await transaction.get(privateRef);
+      final publicProfile = await transaction.get(publicRef);
+      final displayName =
+          privateProfile.data()?['displayName'] as String? ??
+          publicProfile.data()?['displayName'] as String? ??
+          (googleName == null || googleName.isEmpty
+              ? 'عضو همس الخليج'
+              : googleName);
+      final now = FieldValue.serverTimestamp();
+      final fields = {
+        'uid': user.uid,
+        'displayName': displayName,
+        'photoUrl': null,
+        'bio': '',
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      if (!privateProfile.exists) transaction.set(privateRef, fields);
+      if (!publicProfile.exists) {
+        transaction.set(publicRef, {
+          ...fields,
+          'giftsCount': 0,
+          'postsCount': 0,
+        });
+      }
+    });
+  }
+
+  Future<void> _openHome(User user, {String? name}) async {
+    try {
+      await RememberedAccounts().save(
+        RememberedAccount.fromUser(user, name: name),
+      );
+    } catch (_) {
+      // Local account prefill is optional and must not block sign-in.
+    }
+    if (!mounted) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => const HomeScreen()),
+      (_) => false,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     if (!_showEmail) {
-      return SignInChoices(onEmail: () => setState(() => _showEmail = true));
+      return SignInChoices(
+        onEmail: _isLoading ? null : () => setState(() => _showEmail = true),
+        showGoogle: kIsWeb,
+        signingInWithGoogle: _isLoading,
+        onGoogle: kIsWeb && !_isLoading ? _continueWithGoogle : null,
+      );
     }
     return PopScope(
       canPop: !_isLoading,
@@ -333,6 +422,12 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (kIsWeb && widget.account != null)
+                  AccountAction(
+                    label: 'تسجيل الدخول باستخدام قوقل',
+                    icon: Icons.g_mobiledata_rounded,
+                    onPressed: _isLoading ? null : _continueWithGoogle,
+                  ),
                 if (widget.account == null)
                   TextButton(
                     onPressed: _isLoading
