@@ -28,6 +28,22 @@ class RoomService {
   Stream<QuerySnapshot<Map<String, dynamic>>> watchOwnedRooms(String uid) =>
       _firestore.collection('rooms').where('hostId', isEqualTo: uid).snapshots();
 
+  Stream<bool> watchFollowing(String roomId, String uid) =>
+      _personalRooms(uid, 'roomFollows').doc(roomId).snapshots()
+          .map((snapshot) => snapshot.exists);
+
+  Future<QueryDocumentSnapshot<Map<String, dynamic>>?> findPublicRoomForHost(
+    String hostUid,
+  ) async {
+    final rooms = await _firestore.collection('rooms')
+        .where('visibility', isEqualTo: 'public')
+        .where('hostId', isEqualTo: hostUid)
+        .where('active', isEqualTo: true)
+        .limit(1)
+        .get();
+    return rooms.docs.firstOrNull;
+  }
+
   Future<void> setFollowing(String roomId, bool following) async {
     final uid = _auth.currentUser?.uid;
     if (uid == null) throw StateError('يجب تسجيل الدخول.');

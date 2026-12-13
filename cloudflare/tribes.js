@@ -28,6 +28,7 @@ function view(id, doc, includeMembers = false) {
     leaderUid: field(doc, 'leaderUid'),
     level: Math.min(maxLevel, Math.max(1, Number(doc.fields.level?.integerValue) || 1)),
     createdAt: doc.fields.createdAt?.timestampValue ?? null,
+    maxMembers,
     memberUids: includeMembers ? ids(doc, 'memberUids') : [],
   };
 }

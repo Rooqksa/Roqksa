@@ -11,6 +11,7 @@ class Tribe {
         leaderUid = data['leaderUid'] as String,
         level = (data['level'] as int).clamp(1, 15).toInt(),
         createdAt = DateTime.tryParse(data['createdAt'] as String? ?? ''),
+        maxMembers = data['maxMembers'] as int? ?? 50,
         memberUids = List<String>.from(data['memberUids'] as List);
 
   final String id;
@@ -19,6 +20,7 @@ class Tribe {
   final String leaderUid;
   final int level;
   final DateTime? createdAt;
+  final int maxMembers;
   final List<String> memberUids;
 }
 

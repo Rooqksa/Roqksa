@@ -463,7 +463,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               name: tribe.name,
                               trailing: OwnerBadgeButton(key: ValueKey(user.uid), viewer: user),
                               onTap: () => Navigator.of(context).push<void>(
-                                MaterialPageRoute(builder: (_) => TribeScreen(id: tribe.id)),
+                                MaterialPageRoute(builder: (_) => TribeScreen(id: tribe.id, onJoinRoom: widget.onJoinRoom)),
                               ),
                             ),
                           ProfileBadges(key: ValueKey(user.uid), uid: user.uid),

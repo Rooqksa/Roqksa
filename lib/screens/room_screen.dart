@@ -48,6 +48,8 @@ import '../services/vip_charging_service.dart';
 import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
 import '../widgets/room_thumbnail.dart';
+import '../widgets/room_details_sheet.dart';
+import '../widgets/room_tribe_design.dart';
 import '../widgets/room_title_card.dart';
 import '../widgets/room_tribe_badge.dart';
 import '../widgets/room_appearance.dart';
@@ -1411,7 +1413,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       photoFraming: hasPhoto
                           ? RoomPhotoFraming.fromRoom(room, fallback: RoomPhotoFraming.featured)
                           : null,
-                      onEdit: canEdit ? _showRoomSettings : null,
+                      onEdit: _showRoomDetails,
                       onEditPhoto: canEdit && hasPhoto
                           ? () => openRoomPhotoEditor(
                               context,
@@ -1431,7 +1433,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                             child: RoomTribeBadge(
                               uid: host,
                               onOpenTribe: widget.onBrowse == null ? null :
-                                (id) => widget.onBrowse!(TribeScreen(id: id)),
+                                (id) => widget.onBrowse!(TribeScreen(id: id, onJoinRoom: widget.onJoinTrackedRoom)),
                             ),
                           ),
                         ),
@@ -1890,6 +1892,125 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       if (mounted) _notifyRoom('تعذر الانضمام إلى عضوية الروم.');
     }
   }
+
+  void _showRoomDetails() {
+    final room = _roomData;
+    final host = room?['hostId'];
+    final uid = _currentUser?.uid;
+    final number = _publicRoomNumber;
+    final tribeFuture = uid != null && host is String && host.isNotEmpty
+        ? const TribeService().forMember(host)
+        : null;
+    final following = _hasSharedChat && room?['active'] == true && uid != null
+        ? RoomService().watchFollowing(_roomDocumentId, uid)
+        : null;
+    final level = room?['level'];
+    final photo = room?['photoBytes'];
+    final enrolled = (room?['memberIds'] as List?)?.whereType<String>() ?? const <String>[];
+    final members = <String>{
+      if (host is String && host.isNotEmpty) host,
+      ...enrolled,
+    };
+    final roster = <String>{
+      if (host is String && host.isNotEmpty) host,
+      for (final entry in _roomControlsByUid.entries)
+        if (entry.value['role'] == 'moderator' || entry.value['role'] == 'super') entry.key,
+      ...members,
+    }..removeWhere((id) => _roomControlsByUid[id]?['kicked'] == true);
+
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: 600),
+      builder: (sheet) => FutureBuilder<Tribe?>(
+        future: tribeFuture,
+        builder: (context, tribe) => StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: _participantsStream,
+          builder: (context, presence) {
+            final present = {
+              for (final member in _activeRoomMembers(presence.data))
+                member['uid'] as String: member,
+            };
+            final preview = {...roster, ...present.keys}.take(5);
+            return RoomDetailsSheet(
+              title: room?['title'] as String? ?? widget.roomName,
+              number: number,
+              level: level is int && level > 0 ? level : 1,
+              thumbnail: RoomThumbnail(
+                bytes: photo is Blob ? photo.bytes : null,
+                url: room?['photoUrl'] as String?,
+                size: 58,
+                color: roomTribeSurface,
+              ),
+              tribe: tribe.data,
+              memberCount: members.length,
+              members: [
+                for (final id in preview)
+                  _detailsMember(id, present[id], () => Navigator.pop(sheet)),
+              ],
+              following: following,
+              onFollow: (value) => RoomService().setFollowing(_roomDocumentId, value),
+              onCopy: number == null ? null : () => _copyRoomNumber(number),
+              onMembers: () {
+                Navigator.pop(sheet);
+                _showRoomMembers();
+              },
+              onTribe: (id) {
+                Navigator.pop(sheet);
+                final page = TribeScreen(id: id, onJoinRoom: widget.onJoinTrackedRoom);
+                final browse = widget.onBrowse;
+                if (browse != null) {
+                  unawaited(browse(page));
+                } else {
+                  unawaited(Navigator.of(this.context).push<void>(MaterialPageRoute(builder: (_) => page)));
+                }
+              },
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _detailsMember(
+    String uid,
+    Map<String, dynamic>? presence,
+    VoidCallback close,
+  ) => FutureBuilder<Map<String, dynamic>?>(
+    future: _rosterProfiles.putIfAbsent(uid, () => FriendsService().loadPublicProfile(uid)),
+    builder: (context, profile) {
+      final name = (profile.data?['displayName'] ?? presence?['displayName']) as String? ?? 'عضو';
+      final photo = (profile.data?['photoUrl'] ?? presence?['photoUrl']) as String?;
+      final role = _role(uid);
+      return InkWell(
+        onTap: () {
+          close();
+          _openRoomMember(uid, name, photo);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: roomTribeGold),
+                ),
+                child: RoomMemberAvatar(url: photo, radius: 17),
+              ),
+              const SizedBox(height: 4),
+              Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center),
+              if (role.index >= RoomRole.moderator.index)
+                RoomTribeRole(role == RoomRole.host ? 'المالك' : role.label,
+                  highlight: role == RoomRole.host),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 
   void _showRoomMembers() {
     showModalBottomSheet<void>(
