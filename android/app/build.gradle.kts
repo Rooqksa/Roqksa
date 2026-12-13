@@ -7,8 +7,8 @@ plugins {
 
 android {
     namespace = "com.roqksa.app"
-    // Agora Android SDK and its AndroidX dependencies require API 34 or newer.
-    compileSdk = 34
+    // Android media and audio dependencies require compile SDK 36.
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
