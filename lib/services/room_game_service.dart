@@ -51,6 +51,7 @@ class RoomGameService {
       tx.set(table, {
         'id': id,
         'owner': actor,
+        if (game == RoomGame.carrom) 'physics': RoomCarromGame.seatSidesVersion,
         'target': 2,
         'phase': 'lobby',
         'seats': {for (final key in slots) key: ''},

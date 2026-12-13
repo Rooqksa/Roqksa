@@ -29,6 +29,53 @@ void main() {
     );
   });
 
+  test('new four-player tables shoot from all four sides', () {
+    final game = RoomCarromGame(4, seatSides: true);
+    const sides = [
+      math.Point(160.0, 271.0),
+      math.Point(271.0, 160.0),
+      math.Point(160.0, 49.0),
+      math.Point(49.0, 160.0),
+    ];
+    for (final (seat, position) in sides.indexed) {
+      expect(game.striker.position, position);
+      expect(game.viewStriker(160, viewerSeat: seat), sides[0]);
+      game.start(const CarromShot(160, 0, -45));
+      expect(game.striker.position, position);
+      game.step();
+      expect(
+        game.striker.position.distanceTo(const math.Point(160.0, 160.0)),
+        lessThan(position.distanceTo(const math.Point(160.0, 160.0))),
+      );
+      while (game.moving) {
+        game.step();
+      }
+    }
+    expect(game.turn, 0);
+    game.scores.setAll(0, [2, 7, 9, 1]);
+    expect([for (var i = 0; i < 4; i++) game.teamScore(i)], [11, 8, 11, 8]);
+  });
+
+  test(
+    'two-player tables switch sides while legacy tables keep their replay',
+    () {
+      final game = RoomCarromGame(2, seatSides: true);
+      final legacy = RoomCarromGame(2);
+      const pass = CarromShot(0, 0, 0);
+      game.replay(pass);
+      legacy.replay(pass);
+      expect(game.striker.position, const math.Point(160.0, 49.0));
+      expect(
+        game.viewStriker(160, viewerSeat: 1),
+        const math.Point(160.0, 271.0),
+      );
+      expect(
+        legacy.viewStriker(160, viewerSeat: 1),
+        const math.Point(160.0, 271.0),
+      );
+    },
+  );
+
   test('a pocketed queen scores three and a scratched striker deducts one', () {
     final game = RoomCarromGame(2);
     for (final piece in game.pieces) {
