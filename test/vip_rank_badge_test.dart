@@ -35,6 +35,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the compact mic badge keeps the full accessible rank', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 62,
+            height: 17,
+            child: Row(
+              textDirection: TextDirection.rtl,
+              children: [
+                VipRankBadge(level: 17, color: Colors.amber, compact: true),
+                Flexible(
+                  child: Text(
+                    'اسم عضو طويل',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('V17'), findsOneWidget);
+    expect(tester.widget<Text>(find.text('V17')).semanticsLabel, 'VIP 17');
+    expect(tester.takeException(), isNull);
+  });
+
   test('VIP frames follow approved charging and respect member opt-out', () {
     const profile = {'chargeVipLevel': 5, 'vipLevel': 17};
     expect(VipService.levelOf(profile), 17);

@@ -36,10 +36,16 @@ class _VipColorState extends State<VipColor> {
 }
 
 class VipRankBadge extends StatelessWidget {
-  const VipRankBadge({super.key, required this.level, required this.color});
+  const VipRankBadge({
+    super.key,
+    required this.level,
+    required this.color,
+    this.compact = false,
+  });
 
   final int level;
   final Color color;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -62,12 +68,12 @@ class VipRankBadge extends StatelessWidget {
           stops: const [0, .48, 1],
         ),
         shadows: [
-          if (level >= 9)
+          if (!compact && level >= 9)
             BoxShadow(color: accent.withValues(alpha: .30), blurRadius: 5),
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(2),
+        padding: EdgeInsets.all(compact ? 1 : 2),
         child: DecoratedBox(
           decoration: ShapeDecoration(
             shape: StadiumBorder(
@@ -75,17 +81,26 @@ class VipRankBadge extends StatelessWidget {
             ),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 3 : 6,
+              vertical: compact ? 1 : 2,
+            ),
             child: ShaderMask(
               blendMode: BlendMode.srcIn,
               shaderCallback: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Colors.white, accent, const Color(0xFFAAB4C8), Colors.white],
+                colors: [
+                  Colors.white,
+                  accent,
+                  const Color(0xFFAAB4C8),
+                  Colors.white,
+                ],
                 stops: const [0, .33, .68, 1],
               ).createShader,
               child: Text(
-                'VIP $level',
+                compact ? 'V$level' : 'VIP $level',
+                semanticsLabel: compact ? 'VIP $level' : null,
                 textDirection: TextDirection.ltr,
                 style: const TextStyle(
                   color: Colors.white,

@@ -44,7 +44,6 @@ import '../widgets/vip_avatar_frame.dart';
 import '../widgets/vip_chat_style.dart';
 import '../services/vip_service.dart';
 import '../services/vip_room_visuals.dart';
-import '../widgets/vip_mic_frame.dart';
 import '../services/vip_charging_service.dart';
 import '../services/tribe_service.dart';
 import '../widgets/tribe_controls.dart';
@@ -2479,7 +2478,29 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             SizedBox(height: labelGap),
             Flexible(
               child: occupied
-                  ? Row(mainAxisSize: MainAxisSize.min, children: [
+                  ? Row(
+                    textDirection: TextDirection.rtl,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (vipLevel > 0)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 3),
+                          child: SizedBox(
+                            width: math.min(26.0, box.maxWidth * .32),
+                            height: 14,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: VipColor(
+                                level: vipLevel,
+                                builder: (color) => VipRankBadge(
+                                  level: vipLevel,
+                                  color: vip?.theme.first ?? color,
+                                  compact: true,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
                       Flexible(child: _micSeatName(name, vipLevel: vipLevel, vip: vip)),
                       const SizedBox(width: 3),
                       Text('${index + 1}', style: const TextStyle(
@@ -2559,6 +2580,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     final waveActive = speaking && frame > 0;
     final giftedSize = frame * micWaveDiameter / micFrameDiameter * 1.12;
     final child = portrait(waveActive);
+    final showGiftedWave = giftedLabel != null && waveActive;
     final styled = uid == null || Firebase.apps.isEmpty
         ? child
         : StreamBuilder<({int design, int? rgb})?>(
@@ -2566,7 +2588,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             stream: _micStyles.putIfAbsent(uid, () => const MicStyleService().watch(uid)),
             builder: (context, snapshot) {
               final style = snapshot.data;
-              if (frame == 0 || style == null || style.design == 0) return child;
+              if (showGiftedWave || frame == 0 || style == null || style.design == 0) {
+                return child;
+              }
               return MicSeatStyle(design: style.design, rgb: style.rgb, child: child);
             },
           );
@@ -2643,12 +2667,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
             ),
           styled,
-          if (vip != null && frame > 0)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: VipMicFrame(colors: vip.frameColors, animate: vip.animatedFrame),
-              ),
-            ),
           if (giftedLabel != null && frame > 0)
             Positioned.fill(
               child: IgnorePointer(
@@ -2659,17 +2677,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     speaking: waveActive,
                     child: GiftedFireMicWave(label: giftedLabel, size: giftedSize),
                   ),
-                ),
-              ),
-            ),
-          if (vip != null && frame > 0)
-            Positioned(
-              top: 0,
-              width: frame * .66,
-              child: IgnorePointer(
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: VipRankBadge(level: vip.level, color: vip.theme.first),
                 ),
               ),
             ),
