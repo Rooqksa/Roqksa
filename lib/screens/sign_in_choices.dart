@@ -4,15 +4,24 @@ import 'package:flutter/material.dart';
 import '../widgets/account_design.dart';
 
 class SignInChoices extends StatelessWidget {
-  const SignInChoices({super.key, required this.onEmail});
+  const SignInChoices({
+    super.key,
+    required this.onEmail,
+    required this.showGoogle,
+    required this.signingInWithGoogle,
+    this.onGoogle,
+  });
 
-  final VoidCallback onEmail;
+  final VoidCallback? onEmail;
+  final bool showGoogle;
+  final bool signingInWithGoogle;
+  final VoidCallback? onGoogle;
 
   void _help(BuildContext context) => showDialog<void>(
     context: context,
     builder: (context) => const AlertDialog(
       title: Text('المساعدة'),
-      content: Text('يمكنك تسجيل الدخول أو إنشاء حساب بالبريد الإلكتروني.'),
+      content: Text('يمكنك تسجيل الدخول أو إنشاء حساب من شاشة الدخول.'),
     ),
   );
 
@@ -45,6 +54,16 @@ class SignInChoices extends StatelessWidget {
           filled: true,
         ),
         const SizedBox(height: 12),
+        if (showGoogle) ...[
+          AccountAction(
+            label: signingInWithGoogle
+                ? 'جارٍ تسجيل الدخول بقوقل…'
+                : 'تسجيل الدخول باستخدام قوقل',
+            icon: Icons.g_mobiledata_rounded,
+            onPressed: onGoogle,
+          ),
+          const SizedBox(height: 12),
+        ],
         const AccountAction(
           label: 'تسجيل الدخول بواسطة معرّف همس الخليج',
           icon: Icons.person_outline,
@@ -75,13 +94,22 @@ class SignInChoices extends StatelessWidget {
           style: TextStyle(color: accountRose),
         ),
         const SizedBox(height: 12),
-        const Row(
+        Row(
           children: [
-            _Provider('جوجل', Icons.g_mobiledata_rounded, Color(0xFF4285F4)),
-            _Provider('سناب شات', Icons.camera_alt_outlined, Color(0xFFF0DA33)),
-            _Provider('تيك توك', Icons.music_note, Color(0xFF15151E)),
-            _Provider('فيسبوك', Icons.facebook, Color(0xFF1877F2)),
-            _Provider('الهاتف', Icons.call, Color(0xFF956074)),
+            if (!showGoogle)
+              const _Provider(
+                'جوجل',
+                Icons.g_mobiledata_rounded,
+                Color(0xFF4285F4),
+              ),
+            const _Provider(
+              'سناب شات',
+              Icons.camera_alt_outlined,
+              Color(0xFFF0DA33),
+            ),
+            const _Provider('تيك توك', Icons.music_note, Color(0xFF15151E)),
+            const _Provider('فيسبوك', Icons.facebook, Color(0xFF1877F2)),
+            const _Provider('الهاتف', Icons.call, Color(0xFF956074)),
           ],
         ),
         const SizedBox(height: 24),
