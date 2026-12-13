@@ -1290,15 +1290,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             stream: _participantsStream,
             builder: (context, participants) => LayoutBuilder(
               builder: (context, viewport) {
-                final compact = viewport.maxWidth < 600 || viewport.maxHeight < 500;
+                final phone = viewport.maxWidth < 600;
                 final circular = seatLayout == 2;
-                final seatFraction = circular
-                    ? (compact && viewport.maxHeight < 720 ? .40 : .54)
-                    : (viewport.maxHeight < 500 ? .45 : .58);
-                final seatHeight = math.min(circular ? 430.0 : 475.0,
-                    viewport.maxHeight * seatFraction);
+                final seatFraction = phone
+                    ? (circular ? .40 : .47)
+                    : (circular
+                        ? (viewport.maxHeight < 500 ? .40 : .54)
+                        : (viewport.maxHeight < 500 ? .45 : .58));
+                final seatHeight = math.min(
+                  phone ? 405.0 : (circular ? 430.0 : 475.0),
+                  viewport.maxHeight * seatFraction,
+                );
                 return Column(children: [
-                  if (viewport.maxHeight >= 175) _roomHeader(),
+                  if (viewport.maxHeight >= 175) _roomHeader(compact: phone),
                   if (!typing && viewport.maxHeight >= 330 && _roomData?['visibility'] == 'public')
                     const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 12, vertical: 2),
@@ -1310,7 +1314,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   if (!typing && viewport.maxHeight >= 220)
                     SizedBox(
                       height: seatHeight,
-                      child: _seatsArea(participants, compact: compact, visuals: visuals),
+                      child: _seatsArea(participants, compact: phone, visuals: visuals),
                     )
                   else if (typing && viewport.maxHeight >= 225)
                     _typingSeats(participants.data, visuals),
@@ -1370,7 +1374,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _roomHeader() {
+  Widget _roomHeader({required bool compact}) {
     final room = _roomData ?? <String, dynamic>{};
     final host = room['hostId'];
     final name = (room['title'] as String?) ?? widget.roomName;
@@ -1399,6 +1403,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   children: [
                     RoomTitleCard(
                       key: const ValueKey('room-title-card'),
+                      compact: compact,
                       name: name,
                       number: number,
                       photoBytes: photo is Blob ? photo.bytes : null,
@@ -1417,6 +1422,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                           : null,
                       onCopy: number == null ? null : () => _copyRoomNumber(number),
                     ),
+                    if (compact) const SizedBox(height: 3),
                     Row(children: [
                       if (host is String && host.isNotEmpty)
                         Flexible(
@@ -1434,7 +1440,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                           padding: EdgeInsetsDirectional.only(end: 6),
                           child: SizedBox(height: 15, child: VerticalDivider(width: 1, color: _cream)),
                         ),
-                      _roomLevelBadge(level is int && level > 0 ? level : 1),
+                      _roomLevelBadge(level is int && level > 0 ? level : 1, compact: compact),
                     ]),
                   ],
                 ),
@@ -1448,10 +1454,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
   }
 
-  Widget _roomLevelBadge(int level) => Tooltip(
+  Widget _roomLevelBadge(int level, {required bool compact}) => Tooltip(
     message: 'مستوى الروم',
     child: Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 4),
+      padding: EdgeInsets.symmetric(horizontal: 7, vertical: compact ? 2 : 4),
       decoration: BoxDecoration(
         gradient: _copperGradient,
         borderRadius: BorderRadius.circular(20),
@@ -1460,7 +1466,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       child: Text(
         'المستوى $level',
         textDirection: TextDirection.rtl,
-        style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800),
+        style: TextStyle(color: Colors.white, fontSize: compact ? 10 : 12, fontWeight: FontWeight.w800),
       ),
     ),
   );
@@ -1631,41 +1637,57 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     ));
   }
 
+  Widget _seatLayoutControl() => Tooltip(
+    message: 'تخطيط المقاعد',
+    child: InkWell(
+      onTap: _showSeatLayouts,
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0x66201B2E),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0x55ADC1DB)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.event_seat, color: aqua, size: 17),
+            const SizedBox(width: 6),
+            Text(
+              _seatLayoutNames[seatLayout],
+              style: const TextStyle(
+                color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(width: 5),
+            const Icon(Icons.keyboard_arrow_down, color: Colors.white70, size: 17),
+          ],
+        ),
+      ),
+    ),
+  );
+
   Widget _seatsArea(
     AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot, {
     required bool compact,
     required Map<int, Map<String, dynamic>> visuals,
   }) {
-    final points = _seatPoints(seatLayout);
+    final layoutPoints = _seatPoints(seatLayout);
+    final points = compact && seatLayout != 2
+        ? [
+            for (final point in layoutPoints)
+              Offset(
+                point.dy == .12 ? .5 + (.5 - point.dx) * .72 : 1 - point.dx,
+                point.dy,
+              ),
+          ]
+        : layoutPoints;
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 3),
       child: Column(children: [
-        Align(
-          alignment: Alignment.centerLeft,
-          child: Tooltip(
-            message: 'تخطيط المقاعد',
-            child: InkWell(
-              onTap: _showSeatLayouts,
-              borderRadius: BorderRadius.circular(22),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
-                decoration: BoxDecoration(
-                  color: const Color(0x66201B2E),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0x55ADC1DB)),
-                ),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  const Icon(Icons.event_seat, color: aqua, size: 17),
-                  const SizedBox(width: 6),
-                  Text(_seatLayoutNames[seatLayout],
-                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
-                  const SizedBox(width: 5),
-                  const Icon(Icons.keyboard_arrow_down, color: Colors.white70, size: 17),
-                ]),
-              ),
-            ),
-          ),
-        ),
+        if (!compact)
+          Align(alignment: Alignment.centerLeft, child: _seatLayoutControl()),
         const SizedBox(height: 3),
         Expanded(child: Builder(
           builder: (context) {
@@ -1693,24 +1715,31 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 final circular = seatLayout == 2;
                 final rows = visiblePoints.map((point) => point.dy).toSet().toList()..sort();
                 final rowHeight = areaH / math.max(1, rows.length);
-                final seatWidth = math.min(80.0, areaW / columns);
-                final seatHeight = math.min(100.0, circular ? areaH * .25 : rowHeight);
+                final seatWidth = math.min(compact ? 70.0 : 80.0, areaW / columns);
+                double widthAt(Offset point) => compact && point.dy == .12
+                    ? math.min(seatWidth, areaW * .20)
+                    : seatWidth;
+                final seatHeight = math.min(compact ? 82.0 : 100.0, circular ? areaH * .25 : rowHeight);
                 final horizontalSpread = compact && circular ? .88 : 1.0;
                 final hubSize = math.min(compact ? 40.0 : 54.0, seatHeight);
                 return Stack(clipBehavior: Clip.hardEdge, children: [
                   for (var i = 0; i < visiblePoints.length; i++)
                     Positioned(
-                      left: ((.5 + (visiblePoints[i].dx - .5) * horizontalSpread) * areaW - seatWidth / 2)
-                          .clamp(0.0, areaW - seatWidth).toDouble(),
+                      left: ((.5 + (visiblePoints[i].dx - .5) * horizontalSpread) * areaW -
+                              widthAt(visiblePoints[i]) / 2)
+                          .clamp(0.0, areaW - widthAt(visiblePoints[i])).toDouble(),
                       top: ((circular
                                   ? visiblePoints[i].dy * areaH
                                   : (rows.indexOf(visiblePoints[i].dy) + .5) * rowHeight) -
                               seatHeight / 2)
                           .clamp(0.0, areaH - seatHeight).toDouble(),
                       child: SizedBox(
-                        width: seatWidth,
+                        width: widthAt(visiblePoints[i]),
                         height: seatHeight,
-                        child: _seat(i, seatMembers[i], seatColumns: seatColumns, visuals: visuals),
+                        child: _seat(
+                          i, seatMembers[i], seatColumns: seatColumns, visuals: visuals,
+                          compact: compact,
+                        ),
                       ),
                     ),
                   if (snapshot.hasError)
@@ -1736,8 +1765,18 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 ),
                 ]);
               })),
-              if (_participantsStream != null && !snapshot.hasError && snapshot.hasData)
-                _membersBar(members),
+              if (compact || (_participantsStream != null && !snapshot.hasError && snapshot.hasData))
+                Row(
+                  textDirection: TextDirection.ltr,
+                  children: [
+                    Expanded(
+                      child: _participantsStream != null && !snapshot.hasError && snapshot.hasData
+                          ? _membersBar(members)
+                          : const SizedBox.shrink(),
+                    ),
+                    if (compact) _seatLayoutControl(),
+                  ],
+                ),
             ]);
           }),
         ),
@@ -2326,10 +2365,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     Map<String, dynamic>? member, {
     required Map<String, double> seatColumns,
     required Map<int, Map<String, dynamic>> visuals,
+    bool compact = false,
   }) {
     final uid = member?['uid'];
     if (uid is! String || Firebase.apps.isEmpty) {
-      return _seatContents(index, member, seatColumns: seatColumns);
+      return _seatContents(index, member, seatColumns: seatColumns, compact: compact);
     }
     return StreamBuilder<Map<String, dynamic>?>(
       key: ValueKey(uid),
@@ -2342,6 +2382,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           seatColumns: seatColumns,
           vipLevel: level,
           vip: VipRoomVisuals.forLevel(level, visuals[level]),
+          compact: compact,
         );
       },
     );
@@ -2353,8 +2394,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required Map<String, double> seatColumns,
     int vipLevel = 0,
     VipRoomVisuals? vip,
+    required bool compact,
   }) {
     final occupied = member != null;
+    final primarySeat = compact && index < 2 &&
+        (seatLayout == 0 || seatLayout == 1 || seatLayout == 3 ||
+         seatLayout == 5 || seatLayout == 7);
     final name = member?['displayName'] as String? ?? '';
     final photoUrl = member?['photoUrl'] as String? ?? '';
     final memberUid = member?['uid'];
@@ -2401,7 +2446,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     speaking: speaking,
                     level: _speechLevels[rtcUid],
                     vip: vip,
-                    portrait: (waveActive) => Container(
+                    portrait: (waveActive) => compact && !occupied
+                        ? SizedBox.square(
+                            dimension: d,
+                            child: CustomPaint(
+                              painter: _EmptyRoomSeatBorder(primary: primarySeat),
+                              child: Icon(
+                                seatLocked ? Icons.lock : Icons.add,
+                                color: Colors.white70,
+                                size: d * .43,
+                              ),
+                            ),
+                          )
+                        : Container(
                       width: d, height: d,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
@@ -2508,7 +2565,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         shadows: [Shadow(color: Colors.black, blurRadius: 6)],
                       )),
                     ])
-                  : _micSeatName('${index + 1}'),
+                  : _micSeatName(primarySeat ? 'S${index + 1}' : '${index + 1}'),
             ),
           ]);
         }),
@@ -2982,9 +3039,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       shape: const CircleBorder(),
       foregroundColor: color,
       disabledForegroundColor: const Color(0x99FFF1EB),
-      backgroundColor: highlighted ? const Color(0x44FFF0E4) : const Color(0x12FFFFFF),
-      disabledBackgroundColor: const Color(0x0CFFFFFF),
-      side: const BorderSide(color: Color(0x26FFF0E4)),
+      backgroundColor: highlighted
+          ? const Color(0x44FFF0E4)
+          : (width < 40 ? Colors.transparent : const Color(0x12FFFFFF)),
+      disabledBackgroundColor: width < 40 ? Colors.transparent : const Color(0x0CFFFFFF),
+      side: width < 40 ? BorderSide.none : const BorderSide(color: Color(0x26FFF0E4)),
     ),
   );
 
@@ -3019,12 +3078,14 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         padding: const EdgeInsets.fromLTRB(8, 3, 8, 6),
         child: LayoutBuilder(builder: (context, constraints) {
           final compact = constraints.maxWidth < 350;
-          final buttonWidth = compact ? 32.0 : 40.0;
-          final gap = compact ? 4.0 : 6.0;
+          final phone = constraints.maxWidth < 584;
+          final buttonWidth = compact ? 32.0 : (phone ? 36.0 : 40.0);
+          final gap = phone ? 4.0 : 6.0;
+          Widget group(Widget child) => phone ? child : _chatGlass(child);
           return Row(
             textDirection: TextDirection.ltr,
             children: [
-              _chatGlass(Row(
+              group(Row(
                 textDirection: TextDirection.ltr,
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -3038,7 +3099,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               SizedBox(width: gap),
               Expanded(child: _chatGlass(_roomChatField(compact: compact))),
               SizedBox(width: gap),
-              _chatGlass(Row(
+              group(Row(
                 textDirection: TextDirection.ltr,
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -4080,6 +4141,35 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       if (_hasSharedChat && _roomData?['hostId'] == _currentUser?.uid)
         ListTile(leading: const Icon(Icons.lock, color: aqua), title: const Text('المقاعد والأقفال', style: TextStyle(color: Colors.white)), onTap: () { Navigator.pop(ctx); _showSeatLocks(); }),
     ]))));
+}
+
+class _EmptyRoomSeatBorder extends CustomPainter {
+  const _EmptyRoomSeatBorder({required this.primary});
+
+  final bool primary;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.shortestSide / 2 - 1;
+    if (radius <= 0) return;
+    final center = size.center(Offset.zero);
+    final paint = Paint()
+      ..color = primary ? const Color(0xFFD2A65D) : const Color(0x72E7DCE8)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.3;
+    if (primary) {
+      canvas.drawCircle(center, radius, paint);
+    } else {
+      final rim = Rect.fromCircle(center: center, radius: radius);
+      for (var segment = 0; segment < 16; segment++) {
+        canvas.drawArc(rim, segment * math.pi / 8, math.pi / 14, false, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EmptyRoomSeatBorder oldDelegate) =>
+      oldDelegate.primary != primary;
 }
 
 class _RoomBackdrop extends StatelessWidget {
