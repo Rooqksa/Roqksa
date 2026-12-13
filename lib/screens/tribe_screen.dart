@@ -1,9 +1,15 @@
 // ignore_for_file: deprecated_member_use
 
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../services/friends_service.dart';
+import '../services/room_service.dart';
+import '../widgets/room_member_avatar.dart';
+import '../widgets/room_thumbnail.dart';
+import '../widgets/room_tribe_design.dart';
+import 'room_screen.dart';
 import '../services/tribe_service.dart';
 import '../services/tribe_army_service.dart';
 import '../widgets/tribe_controls.dart';
@@ -11,9 +17,10 @@ import '../widgets/tribe_army_panel.dart';
 import '../widgets/tribe_shield_design.dart';
 
 class TribeScreen extends StatefulWidget {
-  const TribeScreen({super.key, required this.id});
+  const TribeScreen({super.key, required this.id, this.onJoinRoom});
 
   final String id;
+  final Future<void> Function(String roomId)? onJoinRoom;
 
   @override
   State<TribeScreen> createState() => _TribeScreenState();
@@ -24,6 +31,50 @@ class _TribeScreenState extends State<TribeScreen> {
   late final _setup = const TribeArmyService().watch(widget.id);
   late Future<TribeDetails> _details = _service.details(widget.id);
   bool _saving = false;
+  String? _leaderUid;
+  Future<QueryDocumentSnapshot<Map<String, dynamic>>?>? _publicRoom;
+
+  Future<QueryDocumentSnapshot<Map<String, dynamic>>?> _roomFor(Tribe tribe) {
+    if (_leaderUid != tribe.leaderUid) {
+      _leaderUid = tribe.leaderUid;
+      _publicRoom = RoomService().findPublicRoomForHost(tribe.leaderUid);
+    }
+    return _publicRoom!;
+  }
+
+  Future<void> _openRoom(String roomId, String title, int? seats) async {
+    try {
+      final join = widget.onJoinRoom;
+      if (join != null) {
+        await join(roomId);
+      } else {
+        final snapshot = await FirebaseFirestore.instance
+            .collection('rooms')
+            .doc(roomId)
+            .get(const GetOptions(source: Source.server));
+        if (!mounted) return;
+        if (snapshot.data()?['active'] != true ||
+            snapshot.data()?['visibility'] != 'public') {
+          throw StateError('الغرفة غير متاحة الآن.');
+        }
+        await Navigator.of(context).push<void>(
+          MaterialPageRoute(
+            builder: (_) => RoomScreen(
+              roomName: title,
+              roomId: roomId,
+              initialSeatCount: seats,
+            ),
+          ),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('غرفة القبيلة غير متاحة الآن.')),
+        );
+      }
+    }
+  }
 
   void _reload() {
     if (mounted) setState(() => _details = _service.details(widget.id));
@@ -106,130 +157,232 @@ class _TribeScreenState extends State<TribeScreen> {
         final tribe = details.tribe;
         final leader =
             tribe.leaderUid == FirebaseAuth.instance.currentUser?.uid;
-        final created = tribe.createdAt?.toLocal();
-        final localizations = MaterialLocalizations.of(context);
-        return Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 600),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
-              children: [
-                TribeShieldBanner(
-                  name: tribe.name,
-                  level: 'المستوى ${localizations.formatDecimal(tribe.level)}',
-                ),
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.groups_outlined),
-                    title: Text(
-                      '${localizations.formatDecimal(tribe.memberUids.length)} عضو',
-                    ),
-                    subtitle: tribe.description.isEmpty
-                        ? null
-                        : Text(tribe.description),
-                    trailing: created == null
-                        ? null
-                        : Text(localizations.formatShortDate(created)),
-                  ),
-                ),
-                TribeArmyPanel(
-                  key: ValueKey(tribe.id),
-                  tribeId: tribe.id,
-                  isLeader: leader,
-                  tribeName: tribe.name,
-                  canEnterCity: leader || details.isMember,
-                  snapshot: setup,
-                ),
-                Card(
-                  child: ExpansionTile(
-                    leading: const Icon(Icons.groups_outlined),
-                    title: const Text('الأعضاء'),
-                    initiallyExpanded: tribe.memberUids.length <= 8,
-                    children: [
-                      for (final uid in tribe.memberUids)
-                        _TribeMember(
-                          key: ValueKey(uid),
-                          uid: uid,
-                          leader: uid == tribe.leaderUid,
-                        ),
-                    ],
-                  ),
-                ),
-                if (leader) ...[
-                  Card(
-                    child: ExpansionTile(
-                      leading: const Icon(Icons.person_add_outlined),
-                      title: const Text('طلبات الانضمام'),
-                      subtitle: Text(
-                        '${localizations.formatDecimal(details.applicants.length)} طلب',
-                      ),
+        return DecoratedBox(
+          decoration: const BoxDecoration(gradient: roomTribeBackground),
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 600),
+              child: Column(
+                children: [
+                  Expanded(
+                    child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                       children: [
-                        for (final uid in details.applicants)
+                        Row(
+                          children: [
+                            const RoomTribeShield(size: 84),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                tribe.name,
+                                style: const TextStyle(
+                                  color: roomTribeInk,
+                                  fontSize: 27,
+                                  fontWeight: FontWeight.w900,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Container(
+                          height: 44,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: roomTribeBorder),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  'المستوى ${tribe.level}',
+                                  textAlign: TextAlign.center,
+                                ),
+                              ),
+                              const VerticalDivider(
+                                width: 1,
+                                color: roomTribeBorder,
+                              ),
+                              Expanded(
+                                child: Text(
+                                  '${tribe.memberUids.length} / ${tribe.maxMembers}',
+                                  textAlign: TextAlign.center,
+                                  textDirection: TextDirection.ltr,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        FutureBuilder<
+                          QueryDocumentSnapshot<Map<String, dynamic>>?
+                        >(
+                          future: _roomFor(tribe),
+                          builder: (context, snapshot) {
+                            final room = snapshot.data;
+                            final data = room?.data();
+                            final title = data?['title'] as String?;
+                            final photo = data?['photoBytes'];
+                            return Card(
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                                side: const BorderSide(color: roomTribeBorder),
+                              ),
+                              child: ListTile(
+                                leading: RoomThumbnail(
+                                  size: 55,
+                                  color: roomTribeSurface,
+                                  bytes: photo is Blob ? photo.bytes : null,
+                                  url: data?['photoUrl'] as String?,
+                                ),
+                                title: const Text('غرفة القبيلة'),
+                                subtitle: Text(
+                                  title ??
+                                      (snapshot.connectionState ==
+                                              ConnectionState.waiting
+                                          ? 'جارٍ تحميل الغرفة…'
+                                          : snapshot.hasError
+                                          ? 'تعذر تحميل الغرفة'
+                                          : 'لا توجد غرفة عامة متاحة'),
+                                ),
+                                trailing: room != null
+                                    ? const Icon(Icons.chevron_left)
+                                    : null,
+                                onTap: room != null && title != null
+                                    ? () => _openRoom(
+                                        room.id,
+                                        title,
+                                        data?['seatCount'] as int?,
+                                      )
+                                    : null,
+                              ),
+                            );
+                          },
+                        ),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(vertical: 10),
+                          child: Text(
+                            'أعضاء القبيلة',
+                            style: TextStyle(
+                              color: roomTribeInk,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ),
+                        for (final uid in {
+                          tribe.leaderUid,
+                          ...tribe.memberUids,
+                        }) ...[
                           _TribeMember(
                             key: ValueKey(uid),
                             uid: uid,
-                            trailing: Wrap(
+                            leader: uid == tribe.leaderUid,
+                            showRole: true,
+                          ),
+                          const Divider(height: 1, color: roomTribeBorder),
+                        ],
+                        if (tribe.description.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 10),
+                            child: Text(tribe.description),
+                          ),
+                        const SizedBox(height: 12),
+                        TribeArmyPanel(
+                          key: ValueKey(tribe.id),
+                          tribeId: tribe.id,
+                          isLeader: leader,
+                          tribeName: tribe.name,
+                          canEnterCity: leader || details.isMember,
+                          snapshot: setup,
+                        ),
+                        if (leader) ...[
+                          Card(
+                            child: ExpansionTile(
+                              leading: const Icon(Icons.person_add_outlined),
+                              title: const Text('طلبات الانضمام'),
+                              subtitle: Text(
+                                '${localizations.formatDecimal(details.applicants.length)} طلب',
+                              ),
                               children: [
-                                IconButton(
-                                  tooltip: 'قبول',
-                                  onPressed: _saving
-                                      ? null
-                                      : () => _perform(
-                                          () => _service.decide(
-                                            tribe.id,
-                                            uid,
-                                            true,
-                                          ),
+                                for (final uid in details.applicants)
+                                  _TribeMember(
+                                    key: ValueKey(uid),
+                                    uid: uid,
+                                    trailing: Wrap(
+                                      children: [
+                                        IconButton(
+                                          tooltip: 'قبول',
+                                          onPressed: _saving
+                                              ? null
+                                              : () => _perform(
+                                                  () => _service.decide(
+                                                    tribe.id,
+                                                    uid,
+                                                    true,
+                                                  ),
+                                                ),
+                                          icon: const Icon(Icons.check),
                                         ),
-                                  icon: const Icon(Icons.check),
-                                ),
-                                IconButton(
-                                  tooltip: 'رفض',
-                                  onPressed: _saving
-                                      ? null
-                                      : () => _perform(
-                                          () => _service.decide(
-                                            tribe.id,
-                                            uid,
-                                            false,
-                                          ),
+                                        IconButton(
+                                          tooltip: 'رفض',
+                                          onPressed: _saving
+                                              ? null
+                                              : () => _perform(
+                                                  () => _service.decide(
+                                                    tribe.id,
+                                                    uid,
+                                                    false,
+                                                  ),
+                                                ),
+                                          icon: const Icon(Icons.close),
                                         ),
-                                  icon: const Icon(Icons.close),
-                                ),
+                                      ],
+                                    ),
+                                  ),
                               ],
                             ),
+                          ),
+                          Card(
+                            child: ListTile(
+                              leading: const Icon(Icons.settings_outlined),
+                              title: const Text('إعدادات القبيلة'),
+                              onTap: _saving
+                                  ? null
+                                  : () async {
+                                      if (await showTribeEditor(
+                                        context,
+                                        tribe: tribe,
+                                      ))
+                                        _reload();
+                                    },
+                            ),
+                          ),
+                        ] else if (details.isMember)
+                          OutlinedButton(
+                            onPressed: _saving ? null : _leave,
+                            child: const Text('مغادرة القبيلة'),
                           ),
                       ],
                     ),
                   ),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.settings_outlined),
-                      title: const Text('إعدادات القبيلة'),
-                      onTap: _saving
-                          ? null
-                          : () async {
-                              if (await showTribeEditor(context, tribe: tribe))
-                                _reload();
-                            },
+                  if (!leader &&
+                      !details.isMember &&
+                      (details.canJoin || details.pending))
+                    SafeArea(
+                      top: false,
+                      minimum: const EdgeInsets.fromLTRB(16, 8, 16, 14),
+                      child: RoomTribeAction(
+                        label: details.pending ? 'طلبك قيد المراجعة' : 'انضمام',
+                        gold: true,
+                        onPressed: _saving || details.pending
+                            ? null
+                            : () => _perform(() => _service.join(tribe.id)),
+                      ),
                     ),
-                  ),
-                ] else if (details.isMember)
-                  OutlinedButton(
-                    onPressed: _saving ? null : _leave,
-                    child: const Text('مغادرة القبيلة'),
-                  )
-                else if (details.canJoin)
-                  FilledButton(
-                    onPressed: _saving || details.pending
-                        ? null
-                        : () => _perform(() => _service.join(tribe.id)),
-                    child: Text(
-                      details.pending ? 'طلبك قيد المراجعة' : 'طلب الانضمام',
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -243,11 +396,13 @@ class _TribeMember extends StatefulWidget {
     super.key,
     required this.uid,
     this.leader = false,
+    this.showRole = false,
     this.trailing,
   });
 
   final String uid;
   final bool leader;
+  final bool showRole;
   final Widget? trailing;
 
   @override
@@ -265,15 +420,31 @@ class _TribeMemberState extends State<_TribeMember> {
       final name = profile?['displayName'];
       final photo = profile?['photoUrl'];
       return ListTile(
-        leading: CircleAvatar(
-          foregroundImage: photo is String && photo.isNotEmpty
-              ? NetworkImage(photo)
-              : null,
-          child: const Icon(Icons.person_outline),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 6),
+        leading: Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: roomTribeGold),
+          ),
+          child: RoomMemberAvatar(
+            url: photo is String ? photo : null,
+            radius: 21,
+          ),
         ),
-        title: Text(name is String && name.isNotEmpty ? name : 'عضو همس الخليج'),
-        subtitle: widget.leader ? const Text('قائد القبيلة') : null,
-        trailing: widget.trailing,
+        title: Text(
+          name is String && name.isNotEmpty ? name : 'عضو همس الخليج',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        trailing:
+            widget.trailing ??
+            (widget.showRole
+                ? RoomTribeRole(
+                    widget.leader ? 'قائد القبيلة' : 'عضو',
+                    highlight: widget.leader,
+                  )
+                : null),
       );
     },
   );
