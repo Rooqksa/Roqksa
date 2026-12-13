@@ -1,6 +1,9 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:roqksa/services/premium_id_store.dart';
 import 'package:roqksa/widgets/premium_id_catalog.dart';
 import 'package:roqksa/widgets/premium_id_color.dart';
 
@@ -43,4 +46,37 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('a premium ID replaces the regular ID until it is revoked', (
+    tester,
+  ) async {
+    final changes = StreamController<PremiumIdAlias?>();
+    addTearDown(changes.close);
+    const numericId = 'ID 12345678';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: PremiumIdLabel(
+            uid: 'member',
+            aliasStream: changes.stream,
+            fallback: const Text(numericId),
+          ),
+        ),
+      ),
+    );
+    expect(find.text(numericId), findsNothing);
+
+    changes.add(null);
+    await tester.pump();
+    expect(find.text(numericId), findsOneWidget);
+
+    changes.add((displayId: 'لقب', style: 'ember'));
+    await tester.pump();
+    expect(find.text('لقب'), findsOneWidget);
+    expect(find.text(numericId), findsNothing);
+
+    changes.add(null);
+    await tester.pump();
+    expect(find.text(numericId), findsOneWidget);
+    expect(find.text('لقب'), findsNothing);
+  });
 }

@@ -545,6 +545,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _accountCard(BuildContext context, User? user, Tribe? tribe, int vip,
       {int? frameLevel, Color? vipBadgeColor, Object? nameAppearance}) {
     final palette = RoqksaPalette.of(context);
+    final Widget regularId;
+    if (memberId.isNotEmpty) {
+      regularId = Semantics(
+        button: true,
+        label: 'نسخ معرّفك الرقمي',
+        child: InkWell(
+          onTap: _copyMemberId,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 5),
+            child: Text(
+              'الرقم التعريفي: $memberId',
+              style: TextStyle(color: palette.ink, fontSize: 12),
+            ),
+          ),
+        ),
+      );
+    } else if (_loadingMemberId) {
+      regularId = Text('جارٍ تحميل المعرّف…', style: TextStyle(color: palette.ink));
+    } else if (user != null) {
+      regularId = TextButton(
+        onPressed: () => _ensureMemberId(user),
+        child: Text('إعادة تحميل المعرّف', style: TextStyle(color: palette.accent)),
+      );
+    } else {
+      regularId = const SizedBox.shrink();
+    }
     return AccountCard(
       photo: _photoUrl,
       photoUid: user?.uid,
@@ -565,32 +591,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         const SizedBox(height: 4),
         if (user != null)
-          PremiumIdLabel(key: ValueKey(user.uid), uid: user.uid),
-        if (memberId.isNotEmpty)
-          Semantics(
-            button: true,
-            label: 'نسخ معرّفك الرقمي',
-            child: InkWell(
-              onTap: _copyMemberId,
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(vertical: 5),
-                child: Text('الرقم التعريفي: $memberId',
-                    style: TextStyle(
-                        color: palette.ink,
-                        fontSize: 12)),
-              ),
-            ),
-          )
-        else if (_loadingMemberId)
-          Text('جارٍ تحميل المعرّف…',
-              style: TextStyle(color: palette.ink))
-        else if (user != null)
-          TextButton(
-            onPressed: () => _ensureMemberId(user),
-            child: Text('إعادة تحميل المعرّف',
-                style: TextStyle(color: palette.accent)),
-          ),
+          PremiumIdLabel(key: ValueKey(user.uid), uid: user.uid, fallback: regularId)
+        else
+          regularId,
         const SizedBox(height: 8),
         if (vipBadgeColor != null)
           InkWell(
