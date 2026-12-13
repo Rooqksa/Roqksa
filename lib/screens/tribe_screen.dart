@@ -157,6 +157,7 @@ class _TribeScreenState extends State<TribeScreen> {
         final tribe = details.tribe;
         final leader =
             tribe.leaderUid == FirebaseAuth.instance.currentUser?.uid;
+        final localizations = MaterialLocalizations.of(context);
         return DecoratedBox(
           decoration: const BoxDecoration(gradient: roomTribeBackground),
           child: Align(
