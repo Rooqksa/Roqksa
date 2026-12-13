@@ -68,7 +68,7 @@ class RememberedAccount {
 /// active session. Switching accounts always requires authentication.
 class RememberedAccounts {
   static const _key = 'roqksa.remembered_accounts.v1';
-  final _preferences = SharedPreferencesAsync();
+  late final _preferences = SharedPreferencesAsync();
 
   Future<List<RememberedAccount>> read() async => [
     for (final value in await _preferences.getStringList(_key) ?? const [])
