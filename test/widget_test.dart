@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/main.dart';
+import 'package:roqksa/screens/account_settings_screen.dart';
+import 'package:roqksa/services/remembered_accounts.dart';
 import 'package:roqksa/screens/profile_screen.dart';
 import 'package:roqksa/widgets/burgundy_theme.dart';
 import 'package:roqksa/screens/game_screen.dart';
@@ -102,9 +104,11 @@ void main() {
   testWidgets('sign-in form blocks empty and invalid email input', (tester) async {
     await tester.pumpWidget(const RoqksaApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('تسجيل الدخول بالبريد الإلكتروني'));
+    await tester.pumpAndSettle();
 
-    expect(find.text('تسجيل الدخول'), findsOneWidget);
-    await tester.tap(find.text('تسجيل الدخول'));
+    expect(find.widgetWithText(FilledButton, 'تسجيل الدخول'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'تسجيل الدخول'));
     await tester.pumpAndSettle();
 
     expect(find.text('أدخل بريداً إلكترونياً صحيحاً'), findsOneWidget);
@@ -112,7 +116,7 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).at(0), 'not-an-email');
     await tester.enterText(find.byType(TextFormField).at(1), '123456');
-    await tester.tap(find.text('تسجيل الدخول'));
+    await tester.tap(find.widgetWithText(FilledButton, 'تسجيل الدخول'));
     await tester.pumpAndSettle();
 
     expect(find.text('أدخل بريداً إلكترونياً صحيحاً'), findsOneWidget);
@@ -121,18 +125,21 @@ void main() {
   testWidgets('account creation requires a display name', (tester) async {
     await tester.pumpWidget(const RoqksaApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('تسجيل الدخول بالبريد الإلكتروني'));
+    await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('ليس لديك حساب؟ إنشاء حساب جديد'));
     await tester.tap(find.text('ليس لديك حساب؟ إنشاء حساب جديد'));
     await tester.pumpAndSettle();
 
-    expect(find.text('إنشاء حساب'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'إنشاء حساب'), findsOneWidget);
     // Keep the display name empty to verify its required-field validator.
     await tester.enterText(find.byType(TextFormField).at(1), '0501234567');
     await tester.enterText(find.byType(TextFormField).at(2), 'new@roqksa.app');
     await tester.enterText(find.byType(TextFormField).at(3), '123456');
     await tester.enterText(find.byType(TextFormField).at(4), '123456');
-    await tester.ensureVisible(find.text('إنشاء حساب'));
-    await tester.tap(find.text('إنشاء حساب'));
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'إنشاء حساب'));
+    await tester.tap(find.widgetWithText(FilledButton, 'إنشاء حساب'));
     await tester.pumpAndSettle();
 
     expect(find.text('اكتب اسماً من حرفين على الأقل'), findsOneWidget);
@@ -141,7 +148,10 @@ void main() {
   testWidgets('account creation requires matching password confirmation', (tester) async {
     await tester.pumpWidget(const RoqksaApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('تسجيل الدخول بالبريد الإلكتروني'));
+    await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('ليس لديك حساب؟ إنشاء حساب جديد'));
     await tester.tap(find.text('ليس لديك حساب؟ إنشاء حساب جديد'));
     await tester.pumpAndSettle();
 
@@ -150,11 +160,35 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(2), 'new@roqksa.app');
     await tester.enterText(find.byType(TextFormField).at(3), '123456');
     await tester.enterText(find.byType(TextFormField).at(4), '654321');
-    await tester.ensureVisible(find.text('إنشاء حساب'));
-    await tester.tap(find.text('إنشاء حساب'));
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'إنشاء حساب'));
+    await tester.tap(find.widgetWithText(FilledButton, 'إنشاء حساب'));
     await tester.pumpAndSettle();
 
     expect(find.text('كلمتا المرور غير متطابقتين'), findsOneWidget);
+  });
+
+  testWidgets('account settings opens the switcher on a narrow phone', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(const MaterialApp(
+      home: AccountSettingsScreen(
+        current: RememberedAccount(
+          uid: 'member',
+          email: 'member@example.com',
+          name: 'نوف',
+          memberId: '120045',
+        ),
+      ),
+    ));
+    await tester.scrollUntilVisible(find.text('تبديل الحساب'), 180);
+    await tester.tap(find.text('تبديل الحساب'));
+    await tester.pumpAndSettle();
+    expect(find.text('نوف'), findsOneWidget);
+    expect(find.textContaining('الحساب الحالي'), findsOneWidget);
+    expect(find.text('إضافة حساب'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('profile editor validates a short display name', (tester) async {
