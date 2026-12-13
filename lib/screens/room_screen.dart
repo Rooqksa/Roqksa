@@ -15,11 +15,13 @@ import '../services/room_tracking_service.dart';
 import '../services/room_photo.dart';
 import 'room_photo_editor_screen.dart';
 import '../services/friends_service.dart';
+import '../services/gifted_mic_wave_service.dart';
 import '../services/last_chair_service.dart';
 import '../services/mic_style_service.dart';
 import '../services/voice_wave_catalog.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/mic_speaking_wave.dart';
+import '../widgets/gifted_fire_mic_wave.dart';
 import '../widgets/balanced_mic_wave.dart';
 import '../widgets/voice_wave_art.dart';
 import '../games/room_game_round.dart';
@@ -147,6 +149,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   final _speechLevels = <int, ValueNotifier<double>>{};
   final _micStyles = <String, Stream<({int design, int? rgb})?>>{};
   final _equippedWaves = <String, Stream<int?>>{};
+  final _giftedMicWaves = <String, Stream<String?>>{};
   late final _subscriptionVisible = const MicStyleService().visibility();
   late final _appearanceVisible = const RoomAppearanceService().visibility();
   late final _appearanceSubscription = _inboxUid == null
@@ -2528,7 +2531,33 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required VipRoomVisuals? vip,
     required Widget Function(bool waveActive) portrait,
   }) {
+    if (uid == null || uid.isEmpty || Firebase.apps.isEmpty || frame == 0) {
+      return _buildMicSeat(
+        uid: uid, frame: frame, speaking: speaking, level: level,
+        vip: vip, portrait: portrait,
+      );
+    }
+    return StreamBuilder<String?>(
+      key: ValueKey(uid),
+      stream: _giftedMicWaves.putIfAbsent(uid, () => const GiftedMicWaveService().watch(uid)),
+      builder: (context, snapshot) => _buildMicSeat(
+        uid: uid, frame: frame, speaking: speaking, level: level,
+        vip: vip, portrait: portrait, giftedLabel: snapshot.data,
+      ),
+    );
+  }
+
+  Widget _buildMicSeat({
+    required String? uid,
+    required double frame,
+    required bool speaking,
+    required ValueNotifier<double>? level,
+    required VipRoomVisuals? vip,
+    required Widget Function(bool waveActive) portrait,
+    String? giftedLabel,
+  }) {
     final waveActive = speaking && frame > 0;
+    final giftedSize = frame * micWaveDiameter / micFrameDiameter * 1.12;
     final child = portrait(waveActive);
     final styled = uid == null || Firebase.apps.isEmpty
         ? child
@@ -2547,7 +2576,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         alignment: Alignment.center,
         clipBehavior: Clip.none,
         children: [
-          if (frame > 0 && level != null && uid != null && Firebase.apps.isNotEmpty)
+          if (giftedLabel == null && frame > 0 && level != null && uid != null && Firebase.apps.isNotEmpty)
             Positioned.fill(
               child: IgnorePointer(
                 child: MicSpeakingWave(
@@ -2614,12 +2643,26 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
             ),
           styled,
-          if (vip != null && frame > 0) ...[
+          if (vip != null && frame > 0)
             Positioned.fill(
               child: IgnorePointer(
                 child: VipMicFrame(colors: vip.frameColors, animate: vip.animatedFrame),
               ),
             ),
+          if (giftedLabel != null && frame > 0)
+            Positioned.fill(
+              child: IgnorePointer(
+                child: OverflowBox(
+                  minWidth: giftedSize, maxWidth: giftedSize,
+                  minHeight: giftedSize, maxHeight: giftedSize,
+                  child: MicSpeakingWave(
+                    speaking: waveActive,
+                    child: GiftedFireMicWave(label: giftedLabel, size: giftedSize),
+                  ),
+                ),
+              ),
+            ),
+          if (vip != null && frame > 0)
             Positioned(
               top: 0,
               width: frame * .66,
@@ -2630,7 +2673,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          ],
         ],
       ),
     );

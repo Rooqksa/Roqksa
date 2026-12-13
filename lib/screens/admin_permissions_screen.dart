@@ -9,6 +9,7 @@ import '../services/app_safety_service.dart';
 import '../services/friends_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/profile_badges.dart';
+import '../widgets/owner_mic_wave_control.dart';
 import 'coin_top_up_screen.dart';
 import 'room_observation_screen.dart';
 import 'safety_reports_screen.dart';
@@ -220,6 +221,10 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
       if (_member case final member?) ...[
         const SizedBox(height: 12),
         Text((member['displayName'] ?? 'عضو همس الخليج').toString()),
+        OwnerMicWaveControl(
+          key: ValueKey(('mic-wave', member['uid'])),
+          uid: member['uid'] as String,
+        ),
         if (member['uid'] != _actor?.uid) _banControl(member['uid'] as String),
         OwnerBadgeButton(
           key: ValueKey(member['uid']),
