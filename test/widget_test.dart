@@ -182,7 +182,7 @@ void main() {
         ),
       ),
     ));
-    await tester.ensureVisible(find.text('تبديل الحساب'));
+    await tester.scrollUntilVisible(find.text('تبديل الحساب'), 180);
     await tester.tap(find.text('تبديل الحساب'));
     await tester.pumpAndSettle();
     expect(find.text('نوف'), findsOneWidget);
