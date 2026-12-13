@@ -17,12 +17,14 @@ class TribeCityScreen extends StatefulWidget {
     required this.isLeader,
     required this.castle,
     required this.tribeName,
+    this.secondary = false,
   });
 
   final String tribeId;
   final bool isLeader;
   final int castle;
   final String tribeName;
+  final bool secondary;
 
   @override
   State<TribeCityScreen> createState() => _TribeCityScreenState();
@@ -31,7 +33,7 @@ class TribeCityScreen extends StatefulWidget {
 enum _CityTab { map, buildings, army }
 
 class _TribeCityScreenState extends State<TribeCityScreen> {
-  final _service = const TribeCityService();
+  late final _service = TribeCityService(secondary: widget.secondary);
   late final _city = _service.watch(widget.tribeId);
   final _clock = ValueNotifier(DateTime.now());
   late final Timer _timer;
@@ -110,6 +112,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
           tribeId: widget.tribeId,
           isLeader: widget.isLeader,
           section: section,
+          secondary: widget.secondary,
           onOpenWorld: _openWorld,
         ),
       ),
@@ -144,7 +147,11 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
         _latestCity = city;
         return Scaffold(
           appBar: AppBar(
-            title: Text(_castleNames[widget.castle - 1]),
+            title: Text(
+              widget.tribeName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
             actions: [
               if (city != null)
                 IconButton(
@@ -192,13 +199,6 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     ),
   );
 
-  static const _castleNames = [
-    'القلعة النجدية',
-    'الحصن الجبلي',
-    'القلعة الساحلية',
-    'القلعة الملكية البنفسجية',
-  ];
-
   Widget _beforeFounding() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
@@ -212,7 +212,13 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                   onPressed: _busy
                       ? null
                       : () => _perform(() => _service.found(widget.tribeId)),
-                  child: Text(_busy ? 'جارٍ التأسيس…' : 'تأسيس المدينة'),
+                  child: Text(
+                    _busy
+                        ? 'جارٍ التأسيس…'
+                        : widget.secondary
+                        ? 'بناء القلعة الثانية'
+                        : 'تأسيس المدينة',
+                  ),
                 )
               : const Text('لم يؤسس قائد القبيلة المدينة بعد.'),
         ),
@@ -381,20 +387,23 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     if (mounted && fromLevel != null) await _upgrade(building, fromLevel);
   }
 
-  Future<void> _upgrade(CityBuilding building, int fromLevel, {int? plot}) =>
-      _confirm(
-        fromLevel == 0
-            ? 'بناء ${building.label}'
-            : 'ترقية ${building.label} إلى المستوى ${fromLevel + 1}',
-        building.upgradeCost(fromLevel),
-        () => _service.upgrade(
-          widget.tribeId,
-          building,
-          fromLevel: fromLevel,
-          plot: plot,
-        ),
-        duration: building.upgradeDuration(fromLevel),
-      );
+  Future<void> _upgrade(
+    CityBuilding building,
+    int fromLevel, {
+    int? plot,
+  }) => _confirm(
+    fromLevel == 0
+        ? 'بناء ${building.label}'
+        : 'ترقية ${building.label} إلى ${_buildingRank(building, fromLevel + 1)}',
+    building.upgradeCost(fromLevel),
+    () => _service.upgrade(
+      widget.tribeId,
+      building,
+      fromLevel: fromLevel,
+      plot: plot,
+    ),
+    duration: building.upgradeDuration(fromLevel),
+  );
 
   Widget _upgradeStatus(CityUpgrade upgrade) => ValueListenableBuilder(
     valueListenable: _clock,
@@ -405,7 +414,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
           dense: true,
           leading: const Icon(Icons.construction_outlined),
           title: Text(
-            '${upgrade.building.label} · إلى المستوى ${upgrade.nextLevel}',
+            '${upgrade.building.label} · إلى ${_buildingRank(upgrade.building, upgrade.nextLevel)}',
           ),
           subtitle: Text(
             remaining == Duration.zero
@@ -465,9 +474,11 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       CityBuilding.market => 'تبادل موارد القبيلة',
       CityBuilding.watchtower => 'برج مراقبة داخل القلعة',
       CityBuilding.archeryRange => 'يدرّب رماة السهام والنشاب',
-      CityBuilding.eliteAcademy => 'تفتح عند مستوى القلعة ٢٠ وتدرّب وحدات النخبة والملكية',
-
+      CityBuilding.eliteAcademy =>
+        'تفتح عند مستوى القلعة ٢٠ وتدرّب وحدات النخبة والملكية',
     };
+    final atFinalRank =
+        building == CityBuilding.hall && level >= CastleRank.finalLevel;
     final upgradeLocked =
         building != CityBuilding.hall && city.level(CityBuilding.hall) <= level;
     return Card(
@@ -510,32 +521,43 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
             if (level == 0)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: Text(city.level(CityBuilding.hall) < building.minimumHall
-                    ? 'يفتح عند مستوى القلعة ${building.minimumHall}.'
-                    : 'اختر أرضًا فارغة من خريطة القلعة للبناء.'),
+                child: Text(
+                  city.level(CityBuilding.hall) < building.minimumHall
+                      ? 'يفتح عند مستوى القلعة ${building.minimumHall}.'
+                      : 'اختر أرضًا فارغة من خريطة القلعة للبناء.',
+                ),
               ),
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 6,
               children: [
-                Chip(label: Text('المستوى الحالي $level')),
-                Chip(label: Text('المستوى التالي ${level + 1}')),
+                Chip(label: Text(_buildingRank(building, level))),
+                if (!atFinalRank)
+                  Chip(
+                    label: Text(
+                      'التالي: ${_buildingRank(building, level + 1)}',
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: 8),
-            Text(_stockLabel(building.upgradeCost(level))),
-            Text('المدة ${_durationLabel(building.upgradeDuration(level))}'),
+            if (atFinalRank)
+              const Text('وصلت القلعة إلى رتبة ملك.')
+            else ...[
+              Text(_stockLabel(building.upgradeCost(level))),
+              Text('المدة ${_durationLabel(building.upgradeDuration(level))}'),
+            ],
             if (widget.isLeader && upgradeLocked)
               Text('الترقية تتطلب قاعة المدينة بالمستوى ${level + 1}'),
-            if (widget.isLeader && level > 0) ...[
+            if (widget.isLeader && level > 0 && !atFinalRank) ...[
               const SizedBox(height: 8),
               FilledButton(
                 style: _cityGoldButton,
                 onPressed: _busy || !city.canUpgrade(building)
                     ? null
                     : onUpgrade ?? () => _upgrade(building, level),
-                child: Text('ترقية إلى ${level + 1}'),
+                child: Text('ترقية إلى ${_buildingRank(building, level + 1)}'),
               ),
             ],
           ],
@@ -544,14 +566,17 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     );
   }
 
+  String _buildingRank(CityBuilding building, int level) =>
+      building == CityBuilding.hall
+      ? CastleRank.label(level)
+      : 'المستوى $level';
+
   Widget _buildUnit(TribeCity city, ArmyUnit unit) {
     final locked = city.level(unit.building) < unit.requiredLevel;
     final maximum = city.maxTraining(unit);
     return Card(
       child: ListTile(
-        title: Text(
-          '${unit.label} · ${city.unitCount(unit)}',
-        ),
+        title: Text('${unit.label} · ${city.unitCount(unit)}'),
         subtitle: Text(
           locked
               ? '${unit.role}\nيتطلب ${unit.building.label} بالمستوى ${unit.requiredLevel}'

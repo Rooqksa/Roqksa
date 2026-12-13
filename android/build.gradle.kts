@@ -1,3 +1,6 @@
+// Share the compile SDK with Agora and Iris, which read the root project property.
+extra["compileSdkVersion"] = 36
+
 allprojects {
     repositories {
         google()

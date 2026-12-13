@@ -2,6 +2,14 @@ import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+abstract final class CastleRank {
+  static const finalLevel = 35;
+  static const _tiers = ['جنرال', 'سلطات', 'هيبة ١', 'هيبة ٢', 'ملك'];
+
+  static String label(int level) =>
+      level <= 30 ? 'المستوى $level' : _tiers[math.min(level, finalLevel) - 31];
+}
+
 enum CityBuilding {
   hall('قاعة المدينة'),
   barracks('الثكنة'),
@@ -17,7 +25,11 @@ enum CityBuilding {
   archeryRange('ميدان الرماية', expansion: true),
   eliteAcademy('أكاديمية النخبة', expansion: true, minimumHall: 20);
 
-  const CityBuilding(this.label, {this.expansion = false, this.minimumHall = 1});
+  const CityBuilding(
+    this.label, {
+    this.expansion = false,
+    this.minimumHall = 1,
+  });
 
   final String label;
   final bool expansion;
@@ -66,14 +78,54 @@ enum ArmyUnit {
     2,
     CityStock(food: 18, wood: 24, stone: 14),
   ),
-  spearmen('حملة الرماح', CityBuilding.barracks, 2, CityStock(food: 25, wood: 10, stone: 0)),
-  heavyCavalry('فرسان ثقيلون', CityBuilding.stable, 4, CityStock(food: 48, wood: 18, stone: 10)),
-  crossbowmen('رماة النشاب', CityBuilding.archeryRange, 3, CityStock(food: 28, wood: 22, stone: 0)),
-  rams('مدقات الأسوار', CityBuilding.workshop, 4, CityStock(food: 28, wood: 38, stone: 22)),
-  armoredGuard('المشاة المدرّعون · جيش ١١', CityBuilding.eliteAcademy, 1, CityStock(food: 70, wood: 30, stone: 20)),
-  warElephants('الفيلة المدرّعة · جيش ١٢', CityBuilding.eliteAcademy, 2, CityStock(food: 90, wood: 50, stone: 32)),
-  eliteArchers('نشّابو النخبة · جيش ١٣', CityBuilding.eliteAcademy, 3, CityStock(food: 100, wood: 68, stone: 30)),
-  royalGuard('الحرس الملكي', CityBuilding.eliteAcademy, 4, CityStock(food: 120, wood: 74, stone: 48));
+  spearmen(
+    'حملة الرماح',
+    CityBuilding.barracks,
+    2,
+    CityStock(food: 25, wood: 10, stone: 0),
+  ),
+  heavyCavalry(
+    'فرسان ثقيلون',
+    CityBuilding.stable,
+    4,
+    CityStock(food: 48, wood: 18, stone: 10),
+  ),
+  crossbowmen(
+    'رماة النشاب',
+    CityBuilding.archeryRange,
+    3,
+    CityStock(food: 28, wood: 22, stone: 0),
+  ),
+  rams(
+    'مدقات الأسوار',
+    CityBuilding.workshop,
+    4,
+    CityStock(food: 28, wood: 38, stone: 22),
+  ),
+  armoredGuard(
+    'المشاة المدرّعون · جيش ١١',
+    CityBuilding.eliteAcademy,
+    1,
+    CityStock(food: 70, wood: 30, stone: 20),
+  ),
+  warElephants(
+    'الفيلة المدرّعة · جيش ١٢',
+    CityBuilding.eliteAcademy,
+    2,
+    CityStock(food: 90, wood: 50, stone: 32),
+  ),
+  eliteArchers(
+    'نشّابو النخبة · جيش ١٣',
+    CityBuilding.eliteAcademy,
+    3,
+    CityStock(food: 100, wood: 68, stone: 30),
+  ),
+  royalGuard(
+    'الحرس الملكي',
+    CityBuilding.eliteAcademy,
+    4,
+    CityStock(food: 120, wood: 74, stone: 48),
+  );
 
   const ArmyUnit(this.label, this.building, this.requiredLevel, this.cost);
 
@@ -244,6 +296,7 @@ class TribeCity {
   bool canUpgrade(CityBuilding building, {int? plot}) {
     final current = level(building);
     return upgrade == null &&
+        (building != CityBuilding.hall || current < CastleRank.finalLevel) &&
         level(CityBuilding.hall) >= building.minimumHall &&
         (building == CityBuilding.hall || current < level(CityBuilding.hall)) &&
         (current > 0 ||
@@ -272,7 +325,8 @@ class TribeCity {
 
   int maxTraining(ArmyUnit unit) {
     if (level(unit.building) < unit.requiredLevel ||
-        level(CityBuilding.hall) < unit.building.minimumHall) return 0;
+        level(CityBuilding.hall) < unit.building.minimumHall)
+      return 0;
     var available = stock.food * 10 ~/ unit.cost.food;
     if (unit.cost.wood > 0) {
       available = math.min(available, stock.wood * 10 ~/ unit.cost.wood);
@@ -285,10 +339,13 @@ class TribeCity {
 }
 
 class TribeCityService {
-  const TribeCityService();
+  const TribeCityService({this.secondary = false});
 
-  DocumentReference<Map<String, dynamic>> _city(String id) =>
-      FirebaseFirestore.instance.doc('tribes/$id/game/city');
+  final bool secondary;
+
+  DocumentReference<Map<String, dynamic>> _city(String id) => FirebaseFirestore
+      .instance
+      .doc('tribes/$id/game/${secondary ? 'secondCity' : 'city'}');
 
   Stream<TribeCity?> watch(String id) => _city(id).snapshots().map((snapshot) {
     final data = snapshot.data();
@@ -299,6 +356,20 @@ class TribeCityService {
     final ref = _city(id);
     await ref.firestore.runTransaction<void>((transaction) async {
       if ((await transaction.get(ref)).exists) return;
+      final marker = ref.firestore.doc('worldCastles/$id');
+      var publishSecond = false;
+      if (secondary) {
+        final primary = await transaction.get(
+          const TribeCityService()._city(id),
+        );
+        final hall = (primary.data()?['levels'] as Map?)?['hall'] as int? ?? 0;
+        if (hall < CastleRank.finalLevel) {
+          throw StateError(
+            'تفتح القلعة الثانية عند وصول القلعة الأولى إلى ملك.',
+          );
+        }
+        publishSecond = (await transaction.get(marker)).exists;
+      }
       transaction.set(ref, {
         'levels': {
           for (final building in CityBuilding.values)
@@ -310,6 +381,7 @@ class TribeCityService {
         'action': 'found',
         'target': '',
       });
+      if (publishSecond) transaction.update(marker, {'secondHallLevel': 1});
     });
   }
 
@@ -366,7 +438,11 @@ class TribeCityService {
         'action': job.building.expansion ? 'expansionFinish' : 'upgradeFinish',
         'target': job.building.name,
       });
-      if (publish) transaction.update(marker, {'hallLevel': job.nextLevel});
+      if (publish) {
+        transaction.update(marker, {
+          (secondary ? 'secondHallLevel' : 'hallLevel'): job.nextLevel,
+        });
+      }
     });
   }
 

@@ -30,19 +30,21 @@ class TribeCitySectionScreen extends StatefulWidget {
     required this.isLeader,
     required this.section,
     required this.onOpenWorld,
+    this.secondary = false,
   });
 
   final String tribeId;
   final bool isLeader;
   final CitySection section;
   final VoidCallback onOpenWorld;
+  final bool secondary;
 
   @override
   State<TribeCitySectionScreen> createState() => _TribeCitySectionScreenState();
 }
 
 class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
-  final _cityService = const TribeCityService();
+  late final _cityService = TribeCityService(secondary: widget.secondary);
   final _worldService = const TribeWorldService();
   late final _city = _cityService.watch(widget.tribeId);
   late final _castles = _worldService.castles();
@@ -288,7 +290,7 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
             child: ListTile(
               leading: CircleAvatar(child: Text('${i + 1}')),
               title: Text(ranked[i].name),
-              subtitle: Text('مستوى القاعة ${ranked[i].hallLevel}'),
+              subtitle: Text(CastleRank.label(ranked[i].hallLevel!)),
               trailing: ranked[i].id == widget.tribeId
                   ? const Text('مدينتك')
                   : null,

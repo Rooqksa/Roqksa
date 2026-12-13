@@ -2248,7 +2248,7 @@ service cloud.firestore {
     match /worldCastles/{id} {
       function validMarker() {
         let data = request.resource.data;
-        return data.keys().hasOnly(['name', 'castle', 'hallLevel', 'skin'])
+        return data.keys().hasOnly(['name', 'castle', 'hallLevel', 'secondHallLevel', 'skin'])
           && (resource == null ? !('skin' in data)
             : !data.diff(resource.data).affectedKeys().hasAny(['skin']))
           && (data.name == tribeData(id).name || (resource != null && data.name == resource.data.name))
@@ -2259,7 +2259,11 @@ service cloud.firestore {
           && ((!('hallLevel' in data)
                 && (resource == null || !('hallLevel' in resource.data)))
             || (data.hallLevel is int
-              && data.hallLevel == getAfter(tribeGame(id, 'city')).data.levels.hall));
+              && data.hallLevel == getAfter(tribeGame(id, 'city')).data.levels.hall))
+          && (!existsAfter(tribeGame(id, 'secondCity'))
+            ? !('secondHallLevel' in data)
+            : data.secondHallLevel is int
+              && data.secondHallLevel == getAfter(tribeGame(id, 'secondCity')).data.levels.hall);
       }
 
       function rankMatchesCity() {
@@ -2268,10 +2272,16 @@ service cloud.firestore {
           && request.resource.data.hallLevel == getAfter(tribeGame(id, 'city')).data.levels.hall;
       }
 
+      function secondRankMatchesCity() {
+        return request.resource.data.diff(resource.data).affectedKeys().hasOnly(['secondHallLevel'])
+          && request.resource.data.secondHallLevel is int
+          && request.resource.data.secondHallLevel == getAfter(tribeGame(id, 'secondCity')).data.levels.hall;
+      }
+
       allow get: if signedIn();
       allow list: if signedIn();
       allow create, update: if tribeLeader(id) && validMarker();
-      allow update: if tribeMember(id) && rankMatchesCity();
+      allow update: if tribeMember(id) && (rankMatchesCity() || secondRankMatchesCity());
     }
 
     match /castleFires/{id} {
@@ -2341,7 +2351,17 @@ service cloud.firestore {
       allow update: if tribeLeader(origin) && ((canReplace() && validDispatch()) || validScoutResolution());
     }
 
-    match /tribes/{tribeId}/game/city {
+    match /tribes/{tribeId}/game/{cityId} {
+      function validCity() {
+        return cityId == 'city' || cityId == 'secondCity';
+      }
+
+      function canFoundSecond() {
+        return get(tribeGame(tribeId, 'city')).data.levels.hall >= 35
+          && (!exists(worldCastle(tribeId))
+            || getAfter(worldCastle(tribeId)).data.secondHallLevel == 1);
+      }
+
       function scoutMayRead(target, origin) {
         let path = tribeGame(origin, 'mission');
         let mission = get(path).data;
@@ -2400,7 +2420,7 @@ service cloud.firestore {
         return !('upgrade' in before) && !('expansion' in before)
           && after.diff(before).affectedKeys().hasOnly(['upgrade', 'stock', 'action', 'target'])
           && after.upgrade == {'building': building, 'fromLevel': level, 'startedAt': request.time}
-          && (building == 'hall' || level < before.levels.hall)
+          && (building == 'hall' ? level < 35 : level < before.levels.hall)
           && spends(90 * level, 70 * level, 50 * level);
       }
 
@@ -2416,7 +2436,7 @@ service cloud.firestore {
           && after.levels.diff(before.levels).affectedKeys().hasOnly([building])
           && after.levels[building] is int && after.levels[building] == upgrade.fromLevel + 1
           && (building != 'hall' || !exists(worldCastle(tribeId))
-            || getAfter(worldCastle(tribeId)).data.hallLevel == after.levels.hall);
+            || getAfter(worldCastle(tribeId)).data[cityId == 'city' ? 'hallLevel' : 'secondHallLevel'] == after.levels.hall);
       }
 
       function validExpansionStart(building) {
@@ -2536,8 +2556,9 @@ service cloud.firestore {
           && mission.target == after.target && spends(15, 0, 0);
       }
 
-      allow get: if tribeMember(tribeId) || (signedIn() && scoutAccess(tribeId));
-      allow create: if leader()
+      allow get: if validCity() && (tribeMember(tribeId)
+        || (cityId == 'city' && signedIn() && scoutAccess(tribeId)));
+      allow create: if validCity() && leader() && (cityId == 'city' || canFoundSecond())
         && exists(/databases/$(database)/documents/tribes/$(tribeId)/game/setup)
         && request.resource.data == {
         'levels': {'hall': 1, 'barracks': 1, 'warehouse': 1, 'farm': 1,
@@ -2548,9 +2569,9 @@ service cloud.firestore {
         'action': 'found',
         'target': '',
       };
-      allow update: if leader() && (
+      allow update: if validCity() && leader() && (
         (request.resource.data.action == 'harvest' && validHarvest())
-        || (request.resource.data.action == 'march' && validMarch())
+        || (cityId == 'city' && request.resource.data.action == 'march' && validMarch())
         || (request.resource.data.action == 'trade' && validTrade())
         || (request.resource.data.action == 'upgradeStart'
           && request.resource.data.target in ['hall', 'barracks', 'warehouse', 'farm',
@@ -2561,7 +2582,7 @@ service cloud.firestore {
           && validExpansionStart(request.resource.data.target))
         || (request.resource.data.action == 'train'
           && validTraining(request.resource.data.target)));
-      allow update: if tribeMember(tribeId)
+      allow update: if validCity() && tribeMember(tribeId)
         && ((request.resource.data.action == 'upgradeFinish' && validUpgradeFinish())
           || (request.resource.data.action == 'expansionFinish' && validExpansionFinish()));
     }
