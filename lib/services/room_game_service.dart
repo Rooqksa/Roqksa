@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import '../games/candy_battle.dart';
 import '../games/room_carrom_game.dart';
 import '../games/room_game_round.dart';
 
@@ -30,6 +31,9 @@ class RoomGameService {
     ];
   }
 
+  static bool isCandyBattle(RoomGameData? data) =>
+      data?['battle'] == CandyBattle.roomVersion;
+
   static int target(RoomGameData data) => data['target'] as int? ?? 2;
 
   static bool available(RoomGameData? data) {
@@ -52,6 +56,7 @@ class RoomGameService {
         'id': id,
         'owner': actor,
         if (game == RoomGame.carrom) 'physics': RoomCarromGame.seatSidesVersion,
+        if (game == RoomGame.candy) 'battle': CandyBattle.roomVersion,
         'target': 2,
         'phase': 'lobby',
         'seats': {for (final key in slots) key: ''},
@@ -67,10 +72,11 @@ class RoomGameService {
         data['owner'] != actor ||
         count < 2 ||
         count > 4 ||
+        (isCandyBattle(data) && count == 3) ||
         occupied > count ||
         target(data) == count)
       return null;
-    return {'target': count, 'phase': occupied == count ? 'playing' : 'lobby'};
+    return {'target': count, ..._phase(data, occupied == count)};
   });
 
   Future<void> seat(String id, String slot) => _change(id, (data, actor) {
@@ -82,11 +88,14 @@ class RoomGameService {
     }
     seats[slot] = actor;
     final occupied = seats.values.where((value) => value != '').length;
-    return {
-      'seats': seats,
-      'phase': occupied == target(data) ? 'playing' : 'lobby',
-    };
+    return {'seats': seats, ..._phase(data, occupied == target(data))};
   });
+
+  static RoomGameData _phase(RoomGameData data, bool playing) => {
+    'phase': playing ? 'playing' : 'lobby',
+    if (playing && isCandyBattle(data))
+      'battleStartedAt': FieldValue.serverTimestamp(),
+  };
 
   Future<void> leaveSeat(String id) => _change(id, (data, actor) {
     if (data['phase'] != 'lobby' || !players(data).contains(actor)) return null;

@@ -1746,9 +1746,14 @@ service cloud.firestore {
           return game.get('target', 2);
         }
 
+        function isCandyBattle(game) {
+          return gameCollection == 'roomGames' && gameId == 'candy' && game.get('battle', 0) == 2;
+        }
+
         function initialLobby(next) {
-          return next.keys().hasOnly(['id', 'owner', 'phase', 'target', 'seats', 'shots', 'updatedAt', 'physics'])
+          return next.keys().hasOnly(['id', 'owner', 'phase', 'target', 'seats', 'shots', 'updatedAt', 'physics', 'battle'])
             && (!('physics' in next) || (gameCollection == 'carrom' && next.physics is int && next.physics == 2))
+            && (!('battle' in next) || (isCandyBattle(next) && next.battle is int))
             && next.id is string && next.id.matches('^[A-Za-z0-9]{20}$')
             && next.owner == request.auth.uid && next.phase == 'lobby'
             && chosenTarget(next) == 2
@@ -1759,12 +1764,15 @@ service cloud.firestore {
         function phaseMatchesSeats(next) {
           let count = members(next.seats).size();
           let target = chosenTarget(next);
-          return count <= target && next.phase == (count == target ? 'playing' : 'lobby');
+          return count <= target && next.phase == (count == target ? 'playing' : 'lobby')
+            && (isCandyBattle(next) && next.phase == 'playing'
+                ? next.get('battleStartedAt', null) == request.time
+                : !('battleStartedAt' in next));
         }
 
         function canChangeSeat(next, old) {
           return old.phase == 'lobby'
-            && next.diff(old).affectedKeys().hasOnly(['seats', 'phase', 'updatedAt'])
+            && next.diff(old).affectedKeys().hasOnly(['seats', 'phase', 'updatedAt', 'battleStartedAt'])
             && phaseMatchesSeats(next);
         }
 
@@ -1786,7 +1794,8 @@ service cloud.firestore {
 
         function choosesTarget(next, old) {
           return old.phase == 'lobby' && old.owner == request.auth.uid
-            && next.diff(old).affectedKeys().hasOnly(['target', 'phase', 'updatedAt'])
+            && next.diff(old).affectedKeys().hasOnly(['target', 'phase', 'updatedAt', 'battleStartedAt'])
+            && (!isCandyBattle(next) || next.target in [2, 4])
             && next.target is int && next.target >= 2 && next.target <= 4
             && next.target != chosenTarget(old) && phaseMatchesSeats(next);
         }
@@ -1796,6 +1805,18 @@ service cloud.firestore {
           return next.diff(old).affectedKeys().hasOnly(['phase', 'updatedAt'])
             && next.phase == 'closed'
             && (uid in members(old.seats) || (old.phase == 'lobby' && uid == old.owner));
+        }
+
+        function validCandyMove(shot, playerCount, turnIndex) {
+          return shot.keys().hasOnly(['from', 'to', 'target'])
+            && shot.from is int && shot.from >= 0 && shot.from < 64
+            && shot.to is int && shot.to >= 0 && shot.to < 64
+            && shot.target is int && shot.target >= 0 && shot.target < playerCount
+            && shot.target != turnIndex
+            && (shot.from == shot.to
+              || shot.from - shot.to in [-8, 8]
+              || (shot.from - shot.to == 1 && shot.from % 8 != 0)
+              || (shot.to - shot.from == 1 && shot.to % 8 != 0));
         }
 
         function validAction(shot) {
@@ -1815,15 +1836,19 @@ service cloud.firestore {
           let index = old.shots.size();
           let shot = next.shots[index];
           let players = members(old.seats);
-          let deadline = old.updatedAt + duration.value(30, 's');
+          let battle = isCandyBattle(old);
+          let deadline = old.updatedAt + duration.value(battle ? 12 : 30, 's');
           let pass = gameCollection == 'carrom' ? {'x': 0, 'dx': 0, 'dy': 0} : {'pass': 1};
           return old.phase == 'playing' && index < 120 && players.size() >= 2
             && request.auth.uid in players
+            && (!battle || request.time < old.battleStartedAt + duration.value(90, 's'))
             && next.diff(old).affectedKeys().hasOnly(['shots', 'updatedAt'])
             && next.shots == old.shots.concat([shot])
             && ((shot == pass && request.time >= deadline)
                 || (request.time < deadline && request.auth.uid == players[index % players.size()]
-                  && validAction(shot)));
+                  && (battle
+                    ? validCandyMove(shot, players.size(), index % players.size())
+                    : validAction(shot))));
         }
 
         allow get: if validGame() && canReadRoom(roomId) && notKicked();

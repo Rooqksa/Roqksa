@@ -2038,6 +2038,31 @@ test('room games allow spectators and automatically start at the selected player
   await assertFails(changeGame(alice, 'candy', {shots: [{choice: 6}]}));
   await assertSucceeds(changeGame(alice, 'candy', {shots: [{choice: 5}]}));
 
+  await assertSucceeds(changeGame(alice, 'candy', {phase: 'closed'}));
+  const battle = {...lobby, id: 'C'.repeat(20), battle: 2};
+  await assertFails(setDoc(match(alice, 'candy'), {...battle, battleStartedAt: serverTimestamp()}));
+  await assertSucceeds(setDoc(match(alice, 'candy'), battle));
+  await assertFails(changeGame(alice, 'candy', {target: 3}));
+  await assertSucceeds(changeGame(alice, 'candy', {'seats.s0': 'carromA'}));
+  const startBattle = {'seats.s2': 'carromB', phase: 'playing'};
+  await assertFails(changeGame(bob, 'candy', startBattle));
+  await assertSucceeds(changeGame(bob, 'candy', {...startBattle, battleStartedAt: serverTimestamp()}));
+  const candy = (db, shot) => changeGame(db, 'candy', {shots: [shot]});
+  await assertFails(candy(alice, {from: 7, to: 8, target: 1}));
+  await assertFails(candy(alice, {from: 26, to: 27, target: 0}));
+  await assertFails(candy(alice, {from: 26, to: 27, target: 5}));
+  await assertFails(candy(bob, {from: 26, to: 27, target: 0}));
+  await assertSucceeds(candy(alice, {from: 27, to: 27, target: 1}));
+  await assertFails(changeGame(bob, 'candy', {battleStartedAt: serverTimestamp()}));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(match(context.firestore(), 'candy'), {
+      battleStartedAt: Timestamp.fromMillis(Date.now() - 91_000),
+    });
+  });
+  await assertFails(changeGame(bob, 'candy', {
+    shots: [{from: 27, to: 27, target: 1}, {from: 26, to: 27, target: 0}],
+  }));
+
 });
 
 test('only the owner can publish seven valid coin packages and a scheduled offer', async () => {
