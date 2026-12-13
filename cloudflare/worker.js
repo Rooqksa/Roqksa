@@ -6,6 +6,7 @@ import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
 import { handleCoinGift } from './coin-gifts.js';
 import { activateProfilePhotoSubscription } from './profile-photo-subscription.js';
 import { handleVoiceWave } from './voice-wave-store.js';
+import { handleMessageAudit } from './message-audit.js';
 import { handlePremiumIdStore, normalizePremiumId, normalizePremiumStyle } from './premium-id-store.js';
 export { normalizePremiumId } from './premium-id-store.js';
 import { handleFarmRounds } from './farm-rounds.js';
@@ -534,6 +535,32 @@ async function tribeStore(env, transactional = false) {
     ({transaction} = await response.json());
   }
   return {
+    documentName: path => prefix + '/' + path,
+    async auditQuery(parent, structuredQuery) {
+      const response = await fetch(root + (parent ? '/' + parent : '') + ':runQuery', {
+        method: 'POST', headers, body: JSON.stringify({structuredQuery}),
+      });
+      if (!response.ok) throw httpError('تعذّر تحميل بيانات الفحص.', 503);
+      return (await response.json()).flatMap(row => row.document ? [row.document] : []);
+    },
+    async auditProfiles(uids) {
+      const profiles = new Map();
+      for (let offset = 0; offset < uids.length; offset += 50) {
+        const response = await fetch(root + ':batchGet', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            documents: uids.slice(offset, offset + 50).map(uid => prefix + '/publicProfiles/' + uid),
+            mask: {fieldPaths: ['displayName', 'memberId']},
+          }),
+        });
+        if (!response.ok) throw httpError('تعذّر تحميل أسماء أطراف المحادثة.', 503);
+        for (const {found} of await response.json()) {
+          if (found) profiles.set(found.name.split('/').at(-1), found);
+        }
+      }
+      return profiles;
+    },
     async read(path) {
       const query = transaction ? '?transaction=' + encodeURIComponent(transaction) : '';
       const response = await fetch(root + '/' + path + query, {headers});
@@ -678,6 +705,15 @@ export default {
     if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
     const body=await request.json();
     const path = new URL(request.url).pathname;
+    if (path.startsWith('/owner/message-audit/')) {
+      const isOwner = user.roqksaOwner === true &&
+        Boolean(env.ROQKSA_OWNER_UID) && user.sub === env.ROQKSA_OWNER_UID;
+      if (!isOwner) throw httpError('شاشة فحص الرسائل مخصصة للمالك.', 403);
+      const action = path.slice('/owner/message-audit/'.length);
+      const db = await tribeStore(env);
+      return reply(await handleMessageAudit(action, user.sub, body, db,
+        memberId => lookupMemberId(user, {memberId}, env), isOwner), 200, origin);
+    }
     if (path.startsWith('/premium-ids/')) {
       const action = path.slice('/premium-ids/'.length);
       const isOwner = user.roqksaOwner === true &&
