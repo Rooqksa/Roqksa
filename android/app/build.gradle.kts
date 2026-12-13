@@ -7,8 +7,7 @@ plugins {
 
 android {
     namespace = "com.roqksa.app"
-    // Android media and audio dependencies require compile SDK 36.
-    compileSdk = 36
+    compileSdk = rootProject.extra["compileSdkVersion"] as Int
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
