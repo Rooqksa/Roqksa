@@ -75,10 +75,11 @@ class FriendsService {
     return profile;
   }
 
-  Future<String> grantPremiumId(String uid, String premiumId) async {
+  Future<String> grantPremiumId(String uid, String premiumId, {String style = 'ember'}) async {
     final result = await _memberCall('owner/premium-id/grant', {
       'targetUid': uid,
       'premiumId': premiumId.trim(),
+      'style': style,
     }, showServerError: true);
     final alias = result['displayId'];
     if (result['ok'] != true || alias is! String) throw StateError('تعذّر منح الآيدي.');

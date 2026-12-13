@@ -4,7 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
-typedef PremiumIdListing = ({String displayId, int price});
+typedef PremiumIdListing = ({String displayId, int price, String style});
+typedef PremiumIdAlias = ({String displayId, String style});
 
 class PremiumIdStore {
   const PremiumIdStore();
@@ -22,18 +23,38 @@ class PremiumIdStore {
               'displayId': final String id,
               'price': final int price,
             })
-              (displayId: id, price: price),
+              (
+                displayId: id,
+                price: price,
+                style: doc.data()['style'] as String? ?? 'ember',
+              ),
         ],
       );
 
-  Stream<String?> watchAlias(String uid) => FirebaseFirestore.instance
+  Stream<PremiumIdAlias?> watchAlias(String uid) => FirebaseFirestore.instance
       .collection('memberAliases')
       .doc(uid)
       .snapshots()
-      .map((snapshot) => snapshot.data()?['displayId'] as String?);
+      .map((snapshot) {
+        final data = snapshot.data();
+        final id = data?['displayId'];
+        return id is String && id.isNotEmpty
+            ? (displayId: id, style: data?['style'] as String? ?? 'ember')
+            : null;
+      });
 
-  Future<void> list(String id, int price) =>
-      _change('list', {'premiumId': id.trim(), 'price': price});
+  Future<void> list(PremiumIdListing listing) => _change('list', {
+    'premiumId': listing.displayId.trim(),
+    'price': listing.price,
+    'style': listing.style,
+  });
+
+  Future<void> setAliasStyle(String uid, PremiumIdAlias active, String style) =>
+      _change('set-style', {
+        'targetUid': uid,
+        'premiumId': active.displayId,
+        'style': style,
+      });
 
   Future<void> unlist(String id) => _change('unlist', {'premiumId': id});
 

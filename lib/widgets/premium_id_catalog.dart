@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../services/premium_id_store.dart';
+import 'premium_id_color.dart';
 
 class PremiumIdCatalog extends StatefulWidget {
   const PremiumIdCatalog({
@@ -53,10 +54,7 @@ class _PremiumIdCatalogState extends State<PremiumIdCatalog> {
       builder: (_) => _ListingEditor(current: current),
     );
     if (listing == null) return;
-    await _apply(
-      () => _service.list(listing.displayId, listing.price),
-      'تم حفظ عرض الآيدي في المتجر.',
-    );
+    await _apply(() => _service.list(listing), 'تم حفظ عرض الآيدي في المتجر.');
   }
 
   Future<void> _purchase(PremiumIdListing listing) async {
@@ -111,7 +109,11 @@ class _PremiumIdCatalogState extends State<PremiumIdCatalog> {
             Card(
               child: ListTile(
                 leading: const Icon(Icons.badge_outlined),
-                title: Text(listing.displayId),
+                title: PremiumIdInk(
+                  id: listing.displayId,
+                  style: listing.style,
+                  animate: false,
+                ),
                 subtitle: Text(
                   listing.price == 0 ? 'مجاني' : '${listing.price} كونز',
                 ),
@@ -132,7 +134,7 @@ class _PremiumIdCatalogState extends State<PremiumIdCatalog> {
                         itemBuilder: (_) => const [
                           PopupMenuItem(
                             value: 'edit',
-                            child: Text('تعديل السعر'),
+                            child: Text('تعديل السعر واللون'),
                           ),
                           PopupMenuItem(
                             value: 'unlist',
@@ -164,6 +166,18 @@ class _ListingEditor extends StatefulWidget {
 
 class _ListingEditorState extends State<_ListingEditor> {
   final _form = GlobalKey<FormState>();
+  late String _style = widget.current?.style ?? 'ember';
+
+  Future<void> _chooseColor() async {
+    final id = _id.text.trim();
+    final style = await choosePremiumIdColor(
+      context,
+      id: id.isEmpty ? '2222282' : id,
+      current: _style,
+    );
+    if (mounted && style != null) setState(() => _style = style);
+  }
+
   late final _id = TextEditingController(text: widget.current?.displayId);
   late final _price = TextEditingController(
     text: widget.current?.price.toString(),
@@ -185,7 +199,7 @@ class _ListingEditorState extends State<_ListingEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.current == null ? 'عرض آيدي مميز' : 'تعديل سعر الآيدي'),
+    title: Text(widget.current == null ? 'عرض آيدي مميز' : 'تعديل عرض الآيدي'),
     content: Form(
       key: _form,
       child: SingleChildScrollView(
@@ -200,6 +214,11 @@ class _ListingEditorState extends State<_ListingEditor> {
               validator: (value) => value == null || value.trim().isEmpty
                   ? 'اكتب الآيدي أولًا.'
                   : null,
+            ),
+            OutlinedButton.icon(
+              onPressed: _chooseColor,
+              icon: const Icon(Icons.palette_outlined),
+              label: Text(premiumIdColorName(_style)),
             ),
             TextFormField(
               controller: _price,
@@ -231,6 +250,7 @@ class _ListingEditorState extends State<_ListingEditor> {
             Navigator.pop(context, (
               displayId: _id.text.trim(),
               price: _coins!,
+              style: _style,
             ));
           }
         },
@@ -241,17 +261,18 @@ class _ListingEditorState extends State<_ListingEditor> {
 }
 
 class PremiumIdLabel extends StatefulWidget {
-  const PremiumIdLabel({super.key, required this.uid, required this.color});
+  const PremiumIdLabel({super.key, required this.uid});
 
   final String uid;
-  final Color color;
 
   @override
   State<PremiumIdLabel> createState() => _PremiumIdLabelState();
 }
 
 class _PremiumIdLabelState extends State<PremiumIdLabel> {
-  late Stream<String?> _alias = const PremiumIdStore().watchAlias(widget.uid);
+  late Stream<PremiumIdAlias?> _alias = const PremiumIdStore().watchAlias(
+    widget.uid,
+  );
 
   @override
   void didUpdateWidget(covariant PremiumIdLabel oldWidget) {
@@ -262,26 +283,109 @@ class _PremiumIdLabelState extends State<PremiumIdLabel> {
   }
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<String?>(
+  Widget build(BuildContext context) => StreamBuilder<PremiumIdAlias?>(
     stream: _alias,
     builder: (context, snapshot) {
       final alias = snapshot.data;
-      if (alias == null || alias.isEmpty) return const SizedBox.shrink();
-      return InkWell(
-        onTap: () => Clipboard.setData(ClipboardData(text: alias)),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(
-            'آيدي مميز · $alias',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: widget.color,
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
+      return alias == null
+          ? const SizedBox.shrink()
+          : PremiumIdBadge(alias: alias);
+    },
+  );
+}
+
+class PremiumIdBadge extends StatelessWidget {
+  const PremiumIdBadge({super.key, required this.alias});
+
+  final PremiumIdAlias alias;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: 'نسخ الآيدي المميز',
+    child: InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => Clipboard.setData(ClipboardData(text: alias.displayId)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          textDirection: TextDirection.rtl,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: premiumIdColors(alias.style).first
+                    .withValues(alpha: .18),
+                borderRadius: BorderRadius.circular(9),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                child: PremiumIdInk(
+                  id: 'ID',
+                  style: alias.style,
+                  size: 10,
+                  animate: false,
+                ),
+              ),
             ),
-          ),
+            const SizedBox(width: 5),
+            Flexible(
+              child: PremiumIdInk(id: alias.displayId, style: alias.style),
+            ),
+            const SizedBox(width: 5),
+            const Icon(Icons.copy_outlined, size: 13, color: Colors.white54),
+          ],
         ),
+      ),
+    ),
+  );
+}
+
+class OwnerPremiumIdColor extends StatefulWidget {
+  const OwnerPremiumIdColor({super.key, required this.uid});
+
+  final String uid;
+
+  @override
+  State<OwnerPremiumIdColor> createState() => _OwnerPremiumIdColorState();
+}
+
+class _OwnerPremiumIdColorState extends State<OwnerPremiumIdColor> {
+  final _service = const PremiumIdStore();
+  late final _alias = _service.watchAlias(widget.uid);
+  bool _busy = false;
+
+  Future<void> _edit(PremiumIdAlias alias) async {
+    final style = await choosePremiumIdColor(
+      context,
+      id: alias.displayId,
+      current: alias.style,
+    );
+    if (style == null || !mounted) return;
+    setState(() => _busy = true);
+    String message;
+    try {
+      await _service.setAliasStyle(widget.uid, alias, style);
+      message = 'تم تغيير لون الآيدي.';
+    } catch (error) {
+      message = error is StateError ? error.message : 'تعذّر تغيير لون الآيدي.';
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<PremiumIdAlias?>(
+    stream: _alias,
+    builder: (context, snapshot) {
+      final alias = snapshot.data;
+      if (alias == null) return const SizedBox.shrink();
+      return ListTile(
+        leading: const Icon(Icons.palette_outlined),
+        title: const Text('تغيير لون الآيدي المفعّل'),
+        subtitle: PremiumIdInk(id: alias.displayId, style: alias.style),
+        onTap: _busy ? null : () => _edit(alias),
       );
     },
   );

@@ -17,6 +17,20 @@ export function normalizePremiumId(value) {
   return { display: alias, key: alias.toLowerCase() };
 }
 
+const premiumIdStyles = new Set([
+  'ember', 'gold', 'ocean', 'emerald', 'ruby', 'sapphire', 'diamond', 'violet',
+  'pink', 'sunset', 'mint', 'silver', 'roseGold', 'pearl', 'lavender',
+  'copper', 'lime', 'midnight', 'coral', 'northernLights',
+]);
+
+export function normalizePremiumStyle(value = 'ember') {
+  if (typeof value !== 'string' ||
+      (!premiumIdStyles.has(value) && !/^#[0-9a-f]{6}$/i.test(value))) {
+    fail('اختر لون آيدي صالحًا.', 400);
+  }
+  return value.startsWith('#') ? value.toUpperCase() : value;
+}
+
 function priceOf(value) {
   if (!Number.isSafeInteger(value) || value < 0 || value > 1000000000) {
     fail('اكتب سعرًا صحيحًا من صفر إلى مليار كونز.', 400);
@@ -25,11 +39,26 @@ function priceOf(value) {
 }
 
 export async function handlePremiumIdStore(action, uid, input, db, isOwner) {
-  if (!['list', 'unlist', 'purchase'].includes(action)) {
+  if (!['list', 'unlist', 'purchase', 'set-style'].includes(action)) {
     fail('الإجراء غير متاح.', 404);
   }
   if (action !== 'purchase' && !isOwner) {
     fail('هذه الصلاحية للمالك فقط.', 403);
+  }
+  if (action === 'set-style') {
+    const targetUid = input?.targetUid;
+    if (typeof targetUid !== 'string' || targetUid.length < 1 ||
+        targetUid.length > 128 || !/^[A-Za-z0-9_-]+$/.test(targetUid)) {
+      fail('معرف العضو غير صالح.', 400);
+    }
+    const style = normalizePremiumStyle(input.style);
+    const path = 'memberAliases/' + targetUid;
+    const current = await db.read(path);
+    if (!current || current.fields?.displayId?.stringValue !== input.premiumId) {
+      fail('تغيّر الآيدي المميز. أعد فتح العضو.', 409);
+    }
+    await db.commit([db.write(path, current, { style: string(style) })]);
+    return { ok: true };
   }
   const alias = normalizePremiumId(input?.premiumId);
   if (/^[0-9]{8}$/.test(alias.key)) {
@@ -55,6 +84,7 @@ export async function handlePremiumIdStore(action, uid, input, db, isOwner) {
       db.write(listingPath, listing, {
         displayId: string(alias.display),
         price: int(price),
+        style: string(normalizePremiumStyle(input.style ?? listing?.fields?.style?.stringValue)),
       }, 'updatedAt'),
     ]);
     return { ok: true };
@@ -92,7 +122,11 @@ export async function handlePremiumIdStore(action, uid, input, db, isOwner) {
     db.remove(listing),
     db.write(registryPath, null, ownership),
     db.write(assetPath, null, ownership, 'purchasedAt'),
-    db.write(aliasPath, null, { displayId: string(displayId), normalizedId: string(alias.key) }),
+    db.write(aliasPath, null, {
+      displayId: string(displayId),
+      normalizedId: string(alias.key),
+      style: string(normalizePremiumStyle(listing.fields.style?.stringValue)),
+    }),
   ];
 
   if (price > 0) {
