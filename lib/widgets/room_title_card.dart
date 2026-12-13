@@ -12,6 +12,7 @@ class RoomTitleCard extends StatelessWidget {
     super.key,
     required this.name,
     this.number,
+    this.compact = false,
     this.photoBytes,
     this.photoUrl,
     this.onEdit,
@@ -22,6 +23,7 @@ class RoomTitleCard extends StatelessWidget {
 
   final String name;
   final String? number;
+  final bool compact;
   final Uint8List? photoBytes;
   final String? photoUrl;
   final VoidCallback? onEdit;
@@ -33,22 +35,32 @@ class RoomTitleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final thumbnailSize = compact ? 34.0 : (number == null ? 36.0 : 42.0);
+    final radius = compact ? BorderRadius.circular(14) : null;
     final thumbnail = RoomThumbnail(
       bytes: photoBytes,
       url: photoUrl,
-      size: number == null ? 36 : 42,
-      radius: number == null ? 18 : 21,
+      size: thumbnailSize,
+      radius: compact ? 10 : thumbnailSize / 2,
       color: const Color(0xFF441324),
       framing: photoFraming,
     );
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Material(
-        type: MaterialType.transparency,
+        type: compact ? MaterialType.canvas : MaterialType.transparency,
+        color: compact ? const Color(0x8F241520) : null,
+        borderRadius: radius,
         child: InkWell(
+          borderRadius: radius,
           onTap: onEdit,
           child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(5, 5, 8, 5),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              5,
+              compact ? 4 : 5,
+              8,
+              compact ? 4 : 5,
+            ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -73,15 +85,15 @@ class RoomTitleCard extends StatelessWidget {
                         name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Color(0xFFFFF4F5),
+                        style: TextStyle(
+                          color: const Color(0xFFFFF4F5),
                           fontWeight: FontWeight.w800,
-                          fontSize: 16,
+                          fontSize: compact ? 14 : 16,
                           shadows: _textShadow,
                         ),
                       ),
                       if (number case final roomNumber?) ...[
-                        const SizedBox(height: 3),
+                        SizedBox(height: compact ? 1 : 3),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: AlignmentDirectional.centerStart,
@@ -90,7 +102,9 @@ class RoomTitleCard extends StatelessWidget {
                             child: InkWell(
                               onTap: onCopy,
                               child: Padding(
-                                padding: const EdgeInsets.symmetric(vertical: 4),
+                                padding: EdgeInsets.symmetric(
+                                  vertical: compact ? 2 : 4,
+                                ),
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   textDirection: TextDirection.ltr,

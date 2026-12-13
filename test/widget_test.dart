@@ -316,7 +316,7 @@ void main() {
         findsOneWidget);
   });
 
-  testWidgets('room seat grid fits the new mic dimensions on a tall phone', (tester) async {
+  testWidgets('the compact microphone grid leaves room for chat on a tall phone', (tester) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -334,10 +334,15 @@ void main() {
     ];
     for (var index = 0; index < bounds.length; index++) {
       final seat = bounds[index];
-      expect(seat.width, inInclusiveRange(70, 80));
-      expect(seat.height, inInclusiveRange(90, 100));
+      expect(seat.width, inInclusiveRange(64, 72));
+      expect(seat.height, inInclusiveRange(72, 82));
       expect(bounds.skip(index + 1).any(seat.overlaps), isFalse);
     }
+    final bar = find.byKey(const ValueKey('room-chat-bar'));
+    final lastSeatBottom = bounds.map((seat) => seat.bottom).reduce((a, b) => a > b ? a : b);
+    expect(tester.getTopLeft(bar).dy - lastSeatBottom, greaterThan(240));
+    expect(tester.getCenter(find.text('S1')).dx, greaterThan(tester.getCenter(find.text('S2')).dx));
+    expect(tester.getTopLeft(find.byTooltip('تخطيط المقاعد')).dy, greaterThanOrEqualTo(lastSeatBottom));
     expect(tester.takeException(), isNull);
   });
 
