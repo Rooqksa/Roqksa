@@ -102,9 +102,11 @@ void main() {
   testWidgets('sign-in form blocks empty and invalid email input', (tester) async {
     await tester.pumpWidget(const RoqksaApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('تسجيل الدخول بالبريد الإلكتروني'));
+    await tester.pumpAndSettle();
 
-    expect(find.text('تسجيل الدخول'), findsOneWidget);
-    await tester.tap(find.text('تسجيل الدخول'));
+    expect(find.widgetWithText(FilledButton, 'تسجيل الدخول'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'تسجيل الدخول'));
     await tester.pumpAndSettle();
 
     expect(find.text('أدخل بريداً إلكترونياً صحيحاً'), findsOneWidget);
@@ -112,7 +114,7 @@ void main() {
 
     await tester.enterText(find.byType(TextFormField).at(0), 'not-an-email');
     await tester.enterText(find.byType(TextFormField).at(1), '123456');
-    await tester.tap(find.text('تسجيل الدخول'));
+    await tester.tap(find.widgetWithText(FilledButton, 'تسجيل الدخول'));
     await tester.pumpAndSettle();
 
     expect(find.text('أدخل بريداً إلكترونياً صحيحاً'), findsOneWidget);
@@ -121,18 +123,21 @@ void main() {
   testWidgets('account creation requires a display name', (tester) async {
     await tester.pumpWidget(const RoqksaApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('تسجيل الدخول بالبريد الإلكتروني'));
+    await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('ليس لديك حساب؟ إنشاء حساب جديد'));
     await tester.tap(find.text('ليس لديك حساب؟ إنشاء حساب جديد'));
     await tester.pumpAndSettle();
 
-    expect(find.text('إنشاء حساب'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'إنشاء حساب'), findsOneWidget);
     // Keep the display name empty to verify its required-field validator.
     await tester.enterText(find.byType(TextFormField).at(1), '0501234567');
     await tester.enterText(find.byType(TextFormField).at(2), 'new@roqksa.app');
     await tester.enterText(find.byType(TextFormField).at(3), '123456');
     await tester.enterText(find.byType(TextFormField).at(4), '123456');
-    await tester.ensureVisible(find.text('إنشاء حساب'));
-    await tester.tap(find.text('إنشاء حساب'));
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'إنشاء حساب'));
+    await tester.tap(find.widgetWithText(FilledButton, 'إنشاء حساب'));
     await tester.pumpAndSettle();
 
     expect(find.text('اكتب اسماً من حرفين على الأقل'), findsOneWidget);
@@ -141,7 +146,10 @@ void main() {
   testWidgets('account creation requires matching password confirmation', (tester) async {
     await tester.pumpWidget(const RoqksaApp());
     await tester.pumpAndSettle();
+    await tester.tap(find.text('تسجيل الدخول بالبريد الإلكتروني'));
+    await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('ليس لديك حساب؟ إنشاء حساب جديد'));
     await tester.tap(find.text('ليس لديك حساب؟ إنشاء حساب جديد'));
     await tester.pumpAndSettle();
 
@@ -150,8 +158,8 @@ void main() {
     await tester.enterText(find.byType(TextFormField).at(2), 'new@roqksa.app');
     await tester.enterText(find.byType(TextFormField).at(3), '123456');
     await tester.enterText(find.byType(TextFormField).at(4), '654321');
-    await tester.ensureVisible(find.text('إنشاء حساب'));
-    await tester.tap(find.text('إنشاء حساب'));
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'إنشاء حساب'));
+    await tester.tap(find.widgetWithText(FilledButton, 'إنشاء حساب'));
     await tester.pumpAndSettle();
 
     expect(find.text('كلمتا المرور غير متطابقتين'), findsOneWidget);

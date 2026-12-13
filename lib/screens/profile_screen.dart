@@ -24,7 +24,8 @@ import '../widgets/received_profile_gifts.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
 import '../widgets/member_name.dart';
-import '../widgets/room_tracking_preferences.dart';
+import '../services/remembered_accounts.dart';
+import 'account_settings_screen.dart';
 import 'tribe_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -197,7 +198,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       _showInfo('الإعدادات', 'سجّل الدخول أولاً لتعديل إعدادات الخصوصية.');
       return;
     }
-    await showRoomTrackingPreferences(context, user.uid);
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => AccountSettingsScreen(
+          current: RememberedAccount.fromUser(
+            user,
+            name: displayName,
+            photoUrl: _photoUrl,
+            memberId: memberId.isEmpty ? null : memberId,
+          ),
+        ),
+      ),
+    );
   }
 
   void _showInfo(String title, String message) {
