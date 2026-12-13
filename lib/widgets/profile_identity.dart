@@ -109,6 +109,24 @@ class ProfileIdentity extends StatelessWidget {
             direction: TextDirection.ltr,
           )
         : null;
+    final regularId = switch (id) {
+      final String publicId => Semantics(
+        button: true,
+        label: 'نسخ معرّف العضو',
+        child: InkWell(
+          onTap: () => Clipboard.setData(ClipboardData(text: publicId)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text(
+              'ID $publicId',
+              textDirection: TextDirection.ltr,
+              style: TextStyle(color: accent, fontSize: 13),
+            ),
+          ),
+        ),
+      ),
+      null => const SizedBox.shrink(),
+    };
     final identity = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: royal
@@ -127,23 +145,9 @@ class ProfileIdentity extends StatelessWidget {
           ),
         ),
         if (photoUid case final uid?)
-          PremiumIdLabel(key: ValueKey(uid), uid: uid),
-        if (id case final String publicId)
-          Semantics(
-            button: true,
-            label: 'نسخ معرّف العضو',
-            child: InkWell(
-              onTap: () => Clipboard.setData(ClipboardData(text: publicId)),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Text(
-                  'ID $publicId',
-                  textDirection: TextDirection.ltr,
-                  style: TextStyle(color: accent, fontSize: 13),
-                ),
-              ),
-            ),
-          ),
+          PremiumIdLabel(key: ValueKey(uid), uid: uid, fallback: regularId)
+        else
+          regularId,
         if (role != null)
           Text(role!, style: TextStyle(color: accent, fontSize: 12)),
         if (official && vipBadge != null) ...[

@@ -261,35 +261,48 @@ class _ListingEditorState extends State<_ListingEditor> {
 }
 
 class PremiumIdLabel extends StatefulWidget {
-  const PremiumIdLabel({super.key, required this.uid});
+  const PremiumIdLabel({
+    super.key,
+    required this.uid,
+    required this.fallback,
+    this.aliasStream,
+  });
 
   final String uid;
+  final Widget fallback;
+  final Stream<PremiumIdAlias?>? aliasStream;
 
   @override
   State<PremiumIdLabel> createState() => _PremiumIdLabelState();
 }
 
 class _PremiumIdLabelState extends State<PremiumIdLabel> {
-  late Stream<PremiumIdAlias?> _alias = const PremiumIdStore().watchAlias(
-    widget.uid,
-  );
+  late Stream<PremiumIdAlias?> _alias = _watchAlias();
+
+  Stream<PremiumIdAlias?> _watchAlias() =>
+      widget.aliasStream ?? const PremiumIdStore().watchAlias(widget.uid);
 
   @override
   void didUpdateWidget(covariant PremiumIdLabel oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.uid != widget.uid) {
-      _alias = const PremiumIdStore().watchAlias(widget.uid);
+    if (oldWidget.uid != widget.uid ||
+        oldWidget.aliasStream != widget.aliasStream) {
+      _alias = _watchAlias();
     }
   }
 
   @override
   Widget build(BuildContext context) => StreamBuilder<PremiumIdAlias?>(
+    key: ValueKey(widget.uid),
     stream: _alias,
     builder: (context, snapshot) {
       final alias = snapshot.data;
-      return alias == null
-          ? const SizedBox.shrink()
-          : PremiumIdBadge(alias: alias);
+      if (alias != null) return PremiumIdBadge(alias: alias);
+      if (snapshot.connectionState == ConnectionState.waiting ||
+          snapshot.hasError) {
+        return const SizedBox.shrink();
+      }
+      return widget.fallback;
     },
   );
 }
