@@ -15,6 +15,7 @@ import '../widgets/premium_id_color.dart';
 import 'coin_top_up_screen.dart';
 import 'room_observation_screen.dart';
 import 'safety_reports_screen.dart';
+import 'user_chat_audit_screen.dart';
 
 class AdminPermissionsScreen extends StatefulWidget {
   const AdminPermissionsScreen({super.key});
@@ -198,6 +199,12 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
     children: [
       _reportQueue(),
       _observeRooms(owner: true),
+      ListTile(
+        leading: const Icon(Icons.manage_search),
+        title: const Text('فحص رسائل مستخدم'),
+        subtitle: const Text('البحث بالمعرّف وعرض المحادثات والأطراف'),
+        onTap: _openMessageAudit,
+      ),
       const ExpansionTile(
         title: Text('متجر الآيديات المميزة'),
         subtitle: Text('عرض الآيديات وتحديد أسعارها بالكونز'),
@@ -234,6 +241,12 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
           key: ValueKey(('mic-wave', member['uid'])),
           uid: member['uid'] as String,
         ),
+        if (member['memberId'] case final String id)
+          TextButton.icon(
+            onPressed: () => _openMessageAudit(initialId: id),
+            icon: const Icon(Icons.manage_search),
+            label: const Text('فحص رسائل العضو'),
+          ),
         if (member['uid'] != _actor?.uid) _banControl(member['uid'] as String),
         OwnerBadgeButton(
           key: ValueKey(member['uid']),
@@ -468,6 +481,17 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
     onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => RoomObservationScreen(owner: owner))),
   );
 
+  void _openMessageAudit({String? initialId}) => Navigator.of(context).push<void>(
+    MaterialPageRoute(
+      builder: (_) => UserChatAuditScreen(
+        initialUserId: initialId,
+        buildBanControl: (uid) => uid == _actor?.uid
+            ? const SizedBox.shrink()
+            : _banControl(uid),
+      ),
+    ),
+  );
+
   Widget _banControl(String uid) => _AccountBanControl(
     key: ValueKey(uid), uid: uid, busy: _busy, onChange: (banned) => _changeBan(uid, banned),
   );
@@ -537,6 +561,8 @@ class _AuditEntry extends StatelessWidget {
       'raiseStaffVip' => 'رفع VIP من ${data['previousLevel']} إلى ${data['level']}',
       'giftCoinsMember' => 'إهداء ${data['coins']} كونز لعضو',
       'giftCoinsAll' => 'إهداء ${data['coins']} كونز لكل عضو · وصل إلى ${data['delivered']}',
+      'reviewMemberConversations' => 'فحص قائمة محادثات عضو',
+      'reviewMemberMessages' => 'فحص رسائل محادثة',
       'grantPremiumId' => 'منح آيدي مميز',
       'revokePremiumId' => 'سحب آيدي مميز',
       _ => 'إجراء إداري',

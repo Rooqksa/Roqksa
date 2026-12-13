@@ -920,6 +920,11 @@ service cloud.firestore {
       allow create, update: if isAppOwner() && validRole();
     }
 
+    match /messageAuditDetails/{entryId} {
+      allow read: if isAppOwner();
+      allow write: if false;
+    }
+
     match /ownerAudit/{entryId} {
       function roleAudit(audit) {
         let path = staffPath(audit.targetUid);
