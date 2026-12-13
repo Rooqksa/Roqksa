@@ -10,7 +10,7 @@ import '../widgets/account_design.dart';
 import 'sign_in_choices.dart';
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, this.account = false});
+  const AuthScreen({super.key, this.account});
 
   final RememberedAccount? account;
 

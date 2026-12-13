@@ -5,6 +5,8 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/main.dart';
+import 'package:roqksa/screens/account_settings_screen.dart';
+import 'package:roqksa/services/remembered_accounts.dart';
 import 'package:roqksa/screens/profile_screen.dart';
 import 'package:roqksa/widgets/burgundy_theme.dart';
 import 'package:roqksa/screens/game_screen.dart';
@@ -163,6 +165,30 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('كلمتا المرور غير متطابقتين'), findsOneWidget);
+  });
+
+  testWidgets('account settings opens the switcher on a narrow phone', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 640);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    await tester.pumpWidget(const MaterialApp(
+      home: AccountSettingsScreen(
+        current: RememberedAccount(
+          uid: 'member',
+          email: 'member@example.com',
+          name: 'نوف',
+          memberId: '120045',
+        ),
+      ),
+    ));
+    await tester.ensureVisible(find.text('تبديل الحساب'));
+    await tester.tap(find.text('تبديل الحساب'));
+    await tester.pumpAndSettle();
+    expect(find.text('نوف'), findsOneWidget);
+    expect(find.textContaining('الحساب الحالي'), findsOneWidget);
+    expect(find.text('إضافة حساب'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('profile editor validates a short display name', (tester) async {
