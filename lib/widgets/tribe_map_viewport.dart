@@ -3,7 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
-const tribeMapMaxScale = 3.0;
+const tribeMapMaxScale = 2.2;
+const tribeMapZoomStep = .25;
 const tribeMapWorldSize = 3000000.0;
 const tribeMapTravelSpeed = tribeMapWorldSize / (20 * 60);
 
@@ -19,10 +20,10 @@ Matrix4 tribeMapTransform({
   );
 
 double tribeMapMinimumScale(Size viewport, double sceneSize) =>
-    viewport.longestSide / sceneSize;
+    .8 * viewport.longestSide / sceneSize;
 
 double tribeMapExplorationScale(Size viewport, double sceneSize) =>
-    1.12 * tribeMapMinimumScale(viewport, sceneSize);
+    1.15 * viewport.longestSide / sceneSize;
 
 double tribeMapHorizontalDrag(double delta, double zoom, Duration elapsed) {
   final maxDelta =
@@ -42,7 +43,7 @@ Matrix4 tribeMapCamera({
 }) {
   final minimum = tribeMapMinimumScale(viewport, sceneSize);
   final zoom = scale
-      .clamp(minimum, math.max(minimum * 2, tribeMapMaxScale))
+      .clamp(minimum, math.max(minimum, tribeMapMaxScale))
       .toDouble();
   final start = (sceneSize - tribeMapWorldSize) / 2;
   final end = start + tribeMapWorldSize;
