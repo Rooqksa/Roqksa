@@ -1474,7 +1474,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
             ),
             if (_canShareRoom)
-              _roomButton(Icons.ios_share_rounded, 'مشاركة الروم', _inviteToRoom),
+              _roomButton(Icons.ios_share_rounded, 'مشاركة الروم', _inviteToRoom)
+            else
+              const SizedBox(width: 38),
           ],
         ),
       ),
@@ -1664,6 +1666,37 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     ));
   }
 
+  Widget _seatLayoutControl() => Tooltip(
+    message: 'تخطيط المقاعد',
+    child: InkWell(
+      onTap: _showSeatLayouts,
+      borderRadius: BorderRadius.circular(22),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+        decoration: BoxDecoration(
+          color: const Color(0x66201B2E),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: const Color(0x55ADC1DB)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.event_seat, color: aqua, size: 17),
+            const SizedBox(width: 6),
+            Text(
+              _seatLayoutNames[seatLayout],
+              style: const TextStyle(
+                color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(width: 5),
+            const Icon(Icons.keyboard_arrow_down, color: Colors.white70, size: 17),
+          ],
+        ),
+      ),
+    ),
+  );
+
   Widget _seatsArea(
     AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot, {
     required bool compact,
@@ -1682,6 +1715,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 0, 10, 3),
       child: Column(children: [
+        if (!compact)
+          Align(alignment: Alignment.centerLeft, child: _seatLayoutControl()),
         const SizedBox(height: 3),
         Expanded(child: Builder(
           builder: (context) {
@@ -1767,6 +1802,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                           ? _membersBar(members)
                           : const SizedBox.shrink(),
                     ),
+                    if (compact) _seatLayoutControl(),
                     _roomButton(Icons.list_rounded, 'معلومات الغرفة', _showRoomDetails),
                   ],
                 ),
@@ -2226,9 +2262,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                                                         id,
                                                       ).contains(nameQuery) ||
                                                       byId[id]?['memberId']
-                                                          ?.toString()
-                                                          .toLowerCase()
-                                                          .contains(nameQuery) == true,
+                                                              ?.toString()
+                                                              .toLowerCase()
+                                                              .contains(
+                                                                nameQuery,
+                                                              ) ==
+                                                          true,
                                                 )
                                                 .toList();
                                             if (alphabetical) {
@@ -2275,29 +2314,31 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
         );
         return Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(sheet).bottom),
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(sheet).bottom,
+          ),
           child: RoomMembersSheet(
-          onClose: navigator.pop,
-          title: rosterFilter ?? 'في الغرفة',
-          onRosterSettings:
-              !fromSettings &&
-                  rosterFilter == 'الأعضاء' &&
-                  (_canEditRoom || _canReviewMic)
-              ? _showRoomSettings
-              : null,
-          pages: [
-            memberList,
-            if (!roster)
-              for (final received in [false, true])
-                RoomGiftRanking(
-                  service: _roomGifts,
-                  received: received,
-                  onOpenMember: (uid, name, photo) {
-                    navigator.pop();
-                    _openRoomMember(uid, name, photo);
-                  },
-                ),
-          ],
+            onClose: navigator.pop,
+            title: rosterFilter ?? 'في الغرفة',
+            onRosterSettings:
+                !fromSettings &&
+                    rosterFilter == 'الأعضاء' &&
+                    (_canEditRoom || _canReviewMic)
+                ? _showRoomSettings
+                : null,
+            pages: [
+              memberList,
+              if (!roster)
+                for (final received in [false, true])
+                  RoomGiftRanking(
+                    service: _roomGifts,
+                    received: received,
+                    onOpenMember: (uid, name, photo) {
+                      navigator.pop();
+                      _openRoomMember(uid, name, photo);
+                    },
+                  ),
+            ],
           ),
         );
       },
@@ -3692,7 +3733,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           action: () => unawaited(sendMessage(quickText: '✨ رقم الحظ: ${1 + math.Random().nextInt(100)}'))),
         (name: 'الرموز', icon: Icons.emoji_emotions_outlined, color: const Color(0xFF8A5244), action: _emojiSheet),
         (name: 'خيارات الروم', icon: Icons.tune_rounded, color: const Color(0xFF3C617F), action: _roomMenu),
-        (name: 'تخطيط المقاعد', icon: Icons.event_seat_outlined, color: const Color(0xFF76542F), action: _showSeatLayouts),
         (name: 'مؤثرات الصوت', icon: Icons.graphic_eq_rounded, color: const Color(0xFF426C77), action: _showVoiceEffects),
       ];
       const games = RoomGame.values;
