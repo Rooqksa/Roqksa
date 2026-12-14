@@ -240,7 +240,12 @@ class TribeWorldService {
     });
   }
 
-  Future<void> dispatch(String origin, String target, MarchMode mode) async {
+  Future<void> dispatch(
+    String origin,
+    String target,
+    MarchMode mode, {
+    Map<ArmyUnit, int>? troops,
+  }) async {
     final mission = _mission(origin);
     final cityRef = _city(origin);
     await _db.runTransaction<void>((transaction) async {
@@ -253,7 +258,17 @@ class TribeWorldService {
         if (city.totalUnits <= 0 || !city.stock.covers(cost)) {
           throw StateError('الهجوم يتطلب جيشاً مدرّباً و١٥ غذاء.');
         }
-        units = city.units;
+        if (troops == null || !troops.values.any((count) => count > 0)) {
+          throw StateError('اختر وحدة واحدة على الأقل لإرسالها.');
+        }
+        if (troops.entries.any((entry) =>
+            entry.value < 0 || entry.value > city.unitCount(entry.key))) {
+          throw StateError('تغيّر عدد الوحدات المتاحة. أعد اختيار الجيش.');
+        }
+        units = {
+          for (final entry in troops.entries)
+            if (entry.value > 0) entry.key.name: entry.value,
+        };
         transaction.set(_worldMarches.doc(origin), {
           'target': target,
           'units': units,

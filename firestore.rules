@@ -2429,11 +2429,38 @@ service cloud.firestore {
 
     match /tribes/{origin}/game/mission {
       function armyCount(units) {
-        return units.infantry + units.archers + units.cavalry + units.catapults
+        return units.get('infantry', 0) + units.get('archers', 0)
+          + units.get('cavalry', 0) + units.get('catapults', 0)
           + units.get('spearmen', 0) + units.get('heavyCavalry', 0)
           + units.get('crossbowmen', 0) + units.get('rams', 0)
           + units.get('armoredGuard', 0) + units.get('warElephants', 0)
           + units.get('eliteArchers', 0) + units.get('royalGuard', 0);
+      }
+
+      function availableUnit(selected, available, unit) {
+        let count = selected.get(unit, 0);
+        return count is int && count >= 0 && count <= available.get(unit, 0);
+      }
+
+      function validArmy(selected, available) {
+        return selected is map && selected.keys().hasOnly([
+            'infantry', 'archers', 'cavalry', 'catapults', 'spearmen',
+            'heavyCavalry', 'crossbowmen', 'rams', 'armoredGuard',
+            'warElephants', 'eliteArchers', 'royalGuard'
+          ])
+          && availableUnit(selected, available, 'infantry')
+          && availableUnit(selected, available, 'archers')
+          && availableUnit(selected, available, 'cavalry')
+          && availableUnit(selected, available, 'catapults')
+          && availableUnit(selected, available, 'spearmen')
+          && availableUnit(selected, available, 'heavyCavalry')
+          && availableUnit(selected, available, 'crossbowmen')
+          && availableUnit(selected, available, 'rams')
+          && availableUnit(selected, available, 'armoredGuard')
+          && availableUnit(selected, available, 'warElephants')
+          && availableUnit(selected, available, 'eliteArchers')
+          && availableUnit(selected, available, 'royalGuard')
+          && armyCount(selected) > 0;
       }
 
       function validDispatch() {
@@ -2444,8 +2471,7 @@ service cloud.firestore {
           && exists(worldCastle(origin)) && exists(worldCastle(data.target))
           && data.sentAt == request.time && data.state == 'marching'
           && ((data.mode == 'scout' && data.units == {})
-            || (data.mode == 'attack' && data.units == city.units
-              && armyCount(city.units) > 0
+            || (data.mode == 'attack' && validArmy(data.units, city.units)
               && getAfter(worldMarch(origin)).data == publicAttack(data)
               && getAfter(tribeGame(origin, 'city')).data.action == 'march'
               && getAfter(tribeGame(origin, 'city')).data.target == data.target
