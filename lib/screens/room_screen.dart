@@ -35,6 +35,7 @@ import '../widgets/room_gift_ranking.dart';
 import '../services/room_moderation_service.dart';
 import '../services/app_staff_service.dart';
 import '../widgets/room_member_avatar.dart';
+import '../widgets/room_members_design.dart';
 import '../widgets/room_seat_actions.dart';
 import '../widgets/room_reaction_picker.dart';
 import '../services/room_reaction_service.dart';
@@ -2016,32 +2017,14 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
-      backgroundColor: const Color(0xFF241B17),
+      backgroundColor: Colors.transparent,
+      constraints: const BoxConstraints(maxWidth: 600),
       builder: (sheet) {
         String nameQuery = '';
         final cancellation = Navigator.of(sheet);
-        return Directionality(
-          textDirection: TextDirection.rtl,
-          child: SafeArea(child: SizedBox(
-            height: MediaQuery.sizeOf(sheet).height * .72,
-            child: DefaultTabController(
-              length: 3,
-              child: Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsetsDirectional.only(start: 16, end: 8),
-                    child: Row(children: [
-                      const Expanded(child: Text('في الروم', style: TextStyle(fontSize: 20, color: _cream, fontWeight: FontWeight.w800))),
-                      TextButton(onPressed: cancellation.pop, child: const Text('تم')),
-                    ]),
-                  ),
-                  const TabBar(
-                    labelColor: _cream,
-                    indicatorColor: _copper,
-                    tabs: [Tab(text: 'المتواجدون'), Tab(text: 'الزعيم'), Tab(text: 'النجم')],
-                  ),
-                  Expanded(child: TabBarView(children: [
+        return RoomMembersSheet(
+          onClose: cancellation.pop,
+          pages: [
                     StatefulBuilder(builder: (context, updateSearch) => StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: !_hasSharedChat ? null : _roomRef.snapshots(),
               builder: (context, roomSnapshot) {
@@ -2077,18 +2060,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       return ListView(
                         padding: const EdgeInsets.fromLTRB(14, 0, 14, 16),
                         children: [
-                          ListTile(
-                            title: Text('الحاضرون في الروم · ${present.length}',
-                              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
-                          ),
                           Padding(
                             padding: const EdgeInsets.only(bottom: 8),
-                            child: TextField(
+                            child: RoomMemberSearch(
                               onChanged: (text) => updateSearch(() => nameQuery = text.trim().toLowerCase()),
-                              decoration: const InputDecoration(
-                                prefixIcon: Icon(Icons.search_rounded),
-                                hintText: 'ابحث باسم العضو',
-                              ),
                             ),
                           ),
                           if (uid != null && room?['visibility'] == 'public' && room?['active'] == true &&
@@ -2129,11 +2104,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                           _openRoomMember(uid, name, photo);
                         },
                       ),
-                  ])),
-                ],
-              ),
-            ),
-          )),
+          ],
         );
       },
     );
@@ -2163,16 +2134,17 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             _canModerateAction(uid, 'warnMember');
         final canTimeout = _staffCan(StaffPermission.chatTimeout) &&
             _canModerateAction(uid, 'chatTimeout');
-        return ListTile(
-          leading: RoomMemberAvatar(url: photo),
-          title: Text(name),
-          subtitle: Text([
-            role.label,
-            if (control?['kicked'] == true) 'مطرود',
-            if (control?['muted'] == true) 'مكتوم',
-          ].join(' · ')),
-          onTap: () { navigator.pop(); _openRoomMember(uid, name, photo); },
-          trailing: !canAssignRole && !canMute && !canKick && !canRemoveMic && !canWarn && !canTimeout ? null : PopupMenuButton<String>(
+        final status = [
+          if (control?['kicked'] == true) 'مطرود',
+          if (control?['muted'] == true) 'مكتوم',
+        ];
+        return RoomMemberDesignRow(
+          name: name,
+          photo: photo,
+          role: role,
+          status: status.isEmpty ? null : status.join(' · '),
+          onOpen: () { navigator.pop(); _openRoomMember(uid, name, photo); },
+          options: !canAssignRole && !canMute && !canKick && !canRemoveMic && !canWarn && !canTimeout ? null : PopupMenuButton<String>(
             tooltip: 'إدارة العضو',
             onSelected: (action) => unawaited(_moderateMember(uid, name, action)),
             itemBuilder: (_) => [
