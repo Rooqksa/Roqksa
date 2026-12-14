@@ -1723,9 +1723,9 @@ service cloud.firestore {
               && request.resource.data.reactionSticker == 12 && validKissPartner()));
       }
 
-      match /jackaroo/live {
+      match /jackaroo/{tableId} {
         function canWatchJackaroo() {
-          return canReadRoom(roomId) && notKicked()
+          return tableId in ['live', 'wild'] && canReadRoom(roomId) && notKicked()
             && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true;
         }
         allow get: if canWatchJackaroo();
@@ -2646,10 +2646,10 @@ service cloud.firestore {
           || (request.resource.data.action == 'expansionFinish' && validExpansionFinish()));
     }
 
-    match /jackarooTables/popular {
-      allow get: if signedIn();
+    match /jackarooTables/{tableId} {
+      allow get: if tableId in ['popular', 'wild'] && signedIn();
       match /hands/{uid} {
-        allow get: if isSelf(uid);
+        allow get: if tableId in ['popular', 'wild'] && isSelf(uid);
       }
     }
 

@@ -2975,6 +2975,10 @@ test('Jackaroo hands are private and only the server can change tables', async (
     await setDoc(doc(db, 'rooms', room, 'jackaroo', 'live'), {state: '{}'});
     await setDoc(doc(db, 'rooms', room, 'jackaroo', 'live', 'hands', uid), {cards: '[]'});
     await setDoc(doc(db, 'jackarooTables', 'popular'), {state: '{}'});
+    await setDoc(doc(db, 'jackarooTables', 'wild'), {state: '{}'});
+    await setDoc(doc(db, 'jackarooTables', 'wild', 'hands', uid), {cards: '[]'});
+    await setDoc(doc(db, 'rooms', room, 'jackaroo', 'wild'), {state: '{}'});
+    await setDoc(doc(db, 'rooms', room, 'jackaroo', 'wild', 'hands', uid), {cards: '[]'});
     await setDoc(doc(db, 'jackarooTables', 'popular', 'hands', uid), {cards: '[]'});
     await setDoc(doc(db, 'jackarooSecrets', 'popular'), {state: '{}'});
   });
@@ -2991,4 +2995,10 @@ test('Jackaroo hands are private and only the server can change tables', async (
   await assertFails(getDoc(doc(b, 'rooms', room, 'jackaroo', 'live')));
   await assertSucceeds(getDoc(doc(a, 'rooms', room, 'jackaroo', 'live', 'hands', uid)));
   await assertFails(getDoc(doc(b, 'rooms', room, 'jackaroo', 'live', 'hands', other)));
+  await assertSucceeds(getDoc(doc(b, 'jackarooTables', 'wild')));
+  await assertSucceeds(getDoc(doc(a, 'jackarooTables', 'wild', 'hands', uid)));
+  await assertFails(getDoc(doc(b, 'jackarooTables', 'wild', 'hands', uid)));
+  await assertFails(updateDoc(doc(a, 'jackarooTables', 'wild'), {state: 'forged'}));
+  await assertSucceeds(getDoc(doc(a, 'rooms', room, 'jackaroo', 'wild', 'hands', uid)));
+  await assertFails(getDoc(doc(b, 'rooms', room, 'jackaroo', 'wild')));
 });
