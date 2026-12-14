@@ -31,7 +31,9 @@ class TribeMarchFormation extends StatefulWidget {
   final TransformationController transform;
   final Size viewport;
 
-  static ({List<ArmyUnit> rows, int columns}) layoutFor(Map<String, int> units) {
+  static ({List<ArmyUnit> rows, int columns}) layoutFor(
+    Map<String, int> units,
+  ) {
     final ranks = [
       for (final unit in const [
         ArmyUnit.cavalry,
@@ -39,8 +41,10 @@ class TribeMarchFormation extends StatefulWidget {
         ArmyUnit.archers,
         ArmyUnit.catapults,
       ])
-        if (ArmyUnit.values.any((entry) =>
-            entry.formationType == unit && (units[entry.name] ?? 0) > 0))
+        if (ArmyUnit.values.any(
+          (entry) =>
+              entry.formationType == unit && (units[entry.name] ?? 0) > 0,
+        ))
           unit,
     ];
     // The roster chooses the ranks; troop counts never multiply the sprites.
@@ -99,6 +103,7 @@ class _TribeMarchFormationState extends State<TribeMarchFormation> {
   Widget build(BuildContext context) {
     final atlas = _image?.image;
     if (atlas == null) {
+      if (widget.march.isAttack) return const SizedBox.shrink();
       final at = widget.route.pointAt(widget.march.progressAt(widget.now));
       return Stack(
         children: [
@@ -122,7 +127,9 @@ class _TribeMarchFormationState extends State<TribeMarchFormation> {
           march: widget.march,
           now: widget.now,
           terrain: widget.terrain,
-          frames: MediaQuery.disableAnimationsOf(context) ? null : widget.frames,
+          frames: MediaQuery.disableAnimationsOf(context)
+              ? null
+              : widget.frames,
           transform: widget.transform,
           viewport: widget.viewport,
         ),
@@ -132,10 +139,10 @@ class _TribeMarchFormationState extends State<TribeMarchFormation> {
 }
 
 enum _Sprite {
-  archer(0, 24, 23, 1.05),
-  horse(24, 24, 32, .94),
-  catapult(48, 16, 31, .82),
-  infantry(64, 24, 23, 1.01);
+  archer(0, 24, 30, 1.05),
+  horse(24, 24, 39, .94),
+  catapult(48, 16, 38, .82),
+  infantry(64, 24, 30, 1.01);
 
   const _Sprite(
     this.firstFrame,
@@ -212,8 +219,8 @@ class _MarchFormationPainter extends CustomPainter {
         for (var column = 0; column < columns; column++)
           _Troop(
             rows[row],
-            ((rows.length - 1) / 2 - row) * 16,
-            (column - (columns - 1) / 2) * 16,
+            ((rows.length - 1) / 2 - row) * 22,
+            (column - (columns - 1) / 2) * 22,
             row * .19 + column * .29,
             standard:
                 row == 0 &&
@@ -238,7 +245,7 @@ class _MarchFormationPainter extends CustomPainter {
       transform.toScene(Offset.zero),
       transform.toScene(viewport.bottomRight(Offset.zero)),
     );
-    if (!visible.inflate(72).contains(center)) return;
+    if (!visible.inflate(100).contains(center)) return;
     final edge = math.min(progress, 1 - progress) * distance;
     // Compress the convoy at the gates without sending units beyond the route.
     final spread = math.min(1.0, edge / 45);

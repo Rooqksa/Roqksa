@@ -1511,14 +1511,15 @@ test('tribe world registers real castles and enforces private timed scouts and v
   await assertFails(getDoc(doc(leader, cityPath(target))));
   await assertFails(getDoc(doc(guest, missionPath)));
 
-  const attack = {...scout, mode: 'attack', units: army};
+  const selected = {cavalry: 8, catapults: 2};
+  const attack = {...scout, mode: 'attack', units: selected};
   await assertFails(setDoc(mission, attack));
-  const publicAttack = {target, units: army, sentAt: serverTimestamp()};
+  const publicAttack = {target, units: selected, sentAt: serverTimestamp()};
   await assertFails(setDoc(guestProjection, publicAttack));
   await assertFails(setDoc(projection, publicAttack));
-  const dispatch = (data) => {
+  const dispatch = (data, units = selected) => {
     const batch = writeBatch(leader);
-    batch.set(mission, attack);
+    batch.set(mission, {...attack, units});
     batch.update(doc(leader, cityPath(origin)), {
       action: 'march', target, stock: {...stock, food: 285},
     });
@@ -1526,13 +1527,17 @@ test('tribe world registers real castles and enforces private timed scouts and v
     return batch.commit();
   };
   await assertFails(dispatch());
-  await assertFails(dispatch({...publicAttack, units: {...army, catapults: 100}}));
+  await assertFails(dispatch({...publicAttack, units: army}));
+  for (const units of [{}, {cavalry: -1}, {cavalry: 11}, {cavalry: 1.5},
+                       {unknown: 1}, {royalGuard: 1}]) {
+    await assertFails(dispatch({...publicAttack, units}, units));
+  }
   await assertFails(dispatch({...publicAttack, report: {stock}}));
   await assertSucceeds(dispatch(publicAttack));
   const visible = await assertSucceeds(getDocs(query(collection(guest, 'worldMarches'),
     where('sentAt', '>', new Date(Date.now() - 80000)))));
   assert.equal(visible.size, 1);
-  assert.deepEqual(visible.docs[0].data().units, army);
+  assert.deepEqual(visible.docs[0].data().units, selected);
   assert.deepEqual(Object.keys(visible.docs[0].data()).sort(), ['sentAt', 'target', 'units']);
   await assertFails(getDoc(doc(testEnv.unauthenticatedContext().firestore(), projection.path)));
   await assertFails(deleteDoc(projection));

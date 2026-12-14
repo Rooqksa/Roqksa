@@ -17,6 +17,7 @@ import '../widgets/castle_battle_effect.dart';
 import '../widgets/palace_world_marker.dart';
 import '../widgets/tribe_market_map_marker.dart';
 import '../widgets/tribe_march_formation.dart';
+import '../widgets/tribe_march_troop_picker.dart';
 import '../widgets/tribe_march_path.dart';
 import '../widgets/tribe_world_terrain.dart';
 import '../widgets/tribe_world_terrain_layer.dart';
@@ -285,33 +286,23 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
 
   Future<void> _attack(WorldCastle target) async {
     if (!_hasRoute(target)) return;
-    final accepted = await showDialog<bool>(
+    final army = const TribeCityService().watch(widget.tribeId);
+    final troops = await showModalBottomSheet<Map<ArmyUnit, int>>(
       context: context,
-      builder: (context) => Directionality(
-        textDirection: TextDirection.rtl,
-        child: AlertDialog(
-          title: Text('مهاجمة قلعة ${target.name}؟'),
-          content: const Text(
-            'ينطلق جيشك المدرّب إلى القلعة. تكلفة الإرسال ١٥ غذاء.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('إلغاء'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('إرسال الجيش'),
-            ),
-          ],
-        ),
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => TribeMarchTroopPicker(
+        targetName: target.name,
+        city: army,
       ),
     );
-    if (mounted && accepted == true) {
-      await _perform(() async {
-        await _service.dispatch(widget.tribeId, target.id, MarchMode.attack);
-      });
-    }
+    if (!mounted || troops == null) return;
+    await _perform(() => _service.dispatch(
+      widget.tribeId,
+      target.id,
+      MarchMode.attack,
+      troops: troops,
+    ));
   }
 
   @override
