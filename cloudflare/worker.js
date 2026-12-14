@@ -1,3 +1,4 @@
+import { handleJackaroo } from './jackaroo.js';
 import { handleRoomGift } from './room-gifts.js';
 import { resolveTribeBattle } from './tribe-battles.js';
 import { handleCastleSkin } from './castle-skins.js';
@@ -802,6 +803,14 @@ export default {
       const store = await tribeStore(env, true);
       try {
         return reply(await resolveTribeBattle(user.sub, body, store), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
+    }
+    if (path.startsWith('/jackaroo/')) {
+      const store = await tribeStore(env, true);
+      try {
+        return reply(await handleJackaroo(path.slice('/jackaroo/'.length), user.sub, body, store), 200, origin);
       } finally {
         await store.rollback().catch(() => {});
       }

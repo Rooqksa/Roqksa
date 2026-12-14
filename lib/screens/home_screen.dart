@@ -19,6 +19,7 @@ import 'room_tracking_notices_screen.dart';
 import 'profile_screen.dart';
 import 'messages_screen.dart';
 import 'popular_rooms.dart';
+import 'jackaroo_online_screen.dart';
 import 'features_screen.dart';
 import 'game_screen.dart';
 import 'castle_overview_screen.dart';
@@ -578,6 +579,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? Column(
                     children: [
                       RoomStylePicker(style: _roomStyle),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                        child: Card(
+                          child: ListTile(
+                            leading: const Icon(Icons.style_rounded),
+                            title: const Text('جاكارو أونلاين'),
+                            subtitle: const Text('طاولة عامة · ٤ لاعبين · فريقان'),
+                            trailing: const Icon(Icons.chevron_left),
+                            onTap: () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(builder: (_) => const JackarooOnlineScreen()),
+                            ),
+                          ),
+                        ),
+                      ),
                       Expanded(
                         child: PopularRooms(
                           style: _roomStyle,

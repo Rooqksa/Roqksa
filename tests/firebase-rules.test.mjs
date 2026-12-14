@@ -2962,3 +2962,33 @@ test('premium ID listings are readable after login and only written by the backe
   await assertFails(updateDoc(doc(owner, path), {price: 0}));
   await assertFails(deleteDoc(doc(owner, path)));
 });
+
+test('Jackaroo hands are private and only the server can change tables', async () => {
+  const uid = 'jackaroo-alice';
+  const other = 'jackaroo-bob';
+  const room = 'jackaroo-private-room';
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'rooms', room), {
+      active: true, visibility: 'private', hostId: uid, memberIds: [uid],
+    });
+    await setDoc(doc(db, 'rooms', room, 'jackaroo', 'live'), {state: '{}'});
+    await setDoc(doc(db, 'rooms', room, 'jackaroo', 'live', 'hands', uid), {cards: '[]'});
+    await setDoc(doc(db, 'jackarooTables', 'popular'), {state: '{}'});
+    await setDoc(doc(db, 'jackarooTables', 'popular', 'hands', uid), {cards: '[]'});
+    await setDoc(doc(db, 'jackarooSecrets', 'popular'), {state: '{}'});
+  });
+  const a = testEnv.authenticatedContext(uid).firestore();
+  const b = testEnv.authenticatedContext(other).firestore();
+  await assertSucceeds(getDoc(doc(b, 'jackarooTables', 'popular')));
+  await assertSucceeds(getDoc(doc(a, 'jackarooTables', 'popular', 'hands', uid)));
+  await assertFails(getDoc(doc(b, 'jackarooTables', 'popular', 'hands', uid)));
+  await assertFails(getDocs(collection(a, 'jackarooTables', 'popular', 'hands')));
+  await assertFails(getDoc(doc(a, 'jackarooSecrets', 'popular')));
+  await assertFails(updateDoc(doc(a, 'jackarooTables', 'popular'), {state: 'forged'}));
+  await assertFails(setDoc(doc(a, 'jackarooTables', 'popular', 'hands', uid), {cards: 'forged'}));
+  await assertSucceeds(getDoc(doc(a, 'rooms', room, 'jackaroo', 'live')));
+  await assertFails(getDoc(doc(b, 'rooms', room, 'jackaroo', 'live')));
+  await assertSucceeds(getDoc(doc(a, 'rooms', room, 'jackaroo', 'live', 'hands', uid)));
+  await assertFails(getDoc(doc(b, 'rooms', room, 'jackaroo', 'live', 'hands', other)));
+});
