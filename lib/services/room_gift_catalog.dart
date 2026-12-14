@@ -38,6 +38,7 @@ class RoomGiftDesign {
     this.effect, {
     this.illustrated = true,
     this.videoAsset,
+    this.transparentVideoAsset,
     this.posterAsset,
   });
   final int id;
@@ -46,6 +47,7 @@ class RoomGiftDesign {
   final GiftEffect effect;
   final bool illustrated;
   final String? videoAsset;
+  final String? transparentVideoAsset;
   final String? posterAsset;
 
   Duration get duration => Duration(seconds: videoAsset != null ? 22 : id <= 2 ? 20 : 5);
@@ -110,6 +112,7 @@ class RoomGiftDesign {
       GiftEffect.cheer,
       illustrated: false,
       videoAsset: 'assets/room-gifts/celebration-dance.mp4',
+      transparentVideoAsset: 'assets/room-gifts/celebration-dance-alpha.mp4',
       posterAsset: 'assets/room-gifts/celebration-dance.webp',
     ),
   ];
