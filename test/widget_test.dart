@@ -98,7 +98,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.state(roomFinder), same(roomState));
     expect(find.text('رسالة قبل التصغير'), findsOneWidget);
-    await tester.tap(find.byTooltip('خروج'));
+    await tester.tap(find.byTooltip('مغادرة الغرفة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مغادرة الغرفة'));
     await tester.pumpAndSettle();
     expect(roomFinder, findsNothing);
   });

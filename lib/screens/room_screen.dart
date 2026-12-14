@@ -270,8 +270,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       _roomData?['active'] == true &&
       (_roomData?['visibility'] == 'public' || _canEditRoom);
 
-  bool get _canReviewMic => _myRole.index >= RoomRole.moderator.index ||
-      _staffCan(StaffPermission.approveMic) || _staffCan(StaffPermission.rejectMic);
+  bool get _canReviewMic =>
+      _hasSharedChat &&
+      _currentUser != null &&
+      (_myRole.index >= RoomRole.moderator.index ||
+          _staffCan(StaffPermission.approveMic) ||
+          _staffCan(StaffPermission.rejectMic));
 
   bool _canLockSeat(bool lock) => _hasSharedChat && (_myRole == RoomRole.host ||
       _staffCan(lock ? StaffPermission.lockSeat : StaffPermission.unlockSeat));
