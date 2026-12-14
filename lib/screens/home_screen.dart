@@ -353,13 +353,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildQuickGames() {
-    const games = <({String name, String subtitle, IconData icon, Color color, int index})>[
-      (name: 'كيرم', subtitle: 'لاعبان أو ٤ لاعبين', icon: Icons.sports_esports_rounded, color: Color(0xFFFFA64D), index: 0),
-      (name: 'لودو', subtitle: 'ارمِ النرد', icon: Icons.casino_rounded, color: Color(0xFF57D6A2), index: 1),
-      (name: 'جاكارو مجنونة', subtitle: 'حماس وتحدي', icon: Icons.bolt_rounded, color: Color(0xFFFF6E9D), index: 2),
-      (name: 'جاكارو عادية', subtitle: 'أونلاين · ٤ لاعبين', icon: Icons.style_rounded, color: Color(0xFF7EABFF), index: 3),
-      (name: 'كاندي', subtitle: 'اجمع الحلوى', icon: Icons.emoji_food_beverage_rounded, color: Color(0xFFB58BFF), index: 4),
-      (name: 'من سيربح المليون؟', subtitle: 'اختبر معلوماتك', icon: Icons.emoji_events_rounded, color: Color(0xFFFFD166), index: 5),
+    const games = <({String name, String subtitle, IconData icon, Color color, int index, String? artwork})>[
+      (name: 'كيرم', subtitle: 'لاعبان أو ٤ لاعبين', icon: Icons.sports_esports_rounded, color: Color(0xFFFFA64D), index: 0, artwork: 'assets/games/carrom-discover.webp'),
+      (name: 'لودو', subtitle: 'ارمِ النرد', icon: Icons.casino_rounded, color: Color(0xFF57D6A2), index: 1, artwork: null),
+      (name: 'جاكارو مجنونة', subtitle: 'حماس وتحدي', icon: Icons.bolt_rounded, color: Color(0xFFFF6E9D), index: 2, artwork: 'assets/games/jackaroo-crazy-discover.webp'),
+      (name: 'جاكارو عادية', subtitle: 'أونلاين · ٤ لاعبين', icon: Icons.style_rounded, color: Color(0xFF7EABFF), index: 3, artwork: 'assets/games/jackaroo-discover.webp'),
+      (name: 'كاندي', subtitle: 'اجمع الحلوى', icon: Icons.emoji_food_beverage_rounded, color: Color(0xFFB58BFF), index: 4, artwork: null),
+      (name: 'من سيربح المليون؟', subtitle: 'اختبر معلوماتك', icon: Icons.emoji_events_rounded, color: Color(0xFFFFD166), index: 5, artwork: null),
     ];
 
     return GridView.builder(
@@ -401,15 +401,29 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: game.color.withValues(alpha: .17),
-                      borderRadius: BorderRadius.circular(16),
+                  if (game.artwork case final artwork?)
+                    Flexible(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(13),
+                        child: Image.asset(
+                          artwork,
+                          width: 56,
+                          height: 56,
+                          fit: BoxFit.cover,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
+                    )
+                  else
+                    Container(
+                      width: 48,
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: game.color.withValues(alpha: .17),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Icon(game.icon, color: game.color, size: 29),
                     ),
-                    child: Icon(game.icon, color: game.color, size: 29),
-                  ),
                   const SizedBox(height: 8),
                   Text(
                     game.name,
