@@ -18,6 +18,7 @@ import 'room_screen.dart';
 import 'room_tracking_notices_screen.dart';
 import 'profile_screen.dart';
 import 'messages_screen.dart';
+import 'moments_screen.dart';
 import 'popular_rooms.dart';
 import 'jackaroo_online_screen.dart';
 import 'features_screen.dart';
@@ -43,7 +44,6 @@ class _HomeScreenState extends State<HomeScreen> {
   int _lastStandardTab = 1;
   static const _castleTab = 5;
   int selectedCategory = 0;
-  final List<String> myMoments = [];
 
   static const _navigationHeight = 58.0;
 
@@ -331,15 +331,13 @@ class _HomeScreenState extends State<HomeScreen> {
         _buildWelcomeBanner(),
         const HomeCampaignBanner(),
         const SizedBox(height: 20),
+        const MomentsRail(),
+        const SizedBox(height: 12),
         _buildSectionTitle('العب مع أصدقائك', 'كل الألعاب', onTap: () {
           setState(() => selectedTab = 4);
         }),
         const SizedBox(height: 10),
         _buildQuickGames(),
-        const SizedBox(height: 22),
-        _buildSectionTitle('لحظات الأصدقاء', 'عرض الكل'),
-        const SizedBox(height: 11),
-        _buildMomentsRow(),
         const SizedBox(height: 22),
         _buildSectionTitle('غرف صوتية مقترحة', 'كل الغرف', onTap: () {
           setState(() => selectedTab = 1);
@@ -914,119 +912,6 @@ class _HomeScreenState extends State<HomeScreen> {
           child: Text(action, style: const TextStyle(color: gold)),
         ),
       ],
-    );
-  }
-
-  Widget _buildMomentsRow() {
-    final items = <({String title, IconData icon, Color color, String? message})>[
-      (
-        title: myMoments.isEmpty ? 'أضف لحظتك' : 'لحظتك',
-        icon: myMoments.isEmpty ? Icons.add_rounded : Icons.person_rounded,
-        color: const Color(0xFF168F9B),
-        message: myMoments.isEmpty ? null : myMoments.last,
-      ),
-      (title: 'صديق 1', icon: Icons.person_rounded, color: const Color(0xFFB76E83), message: 'مساء الورد 🌹'),
-      (title: 'صديق 2', icon: Icons.person_rounded, color: const Color(0xFF4C8190), message: 'أهلاً بأصدقاء همس الخليج'),
-      (title: 'صديق 3', icon: Icons.person_rounded, color: const Color(0xFF98713F), message: 'يوم جميل للجميع'),
-      (title: 'صديق 4', icon: Icons.person_rounded, color: const Color(0xFF6E8A5C), message: 'نلتقي في الغرف'),
-    ];
-
-    return SizedBox(
-      height: 91,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: items.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 15),
-        itemBuilder: (context, index) {
-          final item = items[index];
-          return SizedBox(
-            width: 62,
-            child: InkWell(
-              onTap: () {
-                if (index == 0) {
-                  _showMomentComposer();
-                } else {
-                  _showMoment(item.title, item.message ?? '');
-                }
-              },
-              borderRadius: BorderRadius.circular(14),
-              child: Column(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: gold, width: 1.7),
-                    ),
-                    child: CircleAvatar(
-                      radius: 25,
-                      backgroundColor: item.color,
-                      child: Icon(item.icon, color: Colors.white, size: 24),
-                    ),
-                  ),
-                  const SizedBox(height: 5),
-                  Text(
-                    item.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 10, color: Colors.white70),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  void _showMomentComposer() {
-    final controller = TextEditingController();
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('أضف لحظتك'),
-        content: TextField(
-          controller: controller,
-          maxLength: 180,
-          maxLines: 3,
-          decoration: const InputDecoration(
-            hintText: 'ماذا تود أن تشارك أصدقاءك؟',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('إلغاء'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final value = controller.text.trim();
-              if (value.isNotEmpty) {
-                setState(() => myMoments.add(value));
-              }
-              Navigator.pop(dialogContext);
-            },
-            child: const Text('نشر'),
-          ),
-        ],
-      ),
-    ).whenComplete(controller.dispose);
-  }
-
-  void _showMoment(String title, String message) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(title),
-        content: Text(message),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('إغلاق'),
-          ),
-        ],
-      ),
     );
   }
 
