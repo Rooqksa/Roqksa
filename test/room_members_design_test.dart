@@ -59,4 +59,32 @@ void main() {
     expect(closed, isTrue);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('the room roster opens without the attendance ranking tabs', (
+    tester,
+  ) async {
+    var settings = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: RoomMembersSheet(
+            onClose: () {},
+            title: 'الأعضاء',
+            onRosterSettings: () => settings = true,
+            pages: const [Center(child: Text('قائمة الأعضاء'))],
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('الأعضاء'), findsOneWidget);
+    expect(find.text('المتواجدون'), findsNothing);
+    expect(find.text('الزعيم'), findsNothing);
+    await tester.tap(find.byTooltip('خيارات الأعضاء'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إعدادات الغرفة'));
+    await tester.pumpAndSettle();
+    expect(settings, isTrue);
+    expect(tester.takeException(), isNull);
+  });
 }

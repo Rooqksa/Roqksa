@@ -13,16 +13,20 @@ class RoomMembersSheet extends StatelessWidget {
     super.key,
     required this.onClose,
     required this.pages,
+    this.title = 'في الغرفة',
+    this.onRosterSettings,
   });
 
   final VoidCallback onClose;
   final List<Widget> pages;
+  final String title;
+  final VoidCallback? onRosterSettings;
 
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: DefaultTabController(
-      length: 3,
+      length: pages.length,
       child: Material(
         color: _wine,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
@@ -39,7 +43,7 @@ class RoomMembersSheet extends StatelessWidget {
           child: SafeArea(
             top: false,
             child: SizedBox(
-              height: MediaQuery.sizeOf(context).height * .72,
+              height: MediaQuery.sizeOf(context).height * .91,
               child: Column(
                 children: [
                   const SizedBox(height: 9),
@@ -55,12 +59,32 @@ class RoomMembersSheet extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 14),
                     child: Row(
                       children: [
-                        const Expanded(
+                        SizedBox(
+                          width: 64,
+                          child: onRosterSettings == null
+                              ? null
+                              : PopupMenuButton<VoidCallback>(
+                                  tooltip: 'خيارات الأعضاء',
+                                  icon: const Icon(
+                                    Icons.more_horiz,
+                                    color: _cream,
+                                  ),
+                                  onSelected: (action) => action(),
+                                  itemBuilder: (_) => [
+                                    PopupMenuItem(
+                                      value: onRosterSettings!,
+                                      child: const Text('إعدادات الغرفة'),
+                                    ),
+                                  ],
+                                ),
+                        ),
+                        Expanded(
                           child: Text(
-                            'أعضاء الروم',
-                            style: TextStyle(
+                            title,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
                               color: _cream,
-                              fontSize: 21,
+                              fontSize: 19,
                               fontWeight: FontWeight.w900,
                             ),
                           ),
@@ -73,11 +97,16 @@ class RoomMembersSheet extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const Padding(
-                    padding: EdgeInsets.fromLTRB(14, 1, 14, 10),
-                    child: _MemberTabs(),
+                  if (pages.length > 1)
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(14, 1, 14, 10),
+                      child: _MemberTabs(),
+                    ),
+                  Expanded(
+                    child: pages.length == 1
+                        ? pages.single
+                        : TabBarView(children: pages),
                   ),
-                  Expanded(child: TabBarView(children: pages)),
                 ],
               ),
             ),
@@ -157,7 +186,7 @@ class RoomMemberSearch extends StatelessWidget {
         color: Color(0xFFE5C4BA),
         size: 21,
       ),
-      hintText: 'ابحث باسم العضو',
+      hintText: 'ابحث بالاسم أو المعرّف',
       hintStyle: const TextStyle(color: Color(0xFFE5C4BA), fontSize: 14),
       contentPadding: const EdgeInsets.symmetric(vertical: 12),
       border: OutlineInputBorder(
