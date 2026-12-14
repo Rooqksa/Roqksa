@@ -80,6 +80,33 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('Discover Jackaroo opens the existing online table', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('استكشاف'));
+    await tester.pumpAndSettle();
+    final card = find.text('جاكارو عادية');
+    await tester.scrollUntilVisible(
+      card,
+      140,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+
+    expect(find.text('جاكارو أونلاين · الشائع'), findsOneWidget);
+    expect(find.text('سجّل الدخول للعب جاكارو.'), findsOneWidget);
+    expect(find.text('ارمِ النرد'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('illustrated game cards open Carrom and the local Bubbles game', (
     tester,
   ) async {

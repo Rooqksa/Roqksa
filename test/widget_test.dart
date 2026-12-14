@@ -281,12 +281,12 @@ void main() {
 
 
 
-  testWidgets('all six local games open their expected controls', (tester) async {
+  testWidgets('all six game shortcuts open their expected controls', (tester) async {
     const games = [
       ('كيرم', 0, 'اضرب القرص'),
       ('لودو', 1, 'ارمِ النرد'),
       ('جاكارو مجنونة', 2, 'ارمِ النرد'),
-      ('جاكارو عادية', 3, 'ارمِ النرد'),
+      ('جاكارو عادية', 3, 'سجّل الدخول للعب جاكارو.'),
       ('كاندي', 4, 'تدريب ضد الكمبيوتر'),
       ('من سيربح المليون؟', 5, 'السؤال 1 من 5'),
     ];
@@ -301,6 +301,8 @@ void main() {
         expect(find.byKey(const ValueKey('candy-grid')), findsOneWidget);
       } else if (game.$2 == 0) {
         expect(find.text('لعب محلي على نفس الجهاز'), findsOneWidget);
+      } else if (game.$2 == 3) {
+        expect(find.text('جاكارو أونلاين · الشائع'), findsOneWidget);
       } else {
         expect(find.text('نسخة تجريبية محلية'), findsOneWidget,
             reason: 'The local-play notice should appear in ${game.$1}.');

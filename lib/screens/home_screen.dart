@@ -357,7 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
       (name: 'كيرم', subtitle: 'لاعبان أو ٤ لاعبين', icon: Icons.sports_esports_rounded, color: Color(0xFFFFA64D), index: 0),
       (name: 'لودو', subtitle: 'ارمِ النرد', icon: Icons.casino_rounded, color: Color(0xFF57D6A2), index: 1),
       (name: 'جاكارو مجنونة', subtitle: 'حماس وتحدي', icon: Icons.bolt_rounded, color: Color(0xFFFF6E9D), index: 2),
-      (name: 'جاكارو عادية', subtitle: 'اللعبة الكلاسيكية', icon: Icons.style_rounded, color: Color(0xFF7EABFF), index: 3),
+      (name: 'جاكارو عادية', subtitle: 'أونلاين · ٤ لاعبين', icon: Icons.style_rounded, color: Color(0xFF7EABFF), index: 3),
       (name: 'كاندي', subtitle: 'اجمع الحلوى', icon: Icons.emoji_food_beverage_rounded, color: Color(0xFFB58BFF), index: 4),
       (name: 'من سيربح المليون؟', subtitle: 'اختبر معلوماتك', icon: Icons.emoji_events_rounded, color: Color(0xFFFFD166), index: 5),
     ];
