@@ -38,15 +38,23 @@ void main() {
         matrix,
         const Offset(sceneSize, sceneSize),
       );
-      expect(matrix.getMaxScaleOnAxis(), closeTo(768 / sceneSize, .0001));
+      expect(matrix.getMaxScaleOnAxis(), closeTo(.8 * 768 / sceneSize, .0001));
       expect(
         tribeMapExplorationScale(viewport, sceneSize),
-        closeTo(1.12 * 768 / sceneSize, .0001),
+        closeTo(1.15 * 768 / sceneSize, .0001),
       );
       expect(topLeft.dx, lessThanOrEqualTo(0));
-      expect(topLeft.dy, closeTo(0, .0001));
       expect(bottomRight.dx, greaterThanOrEqualTo(viewport.width));
-      expect(bottomRight.dy, closeTo(viewport.height, .0001));
+      expect(topLeft.dy, closeTo(.1 * viewport.height, .0001));
+      expect(bottomRight.dy, closeTo(.9 * viewport.height, .0001));
+      final max = tribeMapCamera(
+        viewport: viewport,
+        sceneSize: sceneSize,
+        worldPoint: const Offset(2100, 2100),
+        screenPoint: viewport.center(Offset.zero),
+        scale: 2.2 + tribeMapZoomStep,
+      );
+      expect(max.getMaxScaleOnAxis(), 2.2);
     },
   );
 

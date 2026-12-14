@@ -46,7 +46,8 @@ class TribeWorldScreen extends StatefulWidget {
   State<TribeWorldScreen> createState() => _TribeWorldScreenState();
 }
 
-class _TribeWorldScreenState extends State<TribeWorldScreen> {
+class _TribeWorldScreenState extends State<TribeWorldScreen>
+    with SingleTickerProviderStateMixin {
   final _service = const TribeWorldService();
   final _markets = const TribeMarketService().markets();
   final _marketTerms = const TribeMarketService().terms();
@@ -61,6 +62,18 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       ? _service.march(widget.tribeId)
       : null;
   final _transform = TransformationController();
+  late final AnimationController _zoomAnimation =
+      AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 300),
+      )..addListener(() {
+        if (_zoomTween case final tween?) {
+          _transform.value = tween.transform(
+            Curves.easeInOut.transform(_zoomAnimation.value),
+          );
+        }
+      });
+  Matrix4Tween? _zoomTween;
   final _clock = ValueNotifier(DateTime.now());
   final _marchFrames = ValueNotifier(DateTime.now());
   late final Timer _ticker;
@@ -101,17 +114,29 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
   Size? _viewport;
   bool _atOverview = true;
   String? _selectedId;
+  String? _hoveredCastle;
+  static const _castleImageSize = 140.0;
 
-  void _focus(Offset point, {double? scale}) {
+  void _focus(Offset point, {double? scale, bool animate = false}) {
     final viewport = _viewport;
     if (viewport == null) return;
-    _transform.value = tribeMapCamera(
+    final matrix = tribeMapCamera(
       viewport: viewport,
       sceneSize: _sceneSize,
       worldPoint: point,
       screenPoint: viewport.center(Offset.zero),
       scale: scale ?? _transform.value.getMaxScaleOnAxis(),
     );
+    _zoomAnimation.stop();
+    if (animate &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        matrix != _transform.value) {
+      _zoomTween = Matrix4Tween(begin: _transform.value, end: matrix);
+      _zoomAnimation.forward(from: 0);
+    } else {
+      _zoomTween = null;
+      _transform.value = matrix;
+    }
   }
 
   void _showExplorationView() {
@@ -173,9 +198,12 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     final target = _locations[castle.id];
     if (focus && target != null) {
       _atOverview = false;
-      final targetScale = (_viewport?.shortestSide ?? 0) * .60 /
-          TribeWorldTerrain.castleFootprintSize;
-      _focus(target, scale: math.max(_transform.value.getMaxScaleOnAxis(), targetScale));
+      final targetScale =
+          (_viewport?.shortestSide ?? 0) * .60 / (_castleImageSize * 1.38);
+      _focus(
+        target,
+        scale: math.max(_transform.value.getMaxScaleOnAxis(), targetScale),
+      );
     }
   }
 
@@ -235,6 +263,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
     _allianceTimer?.cancel();
     _clock.dispose();
     _marchFrames.dispose();
+    _zoomAnimation.dispose();
     _transform.dispose();
     super.dispose();
   }
@@ -788,7 +817,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
           TribeMapViewport(
             transform: _transform,
             sceneSize: _sceneSize,
-            onInteraction: () => _atOverview = false,
+            onInteraction: () {
+              _atOverview = false;
+              _zoomAnimation.stop();
+              _zoomTween = null;
+            },
             child: SizedBox.square(
               dimension: _sceneSize,
               child: Stack(
@@ -826,7 +859,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
                       ),
                     ),
                   for (final castle in castles)
-                    _marker(castle, _locations[castle.id]!),
+                    if (castle.id != _selectedId)
+                      _marker(castle, _locations[castle.id]!),
+                  if (castles
+                          .where((castle) => castle.id == _selectedId)
+                          .firstOrNull
+                      case final selected?)
+                    _marker(selected, _locations[selected.id]!),
                   for (final market in markets)
                     if (castles
                             .where((castle) => castle.id == market.id)
@@ -999,8 +1038,16 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _mapButton('تكبير', Icons.add, () => _zoom(1.25)),
-                _mapButton('تصغير', Icons.remove, () => _zoom(0.8)),
+                _mapButton(
+                  'تكبير خريطة القلاع',
+                  Icons.add,
+                  () => _zoom(tribeMapZoomStep),
+                ),
+                _mapButton(
+                  'تصغير خريطة القلاع',
+                  Icons.remove,
+                  () => _zoom(-tribeMapZoomStep),
+                ),
                 _mapButton(
                   'الخريطة كاملة',
                   Icons.fit_screen_outlined,
@@ -1109,13 +1156,17 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
         ),
       );
 
-  void _zoom(double factor) {
+  void _zoom(double step) {
     final viewport = _viewport;
     if (viewport == null) return;
     final point = _transform.toScene(viewport.center(Offset.zero));
-    final scale = _transform.value.getMaxScaleOnAxis() * factor;
+    final scale =
+        (_zoomAnimation.isAnimating
+            ? _zoomTween?.end?.getMaxScaleOnAxis()
+            : null) ??
+        _transform.value.getMaxScaleOnAxis();
     _atOverview = false;
-    _focus(point, scale: scale);
+    _focus(point, scale: scale + step, animate: true);
   }
 
   Widget _vacantMarket(Offset point, WorldCastle? home) => Positioned(
@@ -1255,9 +1306,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
           : CastleSkin.mapArtwork(castle.style, castle.hallLevel, castle.equippedSkin);
 
   Widget _marker(WorldCastle castle, Offset at) {
-    const footprint = TribeWorldTerrain.castleFootprintSize;
+    const footprint = _castleImageSize;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 250);
     final home = castle.tribeId == widget.tribeId;
     final active = castle.id == _selectedId;
+    final highlighted = active || _hoveredCastle == castle.id;
     const accent = Color(0xFFFFCF62);
     final newNajdiArt = castle.style == 1 && castle.equippedSkin == null;
     final level = math.max(1, castle.hallLevel ?? 1);
@@ -1266,80 +1321,124 @@ class _TribeWorldScreenState extends State<TribeWorldScreen> {
       button: true,
       selected: active,
       label: home ? 'قلعتك، ${castle.name}' : castle.name,
-      child: GestureDetector(
-        onTap: () => _select(castle, focus: true),
-        behavior: HitTestBehavior.opaque,
-        child: Column(
-          children: [
-            SizedBox.square(
-              dimension: footprint,
-              child: Stack(
-                alignment: Alignment.bottomCenter,
-                children: [
-                  Container(
-                    width: 85,
-                    height: 21,
-                    decoration: const BoxDecoration(
-                      gradient: RadialGradient(
-                        colors: [Color(0xA623170D), Color(0x0023170D)],
-                      ),
-                    ),
-                  ),
-                  if (active)
-                    Container(
-                      width: footprint * .90,
-                      height: footprint * .34,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(50),
-                        border: Border.all(color: accent, width: 1.8),
-                        boxShadow: [
-                          BoxShadow(
-                            color: accent.withValues(alpha: .45),
-                            blurRadius: 4,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hoveredCastle = castle.id),
+        onExit: (_) {
+          if (_hoveredCastle == castle.id) {
+            setState(() => _hoveredCastle = null);
+          }
+        },
+        child: GestureDetector(
+          onTap: () => _select(castle, focus: true),
+          behavior: HitTestBehavior.opaque,
+          child: Column(
+            children: [
+              SizedBox.square(
+                dimension: footprint,
+                child: AnimatedScale(
+                  scale: highlighted ? 1.38 : 1.25,
+                  duration: duration,
+                  alignment: Alignment.bottomCenter,
+                  curve: Curves.easeOut,
+                  child: Stack(
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      Container(
+                        width: 108,
+                        height: 28,
+                        decoration: const BoxDecoration(
+                          gradient: RadialGradient(
+                            colors: [Color(0xD9000000), Color(0x0023170D)],
                           ),
-                        ],
-                      ),
-                    ),
-                  if (!newNajdiArt && skin == null && level >= 3)
-                    for (final side in level >= 6 ? [-1.0, 1.0] : [1.0])
-                      Align(
-                        alignment: Alignment(side, .84),
-                        child: Image.asset(
-                          'assets/tribes/royal-watchtower.webp',
-                          width: 27,
-                          height: 33,
-                          excludeFromSemantics: true,
                         ),
                       ),
-                  if (!newNajdiArt && skin == null && level >= 10)
-                    Positioned(
-                      bottom: 7,
-                      left: 12,
-                      right: 12,
-                      child: Divider(color: accent, thickness: 2),
-                    ),
-                  Image.asset(
-                    _mapArtwork(castle),
-                    width: footprint - (newNajdiArt ? 3 : 10),
-                    height: footprint - (newNajdiArt ? 3 : 12),
-                    fit: BoxFit.contain,
-                    excludeFromSemantics: true,
-                    errorBuilder: (_, error, stack) =>
-                        Icon(Icons.castle, color: accent, size: 64),
+                      AnimatedOpacity(
+                        duration: duration,
+                        opacity: highlighted ? 1 : 0,
+                        child: Container(
+                          width: footprint * .90,
+                          height: footprint * .34,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(50),
+                            border: Border.all(color: accent, width: 1.8),
+                            boxShadow: [
+                              BoxShadow(
+                                color: accent.withValues(alpha: .45),
+                                blurRadius: 15,
+                                spreadRadius: 3,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (!newNajdiArt && skin == null && level >= 3)
+                        for (final side in level >= 6 ? [-1.0, 1.0] : [1.0])
+                          Align(
+                            alignment: Alignment(side, .84),
+                            child: Image.asset(
+                              'assets/tribes/royal-watchtower.webp',
+                              width: 27,
+                              height: 33,
+                              excludeFromSemantics: true,
+                            ),
+                          ),
+                      if (!newNajdiArt && skin == null && level >= 10)
+                        Positioned(
+                          bottom: 7,
+                          left: 12,
+                          right: 12,
+                          child: Divider(color: accent, thickness: 2),
+                        ),
+                      ColorFiltered(
+                        colorFilter: const ColorFilter.matrix([
+                          1.08,
+                          0,
+                          0,
+                          0,
+                          -10,
+                          0,
+                          1.08,
+                          0,
+                          0,
+                          -10,
+                          0,
+                          0,
+                          1.08,
+                          0,
+                          -10,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                        ]),
+                        child: Image.asset(
+                          _mapArtwork(castle),
+                          width: footprint - (newNajdiArt ? 3 : 10),
+                          height: footprint - (newNajdiArt ? 3 : 12),
+                          fit: BoxFit.contain,
+                          excludeFromSemantics: true,
+                          errorBuilder: (_, error, stack) =>
+                              Icon(Icons.castle, color: accent, size: 64),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-            CastleNameplate(
-              name: castle.name,
-              level: level,
-              secondary: castle.secondary,
-            ),
-          ],
+              CastleNameplate(
+                name: castle.name,
+                level: level,
+                secondary: castle.secondary,
+              ),
+            ],
+          ),
         ),
       ),
     );
     return Positioned(
+      key: ValueKey(castle.id),
       left: at.dx - footprint / 2,
       top: at.dy - footprint,
       width: footprint,

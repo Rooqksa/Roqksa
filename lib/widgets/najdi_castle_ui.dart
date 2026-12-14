@@ -117,58 +117,59 @@ class CastleNameplate extends StatelessWidget {
     final rank = level <= 30
         ? MaterialLocalizations.of(context).formatDecimal(level)
         : CastleRank.label(level);
-    return SizedBox(
+    return Container(
       width: double.infinity,
-      height: 24,
-      child: Stack(
-        alignment: Alignment.centerLeft,
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 3, 5, 3),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0xFF2D2418), Color(0xFF17120C)],
+        ),
+        border: Border.all(color: const Color(0xFFD4AF37), width: 1.5),
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0xB3000000),
+            blurRadius: 8,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        textDirection: TextDirection.rtl,
         children: [
-          Positioned.fill(
-            top: 2,
-            bottom: 2,
-            left: 8,
-            child: NajdiHudPanel(
-              child: Padding(
-                padding: const EdgeInsets.only(left: 20, right: 8),
-                child: Center(
-                  child: Text(
-                    secondary ? '$name · الثانية' : name,
-                    textDirection: TextDirection.rtl,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      color: _ivory,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
+          Expanded(
+            child: Text(
+              secondary ? '$name · الثانية' : name,
+              textDirection: TextDirection.rtl,
+              textAlign: TextAlign.center,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Color(0xFFFFDA68),
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
               ),
             ),
           ),
-          SizedBox.square(
-            dimension: 24,
-            child: DecoratedBox(
-              decoration: const BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: LinearGradient(colors: _gold),
-                border: Border.fromBorderSide(
-                  BorderSide(color: _brass, width: 1.4),
-                ),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    rank,
-                    style: const TextStyle(
-                      fontSize: 11,
-                      color: _ink,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ),
+          const SizedBox(width: 4),
+          Container(
+            constraints: const BoxConstraints(maxWidth: 44),
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+            decoration: BoxDecoration(
+              gradient: const LinearGradient(colors: _gold),
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Text(
+              rank,
+              semanticsLabel: 'المستوى $rank',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontSize: 11,
+                color: _ink,
+                fontWeight: FontWeight.w900,
               ),
             ),
           ),
