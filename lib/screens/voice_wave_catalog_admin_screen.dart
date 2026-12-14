@@ -35,13 +35,13 @@ class _VoiceWaveCatalogAdminScreenState
     }
   }
 
-  Future<void> _editPrice(int id, int? price) async {
-    final result = await showDialog<int>(
+  Future<void> _editPrices(int id, Map<VoiceWaveTerm, int> prices) async {
+    final result = await showDialog<Map<VoiceWaveTerm, int>>(
       context: context,
-      builder: (_) => _WavePriceDialog(id: id, price: price),
+      builder: (_) => _WavePriceDialog(id: id, prices: prices),
     );
     if (mounted && result != null) {
-      await _save(id, () => _service.setPrice(id, result));
+      await _save(id, () => _service.setPrices(id, result));
     }
   }
 
@@ -66,8 +66,7 @@ class _VoiceWaveCatalogAdminScreenState
               itemCount: ids.length,
               itemBuilder: (context, index) {
                 final id = ids[index];
-                final listing = VoiceWaveListing.resolve(id, listings[id]);
-                final price = listing.price;
+                final listing = listings[id] ?? const VoiceWaveListing();
                 final saving = _saving.contains(id);
                 return ListTile(
                   leading: VoiceWaveArt(id: id, size: 52),
@@ -75,10 +74,10 @@ class _VoiceWaveCatalogAdminScreenState
                   subtitle: Align(
                     alignment: AlignmentDirectional.centerStart,
                     child: TextButton(
-                      onPressed: saving ? null : () => _editPrice(id, price),
-                      child: Text(
-                        price == null ? 'تحديد السعر' : '$price كونز · تعديل',
-                      ),
+                      onPressed: saving
+                          ? null
+                          : () => _editPrices(id, listing.prices),
+                      child: const Text('تعديل أسعار المدد'),
                     ),
                   ),
                   trailing: Tooltip(
@@ -102,10 +101,10 @@ class _VoiceWaveCatalogAdminScreenState
 }
 
 class _WavePriceDialog extends StatefulWidget {
-  const _WavePriceDialog({required this.id, this.price});
+  const _WavePriceDialog({required this.id, required this.prices});
 
   final int id;
-  final int? price;
+  final Map<VoiceWaveTerm, int> prices;
 
   @override
   State<_WavePriceDialog> createState() => _WavePriceDialogState();
@@ -113,13 +112,16 @@ class _WavePriceDialog extends StatefulWidget {
 
 class _WavePriceDialogState extends State<_WavePriceDialog> {
   final _form = GlobalKey<FormState>();
-  late final _controller = TextEditingController(
-    text: widget.price?.toString(),
-  );
+  late final _controllers = {
+    for (final term in VoiceWaveTerm.values)
+      term: TextEditingController(text: widget.prices[term]?.toString()),
+  };
 
   @override
   void dispose() {
-    _controller.dispose();
+    for (final controller in _controllers.values) {
+      controller.dispose();
+    }
     super.dispose();
   }
 
@@ -138,23 +140,30 @@ class _WavePriceDialogState extends State<_WavePriceDialog> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: AlertDialog(
-      title: Text('سعر الموجة ${widget.id}'),
+      title: Text('أسعار ${VoiceWaveListing.labelFor(widget.id)}'),
+      scrollable: true,
       content: Form(
         key: _form,
-        child: TextFormField(
-          controller: _controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          decoration: const InputDecoration(
-            labelText: 'السعر بالكونز',
-            helperText: 'اكتب 0 إذا كانت الموجة مجانية.',
-          ),
-          validator: (value) {
-            final price = _priceOf(value ?? '');
-            return price == null || price > VoiceWaveCatalog.maxPrice
-                ? 'أدخل مبلغًا صحيحًا من 0 إلى مليار.'
-                : null;
-          },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'اترك السعر فارغًا لإيقاف المدة، أو اكتب ٠ لجعلها مجانية.',
+            ),
+            for (final term in VoiceWaveTerm.values)
+              TextFormField(
+                controller: _controllers[term],
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: '${term.label} بالكونز'),
+                validator: (value) {
+                  if (value == null || value.trim().isEmpty) return null;
+                  final price = _priceOf(value);
+                  return price == null || price > VoiceWaveCatalog.maxPrice
+                      ? 'أدخل مبلغًا صحيحًا من ٠ إلى مليار.'
+                      : null;
+                },
+              ),
+          ],
         ),
       ),
       actions: [
@@ -165,7 +174,11 @@ class _WavePriceDialogState extends State<_WavePriceDialog> {
         FilledButton(
           onPressed: () {
             if (_form.currentState!.validate()) {
-              Navigator.of(context).pop(_priceOf(_controller.text));
+              Navigator.of(context).pop({
+                for (final term in VoiceWaveTerm.values)
+                  if (_priceOf(_controllers[term]!.text) case final price?)
+                    term: price,
+              });
             }
           },
           child: const Text('حفظ'),

@@ -5,21 +5,28 @@ import 'package:roqksa/services/voice_wave_catalog.dart';
 import 'package:roqksa/widgets/voice_wave_art.dart';
 
 void main() {
-  testWidgets('all 50 animated presets paint as static store thumbnails', (
-    tester,
-  ) async {
+  testWidgets('all 55 waves paint as static store thumbnails', (tester) async {
     final ids = VoiceWaveCollection.animatedIds;
-    expect(ids.length, 50);
-    expect(ids.first, 201);
+    expect(ids.length, 55);
+    expect(ids.take(5).map((id) => VoiceWaveCollection.selectedDesigns[id]), [
+      7,
+      20,
+      26,
+      27,
+      30,
+    ]);
+    expect(ids.skip(5).first, 201);
     expect(ids.last, 250);
-    expect(VoiceWaveListing.resolve(ids.first, null).price, 5000);
-    expect(VoiceWaveListing.resolve(ids.last, null).price, 250000);
+    expect(const VoiceWaveListing().priceLabel, 'غير مسعّرة');
     expect(
-      VoiceWaveListing.resolve(
-        ids.first,
-        const VoiceWaveListing(price: 0),
-      ).price,
-      0,
+      const VoiceWaveListing(
+        prices: {
+          VoiceWaveTerm.daily: 0,
+          VoiceWaveTerm.weekly: 100,
+          VoiceWaveTerm.monthly: 300,
+        },
+      ).priceLabel,
+      'تتوفر مدة مجانية',
     );
     await tester.pumpWidget(
       MaterialApp(

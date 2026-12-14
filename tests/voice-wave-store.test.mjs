@@ -10,7 +10,7 @@ const int = value => ({ integerValue: String(value) });
 
 function setup(price, balance = 100, visible = true) {
   const docs = new Map([
-    ['voiceWaveListings/201', {fields: {price: int(price), visible: {booleanValue: visible}}}],
+    ['voiceWaveListings/201', {fields: {dailyPrice: int(price), visible: {booleanValue: visible}}}],
   ]);
   const db = {
     read: async path => docs.get(path),
@@ -33,8 +33,8 @@ function setup(price, balance = 100, visible = true) {
 test('purchases debit only once and only owned waves can be equipped', async () => {
   const {docs, db} = setup(50);
   await assert.rejects(handleVoiceWave('equip', uid, {id: 201}, db), {status: 403});
-  await handleVoiceWave('purchase', uid, {id: 201, price: 50}, db);
-  await handleVoiceWave('purchase', uid, {id: 201, price: 50}, db);
+  await handleVoiceWave('purchase', uid, {id: 201, term: 'daily', price: 50}, db);
+  await handleVoiceWave('purchase', uid, {id: 201, term: 'daily', price: 50}, db);
   assert.equal(docs.get(wallet).fields.spaceCoinDelta.integerValue, '-50');
   assert.equal(docs.get(owned).fields.price.integerValue, '50');
   assert.equal([...docs.keys()].filter(path => path.startsWith('walletLedger/')).length, 1);
@@ -46,31 +46,36 @@ test('purchases debit only once and only owned waves can be equipped', async () 
 
 test('server checks price, visibility and balance, and free waves skip debit', async () => {
   const {docs, db} = setup(150);
-  await assert.rejects(handleVoiceWave('purchase', uid, {id: 201, price: 0}, db), {status: 409});
-  await assert.rejects(handleVoiceWave('purchase', uid, {id: 201, price: 150}, db), {status: 400});
-  await assert.rejects(handleVoiceWave('purchase', uid, {id: 201, price: 0}, setup(0, 0, false).db), {status: 409});
+  await assert.rejects(handleVoiceWave('purchase', uid, {id: 201, term: 'daily', price: 0}, db), {status: 409});
+  await assert.rejects(handleVoiceWave('purchase', uid, {id: 201, term: 'daily', price: 150}, db), {status: 400});
+  await assert.rejects(handleVoiceWave('purchase', uid, {id: 201, term: 'daily', price: 0}, setup(0, 0, false).db), {status: 409});
   assert.equal(docs.has(owned), false);
   const free = setup(0, 0);
-  await handleVoiceWave('purchase', uid, {id: 201, price: 0}, free.db);
+  await handleVoiceWave('purchase', uid, {id: 201, term: 'daily', price: 0}, free.db);
   assert.equal(free.docs.get(owned).fields.price.integerValue, '0');
   assert.equal(free.docs.has(wallet), false);
 });
 
-test('animated waves use preset prices, allow owner overrides, and can be equipped', async () => {
-  const {docs, db} = setup(50, 5000);
-  docs.set('voiceWaveListings/201', {fields: {visible: {booleanValue: true}}});
-  docs.set('voiceWaveListings/250', {fields: {price: int(0)}});
-  docs.set('voiceWaveListings/202', {fields: {visible: {booleanValue: false}}});
-  await assert.rejects(handleVoiceWave('purchase', uid, {id: 251, price: 0}, db), {status: 400});
-  await assert.rejects(handleVoiceWave('purchase', uid, {id: 202, price: 10000}, db), {status: 409});
-  await assert.rejects(handleVoiceWave('purchase', uid, {id: 201, price: 0}, db), {status: 409});
-  await handleVoiceWave('purchase', uid, {id: 201, price: 5000}, db);
-  assert.equal(docs.get(wallet).fields.spaceCoinDelta.integerValue, '-5000');
-  await handleVoiceWave('purchase', uid, {id: 250, price: 0}, db);
-  await handleVoiceWave('equip', uid, {id: 250}, db);
-  assert.equal(docs.get(selection).fields.id.integerValue, '250');
-  await handleVoiceWave('unequip', uid, {id: 250}, db);
-  assert.equal(docs.has(selection), false);
+test('daily, weekly and monthly purchases expire and can be bought again', async () => {
+  const {docs, db} = setup(50, 1000);
+  const now = Date.UTC(2026, 0, 1);
+  const day = 86400000;
+  docs.set('voiceWaveListings/255', {
+    fields: {dailyPrice: int(15), weeklyPrice: int(50), monthlyPrice: int(120)},
+  });
+  let start = now;
+  for (const [term, price, days] of [['daily', 15, 1], ['weekly', 50, 7], ['monthly', 120, 30]]) {
+    await handleVoiceWave('purchase', uid, {id: 255, term, price}, db, start);
+    await handleVoiceWave('equip', uid, {id: 255}, db, start);
+    const expires = start + days * day;
+    assert.equal(Date.parse(docs.get(selection).fields.expiresAt.timestampValue), expires);
+    await assert.rejects(handleVoiceWave('equip', uid, {id: 255}, db, expires), {status: 403});
+    start = expires;
+  }
+  assert.equal(docs.get(wallet).fields.spaceCoinDelta.integerValue, '-185');
+  await assert.rejects(handleVoiceWave('purchase', uid, {id: 256, term: 'daily', price: 0}, db), {status: 400});
+  await assert.rejects(handleVoiceWave('purchase', uid, {id: 201, term: 'toString', price: 0}, db), {status: 400});
+  await assert.rejects(handleVoiceWave('purchase', uid, {id: 201, term: 'weekly', price: 0}, db), {status: 409});
 });
 
 test('retired waves cannot be purchased but previous owners can still equip them', async () => {

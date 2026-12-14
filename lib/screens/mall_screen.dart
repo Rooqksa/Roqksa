@@ -222,13 +222,13 @@ class _MallScreenState extends State<MallScreen> {
                     fit: BoxFit.scaleDown,
                     child: VoiceWaveArt(id: id, size: 62),
                   ),
-                  subtitle: VoiceWaveListing.resolve(id, listings[id]).priceLabel,
+                  subtitle: (listings[id] ?? const VoiceWaveListing()).priceLabel,
                   onTap: () => Navigator.of(context).push<void>(
                     MaterialPageRoute(
                       builder: (_) => VoiceWaveDetailsScreen(
                         uid: widget.uid,
                         id: id,
-                        listing: VoiceWaveListing.resolve(id, listings[id]),
+                        listing: (listings[id] ?? const VoiceWaveListing()),
                       ),
                     ),
                   ),

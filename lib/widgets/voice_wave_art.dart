@@ -38,6 +38,22 @@ class VoiceWaveArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final selected = VoiceWaveCollection.selectedDesigns[id];
+    if (selected != null) {
+      return SizedBox.square(
+        dimension: size,
+        child: Transform.scale(
+          scale: animate ? 1.0 + volume.clamp(0.0, 1.0) * .10 : 1.0,
+          child: ColorFiltered(
+            colorFilter: _removeBacking,
+            child: Image.asset(
+              'assets/voice-waves/selected-$selected.webp',
+              excludeFromSemantics: true,
+            ),
+          ),
+        ),
+      );
+    }
     if (VoiceWaveCollection.isAnimated(id)) {
       return AnimatedVoiceWave(id: id, size: size, animate: animate, volume: volume);
     }
