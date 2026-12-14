@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../games/room_game_round.dart';
 import 'candy_battle_screen.dart';
+import 'jackaroo_online_screen.dart';
 import 'room_game_screen.dart';
 
 class GameScreen extends StatefulWidget {
@@ -24,6 +25,8 @@ class _GameScreenState extends State<GameScreen> {
   @override
   Widget build(BuildContext context) => widget.gameIndex == 0
       ? const LocalCarromScreen()
+      : widget.gameIndex == 3
+      ? const JackarooOnlineScreen()
       : widget.gameIndex == 4
       ? const CandyBattleScreen()
       : Directionality(
@@ -51,7 +54,7 @@ class _GameScreenState extends State<GameScreen> {
     decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18)), child: child);
 
   Widget _body() {
-    if (widget.gameIndex == 1 || widget.gameIndex == 2 || widget.gameIndex == 3) return _race();
+    if (widget.gameIndex == 1 || widget.gameIndex == 2) return _race();
     return _million();
   }
 
