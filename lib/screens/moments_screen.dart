@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -128,7 +130,7 @@ class _MomentsRailState extends State<MomentsRail> {
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
                   itemCount: moments.length + 1,
-                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  separatorBuilder: (_, __) => const SizedBox(width: 12),
                   itemBuilder: (context, index) {
                     final moment = index == 0 ? null : moments[index - 1];
                     final accent = Theme.of(context).colorScheme.primary;
@@ -542,7 +544,7 @@ class _MomentViewerState extends State<_MomentViewer> {
           (_, null, _) => const CircularProgressIndicator(),
           (_, _, final video?) => ValueListenableBuilder<VideoPlayerValue>(
             valueListenable: video.player,
-            builder: (_, value, _) => Stack(
+            builder: (_, value, __) => Stack(
               alignment: Alignment.center,
               children: [
                 AspectRatio(
@@ -577,7 +579,7 @@ class _MomentViewerState extends State<_MomentViewer> {
                 : Image.memory(
                     data,
                     fit: BoxFit.contain,
-                    errorBuilder: (_, _, _) => const Text(
+                    errorBuilder: (_, __, ___) => const Text(
                       'تعذّر عرض الصورة.',
                       style: TextStyle(color: Colors.white),
                     ),
