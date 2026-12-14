@@ -12,6 +12,7 @@ import 'profile_reference_panel.dart';
 import 'room_member_avatar.dart';
 import 'profile_photo_view.dart';
 import 'premium_id_catalog.dart';
+import 'royal_public_profile.dart';
 
 class ProfileIdentity extends StatelessWidget {
   const ProfileIdentity({
@@ -27,6 +28,10 @@ class ProfileIdentity extends StatelessWidget {
     this.vipFrameLevel,
     this.vipBadgeColor,
     this.nameColor,
+    this.royalCover = false,
+    this.bio,
+    this.room,
+    this.tribe,
   });
 
   final int design;
@@ -37,6 +42,9 @@ class ProfileIdentity extends StatelessWidget {
   final int? vipFrameLevel;
   final Color? vipBadgeColor;
   final Object? nameColor;
+  final bool royalCover;
+  final String? bio;
+  final Widget? room, tribe;
 
   static const gold = Color(0xFFF3CD8E);
 
@@ -46,7 +54,13 @@ class ProfileIdentity extends StatelessWidget {
     final official = design == 6;
     final soft = design == 4;
     final accent = soft ? const Color(0xFFFFB7AC) : gold;
-    final size = royal ? 100.0 : official ? 76.0 : 82.0;
+    final size = royalCover
+        ? 70.0
+        : royal
+        ? 100.0
+        : official
+        ? 76.0
+        : 82.0;
     final fallback = RoomMemberAvatar.hasPhoto(photo)
         ? Image.network(
             photo!,
@@ -68,10 +82,7 @@ class ProfileIdentity extends StatelessWidget {
               bottom: Radius.circular(10),
             )
           : BorderRadius.circular(design == 3 ? 17 : 80),
-      child: SizedBox.square(
-        dimension: size,
-        child: portrait,
-      ),
+      child: SizedBox.square(dimension: size, child: portrait),
     );
     final frameLevel = vipFrameLevel;
     final avatar = frameLevel == null
@@ -90,16 +101,15 @@ class ProfileIdentity extends StatelessWidget {
             ),
             child: Padding(padding: const EdgeInsets.all(3), child: silhouette),
           )
-        : VipAvatarFrame(
-            level: frameLevel,
-            size: size + 6,
-            portrait: portrait,
-          );
+        : VipAvatarFrame(level: frameLevel, size: size + 6, portrait: portrait);
     final rank = vip;
-    final vipBadge = rank != null && rank >= 1 && rank <= VipService.defaultColors.length
+    final vipBadge =
+        rank != null && rank >= 1 && rank <= VipService.defaultColors.length
         ? VipRankBadge(
             level: rank,
-            color: vipBadgeColor ?? Color(0xFF000000 | VipService.defaultColors[rank - 1]),
+            color:
+                vipBadgeColor ??
+                Color(0xFF000000 | VipService.defaultColors[rank - 1]),
           )
         : official
         ? _Label(
@@ -129,14 +139,16 @@ class ProfileIdentity extends StatelessWidget {
     };
     final identity = Column(
       mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: royal
+      crossAxisAlignment: royalCover
+          ? CrossAxisAlignment.start
+          : royal
           ? CrossAxisAlignment.center
           : CrossAxisAlignment.start,
       children: [
         MemberName(
           name,
           appearance: nameColor,
-          maxLines: 2,
+          maxLines: royalCover ? 1 : 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
             color: const Color(0xFFFFEDD7),
@@ -150,7 +162,7 @@ class ProfileIdentity extends StatelessWidget {
           regularId,
         if (role != null)
           Text(role!, style: TextStyle(color: accent, fontSize: 12)),
-        if (official && vipBadge != null) ...[
+        if (official && !royalCover && vipBadge != null) ...[
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
@@ -165,6 +177,27 @@ class ProfileIdentity extends StatelessWidget {
       color: accent,
       text: level == null ? 'مستوى الحساب —' : 'مستوى الحساب $level',
     );
+
+    if (royalCover) {
+      return RoyalProfileHeader(
+        key: const ValueKey('royal-profile-header'),
+        avatar: avatar,
+        identity: identity,
+        room: room,
+        bio: bio,
+        ranks: Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            if (vipBadge != null) vipBadge,
+            if (level != null) levelLabel,
+            if (tribe != null) tribe!,
+          ],
+        ),
+      );
+    }
 
     return DecoratedBox(
       decoration: BoxDecoration(
