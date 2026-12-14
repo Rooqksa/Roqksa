@@ -11,12 +11,15 @@ import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
 import '../widgets/profile_identity.dart';
 import '../widgets/member_name.dart';
-import '../widgets/profile_reference_panel.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/room_tracking_panel.dart';
+import '../widgets/room_tribe_badge.dart';
+import '../widgets/royal_public_profile.dart';
 import '../services/vip_service.dart';
 import '../widgets/vip_color.dart';
+import 'direct_chat_screen.dart';
 import 'safety_reports_screen.dart';
+import 'tribe_screen.dart';
 
 class PublicProfileScreen extends StatefulWidget {
   const PublicProfileScreen({
@@ -47,6 +50,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   final _appearances = const RoomAppearanceService();
   late final _visible = _appearances.visibility();
   late final _design = _appearances.watchProfileAppearance(widget.userId);
+  Stream<DocumentSnapshot<Map<String, dynamic>>>? _friendship;
   bool _sending = false;
   bool _sent = false;
 
@@ -57,6 +61,15 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
         .collection('publicProfiles')
         .doc(widget.userId)
         .snapshots();
+    final viewer = FirebaseAuth.instance.currentUser?.uid;
+    if (viewer != null && viewer != widget.userId) {
+      _friendship = FirebaseFirestore.instance
+          .collection('friendships')
+          .doc(viewer)
+          .collection('friends')
+          .doc(widget.userId)
+          .snapshots();
+    }
     ProfileVisitService().recordVisit(widget.userId);
   }
 
@@ -84,11 +97,15 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
         appBar: AppBar(
           centerTitle: true,
           actions: [
-            if (FirebaseAuth.instance.currentUser case final User viewer when viewer.uid != widget.userId)
+            if (FirebaseAuth.instance.currentUser case final User viewer
+                when viewer.uid != widget.userId)
               IconButton(
-                tooltip: 'الإبلاغ عن الحساب', icon: const Icon(Icons.flag_outlined),
-                onPressed: () => openSafetyReport(context,
-                  targetId: widget.userId, targetKind: 'member',
+                tooltip: 'الإبلاغ عن الحساب',
+                icon: const Icon(Icons.flag_outlined),
+                onPressed: () => openSafetyReport(
+                  context,
+                  targetId: widget.userId,
+                  targetKind: 'member',
                   targetName: widget.fallbackName ?? 'بلاغ عن حساب',
                 ),
               ),
@@ -137,6 +154,44 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     level: level is int && level >= 0 ? level : null,
                     vipBadgeColor: vipColor,
                     vipFrameLevel: VipService.equippedFrameLevelOf(data),
+                    royalCover: reference,
+                    bio: bio,
+                    room: reference && widget.roomName != null
+                        ? OutlinedButton.icon(
+                            icon: const Icon(
+                              Icons.graphic_eq_rounded,
+                              size: 15,
+                            ),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: royalProfileGold,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                              ),
+                              side: const BorderSide(color: royalProfileGold),
+                            ),
+                            onPressed: () => Navigator.maybePop(context),
+                            label: Text(
+                              widget.roomName!,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          )
+                        : null,
+                    tribe: reference && viewer != null
+                        ? RoomTribeBadge(
+                            key: ValueKey(widget.userId),
+                            uid: widget.userId,
+                            onOpenTribe: (id) =>
+                                Navigator.of(context).push<void>(
+                                  MaterialPageRoute(
+                                    builder: (_) => TribeScreen(
+                                      id: id,
+                                      onJoinRoom: widget.onJoinRoom,
+                                    ),
+                                  ),
+                                ),
+                          )
+                        : null,
                   );
 
                   return DecoratedBox(
@@ -158,24 +213,25 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     ),
                     child: ListView(
                       padding: EdgeInsets.fromLTRB(
-                        reference ? 7 : 12,
+                        reference ? 10 : 12,
                         8,
-                        reference ? 7 : 12,
-                        110,
+                        reference ? 10 : 12,
+                        18,
                       ),
                       children: [
                         if (vip > 0)
-                          VipColor(
-                            level: vip,
-                            builder: identity,
-                          )
+                          VipColor(level: vip, builder: identity)
                         else
                           identity(),
-                        if (data?['staffTitle'] case final String title when title.isNotEmpty)
+                        if (data?['staffTitle'] case final String title
+                            when title.isNotEmpty)
                           Align(
                             alignment: AlignmentDirectional.centerStart,
                             child: Chip(
-                              avatar: const Icon(Icons.verified_user_outlined, size: 16),
+                              avatar: const Icon(
+                                Icons.verified_user_outlined,
+                                size: 16,
+                              ),
                               label: Text(title),
                             ),
                           ),
@@ -185,6 +241,14 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                           const Padding(
                             padding: EdgeInsets.only(top: 10),
                             child: Text('تعذر تحميل بعض بيانات الملف.'),
+                          ),
+                        if (uid != null && uid != widget.userId)
+                          RoomTrackingPanel(
+                            uid: uid,
+                            peer: widget.userId,
+                            peerName: name,
+                            onJoinRoom: widget.onJoinRoom,
+                            showLegacy: false,
                           ),
                         if (viewer != null) ...[
                           ProfileBadges(
@@ -207,49 +271,52 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                             uid: widget.userId,
                             gallery: true,
                             reference: reference,
-                            onSend:
-                                viewer.uid != widget.userId &&
-                                    widget.onSendGift != null
-                                ? () => widget.onSendGift!(context)
-                                : null,
                           ),
                         ],
-                        if (widget.roomName case final String room)
-                          if (reference)
-                            ProfileReferencePanel(
-                              child: ListTile(
-                                leading: const Icon(
-                                  Icons.graphic_eq_rounded,
-                                  color: ProfileReferencePanel.gold,
-                                ),
-                                title: const Text(
-                                  'الروم الحالي',
-                                  style: TextStyle(fontWeight: FontWeight.w800),
-                                ),
-                                subtitle: Text(room),
+                        if (widget.roomName case final String room
+                            when !reference)
+                          Card(
+                            margin: const EdgeInsets.only(top: 12),
+                            child: ListTile(
+                              leading: const Icon(
+                                Icons.graphic_eq_rounded,
+                                color: ProfileIdentity.gold,
                               ),
-                            )
-                          else
-                            Card(
-                              margin: const EdgeInsets.only(top: 12),
-                              child: ListTile(
-                                leading: const Icon(
-                                  Icons.graphic_eq_rounded,
-                                  color: ProfileIdentity.gold,
+                              title: const Text('الروم الحالي'),
+                              subtitle: Text(room),
+                            ),
+                          ),
+                        if (reference)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: RoyalProfileTabs(
+                              key: ValueKey(widget.userId),
+                              about: Card(
+                                margin: EdgeInsets.zero,
+                                child: ListTile(
+                                  leading: const Icon(
+                                    Icons.person_outline_rounded,
+                                  ),
+                                  title: Text(
+                                    bio.isEmpty ? 'لا توجد نبذة بعد.' : bio,
+                                  ),
+                                  subtitle:
+                                      country != null && country.isNotEmpty
+                                      ? Text(country)
+                                      : null,
                                 ),
-                                title: const Text('الروم الحالي'),
-                                subtitle: Text(room),
+                              ),
+                              posts: const Card(
+                                margin: EdgeInsets.zero,
+                                child: ListTile(
+                                  leading: Icon(Icons.article_outlined),
+                                  title: Text('لا توجد منشورات متاحة للعرض.'),
+                                ),
                               ),
                             ),
-                        if (uid != null && uid != widget.userId)
-                          RoomTrackingPanel(
-                            uid: uid,
-                            peer: widget.userId,
-                            peerName: name,
-                            onJoinRoom: widget.onJoinRoom,
-                            showLegacy: false,
                           ),
-                        if (bio.isNotEmpty || (country?.isNotEmpty ?? false))
+                        if (!reference &&
+                            (bio.isNotEmpty || (country?.isNotEmpty ?? false)))
                           Card(
                             margin: const EdgeInsets.only(top: 12),
                             child: ListTile(
@@ -275,28 +342,71 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
             StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
               stream: _profile,
               builder: (context, snapshot) {
-                final id = snapshot.data?.data()?['memberId'] as String?;
-                if (id == null ||
-                    FirebaseAuth.instance.currentUser?.uid == widget.userId) {
+                final viewer = FirebaseAuth.instance.currentUser?.uid;
+                if (viewer == null || viewer == widget.userId) {
                   return const SizedBox.shrink();
                 }
-                return SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-                    child: FilledButton.icon(
-                      onPressed: _sending || _sent
+                final data = snapshot.data?.data();
+                final id = data?['memberId'] as String?;
+                final name =
+                    data?['displayName'] as String? ??
+                    widget.fallbackName ??
+                    'عضو همس الخليج';
+                final gift = widget.onSendGift;
+                return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+                  stream: _friendship,
+                  builder: (context, friendship) {
+                    final isFriend =
+                        friendship.data?.data()?['status'] == 'accepted';
+                    if (!isFriend && id == null && gift == null) {
+                      return const SizedBox.shrink();
+                    }
+                    final contact = OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: royalProfileGold,
+                        padding: const EdgeInsets.symmetric(horizontal: 6),
+                        side: const BorderSide(color: royalProfileGold),
+                      ),
+                      onPressed: isFriend
+                          ? () => Navigator.of(context).push<void>(
+                              MaterialPageRoute(
+                                builder: (_) => DirectChatScreen(
+                                  peer: widget.userId,
+                                  name: name,
+                                  onJoinRoom: widget.onJoinRoom,
+                                ),
+                              ),
+                            )
+                          : id == null ||
+                                _sending ||
+                                _sent ||
+                                friendship.connectionState ==
+                                    ConnectionState.waiting
                           ? null
                           : () => _addFriend(id),
-                      icon: Icon(_sent ? Icons.check : Icons.person_add_alt_1),
+                      icon: Icon(
+                        isFriend
+                            ? Icons.chat_bubble_outline_rounded
+                            : _sent
+                            ? Icons.check
+                            : Icons.person_add_alt_1,
+                        size: 18,
+                      ),
                       label: Text(
-                        _sent
+                        isFriend
+                            ? 'محادثة'
+                            : _sent
                             ? 'تم إرسال الطلب'
                             : _sending
                             ? 'جارٍ الإرسال'
                             : 'إضافة صديق',
                       ),
-                    ),
-                  ),
+                    );
+                    return RoyalProfileActions(
+                      contact: contact,
+                      onGift: gift == null ? null : () => gift(context),
+                    );
+                  },
                 );
               },
             ),
