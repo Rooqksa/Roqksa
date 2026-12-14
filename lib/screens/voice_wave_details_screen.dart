@@ -109,13 +109,6 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
         );
       }
       if (ownership.data != true) {
-        if (widget.listing.prices.isEmpty) {
-          return _actionButton(
-            'الشراء غير متاح قبل التسعير',
-            Icons.lock_outline,
-            null,
-          );
-        }
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -252,7 +245,14 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
                       label: Text(_previewing ? 'إيقاف المعاينة' : 'معاينة'),
                     ),
                     const SizedBox(height: 10),
-                    _storeButtons(),
+                    if (widget.listing.prices.isEmpty)
+                      _actionButton(
+                        'الشراء غير متاح قبل التسعير',
+                        Icons.lock_outline,
+                        null,
+                      )
+                    else
+                      _storeButtons(),
                     if (_busy) const LinearProgressIndicator(),
                   ],
                 ),
