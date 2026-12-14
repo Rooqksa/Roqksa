@@ -7,6 +7,7 @@ import '../services/room_gift_service.dart';
 import '../services/room_gift_catalog.dart';
 import 'room_gift_art.dart';
 import 'profile_reference_panel.dart';
+import 'royal_public_profile.dart';
 
 class ReceivedProfileGifts extends StatefulWidget {
   const ReceivedProfileGifts({
@@ -14,12 +15,14 @@ class ReceivedProfileGifts extends StatefulWidget {
     required this.uid,
     this.gallery = false,
     this.reference = false,
+    this.compact = false,
     this.onSend,
   });
 
   final String uid;
   final bool gallery;
   final bool reference;
+  final bool compact;
   final VoidCallback? onSend;
 
   @override
@@ -35,11 +38,43 @@ class _ReceivedProfileGiftsState extends State<ReceivedProfileGifts> {
           stream: _recent,
           builder: (context, snapshot) {
             final gifts = snapshot.data?.docs;
+            if (widget.compact) {
+              return RoyalProfileCollectionCard(
+                title: 'الهدايا المستلمة',
+                icon: Icons.card_giftcard_outlined,
+                onOpen: gifts == null || gifts.isEmpty
+                    ? null
+                    : () => openReceivedProfileGifts(context, widget.uid),
+                child: snapshot.hasError
+                    ? const Text(
+                        'تعذر عرض الهدايا',
+                        textAlign: TextAlign.center,
+                      )
+                    : gifts == null
+                    ? const LinearProgressIndicator()
+                    : gifts.isEmpty
+                    ? const Text(
+                        'لا توجد هدايا بعد',
+                        textAlign: TextAlign.center,
+                      )
+                    : Row(
+                        children: [
+                          for (final gift in gifts.take(3))
+                            Expanded(
+                              child: _GiftPreview(
+                                symbol: gift.data()['gift'] as String,
+                                designId: gift.data()['design'] as int?,
+                                reference: true,
+                                compact: true,
+                                showName: false,
+                              ),
+                            ),
+                        ],
+                      ),
+              );
+            }
             return _ReferenceGiftGallery(
-              gifts: gifts
-                  ?.take(3)
-                  .map((gift) => gift.data())
-                  .toList(),
+              gifts: gifts?.take(3).map((gift) => gift.data()).toList(),
               hasError: snapshot.hasError,
               onViewAll: gifts == null || gifts.isEmpty
                   ? null
@@ -94,7 +129,10 @@ class _ReceivedProfileGiftsState extends State<ReceivedProfileGifts> {
                         shrinkWrap: true,
                         children: [
                           for (final gift in gifts.take(3))
-                            _GiftPreview(symbol: gift.data()['gift'] as String, designId: gift.data()['design'] as int?),
+                            _GiftPreview(
+                              symbol: gift.data()['gift'] as String,
+                              designId: gift.data()['design'] as int?,
+                            ),
                         ],
                       )
                     else
@@ -106,7 +144,9 @@ class _ReceivedProfileGiftsState extends State<ReceivedProfileGifts> {
                             Chip(
                               avatar: Text(gift.data()['gift'] as String),
                               label: Text(
-                                RoomGiftDesign.find(gift.data()['design'] as int?)?.name ??
+                                RoomGiftDesign.find(
+                                      gift.data()['design'] as int?,
+                                    )?.name ??
                                     roomGiftName(gift.data()['gift'] as String),
                               ),
                             ),
@@ -201,8 +241,11 @@ class _ReferenceGiftGallery extends StatelessWidget {
                 children: [
                   for (final gift in items)
                     Expanded(
-                      child: _GiftPreview(symbol: gift['gift'] as String,
-                        designId: gift['design'] as int?, reference: true),
+                      child: _GiftPreview(
+                        symbol: gift['gift'] as String,
+                        designId: gift['design'] as int?,
+                        reference: true,
+                      ),
                     ),
                   for (var index = items.length; index < 3; index++)
                     const Spacer(),
@@ -254,6 +297,7 @@ class _GiftPreview extends StatelessWidget {
     required this.symbol,
     this.reference = false,
     this.showName = true,
+    this.compact = false,
     this.designId,
   });
 
@@ -261,6 +305,7 @@ class _GiftPreview extends StatelessWidget {
   final int? designId;
   final bool reference;
   final bool showName;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -269,9 +314,22 @@ class _GiftPreview extends StatelessWidget {
       return Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          RoomGiftArt(design: design, size: reference ? 70 : 44),
-          if (showName) Text(design.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.center, style: const TextStyle(fontSize: 12)),
+          RoomGiftArt(
+            design: design,
+            size: compact
+                ? 32
+                : reference
+                ? 70
+                : 44,
+          ),
+          if (showName)
+            Text(
+              design.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 12),
+            ),
         ],
       );
     }
@@ -285,10 +343,13 @@ class _GiftPreview extends StatelessWidget {
       return Column(
         children: [
           SizedBox(
-            height: 81,
+            height: compact ? 36 : 81,
             child: image == null
                 ? Center(
-                    child: Text(symbol, style: const TextStyle(fontSize: 36)),
+                    child: Text(
+                      symbol,
+                      style: TextStyle(fontSize: compact ? 22 : 36),
+                    ),
                   )
                 : Image.asset(
                     'assets/profile/gift-$image.webp',

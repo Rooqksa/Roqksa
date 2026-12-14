@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../services/friends_service.dart';
 import '../services/room_photo.dart';
 import 'profile_reference_panel.dart';
+import 'royal_public_profile.dart';
 
 const _badgeIcons = <String, String>{
   '🎵': 'موسيقى',
@@ -33,12 +34,14 @@ class ProfileBadges extends StatefulWidget {
     required this.uid,
     this.showEmpty = false,
     this.reference = false,
+    this.compact = false,
     this.action,
   });
 
   final String uid;
   final bool showEmpty;
   final bool reference;
+  final bool compact;
   final Widget? action;
 
   @override
@@ -57,6 +60,51 @@ class _ProfileBadgesState extends State<ProfileBadges> {
       final awards = snapshot.data?.docs;
       if (!widget.showEmpty && (awards == null || awards.isEmpty)) {
         return const SizedBox.shrink();
+      }
+      if (widget.compact) {
+        return RoyalProfileCollectionCard(
+          title: 'الشارات والألقاب',
+          icon: Icons.military_tech_outlined,
+          onOpen: (awards?.isNotEmpty ?? false) || widget.action != null
+              ? () => showModalBottomSheet<void>(
+                  context: context,
+                  isScrollControlled: true,
+                  builder: (_) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: SafeArea(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxHeight: MediaQuery.sizeOf(context).height * .72,
+                        ),
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.all(12),
+                          child: ProfileBadges(
+                            uid: widget.uid,
+                            showEmpty: true,
+                            reference: true,
+                            action: widget.action,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                )
+              : null,
+          child: snapshot.hasError
+              ? const Text('تعذر عرض الشارات', textAlign: TextAlign.center)
+              : awards == null
+              ? const LinearProgressIndicator()
+              : awards.isEmpty
+              ? const Text('لا توجد شارات بعد', textAlign: TextAlign.center)
+              : Row(
+                  children: [
+                    for (final award in awards.take(3))
+                      Expanded(
+                        child: _BadgeLabel(data: award.data(), compact: true),
+                      ),
+                  ],
+                ),
+        );
       }
       if (widget.reference) {
         return ProfileReferencePanel(
@@ -148,15 +196,41 @@ class _ProfileBadgesState extends State<ProfileBadges> {
 }
 
 class _BadgeLabel extends StatelessWidget {
-  const _BadgeLabel({required this.data, this.reference = false});
+  const _BadgeLabel({
+    required this.data,
+    this.reference = false,
+    this.compact = false,
+  });
 
   final Map<String, dynamic> data;
   final bool reference;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final customIcon = data['iconBytes'];
     final icon = data['icon'] as String? ?? '⭐';
+    if (compact) {
+      return Semantics(
+        label: data['title'] as String,
+        child: ExcludeSemantics(
+          child: customIcon is Blob
+              ? Image.memory(
+                  customIcon.bytes,
+                  height: 32,
+                  width: 32,
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, error, stackTrace) =>
+                      Text(icon, textAlign: TextAlign.center),
+                )
+              : Text(
+                  icon,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 24),
+                ),
+        ),
+      );
+    }
     if (reference) {
       return Column(
         mainAxisSize: MainAxisSize.min,

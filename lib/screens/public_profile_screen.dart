@@ -95,6 +95,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       data: BurgundyTheme.of(context),
       child: Scaffold(
         appBar: AppBar(
+          backgroundColor: const Color(0xFF331012),
           centerTitle: true,
           actions: [
             if (FirebaseAuth.instance.currentUser case final User viewer
@@ -110,9 +111,29 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                 ),
               ),
           ],
-          title: const Text(
-            'الملف الشخصي',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 23),
+          title: const Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.graphic_eq_rounded,
+                    color: royalProfileGold,
+                    size: 19,
+                  ),
+                  SizedBox(width: 5),
+                  Text(
+                    'همس الخليج',
+                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
+                  ),
+                ],
+              ),
+              Text(
+                'الملف الشخصي',
+                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+              ),
+            ],
           ),
         ),
         body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -155,13 +176,9 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     vipBadgeColor: vipColor,
                     vipFrameLevel: VipService.equippedFrameLevelOf(data),
                     royalCover: reference,
-                    bio: bio,
                     room: reference && widget.roomName != null
                         ? OutlinedButton.icon(
-                            icon: const Icon(
-                              Icons.graphic_eq_rounded,
-                              size: 15,
-                            ),
+                            icon: const Icon(Icons.mic_rounded, size: 15),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: royalProfileGold,
                               padding: const EdgeInsets.symmetric(
@@ -194,6 +211,33 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                         : null,
                   );
 
+                  Widget badges() => ProfileBadges(
+                    key: ValueKey(('badges', widget.userId)),
+                    uid: widget.userId,
+                    showEmpty: true,
+                    reference: reference,
+                    compact: reference,
+                    action:
+                        viewer != null &&
+                            viewer.uid != widget.userId &&
+                            data != null
+                        ? OwnerBadgeButton(
+                            key: ValueKey(viewer.uid),
+                            viewer: viewer,
+                            recipientUid: widget.userId,
+                            recipientName: name,
+                            reference: reference,
+                          )
+                        : null,
+                  );
+                  Widget gifts() => ReceivedProfileGifts(
+                    key: ValueKey(('gifts', widget.userId)),
+                    uid: widget.userId,
+                    gallery: true,
+                    reference: reference,
+                    compact: reference,
+                  );
+
                   return DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
@@ -204,9 +248,9 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                           3 => const [Color(0xFF230B15), Color(0xFF14080F)],
                           4 => const [Color(0xFF472537), Color(0xFF23101B)],
                           _ => const [
-                            Color(0xFF480B1A),
-                            Color(0xFF23060E),
-                            Color(0xFF180409),
+                            Color(0xFF361218),
+                            Color(0xFF21090D),
+                            Color(0xFF180509),
                           ],
                         },
                       ),
@@ -219,7 +263,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                         18,
                       ),
                       children: [
-                        if (vip > 0)
+                        if (vip > 0 && !reference)
                           VipColor(level: vip, builder: identity)
                         else
                           identity(),
@@ -250,29 +294,23 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                             onJoinRoom: widget.onJoinRoom,
                             showLegacy: false,
                           ),
-                        if (viewer != null) ...[
-                          ProfileBadges(
-                            key: ValueKey(('badges', widget.userId)),
-                            uid: widget.userId,
-                            showEmpty: true,
-                            reference: reference,
-                            action: viewer.uid != widget.userId && data != null
-                                ? OwnerBadgeButton(
-                                    key: ValueKey(viewer.uid),
-                                    viewer: viewer,
-                                    recipientUid: widget.userId,
-                                    recipientName: name,
-                                    reference: reference,
-                                  )
-                                : null,
-                          ),
-                          ReceivedProfileGifts(
-                            key: ValueKey(('gifts', widget.userId)),
-                            uid: widget.userId,
-                            gallery: true,
-                            reference: reference,
-                          ),
-                        ],
+                        if (viewer != null)
+                          if (reference)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(child: badges()),
+                                  const SizedBox(width: 7),
+                                  Expanded(child: gifts()),
+                                ],
+                              ),
+                            )
+                          else ...[
+                            badges(),
+                            gifts(),
+                          ],
                         if (widget.roomName case final String room
                             when !reference)
                           Card(
@@ -293,17 +331,27 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                               key: ValueKey(widget.userId),
                               about: Card(
                                 margin: EdgeInsets.zero,
+                                color: const Color(0xFF521F24),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(11),
+                                  side: const BorderSide(
+                                    color: Color(0xFFAE7852),
+                                  ),
+                                ),
                                 child: ListTile(
+                                  dense: true,
                                   leading: const Icon(
-                                    Icons.person_outline_rounded,
+                                    Icons.article_outlined,
+                                    color: royalProfileGold,
                                   ),
-                                  title: Text(
-                                    bio.isEmpty ? 'لا توجد نبذة بعد.' : bio,
+                                  title: const Text('نبذة'),
+                                  subtitle: Text(
+                                    [
+                                      bio.isEmpty ? 'لا توجد نبذة بعد.' : bio,
+                                      if (country != null && country.isNotEmpty)
+                                        country,
+                                    ].join('\n'),
                                   ),
-                                  subtitle:
-                                      country != null && country.isNotEmpty
-                                      ? Text(country)
-                                      : null,
                                 ),
                               ),
                               posts: const Card(
@@ -361,11 +409,12 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     if (!isFriend && id == null && gift == null) {
                       return const SizedBox.shrink();
                     }
-                    final contact = OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: royalProfileGold,
+                    final contact = TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: const Color(0xFF391B11),
+                        disabledForegroundColor: const Color(0xFF765736),
+                        textStyle: const TextStyle(fontWeight: FontWeight.w800),
                         padding: const EdgeInsets.symmetric(horizontal: 6),
-                        side: const BorderSide(color: royalProfileGold),
                       ),
                       onPressed: isFriend
                           ? () => Navigator.of(context).push<void>(

@@ -29,9 +29,29 @@ void main() {
                   name: 'اسم طويل لاختبار الملف الشخصي على الجوال',
                   id: '47180324',
                   level: 24,
+                  role: 'مالك الروم',
                   vip: 10,
                   room: Chip(label: Text('باريس نجد')),
                   tribe: Chip(label: Text('قبيلة همس الخليج')),
+                ),
+                const Row(
+                  children: [
+                    Expanded(
+                      child: RoyalProfileCollectionCard(
+                        title: 'الشارات والألقاب',
+                        icon: Icons.military_tech_outlined,
+                        child: Text('الشارات'),
+                      ),
+                    ),
+                    SizedBox(width: 7),
+                    Expanded(
+                      child: RoyalProfileCollectionCard(
+                        title: 'الهدايا المستلمة',
+                        icon: Icons.card_giftcard_outlined,
+                        child: Text('الهدايا'),
+                      ),
+                    ),
+                  ],
                 ),
                 const RoyalProfileTabs(
                   about: Text('نبذة العضو'),
@@ -55,6 +75,11 @@ void main() {
     expect(find.byKey(const ValueKey('royal-profile-header')), findsOneWidget);
     expect(find.text('ID 47180324'), findsOneWidget);
     expect(find.text('VIP 10'), findsOneWidget);
+    expect(find.text('مالك الروم'), findsOneWidget);
+    final badges = tester.getCenter(find.text('الشارات والألقاب'));
+    final gifts = tester.getCenter(find.text('الهدايا المستلمة'));
+    expect(badges.dy, gifts.dy);
+    expect(badges.dx, greaterThan(gifts.dx));
     expect(find.text('نبذة العضو'), findsOneWidget);
     await tester.ensureVisible(find.text('المنشورات'));
     await tester.tap(find.text('المنشورات'));
