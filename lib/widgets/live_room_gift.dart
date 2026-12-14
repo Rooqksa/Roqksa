@@ -13,6 +13,8 @@ import '../services/room_gift_catalog.dart';
 import '../services/room_gift_service.dart';
 import 'room_gift_art.dart';
 import 'room_gift_video.dart';
+import 'transparent_room_gift_stub.dart'
+    if (dart.library.js_interop) 'transparent_room_gift_web.dart';
 
 typedef _GiftEvent = ({String id, Map<String, dynamic> data});
 
@@ -147,14 +149,24 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
         maintainState: true,
         child: Align(
           alignment: const Alignment(0, .24),
-          child: RoomGiftVideo(
-            key: ValueKey(_eventId),
-            design: design,
-            sender: _sender,
-            recipient: _recipient,
-            sound: widget.sound,
-            startAt: _videoStart,
-          ),
+          child: kIsWeb && design.transparentVideoAsset != null
+              ? ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 360),
+                  child: TransparentRoomGift(
+                    key: ValueKey(_eventId),
+                    asset: design.transparentVideoAsset!,
+                    sound: widget.sound,
+                    startAt: _videoStart,
+                  ),
+                )
+              : RoomGiftVideo(
+                  key: ValueKey(_eventId),
+                  design: design,
+                  sender: _sender,
+                  recipient: _recipient,
+                  sound: widget.sound,
+                  startAt: _videoStart,
+                ),
         ),
       );
     }
