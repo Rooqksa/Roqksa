@@ -14,6 +14,8 @@ import '../widgets/candy_battle_board.dart';
 import '../widgets/carrom_striker_control.dart';
 import '../widgets/royal_carrom_design.dart';
 
+part 'local_carrom_screen.dart';
+
 class RoomGameScreen extends StatefulWidget {
   const RoomGameScreen({
     super.key,

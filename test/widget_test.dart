@@ -299,6 +299,8 @@ void main() {
 
       if (game.$2 == 4) {
         expect(find.byKey(const ValueKey('candy-grid')), findsOneWidget);
+      } else if (game.$2 == 0) {
+        expect(find.text('لعب محلي على نفس الجهاز'), findsOneWidget);
       } else {
         expect(find.text('نسخة تجريبية محلية'), findsOneWidget,
             reason: 'The local-play notice should appear in ${game.$1}.');

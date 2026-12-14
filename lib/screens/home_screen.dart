@@ -227,9 +227,13 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: const Icon(Icons.graphic_eq_rounded, color: Colors.white),
               ),
               const SizedBox(width: 10),
-              const Text(
-                'همس الخليج',
-                style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5),
+              const Flexible(
+                child: Text(
+                  'همس الخليج',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5),
+                ),
               ),
             ],
           ),
@@ -349,7 +353,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildQuickGames() {
     const games = <({String name, String subtitle, IconData icon, Color color, int index})>[
-      (name: 'كيرم', subtitle: 'تحدي الأصدقاء', icon: Icons.sports_esports_rounded, color: Color(0xFFFFA64D), index: 0),
+      (name: 'كيرم', subtitle: 'لاعبان أو ٤ لاعبين', icon: Icons.sports_esports_rounded, color: Color(0xFFFFA64D), index: 0),
       (name: 'لودو', subtitle: 'ارمِ النرد', icon: Icons.casino_rounded, color: Color(0xFF57D6A2), index: 1),
       (name: 'جاكارو مجنونة', subtitle: 'حماس وتحدي', icon: Icons.bolt_rounded, color: Color(0xFFFF6E9D), index: 2),
       (name: 'جاكارو عادية', subtitle: 'اللعبة الكلاسيكية', icon: Icons.style_rounded, color: Color(0xFF7EABFF), index: 3),
@@ -849,7 +853,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: const Text('اكتشف الغرف', style: TextStyle(fontWeight: FontWeight.w900)),
                   ),
                   const SizedBox(width: 10),
-                  const Text('🎙️  صوت • أصدقاء • متعة', style: TextStyle(fontSize: 11, color: Colors.white70)),
+                  const Flexible(
+                    child: Text(
+                      '🎙️  صوت • أصدقاء • متعة',
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: Colors.white70),
+                    ),
+                  ),
                 ],
               ),
             ],

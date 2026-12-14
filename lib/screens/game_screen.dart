@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../games/room_game_round.dart';
 import 'candy_battle_screen.dart';
+import 'room_game_screen.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, required this.gameName, required this.gameIndex});
@@ -17,11 +18,13 @@ class GameScreen extends StatefulWidget {
 class _GameScreenState extends State<GameScreen> {
   static const bg = Color(0xFF101C2B), panel = Color(0xFF192A3B), aqua = Color(0xFF27D7D0);
   final random = Random();
-  int score = 0, turn = 0, dice = 1, a = 0, b = 0, power = 50, question = 0;
+  int score = 0, turn = 0, dice = 1, a = 0, b = 0, question = 0;
   String message = 'ابدأ اللعب واستمتع!';
   static const quiz = roomQuizQuestions;
   @override
-  Widget build(BuildContext context) => widget.gameIndex == 4
+  Widget build(BuildContext context) => widget.gameIndex == 0
+      ? const LocalCarromScreen()
+      : widget.gameIndex == 4
       ? const CandyBattleScreen()
       : Directionality(
     textDirection: TextDirection.rtl,
@@ -48,29 +51,9 @@ class _GameScreenState extends State<GameScreen> {
     decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18)), child: child);
 
   Widget _body() {
-    if (widget.gameIndex == 0) return _carrom();
     if (widget.gameIndex == 1 || widget.gameIndex == 2 || widget.gameIndex == 3) return _race();
     return _million();
   }
-
-  Widget _carrom() => _box(Column(children: [
-    const Text('كيرم: اختر قوة الضربة ثم اضرب القرص', style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold)),
-    const SizedBox(height: 18),
-    Container(height: 205, decoration: BoxDecoration(color: const Color(0xFFB9824D), borderRadius: BorderRadius.circular(14)),
-      child: Stack(alignment: Alignment.center, children: [
-        Container(width: 170, height: 170, decoration: BoxDecoration(border: Border.all(color: const Color(0xFF603B22), width: 5), shape: BoxShape.circle)),
-        const Icon(Icons.album, color: Colors.white, size: 42),
-        const Positioned(top: 8, left: 8, child: Icon(Icons.circle_outlined, color: Colors.black, size: 30)),
-        const Positioned(top: 8, right: 8, child: Icon(Icons.circle_outlined, color: Colors.black, size: 30)),
-        const Positioned(bottom: 8, left: 8, child: Icon(Icons.circle_outlined, color: Colors.black, size: 30)),
-        const Positioned(bottom: 8, right: 8, child: Icon(Icons.circle_outlined, color: Colors.black, size: 30)),
-      ])),
-    Row(children: [const Text('القوة'), Expanded(child: Slider(value: power.toDouble(), min: 10, max: 100, divisions: 9,
-      onChanged: (v) => setState(() => power = v.round())))]),
-    FilledButton(onPressed: () { final gain = max(0, (power / 20).round() + random.nextInt(3) - 1);
-      setState(() { score += gain; message = gain == 0 ? 'لم تدخل القطعة، حاول مرة أخرى.' : 'ضربة ناجحة! حصلت على ' + gain.toString() + ' نقطة.'; }); },
-      child: const Text('اضرب القرص')),
-  ]));
 
   Widget _race() => _box(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
     Text(widget.gameName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
@@ -147,5 +130,5 @@ class _GameScreenState extends State<GameScreen> {
     ]));
   }
 
-  void _reset() => setState(() { score = 0; turn = 0; dice = 1; a = 0; b = 0; power = 50; question = 0; message = 'بدأت لعبة جديدة!'; });
+  void _reset() => setState(() { score = 0; turn = 0; dice = 1; a = 0; b = 0; question = 0; message = 'بدأت لعبة جديدة!'; });
 }
