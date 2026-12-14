@@ -3002,3 +3002,45 @@ test('Jackaroo hands are private and only the server can change tables', async (
   await assertSucceeds(getDoc(doc(a, 'rooms', room, 'jackaroo', 'wild', 'hands', uid)));
   await assertFails(getDoc(doc(b, 'rooms', room, 'jackaroo', 'wild')));
 });
+
+test('moment media is accessible only to its audience and expires after 24 hours', async () => {
+  const owner = 'moment-test-owner';
+  const friend = 'moment-test-friend';
+  const stranger = 'moment-test-stranger';
+  const ownerDb = testEnv.authenticatedContext(owner).firestore();
+  const friendDb = testEnv.authenticatedContext(friend).firestore();
+  const strangerDb = testEnv.authenticatedContext(stranger).firestore();
+  const guestDb = testEnv.unauthenticatedContext().firestore();
+  const path = 'moments/moment-test-private';
+  const draft = {
+    owner,
+    name: 'Moment test',
+    public: false,
+    viewerIds: [owner, friend],
+    mediaType: 'video/mp4',
+    partCount: 1,
+    createdAt: serverTimestamp(),
+  };
+  const part = {bytes: Bytes.fromUint8Array(Uint8Array.of(1, 2, 3))};
+  const batch = writeBatch(ownerDb);
+  batch.set(doc(ownerDb, path), draft);
+  batch.set(doc(ownerDb, path + '/parts/0'), part);
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(getDoc(doc(friendDb, path + '/parts/0')));
+  await assertFails(getDoc(doc(strangerDb, path + '/parts/0')));
+  await assertFails(getDoc(doc(guestDb, path + '/parts/0')));
+  await assertFails(setDoc(doc(ownerDb, path + '/parts/1'), part));
+  await assertFails(setDoc(doc(strangerDb, 'moments/moment-test-forged'), draft));
+  await assertSucceeds(getDocs(query(
+    collection(friendDb, 'moments'), where('viewerIds', 'array-contains', friend), limit(50),
+  )));
+  const expired = 'moments/moment-test-expired';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, expired), {
+      ...draft, public: true, createdAt: Timestamp.fromMillis(Date.now() - 25 * 60 * 60 * 1000),
+    });
+    await setDoc(doc(db, expired + '/parts/0'), part);
+  });
+  await assertFails(getDoc(doc(friendDb, expired + '/parts/0')));
+});
