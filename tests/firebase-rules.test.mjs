@@ -3019,16 +3019,20 @@ test('moment media is accessible only to its audience and expires after 24 hours
     viewerIds: [owner, friend],
     mediaType: 'video/mp4',
     partCount: 1,
+    hasPoster: true,
     createdAt: serverTimestamp(),
   };
   const part = {bytes: Bytes.fromUint8Array(Uint8Array.of(1, 2, 3))};
   const batch = writeBatch(ownerDb);
   batch.set(doc(ownerDb, path), draft);
   batch.set(doc(ownerDb, path + '/parts/0'), part);
+  batch.set(doc(ownerDb, path + '/parts/poster'), part);
   await assertSucceeds(batch.commit());
   await assertSucceeds(getDoc(doc(friendDb, path + '/parts/0')));
   await assertFails(getDoc(doc(strangerDb, path + '/parts/0')));
   await assertFails(getDoc(doc(guestDb, path + '/parts/0')));
+  await assertSucceeds(getDoc(doc(friendDb, path + '/parts/poster')));
+  await assertFails(getDoc(doc(strangerDb, path + '/parts/poster')));
   await assertFails(setDoc(doc(ownerDb, path + '/parts/1'), part));
   await assertFails(setDoc(doc(strangerDb, 'moments/moment-test-forged'), draft));
   await assertSucceeds(getDocs(query(
@@ -3041,6 +3045,8 @@ test('moment media is accessible only to its audience and expires after 24 hours
       ...draft, public: true, createdAt: Timestamp.fromMillis(Date.now() - 25 * 60 * 60 * 1000),
     });
     await setDoc(doc(db, expired + '/parts/0'), part);
+    await setDoc(doc(db, expired + '/parts/poster'), part);
   });
   await assertFails(getDoc(doc(friendDb, expired + '/parts/0')));
+  await assertFails(getDoc(doc(friendDb, expired + '/parts/poster')));
 });

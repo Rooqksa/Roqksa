@@ -1013,8 +1013,9 @@ service cloud.firestore {
       allow list: if canSeeMoment(resource.data) && request.query.limit <= 50;
       allow create: if signedIn()
         && request.resource.data.keys().hasOnly([
-          'owner', 'name', 'public', 'viewerIds', 'mediaType', 'partCount', 'createdAt'
+          'owner', 'name', 'public', 'viewerIds', 'mediaType', 'partCount', 'createdAt', 'hasPoster'
         ])
+        && request.resource.data.get('hasPoster', false) is bool
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.name is string
         && request.resource.data.name.size() > 0
@@ -1044,12 +1045,16 @@ service cloud.firestore {
         function canCreatePart(moment) {
           return signedIn() && request.auth.uid == moment.owner
             && moment.createdAt == request.time
-            && partId.matches('^([0-9]|1[01])$')
-            && int(partId) < moment.partCount
             && request.resource.data.keys().hasOnly(['bytes'])
             && request.resource.data.bytes is bytes
             && request.resource.data.bytes.size() > 0
-            && request.resource.data.bytes.size() <= 524288;
+            && ((partId == 'poster'
+                && moment.get('hasPoster', false) == true
+                && moment.mediaType != 'text/plain'
+                && request.resource.data.bytes.size() <= 196608)
+              || (partId.matches('^([0-9]|1[01])$')
+                && int(partId) < moment.partCount
+                && request.resource.data.bytes.size() <= 524288));
         }
 
         allow get: if canReadPart(get(parent()).data);

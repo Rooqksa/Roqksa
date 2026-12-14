@@ -33,3 +33,8 @@ class MomentVideo {
 void downloadMoment(Uint8List bytes, String type, String name) {
   throw UnsupportedError('Browser download is unavailable.');
 }
+
+Future<Uint8List?> createMomentVideoPoster(
+  Uint8List bytes,
+  String type,
+) async => null;
