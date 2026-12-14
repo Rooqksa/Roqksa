@@ -2706,7 +2706,14 @@ test('voice wave visibility and prices are independently editable by the owner',
   await assertFails(setDoc(listing(member, '201'), { price: 0 }));
   await assertSucceeds(setDoc(listing(owner, '201'), { price: 0 }));
   await assertSucceeds(setDoc(listing(owner, '250'), { price: 250000 }));
-  await assertFails(setDoc(listing(owner, '251'), { price: 0 }));
+  await assertSucceeds(setDoc(listing(owner, '255'), {
+    dailyPrice: 0, weeklyPrice: 700, monthlyPrice: 2400,
+  }));
+  await assertSucceeds(setDoc(listing(owner, '255'), { dailyPrice: null }, { merge: true }));
+  await assertFails(setDoc(listing(member, '255'), { dailyPrice: 1 }, { merge: true }));
+  await assertFails(setDoc(listing(owner, '255'), { weeklyPrice: -1 }, { merge: true }));
+  await assertFails(setDoc(listing(owner, '255'), { monthlyPrice: 1000000001 }, { merge: true }));
+  await assertFails(setDoc(listing(owner, '256'), { dailyPrice: 0 }));
   await assertFails(setDoc(listing(owner, '001'), { price: 0 }));
   await assertFails(setDoc(listing(owner), { price: -1 }));
   await assertFails(setDoc(listing(owner), { price: '100' }));

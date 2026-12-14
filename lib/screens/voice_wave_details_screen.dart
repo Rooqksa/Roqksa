@@ -44,7 +44,10 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
 
   void _togglePreview(bool reduceMotion) {
     setState(() => _previewing = !_previewing);
-    if (_previewing && !reduceMotion && !VoiceWaveCollection.isAnimated(widget.id)) {
+    if (_previewing &&
+        !reduceMotion &&
+        (!VoiceWaveCollection.isAnimated(widget.id) ||
+            VoiceWaveCollection.selectedDesigns.containsKey(widget.id))) {
       _controller.repeat(reverse: true);
     } else {
       _controller.reset();
@@ -64,16 +67,17 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
     }
     if (!mounted) return;
     setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
   }
 
-  Future<void> _purchase(int price) async {
+  Future<void> _purchase(VoiceWaveTerm term, int price) async {
     if (price > 0) {
       final accepted = await showDialog<bool>(
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('تأكيد شراء الموجة'),
-          content: Text('تُخصم $price كونز من محفظتك.'),
+          content: Text('المدة: ${term.label}. تُخصم $price كونز من محفظتك.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
@@ -89,23 +93,43 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
       if (accepted != true || !mounted) return;
     }
     await _run(
-      () => _store.purchase(widget.uid, widget.id, price),
+      () => _store.purchase(widget.uid, widget.id, term, price),
       'أضيفت الموجة إلى حسابك.',
     );
   }
 
-  Widget _storeButton(int price) => StreamBuilder<bool>(
+  Widget _storeButtons() => StreamBuilder<bool>(
     stream: _owned,
     builder: (context, ownership) {
       if (ownership.hasError) {
-        return const Text('تعذّر التحقق من ملكية الموجة.',
-          style: TextStyle(color: _cream), textAlign: TextAlign.center);
+        return const Text(
+          'تعذّر التحقق من ملكية الموجة.',
+          style: TextStyle(color: _cream),
+          textAlign: TextAlign.center,
+        );
       }
       if (ownership.data != true) {
-        return _actionButton(
-          price == 0 ? 'احصل عليها مجانًا' : 'شراء بالكونز',
-          Icons.shopping_bag_outlined,
-          ownership.hasData ? () => _purchase(price) : null,
+        if (widget.listing.prices.isEmpty) {
+          return _actionButton(
+            'الشراء غير متاح قبل التسعير',
+            Icons.lock_outline,
+            null,
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final term in VoiceWaveTerm.values)
+              if (widget.listing.prices[term] case final price?)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: _actionButton(
+                    '${term.label} · ${price == 0 ? 'مجانًا' : '$price كونز'}',
+                    Icons.shopping_bag_outlined,
+                    ownership.hasData ? () => _purchase(term, price) : null,
+                  ),
+                ),
+          ],
         );
       }
       return StreamBuilder<int?>(
@@ -115,11 +139,15 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
           return _actionButton(
             active ? 'إزالة الموجة من المايك' : 'تركيب على المايك',
             active ? Icons.close : Icons.graphic_eq,
-            equipment.connectionState == ConnectionState.waiting || equipment.hasError
+            equipment.connectionState == ConnectionState.waiting ||
+                    equipment.hasError
                 ? null
                 : () => _run(
-                    () => _store.equip(widget.uid, widget.id, equipped: !active),
-                    active ? 'تمت إزالة الموجة من المايك.' : 'تم تركيب الموجة على المايك.',
+                    () =>
+                        _store.equip(widget.uid, widget.id, equipped: !active),
+                    active
+                        ? 'تمت إزالة الموجة من المايك.'
+                        : 'تم تركيب الموجة على المايك.',
                   ),
           );
         },
@@ -174,14 +202,21 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
                             children: [
                               ScaleTransition(
                                 scale: _scale,
-                                child: VoiceWaveArt(id: widget.id, size: 224, animate: _previewing),
+                                child: VoiceWaveArt(
+                                  id: widget.id,
+                                  size: 224,
+                                  animate: _previewing,
+                                ),
                               ),
                               Icon(
                                 _previewing ? Icons.mic : Icons.mic_none,
                                 size: 56,
                                 color: _gold,
                                 shadows: const [
-                                  Shadow(color: Color(0xA9FF943D), blurRadius: 16),
+                                  Shadow(
+                                    color: Color(0xA9FF943D),
+                                    blurRadius: 16,
+                                  ),
                                 ],
                               ),
                             ],
@@ -193,10 +228,11 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
                     Text(
                       title,
                       textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        color: _cream,
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(
+                            color: _cream,
+                            fontWeight: FontWeight.bold,
+                          ),
                     ),
                     const SizedBox(height: 6),
                     Text(
@@ -216,10 +252,7 @@ class _VoiceWaveDetailsScreenState extends State<VoiceWaveDetailsScreen>
                       label: Text(_previewing ? 'إيقاف المعاينة' : 'معاينة'),
                     ),
                     const SizedBox(height: 10),
-                    if (widget.listing.price case final price?)
-                      _storeButton(price)
-                    else
-                      _actionButton('الشراء غير متاح قبل التسعير', Icons.lock_outline, null),
+                    _storeButtons(),
                     if (_busy) const LinearProgressIndicator(),
                   ],
                 ),
