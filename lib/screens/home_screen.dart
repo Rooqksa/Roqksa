@@ -331,14 +331,14 @@ class _HomeScreenState extends State<HomeScreen> {
         _buildWelcomeBanner(),
         const HomeCampaignBanner(),
         const SizedBox(height: 20),
-        const MomentsRail(),
-        const SizedBox(height: 12),
         _buildSectionTitle('العب مع أصدقائك', 'كل الألعاب', onTap: () {
           setState(() => selectedTab = 4);
         }),
         const SizedBox(height: 10),
         _buildQuickGames(),
         const SizedBox(height: 22),
+        const MomentsRail(),
+        const SizedBox(height: 12),
         _buildSectionTitle('غرف صوتية مقترحة', 'كل الغرف', onTap: () {
           setState(() => selectedTab = 1);
         }),
