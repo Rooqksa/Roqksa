@@ -4,6 +4,10 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'moment_media_native.dart'
+    if (dart.library.js_interop) 'moment_media_web.dart';
+import 'room_photo.dart';
+
 enum MomentAudience {
   everyone('الجميع'),
   friends('الأصدقاء'),
@@ -20,7 +24,8 @@ class Moment {
       name = document.data()['name'] as String,
       mediaType = document.data()['mediaType'] as String,
       createdAt = (document.data()['createdAt'] as Timestamp?)?.toDate(),
-      partCount = document.data()['partCount'] as int;
+      partCount = document.data()['partCount'] as int,
+      hasPoster = document.data()['hasPoster'] == true;
 
   final String id;
   final String owner;
@@ -28,6 +33,7 @@ class Moment {
   final String mediaType;
   final DateTime? createdAt;
   final int partCount;
+  final bool hasPoster;
 
   DateTime? get expiresAt => createdAt?.add(const Duration(hours: 24));
   bool get expired => expiresAt?.isAfter(DateTime.now()) == false;
@@ -98,6 +104,7 @@ class MomentService {
     if (bytes.isEmpty || bytes.length > maxBytes) {
       throw const FormatException('الحد الأقصى لحجم الحالة ٦ ميغابايت.');
     }
+    final poster = await _makePoster(bytes, mediaType);
     final profile = await _database.collection('publicProfiles').doc(uid).get();
     final displayName = profile.data()?['displayName'];
     final name = displayName is String && displayName.trim().isNotEmpty
@@ -116,7 +123,13 @@ class MomentService {
       'mediaType': mediaType,
       'partCount': partCount,
       'createdAt': FieldValue.serverTimestamp(),
+      if (poster != null) 'hasPoster': true,
     });
+    if (poster != null) {
+      write.set(moment.collection('parts').doc('poster'), {
+        'bytes': Blob(poster),
+      });
+    }
     for (var index = 0; index < partCount; index++) {
       final offset = index * partSize;
       write.set(moment.collection('parts').doc('$index'), {
@@ -130,6 +143,36 @@ class MomentService {
       });
     }
     await write.commit();
+  }
+
+  Future<Uint8List?> _makePoster(Uint8List bytes, String type) async {
+    try {
+      if (type.startsWith('image/')) return await prepareRoomPhoto(bytes);
+      if (type.startsWith('video/')) {
+        final poster = await createMomentVideoPoster(bytes, type);
+        if (poster != null && poster.lengthInBytes <= 192 * 1024) return poster;
+      }
+    } catch (_) {
+      // Media remains publishable if the device cannot render a thumbnail.
+    }
+    return null;
+  }
+
+  Future<Uint8List?> loadPoster(Moment moment) async {
+    if (moment.expired || moment.isText) return null;
+    if (moment.hasPoster) {
+      final snapshot = await _moments
+          .doc(moment.id)
+          .collection('parts')
+          .doc('poster')
+          .get(const GetOptions(source: Source.server));
+      final bytes = snapshot.data()?['bytes'];
+      return bytes is Blob ? bytes.bytes : null;
+    }
+    if (!moment.isVideo && moment.partCount == 1) {
+      return prepareRoomPhoto(await load(moment));
+    }
+    return null;
   }
 
   Future<Uint8List> load(Moment moment) async {

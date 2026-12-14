@@ -338,14 +338,6 @@ class _HomeScreenState extends State<HomeScreen> {
         _buildQuickGames(),
         const SizedBox(height: 22),
         const MomentsRail(),
-        const SizedBox(height: 12),
-        _buildSectionTitle('غرف صوتية مقترحة', 'كل الغرف', onTap: () {
-          setState(() => selectedTab = 1);
-        }),
-        const SizedBox(height: 11),
-        _buildLiveRooms(),
-        const SizedBox(height: 8),
-        _buildCreateRoomButton(),
       ],
     );
   }
@@ -759,47 +751,6 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _personalRoomCard(String id, Map<String, dynamic> data, bool followed, int index) {
-    final title = data['title'] as String? ?? 'غرفة';
-    final support = data['supportCount'];
-    final uid = FirebaseAuth.instance.currentUser?.uid;
-    return Column(children: [
-      StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance.collection('rooms').doc(id)
-            .collection('participants').snapshots(),
-        builder: (context, snapshot) {
-          final now = DateTime.now();
-          final count = snapshot.data?.docs.where((doc) {
-            final seen = doc.data()['lastSeenAt'];
-            return seen is Timestamp && now.difference(seen.toDate()).inSeconds <= 100;
-          }).length;
-          return StyledRoomCard(
-            style: _roomStyle,
-            palette: index % 3,
-            featured: index == 0,
-            room: data,
-            title: title,
-            listeners: snapshot.hasError ? null : count,
-            support: support is int ? support : null,
-            onOpen: () => _openRoom(title, roomId: id, seatCount: data['seatCount'] as int?),
-          );
-        }),
-      if (uid != null) StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        stream: FirebaseFirestore.instance.collection('users').doc(uid)
-            .collection('roomFollows').doc(id).snapshots(),
-        builder: (context, snapshot) {
-          final isFollowing = snapshot.data?.exists ?? followed;
-          return Align(alignment: AlignmentDirectional.centerEnd, child: TextButton.icon(
-            icon: Icon(isFollowing ? Icons.favorite : Icons.favorite_border),
-            label: Text(isFollowing ? 'إلغاء المتابعة' : 'متابعة'),
-            onPressed: !snapshot.hasData || snapshot.hasError ? null : () async {
-              try { await RoomService().setFollowing(id, !isFollowing); }
-              catch (_) { if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذر تحديث المتابعة.'))); }
-            }));
-        }),
-    ]);
-  }
-
   Widget _buildWelcomeBanner() {
     final palette = RoqksaPalette.of(context);
     return Container(
@@ -910,98 +861,6 @@ class _HomeScreenState extends State<HomeScreen> {
         TextButton(
           onPressed: onTap ?? () => setState(() => selectedTab = 1),
           child: Text(action, style: const TextStyle(color: gold)),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildCreateRoomButton({bool compact = false, Color? fill}) {
-    return OutlinedButton.icon(
-      onPressed: _showCreateRoomInfo,
-      icon: const Icon(Icons.add_circle_outline_rounded),
-      label: Text(compact ? 'إنشاء غرفة' : 'إنشاء غرفة جديدة'),
-      style: OutlinedButton.styleFrom(
-        backgroundColor: fill,
-        foregroundColor: fill == null ? gold : const Color(0xFF121218),
-        side: BorderSide(color: fill ?? gold.withValues(alpha: .5)),
-        padding: compact
-            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 8)
-            : const EdgeInsets.symmetric(vertical: 14),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
-      ),
-    );
-  }
-
-  Widget _buildLiveRooms() {
-    if (Firebase.apps.isEmpty) {
-      return const Padding(
-        padding: EdgeInsets.all(18),
-        child: Center(child: Text('خدمة الغرف المباشرة غير مهيأة حالياً.')),
-      );
-    }
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      return const Padding(
-        padding: EdgeInsets.all(18),
-        child: Center(child: Text('سجّل الدخول لعرض الغرف المباشرة.')),
-      );
-    }
-
-    Widget roomList(Query<Map<String, dynamic>> query, {required String emptyText}) {
-      return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: query.snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Padding(
-              padding: EdgeInsets.all(12),
-              child: Text('تعذر تحميل الغرف حالياً.', textAlign: TextAlign.center),
-            );
-          }
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Padding(
-              padding: EdgeInsets.all(12),
-              child: Center(child: CircularProgressIndicator()),
-            );
-          }
-          final docs = snapshot.data?.docs ?? [];
-          if (docs.isEmpty) {
-            return Padding(
-              padding: const EdgeInsets.all(12),
-              child: Center(child: Text(emptyText)),
-            );
-          }
-          return Column(
-            children: [
-              for (final (index, doc) in docs.indexed)
-                _personalRoomCard(doc.id, doc.data(), false, index),
-            ],
-          );
-        },
-      );
-    }
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Padding(
-          padding: EdgeInsets.only(top: 18, bottom: 8),
-          child: Text('غرف المجتمع', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-        ),
-        roomList(
-          FirebaseFirestore.instance.collection('rooms')
-              .where('visibility', isEqualTo: 'public'),
-          emptyText: 'لا توجد غرف عامة منشأة بعد.',
-        ),
-        const Padding(
-          padding: EdgeInsets.only(top: 18, bottom: 8),
-          child: Text('غرفي الخاصة والدعوات', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900)),
-        ),
-        RoomStylePicker(style: _roomStyle),
-        roomList(
-          FirebaseFirestore.instance.collection('rooms')
-              .where('visibility', isEqualTo: 'private')
-              .where('memberIds', arrayContains: user.uid),
-          emptyText: 'لا توجد غرف خاصة أو دعوات متاحة لك.',
         ),
       ],
     );

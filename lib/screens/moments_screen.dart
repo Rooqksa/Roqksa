@@ -83,7 +83,14 @@ class _MomentsRailState extends State<MomentsRail> {
                 moment.id: moment,
           };
           final moments = byId.values.toList()
-            ..sort((a, b) => b.createdAt!.compareTo(a.createdAt!));
+            ..sort((a, b) {
+              final ownOrder = (b.owner == _uid ? 1 : 0).compareTo(
+                a.owner == _uid ? 1 : 0,
+              );
+              return ownOrder == 0
+                  ? b.createdAt!.compareTo(a.createdAt!)
+                  : ownOrder;
+            });
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -125,56 +132,42 @@ class _MomentsRailState extends State<MomentsRail> {
                 ],
               ),
               const SizedBox(height: 9),
-              SizedBox(
-                height: 86,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: moments.length + 1,
-                  separatorBuilder: (_, __) => const SizedBox(width: 12),
-                  itemBuilder: (context, index) {
-                    final moment = index == 0 ? null : moments[index - 1];
-                    final accent = Theme.of(context).colorScheme.primary;
-                    return SizedBox(
-                      width: 65,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(14),
-                        onTap: moment == null ? _compose : () => _view(moment),
-                        child: Column(
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.all(3),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: accent, width: 1.6),
-                              ),
-                              child: CircleAvatar(
-                                radius: 24,
-                                backgroundColor: accent.withValues(alpha: .16),
-                                child: Icon(
-                                  moment == null
-                                      ? Icons.add_rounded
-                                      : _iconFor(moment),
-                                  color: accent,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 5),
-                            Text(
-                              moment == null
-                                  ? 'أضف حالة'
-                                  : moment.owner == _uid
-                                  ? 'حالتي'
-                                  : moment.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 11),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
-                ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final width = ((constraints.maxWidth - 24) / 4)
+                      .clamp(73.0, 124.0)
+                      .toDouble();
+                  return SizedBox(
+                    height: width * 1.62,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      itemCount: moments.length + 1,
+                      separatorBuilder: (_, __) => const SizedBox(width: 8),
+                      itemBuilder: (context, index) {
+                        final moment = index == 0 ? null : moments[index - 1];
+                        return SizedBox(
+                          key: ValueKey(moment?.id),
+                          width: width,
+                          child: _MomentCover(
+                            label: moment == null
+                                ? 'أضف حالة'
+                                : moment.owner == _uid
+                                ? 'حالتي'
+                                : moment.name,
+                            icon: moment == null
+                                ? Icons.add_rounded
+                                : _iconFor(moment),
+                            moment: moment,
+                            service: _service,
+                            onTap: moment == null
+                                ? _compose
+                                : () => _view(moment),
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
               ),
               if (public.hasError || shared.hasError)
                 const Text('تعذّر تحميل بعض الحالات.'),
@@ -190,6 +183,131 @@ class _MomentsRailState extends State<MomentsRail> {
       : moment.isText
       ? Icons.short_text_rounded
       : Icons.image_outlined;
+}
+
+class _MomentCover extends StatefulWidget {
+  const _MomentCover({
+    required this.label,
+    required this.icon,
+    required this.moment,
+    required this.service,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Moment? moment;
+  final MomentService? service;
+  final VoidCallback onTap;
+
+  @override
+  State<_MomentCover> createState() => _MomentCoverState();
+}
+
+class _MomentCoverState extends State<_MomentCover> {
+  late Future<Uint8List?>? _poster = _loadPoster();
+
+  Future<Uint8List?>? _loadPoster() {
+    final moment = widget.moment;
+    return moment == null ? null : widget.service?.loadPoster(moment);
+  }
+
+  @override
+  void didUpdateWidget(covariant _MomentCover oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.moment?.id != widget.moment?.id) _poster = _loadPoster();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = Theme.of(context).colorScheme.primary;
+    final add = widget.moment == null;
+    final isVideo = widget.moment?.isVideo == true;
+    final corners = BorderRadius.circular(15);
+    return FutureBuilder<Uint8List?>(
+      future: _poster,
+      builder: (context, snapshot) {
+        final image = snapshot.data;
+        return Material(
+          color: Theme.of(context).colorScheme.surface,
+          shape: RoundedRectangleBorder(
+            borderRadius: corners,
+            side: BorderSide(color: accent, width: 1),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (image != null)
+                Image.memory(
+                  image,
+                  fit: BoxFit.cover,
+                  excludeFromSemantics: true,
+                )
+              else
+                ColoredBox(color: accent.withValues(alpha: add ? .06 : .16)),
+              const DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Colors.black87],
+                    stops: [.38, 1],
+                  ),
+                ),
+              ),
+              if (image == null)
+                Align(
+                  alignment: const Alignment(0, -.10),
+                  child: Container(
+                    width: 39,
+                    height: 39,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: .10),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: accent),
+                    ),
+                    child: Icon(widget.icon, color: accent, size: 23),
+                  ),
+                ),
+              if (image != null && isVideo)
+                const PositionedDirectional(
+                  start: 7,
+                  top: 7,
+                  child: Icon(
+                    Icons.play_circle_outline_rounded,
+                    color: Colors.white,
+                    size: 19,
+                  ),
+                ),
+              PositionedDirectional(
+                bottom: 9,
+                start: 4,
+                end: 4,
+                child: Text(
+                  widget.label,
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+              Positioned.fill(
+                child: Material(
+                  type: MaterialType.transparency,
+                  child: InkWell(borderRadius: corners, onTap: widget.onTap),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 }
 
 class _MomentComposer extends StatefulWidget {
