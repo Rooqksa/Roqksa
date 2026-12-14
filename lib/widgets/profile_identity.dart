@@ -29,7 +29,6 @@ class ProfileIdentity extends StatelessWidget {
     this.vipBadgeColor,
     this.nameColor,
     this.royalCover = false,
-    this.bio,
     this.room,
     this.tribe,
   });
@@ -43,7 +42,6 @@ class ProfileIdentity extends StatelessWidget {
   final Color? vipBadgeColor;
   final Object? nameColor;
   final bool royalCover;
-  final String? bio;
   final Widget? room, tribe;
 
   static const gold = Color(0xFFF3CD8E);
@@ -160,7 +158,7 @@ class ProfileIdentity extends StatelessWidget {
           PremiumIdLabel(key: ValueKey(uid), uid: uid, fallback: regularId)
         else
           regularId,
-        if (role != null)
+        if (role != null && !royalCover)
           Text(role!, style: TextStyle(color: accent, fontSize: 12)),
         if (official && !royalCover && vipBadge != null) ...[
           const SizedBox(height: 4),
@@ -184,15 +182,27 @@ class ProfileIdentity extends StatelessWidget {
         avatar: avatar,
         identity: identity,
         room: room,
-        bio: bio,
         ranks: Wrap(
           alignment: WrapAlignment.center,
           crossAxisAlignment: WrapCrossAlignment.center,
           spacing: 8,
           runSpacing: 4,
           children: [
-            if (vipBadge != null) vipBadge,
+            _Label(
+              icon: Icons.workspace_premium_rounded,
+              color: royalProfileGold,
+              text: rank != null && rank > 0 ? 'VIP $rank' : 'VIP —',
+              direction: TextDirection.ltr,
+            ),
             if (level != null) levelLabel,
+            if (role case final name? when name.isNotEmpty)
+              Text(
+                name,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12,
+                ),
+              ),
             if (tribe != null) tribe!,
           ],
         ),
