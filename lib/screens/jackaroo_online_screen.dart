@@ -11,7 +11,9 @@ import 'package:flutter/material.dart';
 import '../services/jackaroo_online_service.dart';
 
 class JackarooOnlineScreen extends StatefulWidget {
-  const JackarooOnlineScreen({super.key, this.roomId});
+  const JackarooOnlineScreen({super.key, this.roomId, this.wild = false});
+
+  final bool wild;
 
   final String? roomId;
 
@@ -20,7 +22,8 @@ class JackarooOnlineScreen extends StatefulWidget {
 }
 
 class _JackarooOnlineScreenState extends State<JackarooOnlineScreen> {
-  late final _service = JackarooOnlineService(widget.roomId);
+  late final _service = JackarooOnlineService(widget.roomId, wild: widget.wild);
+  int get _trackLength => widget.wild ? 52 : 76;
   late final _table = _service.watchTable();
   Timer? _clock;
   bool _busy = false;
@@ -78,7 +81,9 @@ class _JackarooOnlineScreenState extends State<JackarooOnlineScreen> {
         backgroundColor: const Color(0xFF1A1625),
         appBar: AppBar(
           title: Text(
-            widget.roomId == null
+            widget.wild
+                ? 'جاكارو المجنونة · الأعاصير'
+                : widget.roomId == null
                 ? 'جاكارو أونلاين · الشائع'
                 : 'جاكارو أونلاين',
           ),
@@ -141,6 +146,13 @@ class _JackarooOnlineScreenState extends State<JackarooOnlineScreen> {
         'الأحمر والأصفر ضد الأزرق والأخضر',
         textAlign: TextAlign.center,
       ),
+      if (widget.wild) ...[
+        const SizedBox(height: 8),
+        const Text(
+          '🌪️ خانات الإعصار تمنح ٨ خطوات إضافية عند توفر حركة صالحة.',
+          textAlign: TextAlign.center,
+        ),
+      ],
       const SizedBox(height: 16),
       for (var seat = 0; seat < 4; seat++)
         Card(
@@ -193,7 +205,8 @@ class _JackarooOnlineScreenState extends State<JackarooOnlineScreen> {
     final rank = card == null ? null : cards[card]['rank'];
     final split = rank == '7' ? _split : null;
     final movesOwn =
-        seat < 0 || !board.skip(seat * 4).take(4).every((step) => step >= 76)
+        seat < 0 ||
+            !board.skip(seat * 4).take(4).every((step) => step >= _trackLength)
         ? seat
         : (seat + 2) % 4;
 
@@ -249,11 +262,11 @@ class _JackarooOnlineScreenState extends State<JackarooOnlineScreen> {
             return Stack(
               fit: StackFit.expand,
               children: [
-                CustomPaint(painter: _JackarooBoard()),
+                CustomPaint(painter: _JackarooBoard(_trackLength)),
                 for (final (id, progress) in board.indexed)
                   Positioned.fromRect(
                     rect: Rect.fromCenter(
-                      center: _marblePoint(id, progress, size),
+                      center: _marblePoint(id, progress, size, _trackLength),
                       width: size * .047,
                       height: size * .047,
                     ),
@@ -294,7 +307,11 @@ class _JackarooOnlineScreenState extends State<JackarooOnlineScreen> {
             for (final (index, value) in cards.indexed)
               ChoiceChip(
                 label: Text(
-                  '${value['rank']} ${value['suit']}',
+                  '${value['rank'] == 'TURBO'
+                      ? '⚡ +٨'
+                      : widget.wild && value['rank'] == '3'
+                      ? '3 🌪️'
+                      : value['rank']} ${value['suit']}',
                   textDirection: TextDirection.ltr,
                 ),
                 selected: card == index,
@@ -309,6 +326,14 @@ class _JackarooOnlineScreenState extends State<JackarooOnlineScreen> {
           ],
         ),
         if (rank == 'J') const Text('اختر حجرك ثم حجر الخصم لتبديلهما.'),
+        if (widget.wild && rank == 'K')
+          const Text(
+            'الملك يحرّك الحجر ١٣ خطوة ويعيد أحجار الخصم غير المحمية في مساره إلى البيت.',
+          ),
+        if (widget.wild && rank == '3')
+          const Text(
+            'تحرّك ٣ خطوات، ثم خذ دفعة الإعصار إذا كان الهبوط متاحًا.',
+          ),
         if (rank == '7')
           DropdownButtonFormField<int>(
             key: ValueKey((version, card)),
@@ -457,15 +482,17 @@ const _seatColors = [
   Colors.greenAccent,
 ];
 
-Offset _ring(double size, int cell, double radius) {
-  final angle = cell * 2 * math.pi / 76;
+const _tornadoCells = {6, 19, 32, 45};
+
+Offset _ring(double size, int cell, double radius, int length) {
+  final angle = cell * 2 * math.pi / length;
   return Offset(
     size / 2 + math.cos(angle) * size * radius,
     size / 2 + math.sin(angle) * size * radius,
   );
 }
 
-Offset _marblePoint(int marble, int progress, double size) {
+Offset _marblePoint(int marble, int progress, double size, int length) {
   final seat = marble ~/ 4;
   if (progress < 0) {
     const bases = [
@@ -478,12 +505,17 @@ Offset _marblePoint(int marble, int progress, double size) {
     final dy = marble % 4 < 2 ? -.027 : .027;
     return (bases[seat] + Offset(dx, dy)) * size;
   }
-  return progress >= 76
-      ? _ring(size, seat * 19, .34 - (progress - 76) * .071)
-      : _ring(size, (seat * 19 + progress) % 76, .437);
+  final entry = seat * (length ~/ 4);
+  return progress >= length
+      ? _ring(size, entry, .34 - (progress - length) * .071, length)
+      : _ring(size, (entry + progress) % length, .437, length);
 }
 
 class _JackarooBoard extends CustomPainter {
+  _JackarooBoard(this.length);
+
+  final int length;
+
   @override
   void paint(Canvas canvas, Size size) {
     final side = size.width;
@@ -498,20 +530,43 @@ class _JackarooBoard extends CustomPainter {
       side * .48,
       Paint()..color = const Color(0xFF251C30),
     );
-    for (var cell = 0; cell < 76; cell++) {
+    final stride = length ~/ 4;
+    for (var cell = 0; cell < length; cell++) {
+      final spot = _ring(side, cell, .437, length);
+      final tornado = length == 52 && _tornadoCells.contains(cell);
       canvas.drawCircle(
-        _ring(side, cell, .437),
+        spot,
         side * .014,
         Paint()
-          ..color = cell % 19 == 0 ? _seatColors[cell ~/ 19] : Colors.white30,
+          ..color = tornado
+              ? Colors.cyanAccent
+              : cell % stride == 0
+              ? _seatColors[cell ~/ stride]
+              : Colors.white30,
       );
+      if (tornado) {
+        canvas.drawArc(
+          Rect.fromCircle(center: spot, radius: side * .022),
+          cell.toDouble(),
+          math.pi * 1.55,
+          false,
+          Paint()
+            ..color = Colors.cyanAccent.withValues(alpha: .85)
+            ..strokeWidth = 1.5
+            ..style = PaintingStyle.stroke,
+        );
+      }
     }
     for (var seat = 0; seat < 4; seat++) {
       final ink = Paint()..color = _seatColors[seat].withValues(alpha: .45);
       for (var marble = seat * 4; marble < seat * 4 + 4; marble++) {
-        canvas.drawCircle(_marblePoint(marble, -1, side), side * .024, ink);
         canvas.drawCircle(
-          _marblePoint(marble, 76 + marble % 4, side),
+          _marblePoint(marble, -1, side, length),
+          side * .024,
+          ink,
+        );
+        canvas.drawCircle(
+          _marblePoint(marble, length + marble % 4, side, length),
           side * .024,
           ink,
         );
@@ -520,5 +575,6 @@ class _JackarooBoard extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _JackarooBoard oldDelegate) => false;
+  bool shouldRepaint(covariant _JackarooBoard oldDelegate) =>
+      oldDelegate.length != length;
 }

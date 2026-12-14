@@ -96,3 +96,38 @@ test('a finished teammate can finish the team after the last marble reaches safe
   assert.equal(db.table().status, 'finished');
   assert.equal(db.table().winner, 0);
 });
+
+test('crazy mode starts on a separate table with one marble out and a special deck', async () => {
+  const db = store();
+  await handleJackaroo('join', 'classic', {seat: 0}, db, now);
+  for (let seat = 0; seat < 4; seat++) {
+    await handleJackaroo('join', 'wild-' + seat, {seat, wild: true}, db, now);
+  }
+  assert.deepEqual(db.table().players, ['classic', null, null, null]);
+  const table = db.table('jackarooTables/wild');
+  assert.equal(table.wild, true);
+  assert.deepEqual(table.marble, [0, -1, -1, -1, 0, -1, -1, -1, 0, -1, -1, -1, 0, -1, -1, -1]);
+  const secret = db.table('jackarooSecrets/wild-popular');
+  const deck = [...secret.deck, ...secret.hands.flat()];
+  assert.ok(deck.some(value => value.rank === 'TURBO'));
+  assert.ok(deck.every(value => ['A', '3', '4', '7', '10', 'J', 'K', 'TURBO'].includes(value.rank)));
+  assert.equal(db.docs.has('jackarooTables/popular/hands/wild-0'), false);
+  assert.equal(db.docs.has('jackarooTables/wild/hands/wild-0'), true);
+  await assert.rejects(handleJackaroo('join', 'wild-4', {seat: 0, wild: 'true'}, db, now), {status: 400});
+});
+
+test('crazy mode applies tile bonuses, tornado cards, king capture and the shorter safe lane', () => {
+  const board = empty();
+  board[0] = 5;
+  const effect = {};
+  assert.equal(moveJackaroo(board, 0, card('A'), {marble: 0}, true, effect)[0], 14);
+  assert.equal(effect.tornado, true);
+  assert.equal(moveJackaroo(board, 0, card('A'), {marble: 0})[0], 6);
+  assert.equal(moveJackaroo(board, 0, card('3'), {marble: 0}, true)[0], 16);
+  assert.equal(moveJackaroo(board, 0, card('TURBO'), {marble: 0}, true)[0], 13);
+  board[4] = 3; // Absolute cell 16 is crossed by the king.
+  assert.equal(moveJackaroo(board, 0, card('K'), {marble: 0}, true)[4], -1);
+  board[0] = 51;
+  assert.equal(moveJackaroo(board, 0, card('A'), {marble: 0}, true)[0], 52);
+  assert.equal(moveJackaroo(board, 0, card('10'), {marble: 0}, true), null);
+});

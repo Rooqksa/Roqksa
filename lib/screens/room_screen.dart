@@ -143,7 +143,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   late final _roomGames = {
     for (final game in RoomGame.values) game: RoomGameService(_roomDocumentId, game),
   };
-  late final _jackarooTable = JackarooOnlineService(_roomDocumentId).watchTable();
+  late final _jackarooTables = {
+    for (final game in [RoomGame.jackaroo, RoomGame.jackarooWild])
+      game: JackarooOnlineService(_roomDocumentId, wild: game == RoomGame.jackarooWild).watchTable(),
+  };
   late final _gameTables = {
     for (final entry in _roomGames.entries) entry.key: entry.value.watch(),
   };
@@ -1355,26 +1358,28 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    StreamBuilder<JackarooData?>(
-                      stream: _jackarooTable,
-                      builder: (context, snapshot) {
-                        final table = snapshot.data;
-                        if (table == null || !['lobby', 'playing'].contains(table['status']) ||
-                            DateTime.now().millisecondsSinceEpoch - (table['updated'] as int) >
-                                const Duration(minutes: 15).inMilliseconds) {
-                          return const SizedBox.shrink();
-                        }
-                        final count = (table['players'] as List).whereType<String>().length;
-                        if (count == 0) return const SizedBox.shrink();
-                        return ActionChip(
-                          backgroundColor: const Color(0xEF57132D),
-                          label: Text('جاكارو · $count/4', style: const TextStyle(color: _cream)),
-                          avatar: const Icon(Icons.style_rounded, color: _cream, size: 17),
-                          onPressed: () => unawaited(_openRoomGame(RoomGame.jackaroo)),
-                        );
-                      },
-                    ),
-                    for (final game in RoomGame.values.where((game) => game != RoomGame.jackaroo))
+                    for (final entry in _jackarooTables.entries)
+                      StreamBuilder<JackarooData?>(
+                        stream: entry.value,
+                        builder: (context, snapshot) {
+                          final table = snapshot.data;
+                          if (table == null || !['lobby', 'playing'].contains(table['status']) ||
+                              DateTime.now().millisecondsSinceEpoch - (table['updated'] as int) >
+                                  const Duration(minutes: 15).inMilliseconds) {
+                            return const SizedBox.shrink();
+                          }
+                          final count = (table['players'] as List).whereType<String>().length;
+                          if (count == 0) return const SizedBox.shrink();
+                          return ActionChip(
+                            backgroundColor: const Color(0xEF57132D),
+                            label: Text('${entry.key == RoomGame.jackarooWild ? 'الأعاصير' : 'جاكارو'} · $count/4',
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _cream)),
+                            avatar: const Icon(Icons.style_rounded, color: _cream, size: 17),
+                            onPressed: () => unawaited(_openRoomGame(entry.key)),
+                          );
+                        },
+                      ),
+                    for (final game in RoomGame.values.where((game) => !_jackarooTables.containsKey(game)))
                       StreamBuilder<DocumentSnapshot<RoomGameData>>(
                         stream: _gameTables[game],
                         builder: (context, snapshot) {
@@ -3832,8 +3837,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     await _joinRoomPresence();
     if (!mounted || _kicked) return;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => game == RoomGame.jackaroo
-          ? JackarooOnlineScreen(roomId: _roomDocumentId)
+      MaterialPageRoute(builder: (_) => _jackarooTables.containsKey(game)
+          ? JackarooOnlineScreen(roomId: _roomDocumentId, wild: game == RoomGame.jackarooWild)
           : RoomGameScreen(service: _roomGames[game]!, watchOnly: watchOnly)),
     );
   }

@@ -579,20 +579,21 @@ class _HomeScreenState extends State<HomeScreen> {
                 ? Column(
                     children: [
                       RoomStylePicker(style: _roomStyle),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                        child: Card(
-                          child: ListTile(
-                            leading: const Icon(Icons.style_rounded),
-                            title: const Text('جاكارو أونلاين'),
-                            subtitle: const Text('طاولة عامة · ٤ لاعبين · فريقان'),
-                            trailing: const Icon(Icons.chevron_left),
-                            onTap: () => Navigator.of(context).push<void>(
-                              MaterialPageRoute(builder: (_) => const JackarooOnlineScreen()),
+                      for (final wild in [false, true])
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                          child: Card(
+                            child: ListTile(
+                              leading: Icon(wild ? Icons.air_rounded : Icons.style_rounded),
+                              title: Text(wild ? 'جاكارو المجنونة · الأعاصير' : 'جاكارو أونلاين'),
+                              subtitle: const Text('طاولة عامة · ٤ لاعبين · فريقان'),
+                              trailing: const Icon(Icons.chevron_left),
+                              onTap: () => Navigator.of(context).push<void>(
+                                MaterialPageRoute(builder: (_) => JackarooOnlineScreen(wild: wild)),
+                              ),
                             ),
                           ),
                         ),
-                      ),
                       Expanded(
                         child: PopularRooms(
                           style: _roomStyle,

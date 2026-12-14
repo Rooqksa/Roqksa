@@ -7,15 +7,16 @@ import 'package:http/http.dart' as http;
 typedef JackarooData = Map<String, dynamic>;
 
 class JackarooOnlineService {
-  JackarooOnlineService(this.roomId);
+  JackarooOnlineService(this.roomId, {this.wild = false});
+  final bool wild;
   final String? roomId;
 
   DocumentReference<JackarooData> get _table {
     final db = FirebaseFirestore.instance;
     final room = roomId;
     return room == null
-        ? db.doc('jackarooTables/popular')
-        : db.doc('rooms/$room/jackaroo/live');
+        ? db.doc('jackarooTables/${wild ? 'wild' : 'popular'}')
+        : db.doc('rooms/$room/jackaroo/${wild ? 'wild' : 'live'}');
   }
 
   Stream<JackarooData?> watchTable() => _table.snapshots().map((doc) {
@@ -39,7 +40,7 @@ class JackarooOnlineService {
             'Authorization': 'Bearer $token',
             'Content-Type': 'application/json',
           },
-          body: jsonEncode({'roomId': roomId, ...body}),
+          body: jsonEncode({'roomId': roomId, 'wild': wild, ...body}),
         )
         .timeout(const Duration(seconds: 15));
     final data = jsonDecode(response.body);
