@@ -220,7 +220,7 @@ class _BadgeLabel extends StatelessWidget {
                   height: 32,
                   width: 32,
                   fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) =>
+                  errorBuilder: (_, error, stackTrace) =>
                       Text(icon, textAlign: TextAlign.center),
                 )
               : Text(
