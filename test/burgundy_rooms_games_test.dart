@@ -54,7 +54,13 @@ void main() {
 
     await tester.pumpWidget(const MaterialApp(home: HomeScreen()));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('كيرم'));
+    await tester.tap(find.text('استكشاف'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(
+      find.text('كيرم'),
+      140,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text('كيرم'));
     await tester.pumpAndSettle();
 
