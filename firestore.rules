@@ -1723,6 +1723,17 @@ service cloud.firestore {
               && request.resource.data.reactionSticker == 12 && validKissPartner()));
       }
 
+      match /jackaroo/live {
+        function canWatchJackaroo() {
+          return canReadRoom(roomId) && notKicked()
+            && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true;
+        }
+        allow get: if canWatchJackaroo();
+        match /hands/{uid} {
+          allow get: if isSelf(uid) && canWatchJackaroo();
+        }
+      }
+
       match /{gameCollection}/{gameId} {
         function validGame() {
           return (gameCollection == 'carrom' && gameId == 'live')
@@ -2633,6 +2644,13 @@ service cloud.firestore {
       allow update: if validCity() && tribeMember(tribeId)
         && ((request.resource.data.action == 'upgradeFinish' && validUpgradeFinish())
           || (request.resource.data.action == 'expansionFinish' && validExpansionFinish()));
+    }
+
+    match /jackarooTables/popular {
+      allow get: if signedIn();
+      match /hands/{uid} {
+        allow get: if isSelf(uid);
+      }
     }
 
     match /reports/{reportId} {
