@@ -19,6 +19,10 @@ class RoomDetailsSheet extends StatefulWidget {
     required this.onMembers,
     required this.onTribe,
     this.onCopy,
+    this.onSettings,
+    this.onInvite,
+    this.seatingRule = 'بموافقة المضيف',
+    this.description,
   });
 
   final String title;
@@ -33,6 +37,10 @@ class RoomDetailsSheet extends StatefulWidget {
   final VoidCallback onMembers;
   final ValueChanged<String> onTribe;
   final VoidCallback? onCopy;
+  final VoidCallback? onSettings;
+  final VoidCallback? onInvite;
+  final String seatingRule;
+  final String? description;
 
   @override
   State<RoomDetailsSheet> createState() => _RoomDetailsSheetState();
@@ -93,6 +101,15 @@ class _RoomDetailsSheetState extends State<RoomDetailsSheet> {
                       ),
                     ),
                     const SizedBox(height: 10),
+                    const Text(
+                      'معلومات الغرفة',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 18,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
                     Row(
                       children: [
                         widget.thumbnail,
@@ -196,38 +213,27 @@ class _RoomDetailsSheetState extends State<RoomDetailsSheet> {
                     ),
                     const SizedBox(height: 10),
                     const Divider(color: roomTribeBorder),
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'أعضاء الروم',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '${widget.memberCount} / 100',
-                          textDirection: TextDirection.ltr,
-                        ),
-                        IconButton(
-                          onPressed: widget.onMembers,
-                          tooltip: 'عرض أعضاء الروم',
-                          icon: const Icon(
-                            Icons.chevron_left,
-                            color: roomTribeInk,
-                          ),
-                        ),
-                      ],
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        'الأعضاء (${widget.memberCount})',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      trailing: TextButton(
+                        onPressed: widget.onMembers,
+                        child: const Text('عرض الأعضاء'),
+                      ),
                     ),
                     if (widget.members.isNotEmpty)
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          for (final member in widget.members)
-                            Expanded(child: member),
-                        ],
+                      SizedBox(
+                        height: 87,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            for (final member in widget.members)
+                              SizedBox(width: 62, child: member),
+                          ],
+                        ),
                       )
                     else
                       const Padding(
@@ -235,19 +241,23 @@ class _RoomDetailsSheetState extends State<RoomDetailsSheet> {
                         child: Text('لا يوجد أعضاء ظاهرون حالياً.'),
                       ),
                     const Divider(color: roomTribeBorder),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text(
-                        'عرض الأعضاء',
-                        style: TextStyle(color: roomTribeInk),
-                      ),
-                      trailing: const Icon(
-                        Icons.chevron_left,
-                        color: roomTribeInk,
-                      ),
-                      onTap: widget.onMembers,
+                    const Text(
+                      'قواعد الغرفة',
+                      style: TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    const Divider(color: roomTribeBorder),
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: const Icon(Icons.event_seat_outlined),
+                      title: const Text('من يمكنه الجلوس'),
+                      trailing: Text(widget.seatingRule),
+                    ),
+                    if (widget.description case final description?
+                        when description.trim().isNotEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        child: Text(description),
+                      ),
                     if (widget.following case final following?)
                       Padding(
                         padding: const EdgeInsets.only(top: 10),
@@ -265,6 +275,39 @@ class _RoomDetailsSheetState extends State<RoomDetailsSheet> {
                                 ? null
                                 : () => _follow(!snapshot.data!),
                           ),
+                        ),
+                      ),
+                    if (widget.onSettings != null || widget.onInvite != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: Row(
+                          children: [
+                            if (widget.onSettings != null)
+                              Expanded(
+                                child: FilledButton.icon(
+                                  onPressed: widget.onSettings,
+                                  icon: const Icon(
+                                    Icons.settings_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('إعدادات الغرفة'),
+                                ),
+                              ),
+                            if (widget.onSettings != null &&
+                                widget.onInvite != null)
+                              const SizedBox(width: 8),
+                            if (widget.onInvite != null)
+                              Expanded(
+                                child: OutlinedButton.icon(
+                                  onPressed: widget.onInvite,
+                                  icon: const Icon(
+                                    Icons.person_add_alt_outlined,
+                                    size: 18,
+                                  ),
+                                  label: const Text('دعوة'),
+                                ),
+                              ),
+                          ],
                         ),
                       ),
                   ],

@@ -16,6 +16,8 @@ void main() {
     String? openedTribe;
     var openedMembers = false;
     bool? followed;
+    var settings = false;
+    var invited = false;
     await tester.pumpWidget(
       MaterialApp(
         home: RoomDetailsSheet(
@@ -36,6 +38,8 @@ void main() {
           following: following,
           onFollow: (value) async => followed = value,
           onMembers: () => openedMembers = true,
+          onInvite: () => invited = true,
+          onSettings: () => settings = true,
           onTribe: (id) => openedTribe = id,
         ),
       ),
@@ -47,6 +51,12 @@ void main() {
     await tester.tap(find.text('متابعة'));
     await tester.pumpAndSettle();
 
+    await tester.ensureVisible(find.text('إعدادات الغرفة'));
+    await tester.tap(find.text('إعدادات الغرفة'));
+    await tester.tap(find.text('دعوة'));
+    expect(find.text('من يمكنه الجلوس'), findsOneWidget);
+    expect(settings, isTrue);
+    expect(invited, isTrue);
     expect(tester.takeException(), isNull);
     expect(openedTribe, 'tribe');
     expect(openedMembers, isTrue);

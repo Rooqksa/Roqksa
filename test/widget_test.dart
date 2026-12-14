@@ -65,7 +65,9 @@ void main() {
     await tester.testTextInput.receiveAction(TextInputAction.send);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip('تصغير الروم'));
+    await tester.tap(find.byTooltip('مغادرة الغرفة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('تصغير ومواصلة الاستماع'));
     await tester.pumpAndSettle();
     expect(find.byType(RoomScreen), findsNothing);
     expect(tester.state(roomFinder), same(roomState));
@@ -96,7 +98,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.state(roomFinder), same(roomState));
     expect(find.text('رسالة قبل التصغير'), findsOneWidget);
-    await tester.tap(find.byTooltip('خروج'));
+    await tester.tap(find.byTooltip('مغادرة الغرفة'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('مغادرة الغرفة'));
     await tester.pumpAndSettle();
     expect(roomFinder, findsNothing);
   });
@@ -373,7 +377,7 @@ void main() {
     expect(tester.getSize(card).width, lessThan(240));
     expect(title.maxLines, 1);
     expect(title.overflow, TextOverflow.ellipsis);
-    expect(find.byTooltip('تصغير الروم'), findsOneWidget);
+    expect(find.byTooltip('مغادرة الغرفة'), findsOneWidget);
     expect(find.byTooltip('الرسائل'), findsOneWidget);
     expect(find.byIcon(Icons.add), findsNWidgets(12));
     expect(tester.takeException(), isNull);
@@ -498,9 +502,12 @@ void main() {
     expect(tester.widget<IconButton>(mic).onPressed, isNull);
     expect(find.byTooltip('إعادة توصيل صوت الروم'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('قائمة الروم'));
+    await tester.tap(find.byTooltip('معلومات الغرفة'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('الأدوات والألعاب'));
+    expect(find.text('معلومات الغرفة'), findsOneWidget);
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('خيارات المحادثة'));
     await tester.pumpAndSettle();
     expect(find.text('رقم الحظ'), findsOneWidget);
     expect(find.text('الألعاب'), findsOneWidget);
