@@ -60,7 +60,10 @@ test('winning siege transfers the same capped resources once and creates a castl
   assert.deepEqual(asStock(s.docs.get(attacker).fields), {food: 750, wood: 200, stone: 200});
   assert.deepEqual(asStock(s.docs.get(defender).fields), {food: 950, wood: 900, stone: 900});
   assert.equal(s.docs.get(mission).fields.victory.booleanValue, true);
-  assert.equal(s.docs.get(fire).fields.startedAt.timestampValue, new Date(now).toISOString());
+  const fireFields = s.docs.get(fire).fields;
+  assert.equal(fireFields.startedAt.timestampValue, new Date(now).toISOString());
+  assert.equal(Date.parse(fireFields.visibleAt.timestampValue), now + 5000);
+  assert.equal(Date.parse(fireFields.expiresAt.timestampValue), now + 5000 + 3 * 60 * 60 * 1000);
 });
 
 test('a successful spear defense against cavalry does not transfer or ignite anything', async () => {

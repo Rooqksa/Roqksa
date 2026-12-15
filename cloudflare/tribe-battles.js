@@ -110,9 +110,12 @@ export async function resolveTribeBattle(uid, input, db, now = Date.now()) {
       writes.push(db.write(originCity, home, {stock: map(transferred(homeStock, 1))}));
       writes.push(db.write(targetCity, enemy, {stock: map(transferred(enemyStock, -1))}));
     }
+    const visibleAt = expected + (attackTravelSeconds(attackers) + 5) * 1000;
+    const expiresAt = visibleAt + 3 * 60 * 60 * 1000;
     writes.push(db.write(firePath, fire, {
       origin: {stringValue: origin}, sentAt: {timestampValue: sentAt},
-      visibleAt: {timestampValue: new Date(expected + (attackTravelSeconds(attackers) + 5) * 1000).toISOString()},
+      visibleAt: {timestampValue: new Date(visibleAt).toISOString()},
+      expiresAt: {timestampValue: new Date(expiresAt).toISOString()},
     }, 'startedAt'));
   }
   writes.push(db.write(missionPath, mission, {

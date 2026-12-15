@@ -82,7 +82,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   final _marchFrames = ValueNotifier(DateTime.now());
   late final Timer _ticker;
   late final _attacks = _service.worldAttacks();
-  late final _fires = _service.castleFires();
+  final _fires = ValueNotifier<Map<String, CastleFire>>(const {});
+  late final StreamSubscription<Map<String, CastleFire>> _fireSubscription;
+  final _extinguishing = ValueNotifier(false);
   DateTime? _autoCollectedAt;
   var _terrain = const TribeWorldTerrain(1260);
   int _siteCount = -1;
@@ -321,6 +323,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   @override
   void initState() {
     super.initState();
+    _fireSubscription = _service.castleFires().listen(
+      (fires) => _fires.value = fires,
+      onError: (Object error, StackTrace stackTrace) {
+        // Keep the map and its last fire snapshot available on stream failure.
+        debugPrint('Castle fire stream: $error');
+      },
+    );
     _loadAllianceVisibility();
     unawaited(_loadRelocationTiles());
     _allianceTimer = Timer.periodic(
@@ -340,6 +349,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   @override
   void dispose() {
     _ticker.cancel();
+    unawaited(_fireSubscription.cancel());
+    _fires.dispose();
+    _extinguishing.dispose();
     _allianceTimer?.cancel();
     _clock.dispose();
     _marchFrames.dispose();
@@ -366,6 +378,29 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
       );
     } finally {
       if (mounted) setState(() => _working = false);
+    }
+  }
+
+  Future<void> _extinguish(String castleId, CastleFire fire) async {
+    if (_working || _extinguishing.value || !fire.activeAt(DateTime.now())) {
+      return;
+    }
+    _extinguishing.value = true;
+    try {
+      await _service.extinguish(castleId, fire);
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is StateError
+                ? error.message.toString()
+                : 'تعذّر إطفاء الحريق. حاول مرة أخرى.',
+          ),
+        ),
+      );
+    } finally {
+      if (mounted) _extinguishing.value = false;
     }
   }
 
@@ -418,14 +453,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      body: StreamBuilder<Map<String, CastleFire>>(
-        stream: _fires,
-        builder: (_, snapshot) => _worldBody(snapshot.data ?? const {}),
-      ),
+      body: _worldBody(),
     ),
   );
 
-  Widget _worldBody(Map<String, CastleFire> fires) => StreamBuilder<WorldCastle?>(
+  Widget _worldBody() => StreamBuilder<WorldCastle?>(
     stream: _home,
     builder: (context, home) => StreamBuilder<List<WorldCastle>>(
       stream: _castles,
@@ -509,7 +541,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                                     ? terms.data?.maxMarkets ?? 0
                                     : 0,
                                 home.data,
-                                fires,
                               ),
                             ),
                       ),
@@ -533,7 +564,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                   valueListenable: _clock,
                   builder: (_, now, child) => _actions(
                     selected,
-                    fire: fires[selected.id],
                     march: march.data,
                     canUse:
                         home.data != null &&
@@ -579,7 +609,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   Widget _actions(
     WorldCastle castle, {
     required TribeMarch? march,
-    required CastleFire? fire,
     required bool canUse,
     required DateTime now,
   }) {
@@ -620,14 +649,25 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                   ),
                 ) : null,
               ),
-              if (home && !castle.secondary && widget.canCommand &&
-                  fire != null && !now.isBefore(fire.visibleAt))
-                FilledButton.icon(
-                  onPressed: _working
-                      ? null
-                      : () => _perform(() => _service.extinguish(castle.id, fire)),
-                  icon: const Icon(Icons.water_drop_outlined),
-                  label: const Text('إطفاء الحريق'),
+              if (home && !castle.secondary && widget.canCommand)
+                ValueListenableBuilder(
+                  valueListenable: _fires,
+                  builder: (_, fires, child) {
+                    final fire = fires[castle.id];
+                    if (fire == null || !fire.activeAt(now)) {
+                      return const SizedBox.shrink();
+                    }
+                    return ValueListenableBuilder(
+                      valueListenable: _extinguishing,
+                      builder: (_, pending, child) => FilledButton.icon(
+                        onPressed: pending || _working
+                            ? null
+                            : () => _extinguish(castle.id, fire),
+                        icon: const Icon(Icons.water_drop_outlined),
+                        label: const Text('إطفاء الحريق'),
+                      ),
+                    );
+                  },
                 ),
               if (home && !castle.secondary)
                 OutlinedButton.icon(
@@ -814,6 +854,36 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     );
   }
 
+  Widget _fireEffects(
+    Map<String, CastleFire> fires,
+    DateTime now,
+    Size viewport,
+  ) {
+    if (fires.isEmpty) return const SizedBox.expand();
+    final visible = Rect.fromPoints(
+      _transform.toScene(Offset.zero),
+      _transform.toScene(viewport.bottomRight(Offset.zero)),
+    ).inflate(CastleBattleEffect.height);
+    return Stack(
+      fit: StackFit.expand,
+      clipBehavior: Clip.none,
+      children: [
+        for (final entry in fires.entries)
+          if (entry.value.activeAt(now))
+            if (_locations[entry.key] case final Offset at when visible.contains(at))
+              Positioned(
+                key: ValueKey(entry.key),
+                left: at.dx - CastleBattleEffect.anchor.dx,
+                top: at.dy - CastleBattleEffect.anchor.dy,
+                child: CastleBattleEffect(
+                  frames: _marchFrames,
+                  startedAt: entry.value.visibleAt,
+                ),
+              ),
+      ],
+    );
+  }
+
   Widget _map(
     List<WorldCastle> castles,
     TribeMarch? march,
@@ -821,7 +891,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     List<TribeMarket> markets,
     int marketCapacity,
     WorldCastle? registeredHome,
-    Map<String, CastleFire> fires,
   ) => LayoutBuilder(
     builder: (context, bounds) {
       final viewport = Size(bounds.maxWidth, bounds.maxHeight);
@@ -997,26 +1066,20 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                       child: ValueListenableBuilder(
                         valueListenable: _clock,
                         builder: (_, now, child) {
-                          final visible = Rect.fromPoints(
-                            _transform.toScene(Offset.zero),
-                            _transform.toScene(viewport.bottomRight(Offset.zero)),
-                          ).inflate(CastleBattleEffect.height);
                           return Stack(
+                            fit: StackFit.expand,
                             clipBehavior: Clip.none,
                             children: [
-                              for (final entry in fires.entries)
-                                if (_locations[entry.key] case final Offset at)
-                                  if (!now.isBefore(entry.value.visibleAt) &&
-                                      visible.contains(at))
-                                    Positioned(
-                                      key: ValueKey(('fire', entry.key)),
-                                      left: at.dx - CastleBattleEffect.anchor.dx,
-                                      top: at.dy - CastleBattleEffect.anchor.dy,
-                                      child: CastleBattleEffect(
-                                        frames: _marchFrames,
-                                        startedAt: entry.value.startedAt,
-                                      ),
-                                    ),
+                              Positioned.fill(
+                                child: ValueListenableBuilder(
+                                  valueListenable: _fires,
+                                  builder: (_, fires, child) => _fireEffects(
+                                    fires,
+                                    now,
+                                    viewport,
+                                  ),
+                                ),
+                              ),
                               for (final route in routes.entries)
                                 if (paths.containsKey(route.key) &&
                                     route.value.elapsed(now) <
