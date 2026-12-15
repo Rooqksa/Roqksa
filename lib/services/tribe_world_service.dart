@@ -64,19 +64,22 @@ class CastleFire {
     required this.sentAt,
     required this.startedAt,
     this.battleVisibleAt,
+    this.battleExpiresAt,
   });
 
   CastleFire.fromData(Map<String, dynamic> data)
     : origin = data['origin'] as String,
       sentAt = (data['sentAt'] as Timestamp).toDate(),
       startedAt = (data['startedAt'] as Timestamp).toDate(),
-      battleVisibleAt = (data['visibleAt'] as Timestamp?)?.toDate();
+      battleVisibleAt = (data['visibleAt'] as Timestamp?)?.toDate(),
+      battleExpiresAt = (data['expiresAt'] as Timestamp?)?.toDate();
 
   final String origin;
   final DateTime sentAt;
   final DateTime startedAt;
 
   final DateTime? battleVisibleAt;
+  final DateTime? battleExpiresAt;
 
   DateTime get visibleAt =>
       battleVisibleAt ??
@@ -85,6 +88,12 @@ class CastleFire {
           seconds: TribeMarch.attackTravelSeconds + TribeMarch.impactSeconds,
         ),
       );
+
+  DateTime get expiresAt =>
+      battleExpiresAt ?? visibleAt.add(const Duration(hours: 3));
+
+  bool activeAt(DateTime now) =>
+      !now.isBefore(visibleAt) && now.isBefore(expiresAt);
 }
 
 class TribeMarch {
