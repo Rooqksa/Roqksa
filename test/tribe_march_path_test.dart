@@ -1,10 +1,38 @@
+import 'dart:convert';
 import 'dart:ui' show Rect, Size;
+
+import 'package:flutter/services.dart' show rootBundle;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/widgets/tribe_march_path.dart';
 import 'package:roqksa/widgets/tribe_world_terrain.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('small worlds have room for every castle with relocation enabled', () async {
+    final raw = await rootBundle.loadString(
+      'assets/tribes/castle-relocation-tiles.json',
+    );
+    final tiles = List<String>.from(jsonDecode(raw) as List);
+
+    for (final count in [1, 2, 3, 4, 5, 6, 8, 50]) {
+      final layout = TribeWorldTerrain.castleLayout(count, tiles);
+      final terrain = layout.terrain;
+      final reserved = [
+        terrain.palaceArea.inflate(102),
+        for (final tile in tiles)
+          TribeWorldTerrain.castleFootprint(terrain.relocationPoint(tile)),
+      ];
+      expect(layout.sites.toSet(), hasLength(count));
+      for (final site in layout.sites) {
+        expect(terrain.canPlaceCastle(site), isTrue);
+        final footprint = TribeWorldTerrain.castleFootprint(site);
+        expect(reserved.any(footprint.overlaps), isFalse);
+      }
+    }
+  });
+
   test('marches can cross the flattened terrain near the west edge', () {
     const terrain = TribeWorldTerrain(1000);
     expect(terrain.canMarch(const Offset(87, 68)), isTrue);
