@@ -1,9 +1,15 @@
 // ignore_for_file: deprecated_member_use
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../services/castle_market_pack_service.dart';
 import '../services/tribe_world_service.dart';
+import '../services/wheel_wallet_service.dart';
+import '../widgets/castle_recharge_view.dart';
+import 'coin_store_screen.dart';
+import 'mic_subscription_screen.dart';
+import 'tribe_city_sections.dart';
 
 class CastleMarketPacksScreen extends StatefulWidget {
   const CastleMarketPacksScreen.admin({super.key})
@@ -36,6 +42,77 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
   final _pending = <String, String>{};
   bool _busy = false;
   bool get _admin => widget.tribeId == null;
+  bool get _recharge => !_admin && !widget.transferOnly;
+  late final _owner = FirebaseAuth.instance.currentUser?.getIdTokenResult();
+  late Future<Map<String, dynamic>> _wallet = const WheelWalletService().state();
+
+  void _openWallet() async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CoinStoreScreen(walletUid: FirebaseAuth.instance.currentUser?.uid),
+      ),
+    );
+    if (mounted) setState(() => _wallet = const WheelWalletService().state());
+  }
+
+  void _openSubscriptions() {
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => SubscriptionOptionsScreen(uid: uid),
+    ));
+  }
+
+  void _showRechargeHelp() => showDialog<void>(
+    context: context,
+    builder: (_) => AlertDialog(
+      title: const Text('المساعدة في مركز الشحن'),
+      content: const Text(
+        'تُضاف باقات القلعة إلى مخزون القلعة بعد الشراء. '
+        'تقدر تراجع رصيدك وطلبات الشحن من متجر الكونز.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('إغلاق'),
+        ),
+      ],
+    ),
+  );
+
+  void _openMissions() => Navigator.of(context).push<void>(MaterialPageRoute(
+    builder: (_) => TribeCitySectionScreen(
+      tribeId: widget.tribeId!,
+      isLeader: widget.canBuy,
+      secondary: widget.secondary,
+      section: CitySection.missions,
+      onOpenWorld: () {},
+    ),
+  ));
+
+  Widget _rechargeView(CastlePackCatalog catalog) => FutureBuilder<IdTokenResult>(
+    future: _owner,
+    builder: (context, owner) => FutureBuilder<Map<String, dynamic>>(
+      future: _wallet,
+      builder: (context, wallet) => CastleRechargeView(
+        packs: catalog.packs,
+        balance: wallet.data?['balance'] as int?,
+        onBack: () => Navigator.maybePop(context),
+        onWallet: _openWallet,
+        onHelp: _showRechargeHelp,
+        onSubscriptions: _openSubscriptions,
+        onOffers: _openWallet,
+        onMissions: _openMissions,
+        onInventory: _showInventory,
+        onBuy: (pack) => _buy(catalog, pack),
+        onEdit: !_busy && owner.data?.claims?['roqksaOwner'] == true
+            ? (pack) => _edit(catalog, pack)
+            : null,
+        canBuy: widget.canBuy,
+        busy: _busy,
+      ),
+    ),
+  );
 
   Future<void> _run(Future<void> Function() action, String success) async {
     if (!mounted || _busy) return;
@@ -151,6 +228,9 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
         order,
       );
       _pending.remove(pack.id);
+      if (mounted && _recharge) {
+        setState(() => _wallet = const WheelWalletService().state());
+      }
     }, 'تم الشراء وإضافة محتويات الباقة إلى مخزون الباقات.');
   }
 
@@ -227,7 +307,8 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(
+      backgroundColor: _recharge ? const Color(0xFF18130F) : null,
+      appBar: _recharge ? null : AppBar(
         title: Text(_admin ? 'إدارة باقات القلعة' : 'باقات سوق القلعة'),
         actions: [
           if (!_admin)
@@ -238,7 +319,7 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
             ),
         ],
       ),
-      body: StreamBuilder<CastlePackCatalog>(
+      body: SafeArea(top: _recharge, child: StreamBuilder<CastlePackCatalog>(
         stream: _catalog,
         builder: (context, snapshot) {
           if (snapshot.hasError)
@@ -246,6 +327,7 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
           final catalog = snapshot.data;
           if (catalog == null)
             return const Center(child: CircularProgressIndicator());
+          if (_recharge) return _rechargeView(catalog);
           return ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -346,7 +428,7 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
             ],
           );
         },
-      ),
+      )),
     ),
   );
 }
