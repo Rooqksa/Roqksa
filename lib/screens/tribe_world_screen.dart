@@ -260,7 +260,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
 
   Offset _relocationPoint(String tile) {
     final parts = tile.split('-');
-    return Offset(int.parse(parts.first), int.parse(parts.last)) * (_sceneSize / 12);
+    return Offset(double.parse(parts.first), double.parse(parts.last)) * (_sceneSize / 12);
   }
 
   Future<void> _selectRelocation(WorldCastle home, String tile) async {
@@ -951,7 +951,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                         },
                       ),
                     ),
-                  if (canRelocate && registeredHome != null)
+                  if (canRelocate)
                     for (final tile in destinations)
                       Positioned.fromRect(
                         rect: Rect.fromCenter(
