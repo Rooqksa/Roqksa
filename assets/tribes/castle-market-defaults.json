@@ -1,6 +1,6 @@
 [
+  {"id":"full-protection","title":"باقة الحماية الملكية","currency":"sar","price":1879,"food":250000,"wood":250000,"stone":150000,"speedup":180,"shield8":1,"shield24":1,"randomTp":0,"exactTp":1,"castleSkin":"زينة القلعة الذهبية (7 أيام)","extras":[]},
   {"id":"quick-resources","title":"باقة الموارد السريعة","currency":"sar","price":825,"food":120000,"wood":120000,"stone":80000,"speedup":60,"shield8":0,"shield24":0,"randomTp":0,"exactTp":0,"castleSkin":"","extras":[]},
   {"id":"shield-transport","title":"باقة درع 8 ساعات والنقل","currency":"sar","price":1400,"food":50000,"wood":50000,"stone":30000,"speedup":90,"shield8":1,"shield24":0,"randomTp":2,"exactTp":0,"castleSkin":"","extras":[]},
-  {"id":"full-protection","title":"باقة الحماية 24 ساعة","currency":"sar","price":1879,"food":200000,"wood":200000,"stone":150000,"speedup":180,"shield8":0,"shield24":1,"randomTp":1,"exactTp":1,"castleSkin":"","extras":[]},
-  {"id":"royal-castle","title":"باقة زينة القلعة الملكية","currency":"sar","price":3713,"food":350000,"wood":350000,"stone":250000,"speedup":360,"shield8":1,"shield24":1,"randomTp":2,"exactTp":2,"castleSkin":"زينة القلعة الذهبية (7 أيام)","extras":[{"name":"إطار مايك ملكي","qty":"7 أيام"}]}
+  {"id":"royal-castle","title":"باقة التوسع الملكي","currency":"sar","price":3713,"food":350000,"wood":350000,"stone":250000,"speedup":360,"shield8":1,"shield24":1,"randomTp":2,"exactTp":2,"castleSkin":"زينة القلعة الذهبية (7 أيام)","extras":[]}
 ]
