@@ -2399,9 +2399,12 @@ service cloud.firestore {
     match /worldCastles/{id} {
       function validMarker() {
         let data = request.resource.data;
-        return data.keys().hasOnly(['name', 'castle', 'hallLevel', 'secondHallLevel', 'skin'])
-          && (resource == null ? !('skin' in data)
-            : !data.diff(resource.data).affectedKeys().hasAny(['skin']))
+        return data.keys().hasOnly(['name', 'castle', 'hallLevel', 'secondHallLevel',
+              'skin', 'relocationTile', 'relocationSpent'])
+          && (resource == null
+            ? !data.keys().hasAny(['skin', 'relocationTile', 'relocationSpent'])
+            : !data.diff(resource.data).affectedKeys().hasAny([
+                'skin', 'relocationTile', 'relocationSpent']))
           && (data.name == tribeData(id).name || (resource != null && data.name == resource.data.name))
           && data.castle in [1, 2, 3, 4]
           && data.castle is int

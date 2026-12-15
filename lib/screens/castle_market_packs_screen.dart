@@ -3,23 +3,27 @@
 import 'package:flutter/material.dart';
 
 import '../services/castle_market_pack_service.dart';
+import '../services/tribe_world_service.dart';
 
 class CastleMarketPacksScreen extends StatefulWidget {
   const CastleMarketPacksScreen.admin({super.key})
     : tribeId = null,
       secondary = false,
-      canBuy = false;
+      canBuy = false,
+      transferOnly = false;
 
   const CastleMarketPacksScreen.market({
     super.key,
     required this.tribeId,
     required this.secondary,
     required this.canBuy,
+    this.transferOnly = false,
   });
 
   final String? tribeId;
   final bool secondary;
   final bool canBuy;
+  final bool transferOnly;
 
   @override
   State<CastleMarketPacksScreen> createState() =>
@@ -152,6 +156,7 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
 
   void _showInventory() {
     final inventory = _service.inventory(widget.tribeId!, widget.secondary);
+    final castle = widget.secondary ? null : const TribeWorldService().castle(widget.tribeId!);
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
@@ -177,7 +182,13 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
                       (sum, pack) => sum + pack.quantity(key),
                     ),
                 };
-                return ListView(
+                return StreamBuilder<WorldCastle?>(
+                  stream: castle,
+                  builder: (context, marker) {
+                    if (marker.hasError) return const Center(child: Text('تعذّر تحميل رصيد بطاقات النقل.'));
+                    final remaining = totals['exactTp']! - (marker.data?.relocationSpent ?? 0);
+                    final balance = {...totals, 'exactTp': remaining < 0 ? 0 : remaining};
+                    return ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
                     Text(
@@ -186,10 +197,10 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
                     ),
                     if (packs.isEmpty) const Text('مخزون الباقات فارغ.'),
                     for (final entry in castlePackQuantities.entries)
-                      if (totals[entry.key]! > 0)
+                      if (balance[entry.key]! > 0)
                         ListTile(
                           title: Text(entry.value),
-                          trailing: Text('${totals[entry.key]}'),
+                          trailing: Text('${balance[entry.key]}'),
                         ),
                     for (final pack in packs) ...[
                       if (pack.skin.isNotEmpty)
@@ -201,6 +212,8 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
                         ),
                     ],
                   ],
+                );
+                  },
                 );
               },
             ),
@@ -255,7 +268,16 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
                 ),
               if (catalog.packs.isEmpty)
                 const ListTile(title: Text('لا توجد باقات معروضة.')),
-              for (final pack in catalog.packs)
+              if (widget.transferOnly)
+                const Card(
+                  child: ListTile(
+                    title: Text('بطاقة نقل محدد · ٤٫١٣ ر.س'),
+                    subtitle: Text('الشراء بالريال غير متاح حاليًا.'),
+                  ),
+                ),
+              for (final pack in catalog.packs.where(
+                (pack) => !widget.transferOnly || pack.quantity('exactTp') > 0,
+              ))
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(12),

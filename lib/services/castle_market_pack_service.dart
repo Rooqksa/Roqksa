@@ -108,6 +108,11 @@ class CastleMarketPackService {
     'requestId': requestId,
   });
 
+  Future<void> relocate(String tribeId, String tile, String expectedTile) =>
+      _send('relocate', {
+        'tribeId': tribeId, 'tile': tile, 'expectedTile': expectedTile,
+      });
+
   Future<void> _send(String action, Map<String, Object> body) async {
     final token = await FirebaseAuth.instance.currentUser?.getIdToken();
     if (token == null) throw StateError('سجّل الدخول للمتابعة.');

@@ -1500,6 +1500,10 @@ test('tribe world registers real castles and enforces private timed scouts and v
     {name: origin, castle: 2, hallLevel: 2}, {merge: true}));
   await assertFails(setDoc(doc(leader, marker(origin)), {name: origin, castle: 2, hallLevel: 2}));
   assert.equal((await assertSucceeds(getDoc(doc(guest, marker(origin))))).data().skin, 3);
+  await assertFails(updateDoc(doc(leader, marker(origin)), {
+    relocationTile: '1-1', relocationSpent: 0,
+  }));
+  await assertFails(setDoc(doc(leader, 'castleRelocationTiles/1-1'), {tribeId: origin}));
   await assertFails(getDoc(doc(leader, cityPath(target))));
   const mission = doc(leader, missionPath);
   const projection = doc(leader, 'worldMarches/' + origin);

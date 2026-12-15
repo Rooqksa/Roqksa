@@ -540,7 +540,7 @@ async function tribeStore(env, transactional = false) {
     documentName: path => prefix + '/' + path,
     async auditQuery(parent, structuredQuery) {
       const response = await fetch(root + (parent ? '/' + parent : '') + ':runQuery', {
-        method: 'POST', headers, body: JSON.stringify({structuredQuery}),
+        method: 'POST', headers, body: JSON.stringify({structuredQuery, transaction}),
       });
       if (!response.ok) throw httpError('تعذّر تحميل بيانات الفحص.', 503);
       return (await response.json()).flatMap(row => row.document ? [row.document] : []);

@@ -1,12 +1,15 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
 
 import '../services/alliance_challenge_service.dart';
 import '../services/castle_skin_service.dart';
+import '../services/castle_market_pack_service.dart';
 import '../services/tribe_city_service.dart';
 import '../services/tribe_market_service.dart';
 import '../services/tribe_world_service.dart';
@@ -23,6 +26,7 @@ import '../widgets/tribe_world_terrain.dart';
 import '../widgets/tribe_world_terrain_layer.dart';
 import 'alliance_challenge_screen.dart';
 import 'castle_skins_screen.dart';
+import 'castle_market_packs_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_city_screen.dart';
 import 'tribe_screen.dart';
@@ -82,6 +86,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   DateTime? _autoCollectedAt;
   var _terrain = const TribeWorldTerrain(1260);
   int _siteCount = -1;
+  static const _packs = CastleMarketPackService();
+  List<String>? _relocationTiles;
+  bool _choosingRelocation = false;
   List<Offset> _sites = const [];
   final _paths = <(Offset, Offset), TribeMarchPath?>{};
   double get _sceneSize => _terrain.size;
@@ -239,10 +246,83 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     );
   }
 
+  Future<void> _loadRelocationTiles() async {
+    List<String> tiles;
+    try {
+      final data = await rootBundle.loadString('assets/tribes/castle-relocation-tiles.json');
+      tiles = List<String>.from(jsonDecode(data) as List);
+    } catch (_) {
+      tiles = const [];
+    }
+    if (!mounted) return;
+    setState(() => _relocationTiles = tiles);
+  }
+
+  Offset _relocationPoint(String tile) {
+    final parts = tile.split('-');
+    return Offset(double.parse(parts.first), double.parse(parts.last)) * (_sceneSize / 12);
+  }
+
+  Future<void> _selectRelocation(WorldCastle home, String tile) async {
+    if (_working) return;
+    final inventory = _packs.inventory(widget.tribeId, false);
+    final approved = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => StreamBuilder<List<CastleMarketPack>>(
+        stream: inventory,
+        builder: (context, snapshot) {
+          final total = snapshot.data?.fold<int>(
+            0, (sum, pack) => sum + pack.quantity('exactTp'),
+          );
+          final remaining = total == null ? null : math.max(0, total - home.relocationSpent);
+          return AlertDialog(
+            title: Text('نقل القلعة إلى الأرض ${tile.replaceAll('-', '، ')}'),
+            content: Text(
+              snapshot.hasError ? 'تعذّر تحميل بطاقات النقل.' :
+              remaining == null ? 'جارٍ التحقق من المخزون…' :
+              remaining > 0 ? 'لديك $remaining بطاقة. تُستخدم بطاقة نقل محدد واحدة.' :
+              'تحتاج بطاقة نقل محدد. تقدر تختار باقة تحتوي عليها من سوق القلعة.',
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('إلغاء')),
+              if (remaining == 0)
+                FilledButton(
+                  onPressed: () => Navigator.of(dialog).push<void>(MaterialPageRoute(
+                    builder: (_) => CastleMarketPacksScreen.market(
+                      tribeId: widget.tribeId,
+                      secondary: false,
+                      canBuy: widget.canCommand,
+                      transferOnly: true,
+                    ),
+                  )),
+                  child: const Text('فتح سوق القلعة'),
+                ),
+              if (remaining != null && remaining > 0)
+                FilledButton(
+                  onPressed: () => Navigator.pop(dialog, true),
+                  child: const Text('نقل إلى هذه الأرض'),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+    if (!mounted || approved != true) return;
+    await _perform(() async {
+      await _packs.relocate(widget.tribeId, tile, home.relocationTile ?? '');
+      if (!mounted) return;
+      setState(() => _choosingRelocation = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم نقل القلعة باستخدام بطاقة نقل محدد.')),
+      );
+    });
+  }
+
   @override
   void initState() {
     super.initState();
     _loadAllianceVisibility();
+    unawaited(_loadRelocationTiles());
     _allianceTimer = Timer.periodic(
       const Duration(seconds: 30),
       (_) => _loadAllianceVisibility(),
@@ -740,12 +820,14 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     Map<String, TribeMarch> attacks,
     List<TribeMarket> markets,
     int marketCapacity,
-    WorldCastle? home,
+    WorldCastle? registeredHome,
     Map<String, CastleFire> fires,
   ) => LayoutBuilder(
     builder: (context, bounds) {
       final viewport = Size(bounds.maxWidth, bounds.maxHeight);
       if (viewport.isEmpty) return const SizedBox.shrink();
+      final tiles = _relocationTiles;
+      if (tiles == null) return const Center(child: CircularProgressIndicator());
       final previousHome = _locations[widget.tribeId];
       final previousSceneSize = _sceneSize;
       if (_siteCount != castles.length) {
@@ -756,12 +838,23 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         _sites = _terrain.castleSites(
           _siteCount,
           reserved: _palaceArea.inflate(102),
+          relocationSites: tiles.map(_relocationPoint),
         );
         _paths.clear();
       }
+      final previousLocations = _locations;
       _locations = {
-        for (var i = 0; i < castles.length; i++) castles[i].id: _sites[i],
+        for (var i = 0; i < castles.length; i++)
+          castles[i].id: tiles.contains(castles[i].relocationTile)
+              ? _relocationPoint(castles[i].relocationTile!)
+              : _sites[i],
       };
+      if (_locations.entries.any((entry) => previousLocations[entry.key] != entry.value)) {
+        _paths.clear();
+      }
+      final occupied = castles.map((castle) => castle.relocationTile).toSet();
+      final canRelocate = widget.canCommand && registeredHome != null && tiles.isNotEmpty;
+      final destinations = tiles.where((tile) => !occupied.contains(tile));
       final previousViewport = _viewport;
       final origin = _locations[widget.tribeId];
       final home = castles
@@ -779,7 +872,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         });
       final marketPlots = _terrain.marketPlots(
         marketCapacity,
-        _locations.values,
+        [..._locations.values, ...tiles.map(_relocationPoint)],
         reserved: _palaceArea.inflate(46),
       );
       if (previousViewport != viewport ||
@@ -858,6 +951,33 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                         },
                       ),
                     ),
+                  if (canRelocate)
+                    for (final tile in destinations)
+                      Positioned.fromRect(
+                        rect: Rect.fromCenter(
+                          center: _relocationPoint(tile),
+                          width: _sceneSize / 14,
+                          height: _sceneSize / 14,
+                        ),
+                        child: Semantics(
+                          label: 'أرض فارغة ${tile.replaceAll('-', '، ')}',
+                          button: true,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTap: () => _selectRelocation(registeredHome, tile),
+                            child: _choosingRelocation
+                                ? DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      color: const Color(0x551ACADE),
+                                      border: Border.all(color: const Color(0xFF70E7F0), width: 2),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: const Icon(Icons.add_location_alt_outlined, color: Color(0xFFC5FBFF)),
+                                  )
+                                : const SizedBox.expand(),
+                          ),
+                        ),
+                      ),
                   for (final castle in castles)
                     if (castle.id != _selectedId)
                       _marker(castle, _locations[castle.id]!),
@@ -1038,6 +1158,12 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (canRelocate)
+                  _mapButton(
+                    _choosingRelocation ? 'إخفاء الأراضي المتاحة' : 'نقل القلعة',
+                    _choosingRelocation ? Icons.close : Icons.add_location_alt_outlined,
+                    () => setState(() => _choosingRelocation = !_choosingRelocation),
+                  ),
                 _mapButton(
                   'تكبير خريطة القلاع',
                   Icons.add,
