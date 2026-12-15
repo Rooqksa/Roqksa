@@ -54,12 +54,19 @@ test('an unconfigured store defaults to free and validates the default package q
   const uid = 'starter-free-store-member';
   const db = testEnv.authenticatedContext(uid).firestore();
   const draft = {
-    uid, packageIndex: 6, coins: 100000, priceHalalas: 0, reference: '',
+    uid, packageIndex: 6, coins: 65000, priceHalalas: 0, reference: '',
     purchaseMode: 'free', status: 'approved', createdAt: serverTimestamp(),
   };
-  await assertFails(setDoc(doc(db, 'coinTopUpOrders/default-pack-wrong'), {...draft, coins: 100001}));
+  await assertFails(setDoc(doc(db, 'coinTopUpOrders/default-pack-wrong'), {...draft, coins: 65001}));
   await assertSucceeds(setDoc(doc(db, 'coinTopUpOrders/default-pack'), draft));
   assert.equal((await getDoc(doc(db, 'vipChargingProgress', uid))).exists(), false);
+
+  const owner = testEnv.authenticatedContext('starter-store-owner', {roqksaOwner: true}).firestore();
+  await assertSucceeds(setDoc(doc(owner, 'appConfig/coinPurchaseMode'), {mode: 'paid'}));
+  const paid = {...draft, purchaseMode: 'paid', status: 'pending', priceHalalas: 500000};
+  await assertFails(setDoc(doc(db, 'coinTopUpOrders/default-paid-wrong-price'), {...paid, priceHalalas: 499999}));
+  await assertSucceeds(setDoc(doc(db, 'coinTopUpOrders/default-paid'), paid));
+  await assertSucceeds(setDoc(doc(owner, 'appConfig/coinPurchaseMode'), {mode: 'free'}));
 });
 
 test('users can create only their own profile with the allowed fields', async () => {

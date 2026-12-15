@@ -542,17 +542,29 @@ service cloud.firestore {
 
     // Approved top-up orders remain immutable and form the credited balance.
     match /coinTopUpOrders/{orderId} {
+      function defaultPackage(index) {
+        return [
+          {'coins': 220, 'priceHalalas': 2200},
+          {'coins': 2100, 'priceHalalas': 19900},
+          {'coins': 2700, 'priceHalalas': 25000},
+          {'coins': 3900, 'priceHalalas': 35000},
+          {'coins': 24000, 'priceHalalas': 200000},
+          {'coins': 37000, 'priceHalalas': 300000},
+          {'coins': 65000, 'priceHalalas': 500000}
+        ][index];
+      }
+
       function validFreeOrder(data) {
         let catalog = /databases/$(database)/documents/appConfig/coinStore;
         let packageCoins = exists(catalog)
           ? get(catalog).data.packages[data.packageIndex].coins
-          : [500, 1000, 3000, 10000, 20000, 50000, 100000][data.packageIndex];
+          : defaultPackage(data.packageIndex).coins;
         return !paidCoinStore() && data.purchaseMode == 'free'
           && data.coins == packageCoins && data.priceHalalas == 0
           && data.reference == '' && data.status == 'approved';
       }
 
-      function validOrderPrice(data) {
+      function validConfiguredOrderPrice(data) {
         let catalog = get(/databases/$(database)/documents/appConfig/coinStore).data;
         let pack = catalog.packages[data.packageIndex];
         let offer = catalog.offer;
@@ -566,6 +578,13 @@ service cloud.firestore {
               : data.priceHalalas * 100 <= scaledPrice
                 && scaledPrice < (data.priceHalalas + 1) * 100)
             : data.priceHalalas == pack.priceHalalas);
+      }
+
+      function validOrderPrice(data) {
+        let catalog = /databases/$(database)/documents/appConfig/coinStore;
+        let pack = defaultPackage(data.packageIndex);
+        return exists(catalog) ? validConfiguredOrderPrice(data)
+          : data.coins == pack.coins && data.priceHalalas == pack.priceHalalas;
       }
 
       allow read: if isAppOwner() || isSelf(resource.data.uid);

@@ -77,13 +77,13 @@ class CoinStoreConfig {
 
   static const initial = CoinStoreConfig(
     packages: [
-      CoinPackage(500, 0),
-      CoinPackage(1000, 0),
-      CoinPackage(3000, 0),
-      CoinPackage(10000, 0),
-      CoinPackage(20000, 0),
-      CoinPackage(50000, 0),
-      CoinPackage(100000, 0),
+      CoinPackage(220, 2200),
+      CoinPackage(2100, 19900),
+      CoinPackage(2700, 25000),
+      CoinPackage(3900, 35000),
+      CoinPackage(24000, 200000),
+      CoinPackage(37000, 300000),
+      CoinPackage(65000, 500000),
     ],
     offer: CoinOffer(
       enabled: false,
