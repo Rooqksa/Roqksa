@@ -95,14 +95,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   final _paths = <(Offset, Offset), TribeMarchPath?>{};
   double get _sceneSize => _terrain.size;
 
-  Rect get _palaceArea {
-    final width = math.min(750.0, _sceneSize * .45);
-    return Rect.fromCenter(
-      center: Offset(_sceneSize / 2, _sceneSize / 2),
-      width: width,
-      height: width * .75,
-    );
-  }
+  Rect get _palaceArea => _terrain.palaceArea;
 
   TribeMarchPath? _route(String origin, String target) {
     final from = _locations[origin];
@@ -258,11 +251,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     }
     if (!mounted) return;
     setState(() => _relocationTiles = tiles);
-  }
-
-  Offset _relocationPoint(String tile) {
-    final parts = tile.split('-');
-    return Offset(double.parse(parts.first), double.parse(parts.last)) * (_sceneSize / 12);
   }
 
   Future<void> _selectRelocation(WorldCastle home, String tile) async {
@@ -900,22 +888,17 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
       final previousHome = _locations[widget.tribeId];
       final previousSceneSize = _sceneSize;
       if (_siteCount != castles.length) {
+        final layout = TribeWorldTerrain.castleLayout(castles.length, tiles);
         _siteCount = castles.length;
-        _terrain = TribeWorldTerrain(
-          math.max(1260.0, math.sqrt(_siteCount) * 550),
-        );
-        _sites = _terrain.castleSites(
-          _siteCount,
-          reserved: _palaceArea.inflate(102),
-          relocationSites: tiles.map(_relocationPoint),
-        );
+        _terrain = layout.terrain;
+        _sites = layout.sites;
         _paths.clear();
       }
       final previousLocations = _locations;
       _locations = {
         for (var i = 0; i < castles.length; i++)
           castles[i].id: tiles.contains(castles[i].relocationTile)
-              ? _relocationPoint(castles[i].relocationTile!)
+              ? _terrain.relocationPoint(castles[i].relocationTile!)
               : _sites[i],
       };
       if (_locations.entries.any((entry) => previousLocations[entry.key] != entry.value)) {
@@ -941,7 +924,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         });
       final marketPlots = _terrain.marketPlots(
         marketCapacity,
-        [..._locations.values, ...tiles.map(_relocationPoint)],
+        [..._locations.values, ...tiles.map(_terrain.relocationPoint)],
         reserved: _palaceArea.inflate(46),
       );
       if (previousViewport != viewport ||
@@ -1024,7 +1007,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                     for (final tile in destinations)
                       Positioned.fromRect(
                         rect: Rect.fromCenter(
-                          center: _relocationPoint(tile),
+                          center: _terrain.relocationPoint(tile),
                           width: _sceneSize / 14,
                           height: _sceneSize / 14,
                         ),

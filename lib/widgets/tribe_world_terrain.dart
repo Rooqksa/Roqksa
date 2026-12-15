@@ -172,6 +172,40 @@ class TribeWorldTerrain {
     return sites;
   }
 
+  Rect get palaceArea {
+    final width = math.min(750.0, size * .45);
+    return Rect.fromCenter(
+      center: Offset(size / 2, size / 2),
+      width: width,
+      height: width * .75,
+    );
+  }
+
+  Offset relocationPoint(String tile) {
+    final parts = tile.split('-');
+    return Offset(double.parse(parts.first), double.parse(parts.last)) *
+        (size / 12);
+  }
+
+  static ({TribeWorldTerrain terrain, List<Offset> sites}) castleLayout(
+    int count,
+    List<String> relocationTiles,
+  ) {
+    var size = math.max(1260.0, math.sqrt(count) * 550);
+    while (true) {
+      final terrain = TribeWorldTerrain(size);
+      final sites = terrain.castleSites(
+        count,
+        reserved: terrain.palaceArea.inflate(102),
+        relocationSites: relocationTiles.map(terrain.relocationPoint).toList(),
+      );
+      if (sites.length == count) return (terrain: terrain, sites: sites);
+
+      // Reserved areas can leave too few valid plots on the initial map.
+      size *= 1.2;
+    }
+  }
+
   List<Offset> castleSites(int count, {Rect? reserved, Iterable<Offset> relocationSites = const []}) {
     if (count == 0) return [];
     final center = Offset(size * .49, size * .49);
