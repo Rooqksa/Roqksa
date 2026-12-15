@@ -172,7 +172,7 @@ class TribeWorldTerrain {
     return sites;
   }
 
-  List<Offset> castleSites(int count, {Rect? reserved}) {
+  List<Offset> castleSites(int count, {Rect? reserved, Iterable<Offset> relocationSites = const []}) {
     if (count == 0) return [];
     final center = Offset(size * .49, size * .49);
     const half = castleFootprintSize / 2;
@@ -185,6 +185,8 @@ class TribeWorldTerrain {
             .where(
               (point) =>
                   !(reserved?.overlaps(castleFootprint(point)) ?? false) &&
+                  relocationSites.every((site) =>
+                      !castleFootprint(site).overlaps(castleFootprint(point))) &&
                   canPlaceCastle(point),
             )
             .toList();

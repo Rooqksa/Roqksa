@@ -17,6 +17,8 @@ class WorldCastle {
     this.secondHallLevel,
     this.primaryId,
     this.equippedSkin,
+    this.relocationTile,
+    this.relocationSpent = 0,
   });
 
   WorldCastle.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc)
@@ -26,7 +28,9 @@ class WorldCastle {
       hallLevel = doc.data()!['hallLevel'] as int?,
       secondHallLevel = doc.data()!['secondHallLevel'] as int?,
       primaryId = null,
-      equippedSkin = doc.data()!['skin'] as int?;
+      equippedSkin = doc.data()!['skin'] as int?,
+      relocationTile = doc.data()!['relocationTile'] as String?,
+      relocationSpent = doc.data()!['relocationSpent'] as int? ?? 0;
 
   final String id;
   final String name;
@@ -50,6 +54,8 @@ class WorldCastle {
   }
 
   final int? equippedSkin;
+  final String? relocationTile;
+  final int relocationSpent;
 }
 
 class CastleFire {

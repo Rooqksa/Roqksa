@@ -1,4 +1,5 @@
 import defaults from '../assets/tribes/castle-market-defaults.json' with { type: 'json' };
+import { relocateCastle } from './castle-relocation.js';
 import { spendWalletCoins } from './tribe-markets.js';
 
 const catalogPath = 'appConfig/castleMarketPacks';
@@ -29,6 +30,7 @@ function validatePack(pack) {
 }
 
 export async function handleCastleMarketPack(action, uid, input, db, isOwner) {
+  if (action === 'relocate') return relocateCastle(uid, input, db);
   requireCondition(validKey(uid), 'معرّف الحساب غير صالح.', 400);
   const catalog = await db.read(catalogPath);
   const revision = Number(catalog?.fields?.revision?.integerValue ?? 0);
