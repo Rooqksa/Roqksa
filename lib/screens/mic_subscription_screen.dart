@@ -21,6 +21,7 @@ import 'coin_gifts_screen.dart';
 import 'room_gift_prices_screen.dart';
 import 'coin_top_up_screen.dart';
 import 'tribe_market_screen.dart';
+import 'castle_market_packs_screen.dart';
 import 'castle_skins_screen.dart';
 import 'palace_screen.dart';
 import 'vip_avatar_frames_admin_screen.dart';
@@ -506,6 +507,14 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             onTap: () => Navigator.of(context).push<void>(
               MaterialPageRoute(builder: (_) => const TribeMarketAdminScreen()),
             ),
+          ),
+          ListTile(
+            leading: const Icon(Icons.inventory_2_outlined),
+            title: const Text('إدارة باقات القلعة'),
+            trailing: const Icon(Icons.chevron_left),
+            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+              builder: (_) => const CastleMarketPacksScreen.admin(),
+            )),
           ),
           ListTile(
             leading: const Icon(Icons.auto_awesome_outlined),

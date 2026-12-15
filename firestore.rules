@@ -2380,6 +2380,14 @@ service cloud.firestore {
       allow read: if signedIn();
     }
 
+    match /appConfig/castleMarketPacks {
+      allow get: if signedIn();
+    }
+
+    match /tribes/{tribeId}/castlePackReceipts/{receiptId} {
+      allow get, list: if tribeMember(tribeId);
+    }
+
     match /castleSkinListings/{id} {
       allow read: if isAppOwner() || (signedIn() && resource.data.visible == true);
     }
