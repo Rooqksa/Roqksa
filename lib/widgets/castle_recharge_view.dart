@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../services/castle_market_pack_service.dart';
@@ -38,7 +40,7 @@ class CastleRechargeView extends StatefulWidget {
       onOffers,
       onMissions,
       onInventory;
-  final ValueChanged<CastleMarketPack> onBuy;
+  final void Function(CastleMarketPack, int quotedPrice) onBuy;
   final ValueChanged<CastleMarketPack>? onEdit;
   final bool canBuy, busy;
 
@@ -49,6 +51,51 @@ class CastleRechargeView extends StatefulWidget {
 class _CastleRechargeViewState extends State<CastleRechargeView> {
   int _category = 0;
   String? _selectedId;
+  Timer? _offerClock;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncOfferClock();
+  }
+
+  @override
+  void didUpdateWidget(CastleRechargeView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.packs != oldWidget.packs) _syncOfferClock();
+  }
+
+  bool get _hasActiveOffers {
+    final now = DateTime.now();
+    return widget.packs.any((pack) => pack.offerRemaining(now) > Duration.zero);
+  }
+
+  void _syncOfferClock() {
+    if (!_hasActiveOffers) {
+      _offerClock?.cancel();
+      _offerClock = null;
+      return;
+    }
+    _offerClock ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      setState(() {});
+      _syncOfferClock();
+    });
+  }
+
+  @override
+  void dispose() {
+    _offerClock?.cancel();
+    super.dispose();
+  }
+
+  String _countdown(Duration remaining) {
+    final seconds =
+        remaining.inSeconds + (remaining.inMilliseconds % 1000 == 0 ? 0 : 1);
+    final hours = (seconds ~/ 3600).toString().padLeft(2, '0');
+    final minutes = (seconds ~/ 60 % 60).toString().padLeft(2, '0');
+    final remainder = (seconds % 60).toString().padLeft(2, '0');
+    return '$hours:$minutes:$remainder';
+  }
 
   static const _icons = {
     'food': '🌾',
@@ -248,6 +295,10 @@ class _CastleRechargeViewState extends State<CastleRechargeView> {
     List<CastleMarketPack> packs,
   ) {
     final forCoins = pack.currency == 'coins';
+    final now = DateTime.now();
+    final remaining = pack.offerRemaining(now);
+    final hasOffer = remaining > Duration.zero;
+    final price = pack.priceAt(now);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -278,7 +329,18 @@ class _CastleRechargeViewState extends State<CastleRechargeView> {
                       horizontal: 8,
                       vertical: 5,
                     ),
-                    child: Text('الباقة ${index + 1} / ${packs.length}'),
+                    child: hasOffer
+                        ? Row(
+                            children: [
+                              const Text('ينتهي العرض خلال'),
+                              const SizedBox(width: 5),
+                              Text(
+                                _countdown(remaining),
+                                textDirection: TextDirection.ltr,
+                              ),
+                            ],
+                          )
+                        : Text('الباقة ${index + 1} / ${packs.length}'),
                   ),
                 ),
               ),
@@ -321,17 +383,30 @@ class _CastleRechargeViewState extends State<CastleRechargeView> {
                   disabledForegroundColor: Colors.white,
                 ),
                 onPressed: forCoins && widget.canBuy && !widget.busy
-                    ? () => widget.onBuy(pack)
+                    ? () => widget.onBuy(pack, price)
                     : null,
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 46),
-                  child: Text(
-                    pack.priceLabel,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        pack.formatPrice(price),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 24,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      if (hasOffer)
+                        Text(
+                          pack.priceLabel,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            decoration: TextDecoration.lineThrough,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
               ),
@@ -357,7 +432,10 @@ class _CastleRechargeViewState extends State<CastleRechargeView> {
                       ),
                     ),
                     child: Text(
-                      forCoins && widget.canBuy ? 'شراء' : 'باقة',
+                      hasOffer
+                          ? 'خصم\n${pack.offerPercent}٪'
+                          : (forCoins && widget.canBuy ? 'شراء' : 'باقة'),
+                      textAlign: TextAlign.center,
                       style: const TextStyle(color: Colors.white),
                     ),
                   ),

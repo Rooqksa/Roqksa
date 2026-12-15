@@ -19,6 +19,17 @@ CastleMarketPack _pack(String id, String title, String currency, int price) =>
     });
 
 void main() {
+  test('discount uses the same rounded price up to its expiry', () {
+    final expires = DateTime.utc(2026, 12, 16, 12);
+    final pack = CastleMarketPack({
+      ..._pack('royal', 'الحماية الملكية', 'sar', 1879).data,
+      'offer': {'percent': 50, 'endsAt': expires.millisecondsSinceEpoch},
+    });
+    final active = expires.subtract(const Duration(milliseconds: 1));
+    expect(pack.formatPrice(pack.priceAt(active)), '9.40 ر.س');
+    expect(pack.priceAt(expires), 1879);
+  });
+
   testWidgets('carousel uses live pack details and only allows coin purchase', (
     tester,
   ) async {
@@ -41,7 +52,7 @@ void main() {
               onOffers: noop,
               onMissions: noop,
               onInventory: noop,
-              onBuy: (pack) => bought = pack,
+              onBuy: (pack, _) => bought = pack,
               canBuy: true,
             ),
           ),

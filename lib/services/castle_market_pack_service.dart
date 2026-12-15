@@ -31,7 +31,23 @@ class CastleMarketPack {
   int quantity(String key) => data[key] as int;
   String get priceInput =>
       currency == 'sar' ? (price / 100).toStringAsFixed(2) : '$price';
-  String get priceLabel => '$priceInput ${currency == 'sar' ? 'ر.س' : 'كونز'}';
+  String get priceLabel => formatPrice(price);
+
+  Map<String, dynamic>? get offer => data['offer'] as Map<String, dynamic>?;
+  int get offerPercent => offer?['percent'] as int? ?? 0;
+  int? get offerEndsAt => offer?['endsAt'] as int?;
+
+  Duration offerRemaining(DateTime now) =>
+      Duration(milliseconds: (offerEndsAt ?? 0) - now.millisecondsSinceEpoch);
+
+  int priceAt(DateTime now) {
+    if (offerPercent <= 0 || offerRemaining(now) <= Duration.zero) return price;
+    return ((price * (100 - offerPercent) + 50) ~/ 100).clamp(1, price).toInt();
+  }
+
+  String formatPrice(int amount) => currency == 'sar'
+      ? '${(amount / 100).toStringAsFixed(2)} ر.س'
+      : '$amount كونز';
 }
 
 class CastlePackCatalog {
@@ -98,10 +114,11 @@ class CastleMarketPackService {
     int revision,
     String tribeId,
     bool secondary,
-    String requestId,
-  ) => _send('buy', {
+    String requestId, {
+    required int quotedPrice,
+  }) => _send('buy', {
     'id': pack.id,
-    'price': pack.price,
+    'price': quotedPrice,
     'revision': revision,
     'tribeId': tribeId,
     'secondary': secondary,
@@ -110,7 +127,9 @@ class CastleMarketPackService {
 
   Future<void> relocate(String tribeId, String tile, String expectedTile) =>
       _send('relocate', {
-        'tribeId': tribeId, 'tile': tile, 'expectedTile': expectedTile,
+        'tribeId': tribeId,
+        'tile': tile,
+        'expectedTile': expectedTile,
       });
 
   Future<void> _send(String action, Map<String, Object> body) async {

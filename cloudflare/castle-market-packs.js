@@ -4,7 +4,7 @@ import { spendWalletCoins } from './tribe-markets.js';
 
 const catalogPath = 'appConfig/castleMarketPacks';
 const quantityFields = ['food', 'wood', 'stone', 'speedup', 'shield8', 'shield24', 'randomTp', 'exactTp'];
-const packFields = new Set(['id', 'title', 'price', 'currency', 'castleSkin', 'extras', ...quantityFields]);
+const packFields = new Set(['id', 'title', 'price', 'currency', 'castleSkin', 'extras', 'offer', ...quantityFields]);
 const validKey = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const string = value => ({stringValue: value});
 const integer = value => ({integerValue: String(value)});
@@ -29,7 +29,32 @@ function validatePack(pack) {
     (quantityFields.some(key => pack[key] > 0) || pack.castleSkin || pack.extras.length);
 }
 
-export async function handleCastleMarketPack(action, uid, input, db, isOwner) {
+const maxOfferMinutes = 30 * 24 * 60;
+
+function configureOffer(pack, current, now) {
+  const {offer, ...base} = pack;
+  if (offer === undefined) return base;
+  requireCondition(offer && Object.keys(offer).length === 2 &&
+    amount(offer.percent, 99) && offer.percent > 0,
+  'أدخل نسبة خصم صحيحة من ١ إلى ٩٩.', 400);
+  const {percent, durationMinutes, endsAt} = offer;
+  if (durationMinutes !== undefined) {
+    requireCondition(amount(durationMinutes, maxOfferMinutes) && durationMinutes > 0,
+      'مدة العرض من دقيقة إلى ٣٠ يومًا.', 400);
+    return {...base, offer: {percent, endsAt: now + durationMinutes * 60_000}};
+  }
+  requireCondition(Number.isSafeInteger(endsAt) && current?.offer?.endsAt === endsAt &&
+    (endsAt > now || current.offer.percent === percent),
+  'أدخل مدة جديدة لتشغيل العرض.', 400);
+  return {...base, offer: {percent, endsAt}};
+}
+
+function priceAt(pack, now) {
+  if (!pack.offer || pack.offer.endsAt <= now) return pack.price;
+  return Math.max(1, Math.floor((pack.price * (100 - pack.offer.percent) + 50) / 100));
+}
+
+export async function handleCastleMarketPack(action, uid, input, db, isOwner, now = Date.now()) {
   if (action === 'relocate') return relocateCastle(uid, input, db);
   requireCondition(validKey(uid), 'معرّف الحساب غير صالح.', 400);
   const catalog = await db.read(catalogPath);
@@ -42,8 +67,10 @@ export async function handleCastleMarketPack(action, uid, input, db, isOwner) {
     requireCondition(Array.isArray(next) && next.length <= 40 && next.every(validatePack) &&
       new Set(next.map(pack => pack.id)).size === next.length,
     'تحقّق من الأسعار والكميات وتفاصيل الباقات.', 400);
+    const existing = new Map(packs.map(pack => [pack.id, pack]));
+    const published = next.map(pack => configureOffer(pack, existing.get(pack.id), now));
     await db.commit([db.write(catalogPath, catalog, {
-      revision: integer(revision + 1), payload: string(JSON.stringify(next)),
+      revision: integer(revision + 1), payload: string(JSON.stringify(published)),
     }, 'updatedAt')]);
     return {ok: true};
   }
@@ -70,14 +97,15 @@ export async function handleCastleMarketPack(action, uid, input, db, isOwner) {
   }
   const pack = packs.find(entry => entry.id === id);
   requireCondition(pack?.currency === 'coins', 'هذه الباقة غير متاحة للشراء بالكونز.', 409);
-  requireCondition(input.revision === revision && input.price === pack.price,
+  const price = priceAt(pack, now);
+  requireCondition(input.revision === revision && input.price === price,
     'تغيّرت تفاصيل الباقة. راجعها قبل الشراء.', 409);
   const writes = [db.write(receiptPath, null, {
     uid: string(uid), city: string(city), packId: string(id), payload: string(JSON.stringify(pack)),
   }, 'createdAt')];
-  writes.push(await spendWalletCoins(db, uid, pack.price));
+  writes.push(await spendWalletCoins(db, uid, price));
   writes.push(db.write('walletLedger/castle-pack-' + crypto.randomUUID(), null, {
-    uid: string(uid), coins: integer(pack.price), action: string('castlePackPurchase'),
+    uid: string(uid), coins: integer(price), action: string('castlePackPurchase'),
     tribeId: string(tribeId), packId: string(id),
   }, 'createdAt'));
   await db.commit(writes);
