@@ -3069,3 +3069,25 @@ test('moment media is accessible only to its audience and expires after 24 hours
   await assertFails(getDoc(doc(friendDb, expired + '/parts/0')));
   await assertFails(getDoc(doc(friendDb, expired + '/parts/poster')));
 });
+
+test('castle pack catalog and receipts can only be written by the trusted backend', async () => {
+  const market = 'appConfig/castleMarketPacks';
+  const tribe = 'pack-test-tribe';
+  const receipt = `tribes/${tribe}/castlePackReceipts/test-order`;
+  const owner = testEnv.authenticatedContext('pack-app-owner', {roqksaOwner: true}).firestore();
+  const leader = testEnv.authenticatedContext('pack-tribe-leader').firestore();
+  const outsider = testEnv.authenticatedContext('pack-outsider').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  await testEnv.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, market), {payload: '[]', revision: 1});
+    await setDoc(doc(db, 'tribes', tribe), {leaderUid: 'pack-tribe-leader'});
+    await setDoc(doc(db, receipt), {city: 'city', payload: '{}'});
+  });
+  await assertSucceeds(getDoc(doc(outsider, market)));
+  await assertFails(getDoc(doc(guest, market)));
+  await assertFails(updateDoc(doc(owner, market), {payload: '[]'}));
+  await assertSucceeds(getDoc(doc(leader, receipt)));
+  await assertFails(getDoc(doc(outsider, receipt)));
+  await assertFails(setDoc(doc(leader, receipt + '-fake'), {city: 'city', payload: '{}'}));
+});

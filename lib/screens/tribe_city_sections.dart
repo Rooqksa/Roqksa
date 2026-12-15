@@ -8,6 +8,7 @@ import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/castle_store_pack.dart';
 import 'castle_skins_screen.dart';
+import 'castle_market_packs_screen.dart';
 
 enum CitySection {
   market('المتجر', Icons.storefront_outlined),
@@ -196,6 +197,20 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
                   const CastleSkinsScreen(mode: CastleSkinsMode.store),
             ),
           ),
+        ),
+      ),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.inventory_2_outlined),
+          title: const Text('باقات سوق القلعة'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => CastleMarketPacksScreen.market(
+              tribeId: widget.tribeId,
+              secondary: widget.secondary,
+              canBuy: widget.isLeader,
+            ),
+          )),
         ),
       ),
       const CastleStorePack(),
