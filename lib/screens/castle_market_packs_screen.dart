@@ -104,7 +104,7 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
         onOffers: _openWallet,
         onMissions: _openMissions,
         onInventory: _showInventory,
-        onBuy: (pack) => _buy(catalog, pack),
+        onBuy: (pack, price) => _buy(catalog, pack, quotedPrice: price),
         onEdit: !_busy && owner.data?.claims?['roqksaOwner'] == true
             ? (pack) => _edit(catalog, pack)
             : null,
@@ -211,10 +211,15 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
     );
   }
 
-  Future<void> _buy(CastlePackCatalog catalog, CastleMarketPack pack) async {
+  Future<void> _buy(
+    CastlePackCatalog catalog,
+    CastleMarketPack pack, {
+    int? quotedPrice,
+  }) async {
+    final price = quotedPrice ?? pack.priceAt(DateTime.now());
     if (!await _confirm(
       'شراء الباقة',
-      'تُخصم ${pack.priceLabel} وتضاف المحتويات إلى مخزون هذه القلعة.',
+      'تُخصم ${pack.formatPrice(price)} وتضاف المحتويات إلى مخزون هذه القلعة.',
       'شراء',
     ))
       return;
@@ -226,6 +231,7 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
         widget.tribeId!,
         widget.secondary,
         order,
+        quotedPrice: price,
       );
       _pending.remove(pack.id);
       if (mounted && _recharge) {
@@ -370,7 +376,7 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
                           pack.title,
                           style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        Text(pack.priceLabel),
+                        Text(_admin ? pack.priceLabel : pack.formatPrice(pack.priceAt(DateTime.now()))),
                         const SizedBox(height: 6),
                         Wrap(
                           spacing: 6,
@@ -453,6 +459,10 @@ class _PackEditorState extends State<_PackEditor> {
   late final _title = TextEditingController(text: widget.pack?.title);
   late final _price = TextEditingController(text: widget.pack?.priceInput);
   late final _skin = TextEditingController(text: widget.pack?.skin);
+  late final _discount = TextEditingController(
+    text: widget.pack?.offerPercent.toString() ?? '0',
+  );
+  final _offerMinutes = TextEditingController();
   late final _counts = {
     for (final key in castlePackQuantities.keys)
       key: TextEditingController(
@@ -482,6 +492,8 @@ class _PackEditorState extends State<_PackEditor> {
       _title,
       _price,
       _skin,
+      _discount,
+      _offerMinutes,
       _extraName,
       _extraQty,
       ..._counts.values,
@@ -546,6 +558,23 @@ class _PackEditorState extends State<_PackEditor> {
       });
       return;
     }
+    final percent = _amount(_discount.text);
+    final duration = _amount(_offerMinutes.text);
+    final existingEnd = widget.pack?.offerEndsAt;
+    final durationEntered = _offerMinutes.text.trim().isNotEmpty;
+    final canKeepOffer = existingEnd != null &&
+        (existingEnd > DateTime.now().millisecondsSinceEpoch ||
+            widget.pack!.offerPercent == percent);
+    if (percent == null || percent > 99 ||
+        (percent > 0 && (durationEntered
+            ? duration == null || duration < 1 || duration > 43200
+            : !canKeepOffer))) {
+      setState(() {
+        _tab = 0;
+        _error = 'أدخل نسبة من ٠ إلى ٩٩، ومدة من دقيقة إلى ٤٣٢٠٠ دقيقة للعرض الجديد.';
+      });
+      return;
+    }
     final pack = CastleMarketPack({
       'id': widget.id,
       'title': _title.text.trim(),
@@ -555,6 +584,12 @@ class _PackEditorState extends State<_PackEditor> {
         entry.key: _amount(entry.value.text)!,
       'castleSkin': _skin.text.trim(),
       'extras': _extras,
+      if (percent > 0)
+        'offer': {
+          'percent': percent,
+          if (durationEntered) 'durationMinutes': duration
+          else 'endsAt': existingEnd,
+        },
     });
     Navigator.pop(context, (pack: pack, position: _position));
   }
@@ -701,6 +736,25 @@ class _PackEditorState extends State<_PackEditor> {
                 decoration: const InputDecoration(labelText: 'السعر'),
                 keyboardType: TextInputType.numberWithOptions(decimal: _currency == 'sar'),
                 validator: (_) => _validPrice == null ? 'أدخل سعرًا صالحًا.' : null,
+              ),
+              TextField(
+                controller: _discount,
+                onChanged: (_) => setState(() => _error = null),
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'نسبة الخصم ٪',
+                  helperText: 'اكتب ٠ لإيقاف العرض.',
+                ),
+              ),
+              TextField(
+                controller: _offerMinutes,
+                onChanged: (_) => setState(() => _error = null),
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'مدة العرض بالدقائق',
+                  helperText: '١٤٤٠ دقيقة = يوم. اتركها فارغة للإبقاء على الموعد.',
+                  helperMaxLines: 2,
+                ),
               ),
             ]),
             _section(1, _quantityFields(_resourceKeys)),
