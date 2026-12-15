@@ -688,6 +688,14 @@ class _CatalogEditorState extends State<_CatalogEditor> {
   void _message(String message) => ScaffoldMessenger.of(context)
       .showSnackBar(SnackBar(content: Text(message)));
 
+  void _loadDefaultPackages() {
+    for (final (index, pack) in CoinStoreConfig.initial.packages.indexed) {
+      _quantities[index].text = pack.coins.toString();
+      _prices[index].text = _riyalAmount(pack.priceHalalas);
+    }
+    _message('تم تعبئة الباقات السبع. عدّل الأسعار ثم اضغط حفظ.');
+  }
+
   Future<void> _save() async {
     if (_saving || !_form.currentState!.validate()) return;
     final coins = _quantities.map((field) => _whole(field.text)).toList();
@@ -880,6 +888,12 @@ class _CatalogEditorState extends State<_CatalogEditor> {
         const Text('باقات الكونزات',
             style: TextStyle(color: _gold, fontSize: 20,
               fontWeight: FontWeight.bold)),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: _saving ? null : _loadDefaultPackages,
+          icon: const Icon(Icons.playlist_add),
+          label: const Text('تعبئة الباقات السبع المقترحة'),
+        ),
         const SizedBox(height: 8),
         for (final (index, quantity) in _quantities.indexed) ...[
           _GoldPanel(

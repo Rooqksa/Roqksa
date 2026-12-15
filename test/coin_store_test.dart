@@ -2,12 +2,23 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/services/coin_store_service.dart';
 
 void main() {
-  test('the initial seven packages wait for owner-set prices', () {
-    final config = CoinStoreConfig.fromMap(null);
-    expect(config.packages, hasLength(7));
-    expect(config.packages.every((pack) => pack.priceHalalas == 0), isTrue);
-    expect(config.hasDiscountedPackage(config.offer), isFalse);
-  });
+  test(
+    'the initial seven packages contain the requested quantities and prices',
+    () {
+      final config = CoinStoreConfig.fromMap(null);
+      expect(config.packages, hasLength(7));
+      expect(config.packages.map((pack) => (pack.coins, pack.priceHalalas)), [
+        (220, 2200),
+        (2100, 19900),
+        (2700, 25000),
+        (3900, 35000),
+        (24000, 200000),
+        (37000, 300000),
+        (65000, 500000),
+      ]);
+      expect(config.offer.enabled, isFalse);
+    },
+  );
 
   test('scheduled discounts apply to the selected package in halalas', () {
     final start = DateTime.utc(2026, 12, 11, 9);
