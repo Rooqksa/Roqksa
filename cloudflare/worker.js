@@ -1,3 +1,4 @@
+import { handleCastleBag } from './castle-bag.js';
 import { handleCastleMarketPack } from './castle-market-packs.js';
 import { handleJackaroo } from './jackaroo.js';
 import { handleRoomGift } from './room-gifts.js';
@@ -823,6 +824,17 @@ export default {
       const store = await tribeStore(env, true);
       try {
         return reply(await handleRoomGift(action, user.sub, body, store, isOwner), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
+    }
+    if (path.startsWith('/castle-bag/')) {
+      const action = path.slice('/castle-bag/'.length);
+      const isOwner = user.roqksaOwner === true &&
+        (!env.ROQKSA_OWNER_UID || user.sub === env.ROQKSA_OWNER_UID);
+      const store = await tribeStore(env, action !== 'state');
+      try {
+        return reply(await handleCastleBag(action, user.sub, body, store, isOwner), 200, origin);
       } finally {
         await store.rollback().catch(() => {});
       }
