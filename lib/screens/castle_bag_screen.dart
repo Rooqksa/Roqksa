@@ -3,9 +3,11 @@
 import 'package:flutter/material.dart';
 
 import '../services/castle_bag_service.dart';
+import '../widgets/castle_bag_art.dart';
 
 const _gold = Color(0xFFBC9351);
-const _dark = Color(0xFF101B15);
+const _dark = Color(0xFF071910);
+const _panel = Color(0xFF10261D);
 const _cream = Color(0xFFF3E8CC);
 const _categories = {
   'all': 'الكل',
@@ -127,7 +129,13 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
     child: Scaffold(
       backgroundColor: _dark,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF23271D),
+        backgroundColor: const Color(0xFF10251A),
+        centerTitle: true,
+        titleTextStyle: const TextStyle(
+          color: _cream,
+          fontSize: 21,
+          fontWeight: FontWeight.bold,
+        ),
         foregroundColor: _cream,
         title: const Text('أغراض القلعة'),
         actions: [
@@ -188,6 +196,11 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
               if (state.isOwner)
                 OutlinedButton(
                   onPressed: busy ? null : () => _configure(state),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: _cream,
+                    side: const BorderSide(color: _gold),
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                  ),
                   child: const Text('لوحة التحكم'),
                 ),
               const Spacer(),
@@ -216,22 +229,23 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
         ]),
         if (_shop)
           Container(
-            height: 86,
+            height: 82,
             width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                colors: [Color(0xFF354A32), Color(0xFF2D2318)],
+              image: DecorationImage(
+                image: AssetImage(castleBagMerchantAsset),
+                fit: BoxFit.cover,
               ),
+              border: Border(bottom: BorderSide(color: _gold)),
             ),
-            child: const Row(
-              children: [
-                Text('🧔🏽‍♂️', style: TextStyle(fontSize: 44)),
-                SizedBox(width: 12),
-                Expanded(
-                  child: Text('تاجر القلعة', style: TextStyle(fontSize: 20)),
-                ),
-              ],
+            alignment: const Alignment(.35, 0),
+            child: const Text(
+              'تاجر القلعة',
+              style: TextStyle(
+                fontSize: 21,
+                color: _cream,
+                fontWeight: FontWeight.bold,
+              ),
             ),
           )
         else
@@ -262,13 +276,18 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
                     ? const Center(child: Text('لا توجد أغراض في هذا القسم.'))
                     : GridView.builder(
                         padding: const EdgeInsets.all(8),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                              crossAxisCount: 2,
-                              mainAxisExtent: 128,
-                              mainAxisSpacing: 7,
-                              crossAxisSpacing: 7,
-                            ),
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount:
+                              _category == 'war' || _category == 'buffs'
+                              ? 4
+                              : 3,
+                          mainAxisExtent:
+                              _category == 'war' || _category == 'buffs'
+                              ? 126
+                              : 148,
+                          mainAxisSpacing: 6,
+                          crossAxisSpacing: 6,
+                        ),
                         itemCount: visible.length,
                         itemBuilder: (_, index) =>
                             _product(visible[index], state, busy),
@@ -276,7 +295,7 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
               : GridView.builder(
                   padding: const EdgeInsets.all(8),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 5,
+                    crossAxisCount: 4,
                     mainAxisSpacing: 6,
                     crossAxisSpacing: 6,
                   ),
@@ -357,10 +376,17 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
               height: 38,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: selected
-                    ? const Color(0xFF765527)
-                    : const Color(0xFF242019),
-                border: const Border(bottom: BorderSide(color: _gold)),
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: selected
+                      ? const [Color(0xFF8F6328), Color(0xFFAF8135)]
+                      : const [Color(0xFF231E16), Color(0xFF121911)],
+                ),
+                border: Border(
+                  bottom: const BorderSide(color: _gold),
+                  left: BorderSide(color: _gold.withValues(alpha: .3)),
+                ),
               ),
               child: Text(
                 label,
@@ -375,42 +401,72 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
 
   Widget _product(CastleBagItem item, CastleBagState state, bool busy) =>
       Container(
-        padding: const EdgeInsets.all(6),
+        padding: const EdgeInsets.fromLTRB(4, 3, 4, 4),
         decoration: BoxDecoration(
-          color: const Color(0xFF203126),
+          color: _panel,
+          borderRadius: BorderRadius.circular(6),
           border: Border.all(color: _gold),
         ),
         child: Column(
           children: [
             Expanded(
-              child: Row(
+              child: Stack(
+                fit: StackFit.expand,
                 children: [
-                  SizedBox.square(
-                    dimension: 44,
-                    child: _itemIcon(item, label: item.badge),
-                  ),
-                  const SizedBox(width: 5),
-                  Expanded(
-                    child: Text(
-                      item.name,
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12),
+                  CastleBagArt(item: item),
+                  if (item.badge case final badge? when badge != 'HOT')
+                    PositionedDirectional(
+                      top: 1,
+                      start: 1,
+                      child: Text(
+                        badge,
+                        style: const TextStyle(
+                          color: _cream,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
                     ),
-                  ),
                 ],
+              ),
+            ),
+            SizedBox(
+              height: 30,
+              child: Center(
+                child: Text(
+                  item.name,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ),
             FilledButton(
               style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF397139),
+                foregroundColor: Colors.white,
+                backgroundColor: const Color(0xFF367030),
+                padding: const EdgeInsets.symmetric(horizontal: 5),
+                visualDensity: VisualDensity.compact,
+                minimumSize: const Size(0, 31),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: const BorderSide(color: Color(0xFF76A04C)),
+                ),
               ),
               onPressed: !busy && state.leader && item.usable
                   ? () => _apply(state, item)
                   : null,
-              child: Text(
-                item.usable ? '${_amount(item.price)} 🪙' : 'للقلعة الأولى',
-                maxLines: 1,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  item.usable ? '${_amount(item.price)} 🪙' : 'للقلعة الأولى',
+                  maxLines: 1,
+                ),
               ),
             ),
           ],
@@ -418,25 +474,35 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
       );
 
   Widget _itemIcon(CastleBagItem item, {String? label}) => Container(
+    clipBehavior: Clip.antiAlias,
     decoration: BoxDecoration(
-      color: item.rare ? const Color(0xFF432158) : const Color(0xFF172D4E),
-      border: Border.all(
-        color: item.rare ? const Color(0xFFBC7CE2) : const Color(0xFF6B91C9),
-      ),
+      color: _panel,
+      borderRadius: BorderRadius.circular(6),
+      border: Border.all(color: item.rare ? const Color(0xFFC995EE) : _gold),
     ),
     child: Stack(
+      fit: StackFit.expand,
       children: [
-        Center(child: Text(item.icon, style: const TextStyle(fontSize: 25))),
+        CastleBagArt(item: item),
         if (label != null)
-          Positioned(
-            bottom: 1,
-            left: 3,
-            child: Text(
-              label,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-                fontSize: 10,
+          PositionedDirectional(
+            bottom: 3,
+            start: 4,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xE5111E15),
+                borderRadius: BorderRadius.circular(3),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+                child: Text(
+                  label,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: _cream,
+                    fontSize: 11,
+                  ),
+                ),
               ),
             ),
           ),
@@ -583,7 +649,9 @@ class _CastleBagSettingsState extends State<_CastleBagSettings> {
           for (final item in _catalog)
             Row(
               children: [
-                Expanded(child: Text('${item.icon} ${item.name}')),
+                SizedBox.square(dimension: 34, child: CastleBagArt(item: item)),
+                const SizedBox(width: 4),
+                Expanded(child: Text(item.name)),
                 SizedBox(
                   width: 72,
                   child: TextField(
