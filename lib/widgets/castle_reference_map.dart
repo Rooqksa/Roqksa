@@ -130,6 +130,7 @@ class CastleReferenceMap extends StatelessWidget {
       width: 1227,
       height: _mapHeight,
             child: Stack(
+              clipBehavior: Clip.hardEdge,
               children: [
                 const Positioned(
                   top: -_mapTop,
@@ -383,7 +384,7 @@ class _CastleCameraState extends State<_CastleCamera> {
         });
       }
       return ColoredBox(
-        color: const Color(0xFF9E916F),
+        color: const Color(0xFFC8B38A),
         child: Stack(fit: StackFit.expand, children: [
           InteractiveViewer(
             transformationController: _controller,
@@ -391,7 +392,10 @@ class _CastleCameraState extends State<_CastleCamera> {
             alignment: Alignment.topLeft,
             minScale: _fit,
             maxScale: _fit * 4,
-            boundaryMargin: const EdgeInsets.all(double.infinity),
+            boundaryMargin: EdgeInsets.symmetric(
+              horizontal: (_viewport.width / _fit - _width).clamp(0.0, double.infinity).toDouble() / 2,
+              vertical: (_viewport.height / _fit - _height).clamp(0.0, double.infinity).toDouble() / 2,
+            ),
             child: widget.child,
           ),
           Positioned(left: 8, bottom: 8, child: Column(children: [
