@@ -33,8 +33,8 @@ function setup() {
   return {records, db};
 }
 
-test('room catalog includes 43 gifts and only the owner configures prices', async () => {
-  assert.equal(roomGiftSymbols.length, 43);
+test('room catalog includes 47 gifts and only the owner configures prices', async () => {
+  assert.equal(roomGiftSymbols.length, 47);
   assert.equal(roomGiftSymbols[42], '🥁');
   const {db} = setup();
   await assert.rejects(handleRoomGift('configure', 'alice', {id: 3, price: 40}, db, false, now), {status: 403});
