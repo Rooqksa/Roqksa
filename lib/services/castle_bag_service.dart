@@ -17,7 +17,9 @@ class CastleBagItem {
   int get units => data['units'] as int? ?? 1;
   bool get hidden => data['hidden'] == true;
   bool get rare => data['rare'] == true;
-  bool get usable => data['resource'] is String;
+  bool get usable => data['available'] != false;
+  String? get template => data['template'] as String?;
+  String? get description => data['description'] as String?;
 }
 
 class CastleBagState {
@@ -25,6 +27,8 @@ class CastleBagState {
     : revision = data['revision'] as int,
       balance = data['balance'] as int,
       capacity = data['capacity'] as int,
+      copper = data['copper'] as int? ?? 0,
+      effects = Map<String, int>.from(data['effects'] as Map? ?? const {}),
       isOwner = data['isOwner'] == true,
       leader = data['leader'] == true,
       stock = Map<String, int>.from(data['stock'] as Map),
@@ -33,9 +37,9 @@ class CastleBagState {
           .map((item) => CastleBagItem(item as Map<String, dynamic>))
           .toList(growable: false);
 
-  final int revision, balance, capacity;
+  final int revision, balance, capacity, copper;
   final bool isOwner, leader;
-  final Map<String, int> stock, owned;
+  final Map<String, int> stock, owned, effects;
   final List<CastleBagItem> catalog;
 }
 
@@ -55,7 +59,11 @@ class CastleBagService {
     await _request('configure', {'revision': revision, 'settings': settings});
   }
 
-  Future<int> apply({
+  Future<void> harvest() async {
+    await _request('harvest', const {});
+  }
+
+  Future<({int used, String? notice})> apply({
     required bool buying,
     required CastleBagItem item,
     required int revision,
@@ -67,7 +75,7 @@ class CastleBagService {
       if (buying) 'price': item.price,
       if (buying) 'revision': revision,
     });
-    return result['used'] as int;
+    return (used: result['used'] as int, notice: result['notice'] as String?);
   }
 
   Future<Map<String, dynamic>> _request(

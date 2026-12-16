@@ -58,7 +58,8 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
         content: Text(
           buying
               ? 'تُضاف إلى الحقيبة مقابل ${_amount(item.price)} كونز.'
-              : 'يُنقل ما يتسع له مخزن القلعة، ويظل الباقي في الحقيبة.',
+              : item.description ??
+                    'يُنقل ما يتسع له مخزن القلعة، ويظل الباقي في الحقيبة.',
         ),
         actions: [
           TextButton(
@@ -75,7 +76,7 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
     if (!mounted || approved != true || _working) return;
     final key = (buying, item.id);
     await _run(() async {
-      final used = await _service.apply(
+      final result = await _service.apply(
         buying: buying,
         item: item,
         revision: state.revision,
@@ -84,7 +85,7 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
       _pending.remove(key);
       return buying
           ? 'أُضيف الغرض إلى الحقيبة.'
-          : 'أُضيف ${_amount(used)} إلى مخزن القلعة.';
+          : (result.notice ?? 'أُضيف ${_amount(result.used)} إلى مخزن القلعة.');
     });
   }
 
@@ -108,7 +109,10 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
   Future<void> _configure(CastleBagState state) async {
     final settings = await showDialog<Map<String, Object>>(
       context: context,
-      builder: (_) => _CastleBagSettings(catalog: state.catalog),
+      builder: (_) => _CastleBagSettings(
+        catalog: state.catalog,
+        newId: _service.newRequestId,
+      ),
     );
     if (!mounted || settings == null || _working) return;
     await _run(() async {
@@ -187,6 +191,14 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
                   child: const Text('لوحة التحكم'),
                 ),
               const Spacer(),
+              Flexible(
+                child: Text(
+                  'نحاس ${_amount(state.copper)}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 6),
               Chip(
                 backgroundColor: const Color(0xFF16482E),
                 label: Text(
@@ -242,6 +254,7 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
                 () => setState(() => _category = entry.key),
               ),
         ]),
+        if (!_shop && state.effects.isNotEmpty) _effects(state.effects),
         if (busy) const LinearProgressIndicator(),
         Expanded(
           child: _shop
@@ -297,6 +310,40 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
                 ),
         ),
       ],
+    );
+  }
+
+  Widget _effects(Map<String, int> active) {
+    const labels = {
+      'arrows': 'السهام الذهبية',
+      'horn': 'بوق المعركة',
+      'shackle': 'القيد الحديدي',
+      'reinforcements': 'تعزيزات المسيرة',
+      'shield': 'درع الحماية',
+      'gather': 'مكافأة الحصاد',
+      'attack': 'مكافأة الهجوم',
+      'defense': 'مكافأة الدفاع',
+      'antiScout': 'مضاد للتجسس',
+      'camouflage': 'التمويه',
+    };
+    final now = DateTime.now();
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          for (final entry in active.entries)
+            if (entry.value > now.millisecondsSinceEpoch)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Chip(
+                  label: Text(
+                    '${labels[entry.key] ?? entry.key} · '
+                    '${(entry.value - now.millisecondsSinceEpoch + 59999) ~/ 60000} د',
+                  ),
+                ),
+              ),
+        ],
+      ),
     );
   }
 
@@ -362,7 +409,7 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
                   ? () => _apply(state, item)
                   : null,
               child: Text(
-                item.usable ? '${_amount(item.price)} 🪙' : 'غير متاح',
+                item.usable ? '${_amount(item.price)} 🪙' : 'للقلعة الأولى',
                 maxLines: 1,
               ),
             ),
@@ -399,21 +446,21 @@ class _CastleBagScreenState extends State<CastleBagScreen> {
 }
 
 class _CastleBagSettings extends StatefulWidget {
-  const _CastleBagSettings({required this.catalog});
+  const _CastleBagSettings({required this.catalog, required this.newId});
   final List<CastleBagItem> catalog;
+  final String Function() newId;
 
   @override
   State<_CastleBagSettings> createState() => _CastleBagSettingsState();
 }
 
 class _CastleBagSettingsState extends State<_CastleBagSettings> {
+  late final _catalog = [...widget.catalog];
   late final _prices = {
-    for (final item in widget.catalog)
+    for (final item in _catalog)
       item.id: TextEditingController(text: '${item.price}'),
   };
-  late final _hidden = {
-    for (final item in widget.catalog) item.id: item.hidden,
-  };
+  late final _hidden = {for (final item in _catalog) item.id: item.hidden};
   String? _error;
 
   @override
@@ -426,7 +473,7 @@ class _CastleBagSettingsState extends State<_CastleBagSettings> {
 
   void _save() {
     final values = <String, Object>{};
-    for (final item in widget.catalog) {
+    for (final item in _catalog) {
       var input = _prices[item.id]!.text.trim();
       for (var index = 0; index < 10; index++) {
         input = input.replaceAll('٠١٢٣٤٥٦٧٨٩'[index], '$index');
@@ -436,9 +483,88 @@ class _CastleBagSettingsState extends State<_CastleBagSettings> {
         setState(() => _error = 'تحقّق من سعر «${item.name}».');
         return;
       }
-      values[item.id] = {'price': price, 'hidden': _hidden[item.id]!};
+      values[item.id] = {
+        'price': price,
+        'hidden': _hidden[item.id]!,
+        if (item.template case final template?) ...{
+          'template': template,
+          'name': item.name,
+        },
+      };
     }
     Navigator.pop(context, values);
+  }
+
+  Future<void> _add() async {
+    final templates = widget.catalog
+        .where((item) => item.template == null)
+        .toList();
+    if (templates.isEmpty) return;
+    var template = templates.first;
+    var name = '';
+    final item = await showDialog<CastleBagItem>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('إضافة غرض'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<CastleBagItem>(
+                initialValue: template,
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'التأثير'),
+                items: [
+                  for (final item in templates)
+                    DropdownMenuItem(
+                      value: item,
+                      child: Text(item.name, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) refresh(() => template = value);
+                },
+              ),
+              TextField(
+                maxLength: 80,
+                onChanged: (value) => refresh(() => name = value.trim()),
+                decoration: const InputDecoration(labelText: 'اسم الغرض'),
+              ),
+              if (template.description case final description?)
+                Text(description),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: name.isEmpty
+                  ? null
+                  : () => Navigator.pop(
+                      dialog,
+                      CastleBagItem({
+                        ...template.data,
+                        'id': 'custom-${widget.newId()}',
+                        'template': template.id,
+                        'name': name,
+                        'hidden': false,
+                      }),
+                    ),
+              child: const Text('إضافة'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || item == null) return;
+    setState(() {
+      _catalog.insert(0, item);
+      _prices[item.id] = TextEditingController(text: '${item.price}');
+      _hidden[item.id] = false;
+      _error = null;
+    });
   }
 
   @override
@@ -449,7 +575,12 @@ class _CastleBagSettingsState extends State<_CastleBagSettings> {
       height: 420,
       child: ListView(
         children: [
-          for (final item in widget.catalog)
+          TextButton.icon(
+            onPressed: _add,
+            icon: const Icon(Icons.add),
+            label: const Text('إضافة غرض'),
+          ),
+          for (final item in _catalog)
             Row(
               children: [
                 Expanded(child: Text('${item.icon} ${item.name}')),

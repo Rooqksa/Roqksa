@@ -1,3 +1,5 @@
+import { activeCastleEffect, castleBagPath, castleMarchDuration } from './castle-bag-effects.js';
+
 const resources = ['food', 'wood', 'stone'];
 const validId = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value);
 const specs = {
@@ -81,22 +83,56 @@ export async function resolveTribeBattle(uid, input, db, now = Date.now()) {
   const mission = await db.read(missionPath);
   const sentAt = field(mission, 'sentAt')?.timestampValue;
   const target = string(mission, 'target');
-  requireCondition(string(mission, 'mode') === 'attack' && Date.parse(sentAt) === expected &&
+  const mode = string(mission, 'mode');
+  requireCondition(['scout', 'attack'].includes(mode) && Date.parse(sentAt) === expected &&
     validId(target) && target !== origin, 'تغيّرت المسيرة. حدّث الخريطة.');
   if (string(mission, 'state') === 'resolved') return {ok: true};
   requireCondition(string(mission, 'state') === 'marching', 'المسيرة غير نشطة.');
-  const attackers = numbers(field(mission, 'units'), Object.keys(specs));
-  requireCondition(now >= expected + attackTravelSeconds(attackers) * 1000, 'الجيش لا يزال في الطريق.');
   const originCity = 'tribes/' + origin + '/game/city';
   const targetCity = 'tribes/' + target + '/game/city';
   const firePath = 'castleFires/' + target;
-  const [home, enemy, fire] = await Promise.all([db.read(originCity), db.read(targetCity), db.read(firePath)]);
+  if (mode === 'scout') {
+    requireCondition(now >= expected + 20_000 && now < expected + 600_000,
+      'تقرير الاستطلاع غير متاح الآن.');
+    const [enemy, bag] = await Promise.all([db.read(targetCity), db.read(castleBagPath(target))]);
+    requireCondition(enemy, 'القلعة غير متاحة.');
+    const blocked = activeCastleEffect(bag, 'antiScout', now);
+    const concealed = activeCastleEffect(bag, 'camouflage', now);
+    const units = numbers(field(enemy, 'units'), Object.keys(specs));
+    const report = blocked ? {blocked: {booleanValue: true}} : {
+      stock: field(enemy, 'stock'),
+      ...(concealed ? {concealed: {booleanValue: true}} :
+        {units: integer(Object.values(units).reduce((sum, count) => sum + count, 0))}),
+    };
+    await db.commit([db.write(missionPath, mission, {
+      state: {stringValue: 'resolved'}, report: {mapValue: {fields: report}},
+    })]);
+    return {ok: true};
+  }
+  const dispatched = numbers(field(mission, 'units'), Object.keys(specs));
+  const travel = castleMarchDuration(mission, attackTravelSeconds(dispatched));
+  const arrived = expected + travel * 1000;
+  requireCondition(now >= arrived, 'الجيش لا يزال في الطريق.');
+  const [home, enemy, fire, homeBag, enemyBag] = await Promise.all([
+    db.read(originCity), db.read(targetCity), db.read(firePath),
+    db.read(castleBagPath(origin)), db.read(castleBagPath(target)),
+  ]);
   requireCondition(home && enemy, 'تعذّر تحميل القلعتين.');
+  const attackers = activeCastleEffect(homeBag, 'reinforcements', expected)
+    ? Object.fromEntries(Object.entries(dispatched).map(([unit, count]) => [unit, count + Math.floor(count / 4)]))
+    : dispatched;
   const defenders = numbers(field(enemy, 'units'), Object.keys(specs));
   const hall = numbers(field(enemy, 'levels'), ['hall']).hall;
   const wall = Math.max(0, hall * 10 - attackers.catapults - 2 * attackers.rams);
-  const victory = power(attackers, troopGroups(defenders), false) >
-    power(defenders, troopGroups(attackers), true) + wall;
+  const activeAttack = key => activeCastleEffect(homeBag, key, expected);
+  const activeDefense = key => activeCastleEffect(enemyBag, key, arrived);
+  const attackBonus = (activeAttack('attack') ? 20 : 0) +
+    (activeAttack('arrows') ? 10 : 0) + (activeAttack('horn') ? 10 : 0);
+  const defenseBonus = (activeDefense('defense') ? 20 : 0) + (activeDefense('shackle') ? 10 : 0);
+  const shielded = activeDefense('shield');
+  const victory = !shielded &&
+    power(attackers, troopGroups(defenders), false) * (100 + attackBonus) >
+    power(defenders, troopGroups(attackers), true) * (100 + defenseBonus) + wall * 100;
   const report = {food: 0, wood: 0, stone: 0};
   const writes = [];
   if (victory) {
@@ -110,7 +146,7 @@ export async function resolveTribeBattle(uid, input, db, now = Date.now()) {
       writes.push(db.write(originCity, home, {stock: map(transferred(homeStock, 1))}));
       writes.push(db.write(targetCity, enemy, {stock: map(transferred(enemyStock, -1))}));
     }
-    const visibleAt = expected + (attackTravelSeconds(attackers) + 5) * 1000;
+    const visibleAt = arrived + 5000;
     const expiresAt = visibleAt + 3 * 60 * 60 * 1000;
     writes.push(db.write(firePath, fire, {
       origin: {stringValue: origin}, sentAt: {timestampValue: sentAt},
@@ -120,6 +156,7 @@ export async function resolveTribeBattle(uid, input, db, now = Date.now()) {
   }
   writes.push(db.write(missionPath, mission, {
     state: {stringValue: 'resolved'}, victory: {booleanValue: victory}, report: map(report),
+    ...(shielded && {shielded: {booleanValue: true}}),
   }));
   await db.commit(writes);
   return {ok: true};

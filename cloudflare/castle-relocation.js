@@ -9,7 +9,7 @@ function check(condition, message, status) {
   if (!condition) throw Object.assign(new Error(message), {status});
 }
 
-export async function relocateCastle(uid, input, db, now = Date.now()) {
+export async function relocateCastle(uid, input, db, now = Date.now(), options = {}) {
   const {tribeId, tile, expectedTile} = input ?? {};
   check(validKey(uid) && validKey(tribeId) && tiles.includes(tile),
     'اختر أرضًا صالحة لنقل القلعة.', 400);
@@ -50,8 +50,9 @@ export async function relocateCastle(uid, input, db, now = Date.now()) {
     sum + JSON.parse(field(receipt, 'payload').stringValue).exactTp, 0);
   const spent = Number(field(marker, 'relocationSpent')?.integerValue ?? 0);
   check(Number.isSafeInteger(received) && Number.isSafeInteger(spent) && spent >= 0 &&
-    received > spent, 'لا توجد بطاقة نقل محدد في مخزون قلعتك.', 409);
+    received + (options.additionalCredit ?? 0) > spent, 'لا توجد بطاقة نقل محدد في مخزون قلعتك.', 409);
   const writes = [
+    ...options.writes ?? [],
     db.write(destinationPath, null, {tribeId: string(tribeId)}),
     db.write(markerPath, marker, {relocationTile: string(tile), relocationSpent: integer(spent + 1)}),
   ];

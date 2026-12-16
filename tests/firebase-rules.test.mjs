@@ -1516,6 +1516,16 @@ test('tribe world registers real castles and enforces private timed scouts and v
   await assertFails(updateDoc(mission, report));
   await seed((db) => updateDoc(doc(db, missionPath), {sentAt: new Date(Date.now() - 25000)}));
   await assertSucceeds(getDoc(doc(leader, cityPath(target))));
+  const protectedBag = 'tribes/' + target + '/castleBags/city';
+  await seed((db) => setDoc(doc(db, protectedBag), {
+    effects: {antiScout: {end: Date.now() + 60000}},
+  }));
+  await assertFails(getDoc(doc(leader, cityPath(target))));
+  await assertFails(updateDoc(mission, report));
+  await seed((db) => updateDoc(doc(db, protectedBag), {
+    effects: {antiScout: {end: Date.now() - 1000}},
+  }));
+  await assertSucceeds(getDoc(doc(leader, cityPath(target))));
   await assertFails(getDoc(doc(guest, cityPath(target))));
   await assertFails(updateDoc(mission, {state: 'resolved', report: {units: 5, stock}}));
   await assertSucceeds(updateDoc(mission, report));

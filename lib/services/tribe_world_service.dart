@@ -104,6 +104,9 @@ class TribeMarch {
       units = Map<String, int>.from(doc.data()!['units'] as Map),
       report = doc.data()!['report'] as Map<String, dynamic>?,
       victory = doc.data()!['victory'] as bool?,
+      speedupSeconds = doc.data()!['speedupSeconds'] as int? ?? 0,
+      recalled = doc.data()!['recalled'] == true,
+      shielded = doc.data()!['shielded'] == true,
       resolved = doc.data()!['state'] == 'resolved';
 
   TribeMarch.fromWorldAttack(Map<String, dynamic> data)
@@ -113,6 +116,9 @@ class TribeMarch {
       units = Map<String, int>.from(data['units'] as Map),
       report = null,
       victory = null,
+      speedupSeconds = data['speedupSeconds'] as int? ?? 0,
+      recalled = false,
+      shielded = false,
       resolved = false;
 
   final String target;
@@ -121,7 +127,8 @@ class TribeMarch {
   final Map<String, int> units;
   final Map<String, dynamic>? report;
   final bool? victory;
-  final bool resolved;
+  final bool resolved, recalled, shielded;
+  final int speedupSeconds;
 
   static const attackTravelSeconds = 60;
   static const impactSeconds = 5;
@@ -133,7 +140,8 @@ class TribeMarch {
     if (count <= 0) return attackTravelSeconds;
     final speed =
         (units['cavalry'] ?? 0) * 20 + (units['heavyCavalry'] ?? 0) * 10;
-    return attackTravelSeconds - (speed / count).round();
+    return (attackTravelSeconds - (speed / count).round() - speedupSeconds)
+        .clamp(1, attackTravelSeconds).toInt();
   }
 
   int get totalUnits => units.values.fold(0, (total, count) => total + count);
@@ -308,20 +316,6 @@ class TribeWorldService {
   }
 
   Future<void> collect(String origin, TribeMarch expected) async {
-    final mission = _mission(origin);
-    if (!expected.isAttack) {
-      await _db.runTransaction<void>((transaction) async {
-        await _checkMission(transaction, mission, expected);
-        final data = (await transaction.get(_city(expected.target))).data();
-        if (data == null) throw StateError('القلعة غير متاحة.');
-        final city = TribeCity.fromData(data);
-        transaction.update(mission, {
-          'state': 'resolved',
-          'report': {'units': city.totalUnits, 'stock': city.stock.toData()},
-        });
-      });
-      return;
-    }
     final user = FirebaseAuth.instance.currentUser;
     final token = await user?.getIdToken();
     if (token == null) throw StateError('سجّل الدخول لاعتماد النتيجة.');
@@ -351,19 +345,4 @@ class TribeWorldService {
     }
   }
 
-  Future<void> _checkMission(
-    Transaction transaction,
-    DocumentReference<Map<String, dynamic>> ref,
-    TribeMarch expected,
-  ) async {
-    final doc = await transaction.get(ref);
-    if (!doc.exists) throw StateError('لا توجد حملة.');
-    final current = TribeMarch.fromDoc(doc);
-    if (current.resolved ||
-        current.sentAt != expected.sentAt ||
-        current.target != expected.target ||
-        current.mode != expected.mode) {
-      throw StateError('تغيّرت الحملة. حدّث الخريطة.');
-    }
-  }
 }
