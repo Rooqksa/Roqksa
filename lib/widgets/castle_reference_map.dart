@@ -1,29 +1,63 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
 
 /// Coordinates are measured against the supplied castle illustration.
-class CastleReferenceMap extends StatelessWidget {
+class CastleReferenceMap extends StatefulWidget {
   const CastleReferenceMap({
     super.key,
     required this.city,
     required this.clock,
     required this.onBuilding,
     required this.onLandmark,
+    this.onBuildings,
   });
-
-  static const artwork = 'assets/tribes/castle-interior-reference.jpg';
-  static const _mapWidth = 1180.0;
-  static const _mapTop = 126.0;
-  static const _mapHeight = 1458.0 - _mapTop;
 
   final TribeCity? city;
   final ValueListenable<DateTime> clock;
   final ValueChanged<CityBuilding> onBuilding;
   final ValueChanged<String> onLandmark;
+  final VoidCallback? onBuildings;
+
+  @override
+  State<CastleReferenceMap> createState() => _CastleReferenceMapState();
+}
+
+class _CastleReferenceMapState extends State<CastleReferenceMap> {
+  final _camera = TransformationController();
+
+  @override
+  void dispose() {
+    _camera.dispose();
+    super.dispose();
+  }
+
+  void _zoom(Size viewport, double factor) {
+    final oldScale = _camera.value.getMaxScaleOnAxis();
+    final scale = (oldScale * factor).clamp(1.0, 4.0).toDouble();
+    if (scale == oldScale) return;
+    final center = Offset(
+      viewport.width / 2,
+      math.min(viewport.height, viewport.width * _mapHeight / _mapWidth) / 2,
+    );
+    final translate = center - _camera.toScene(center) * scale;
+    _camera.value = Matrix4.diagonal3Values(scale, scale, scale)
+      ..setTranslationRaw(
+        translate.dx.clamp(viewport.width * (1 - scale), 0).toDouble(),
+        translate.dy.clamp(viewport.height * (1 - scale), 0).toDouble(),
+        0,
+      );
+  }
+
+  static const artwork = 'assets/tribes/castle-interior-reference.jpg';
+  static const _mapWidth = 1180.0;
+  static const _mapTop = 126.0;
+  static const _mapHeight = 1458.0 - _mapTop;
 
   static const _sites = <_Site>[
     _Site(
@@ -86,6 +120,13 @@ class CastleReferenceMap extends StatelessWidget {
       Rect.fromLTWH(654, 831, 254, 214),
       badge: Offset(780, 850),
     ),
+    _Site(
+      'السوق',
+      CityBuilding.market,
+      Rect.fromLTWH(622, 997, 125, 94),
+      badge: Offset(670, 1002),
+      caption: Offset(682, 1071),
+    ),
     _Site('سور القلعة', null, Rect.fromLTWH(426, 1082, 327, 229)),
     _Site(
       'المزارع',
@@ -126,74 +167,138 @@ class CastleReferenceMap extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: const Color(0xFF33291C),
-    child: InteractiveViewer(
-      maxScale: 4,
-      boundaryMargin: const EdgeInsets.all(16),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: FittedBox(
-          alignment: Alignment.topCenter,
-          child: SizedBox(
-            width: _mapWidth,
-            height: _mapHeight,
-            child: Stack(
-              children: [
-                const Positioned(
-                  top: -_mapTop,
-                  left: 0,
-                  width: 1227,
-                  height: 1631,
-                  child: ClipPath(
-                    clipper: _CastleArtworkClipper(),
-                    child: Image(
-                      image: AssetImage(artwork),
-                      fit: BoxFit.fill,
-                      excludeFromSemantics: true,
-                    ),
-                  ),
-                ),
-                if (city case final town?) ...[
-                  for (final site in _sites) _target(site, town),
-                  for (final site in _sites)
-                    if (site.badge case final badge?) _level(site, badge, town),
-                  // Replace the baked countdown and caption with the live label.
-                  Positioned(
-                    left: 703,
-                    top: 727 - _mapTop,
-                    width: 166,
-                    height: 56,
-                    child: IgnorePointer(
-                      child: _timer(town, CityBuilding.academy),
-                    ),
-                  ),
-                  if (town.upgrade case final job?)
-                    for (final site in _sites)
-                      if (site.building == job.building &&
-                          site.building != CityBuilding.academy &&
-                          site.label != 'المزارع')
-                        Positioned(
-                          left: site.area.center.dx - 65,
-                          top: site.area.bottom - _mapTop - 41,
-                          width: 130,
-                          height: 32,
-                          child: IgnorePointer(
-                            child: _timer(town, job.building),
-                          ),
-                        ),
-                  if (town.upgrade?.building != CityBuilding.eliteAcademy)
-                    Positioned(
-                      left: 520,
-                      top: 878 - _mapTop,
-                      width: 132,
-                      height: 29,
-                      child: IgnorePointer(child: _tag('مركز الأبحاث')),
-                    ),
-                ],
-              ],
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final viewport = constraints.biggest;
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          ColoredBox(
+            color: const Color(0xFF33291C),
+            child: InteractiveViewer(
+              transformationController: _camera,
+              maxScale: 4,
+              boundaryMargin: const EdgeInsets.all(16),
+              child: _map(),
             ),
           ),
+          Positioned(
+            right: 12,
+            bottom: 10,
+            child: ValueListenableBuilder(
+              valueListenable: _camera,
+              builder: (context, matrix, _) {
+                final scale = matrix.getMaxScaleOnAxis();
+                return Row(
+                  children: [
+                    _cameraButton(
+                      Icons.remove,
+                      'تصغير خريطة القلعة',
+                      scale <= 1 ? null : () => _zoom(viewport, .8),
+                    ),
+                    const SizedBox(width: 6),
+                    _cameraButton(
+                      Icons.add,
+                      'تكبير خريطة القلعة',
+                      scale >= 4 ? null : () => _zoom(viewport, 1.25),
+                    ),
+                  ],
+                );
+              },
+            ),
+          ),
+          if (widget.onBuildings case final openBuildings?)
+            Positioned(
+              left: 12,
+              bottom: 10,
+              child: FilledButton.tonalIcon(
+                onPressed: openBuildings,
+                icon: const Icon(Icons.location_city_outlined),
+                label: const Text('كل المباني'),
+              ),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _cameraButton(IconData icon, String label, VoidCallback? onPressed) =>
+      IconButton.filledTonal(
+        icon: Icon(icon),
+        tooltip: label,
+        onPressed: onPressed,
+        style: IconButton.styleFrom(
+          backgroundColor: const Color(0xFF342819),
+          foregroundColor: const Color(0xFFFFE0A0),
+        ),
+      );
+
+  Widget _map() => Align(
+    alignment: Alignment.topCenter,
+    child: FittedBox(
+      alignment: Alignment.topCenter,
+      child: SizedBox(
+        width: _mapWidth,
+        height: _mapHeight,
+        child: Stack(
+          children: [
+            const Positioned(
+              top: -_mapTop,
+              left: 0,
+              width: 1227,
+              height: 1631,
+              child: ClipPath(
+                clipper: _CastleArtworkClipper(),
+                child: Image(
+                  image: AssetImage(artwork),
+                  fit: BoxFit.fill,
+                  excludeFromSemantics: true,
+                ),
+              ),
+            ),
+            if (widget.city case final town?) ...[
+              for (final site in _sites) _target(site, town),
+              for (final site in _sites)
+                if (site.badge case final badge?) _level(site, badge, town),
+              for (final site in _sites)
+                if (site.caption case final at?)
+                  Positioned(
+                    left: at.dx - 48,
+                    top: at.dy - _mapTop - 14,
+                    width: 96,
+                    height: 28,
+                    child: IgnorePointer(child: _tag(site.label)),
+                  ),
+              // Replace the baked countdown and caption with the live label.
+              Positioned(
+                left: 703,
+                top: 727 - _mapTop,
+                width: 166,
+                height: 56,
+                child: IgnorePointer(child: _timer(town, CityBuilding.academy)),
+              ),
+              if (town.upgrade case final job?)
+                for (final site in _sites)
+                  if (site.building == job.building &&
+                      site.building != CityBuilding.academy &&
+                      site.label != 'المزارع')
+                    Positioned(
+                      left: site.area.center.dx - 65,
+                      top: site.area.bottom - _mapTop - 41,
+                      width: 130,
+                      height: 32,
+                      child: IgnorePointer(child: _timer(town, job.building)),
+                    ),
+              if (town.upgrade?.building != CityBuilding.eliteAcademy)
+                Positioned(
+                  left: 520,
+                  top: 878 - _mapTop,
+                  width: 132,
+                  height: 29,
+                  child: IgnorePointer(child: _tag('مركز الأبحاث')),
+                ),
+            ],
+          ],
         ),
       ),
     ),
@@ -213,8 +318,9 @@ class CastleReferenceMap extends StatelessWidget {
             : '${site.label} · مستوى $level',
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () =>
-              building == null ? onLandmark(site.label) : onBuilding(building),
+          onTap: () => building == null
+              ? widget.onLandmark(site.label)
+              : widget.onBuilding(building),
         ),
       ),
     );
@@ -249,7 +355,7 @@ class CastleReferenceMap extends StatelessWidget {
                     color: Color(0xFFFFE08F),
                   )
                 : Text(
-                    level == 0 ? '–' : '$level',
+                    level == 0 ? (building == null ? '–' : '+') : '$level',
                     style: const TextStyle(
                       color: Color(0xFFFFF2CA),
                       fontSize: 26,
@@ -267,7 +373,7 @@ class CastleReferenceMap extends StatelessWidget {
     if (upgrade == null || upgrade.building != building)
       return _tag('الأكاديمية');
     return ValueListenableBuilder(
-      valueListenable: clock,
+      valueListenable: widget.clock,
       builder: (context, now, _) {
         final seconds = upgrade.remaining(now).inSeconds;
         String part(int value) => '$value'.padLeft(2, '0');
@@ -313,9 +419,10 @@ class _CastleArtworkClipper extends CustomClipper<Path> {
 }
 
 class _Site {
-  const _Site(this.label, this.building, this.area, {this.badge});
+  const _Site(this.label, this.building, this.area, {this.badge, this.caption});
   final String label;
   final CityBuilding? building;
   final Rect area;
   final Offset? badge;
+  final Offset? caption;
 }
