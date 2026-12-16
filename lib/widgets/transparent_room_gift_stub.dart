@@ -7,12 +7,16 @@ class TransparentRoomGift extends StatelessWidget {
     super.key,
     required this.asset,
     required this.sound,
-    required this.startAt,
+    required this.posterAsset,
+    required this.label,
+    required this.onEnded,
   });
 
   final String asset;
   final bool sound;
-  final Duration startAt;
+  final String? posterAsset;
+  final String label;
+  final VoidCallback onEnded;
 
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();

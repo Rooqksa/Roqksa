@@ -10,19 +10,22 @@ class TransparentRoomGift extends StatefulWidget {
     super.key,
     required this.asset,
     required this.sound,
-    required this.startAt,
+    required this.posterAsset,
+    required this.label,
+    required this.onEnded,
   });
 
   final String asset;
   final bool sound;
-  final Duration startAt;
+  final String? posterAsset;
+  final String label;
+  final VoidCallback onEnded;
 
   @override
   State<TransparentRoomGift> createState() => _TransparentRoomGiftState();
 }
 
 class _TransparentRoomGiftState extends State<TransparentRoomGift> {
-  final _age = Stopwatch()..start();
   final _video = html.VideoElement()
     ..muted = true
     ..volume = .65
@@ -43,10 +46,11 @@ class _TransparentRoomGiftState extends State<TransparentRoomGift> {
     _canvas = element as html.CanvasElement
       ..style.width = '100%'
       ..style.height = '100%'
+      ..style.filter = 'drop-shadow(0 2px 4px #150b0ebb)'
       ..style.pointerEvents = 'none';
     _subscriptions.addAll([
       _video.onLoadedMetadata.listen((_) => unawaited(_start())),
-      _video.onEnded.listen((_) => _stop()),
+      _video.onEnded.listen((_) => widget.onEnded()),
       _video.onError.listen((_) => _stop()),
     ]);
     _video.src = Uri.parse(html.document.baseUri!)
@@ -57,13 +61,12 @@ class _TransparentRoomGiftState extends State<TransparentRoomGift> {
   Future<void> _start() async {
     final width = _video.videoWidth;
     final height = _video.videoHeight;
-    final offset = (widget.startAt + _age.elapsed).inMilliseconds / 1000;
     if (_stopped ||
         width < 2 ||
         width.isOdd ||
         height == 0 ||
         !_video.duration.isFinite ||
-        offset >= _video.duration) {
+        _video.duration <= 0) {
       return;
     }
     final canvas = _canvas!;
@@ -72,7 +75,6 @@ class _TransparentRoomGiftState extends State<TransparentRoomGift> {
     _source = html.CanvasElement(width: width, height: height).context2D;
     _output = canvas.context2D.createImageData(width ~/ 2, height);
     try {
-      _video.currentTime = offset;
       await _video.play();
       if (mounted && !_stopped) {
         _raf = html.window.requestAnimationFrame(_draw);
@@ -164,23 +166,67 @@ class _TransparentRoomGiftState extends State<TransparentRoomGift> {
   Widget build(BuildContext context) => Column(
     mainAxisSize: MainAxisSize.min,
     children: [
-      AspectRatio(
-        aspectRatio: 320 / 266,
-        child: IgnorePointer(
-          child: HtmlElementView.fromTagName(
-            tagName: 'canvas',
-            onElementCreated: _attach,
+      Flexible(
+        child: AspectRatio(
+          aspectRatio: 320 / 266,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              if (!_ready)
+                if (widget.posterAsset case final poster?)
+                  Image.asset(poster, fit: BoxFit.contain),
+              IgnorePointer(
+                child: HtmlElementView.fromTagName(
+                  tagName: 'canvas',
+                  onElementCreated: _attach,
+                ),
+              ),
+            ],
           ),
         ),
       ),
-      if (_ready && widget.sound)
-        IconButton(
-          tooltip: _hasSound ? 'كتم الشيلة' : 'تشغيل الشيلة',
-          icon: Icon(_hasSound ? Icons.volume_up : Icons.volume_off),
-          color: const Color(0xFFFFB78D),
-          style: IconButton.styleFrom(backgroundColor: Colors.black54),
-          onPressed: _toggleSound,
-        ),
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: const Color(0xF0221520),
+                border: Border.all(color: const Color(0xFFC98F64)),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 5,
+                ),
+                child: Text(
+                  widget.label,
+                  textDirection: TextDirection.rtl,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Color(0xFFFFEBD9),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+          ),
+          if (_ready && widget.sound)
+            IconButton(
+              tooltip: _hasSound ? 'كتم الشيلة' : 'تشغيل الشيلة',
+              icon: Icon(_hasSound ? Icons.volume_up : Icons.volume_off),
+              iconSize: 16,
+              visualDensity: VisualDensity.compact,
+              color: const Color(0xFFFFB78D),
+              style: IconButton.styleFrom(
+                backgroundColor: const Color(0xF0221520),
+              ),
+              onPressed: _toggleSound,
+            ),
+        ],
+      ),
     ],
   );
 }

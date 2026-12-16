@@ -68,7 +68,11 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
       final timestamp = data['createdAt'] as Timestamp?;
       if (design == null || timestamp == null) continue;
       final age = now.difference(timestamp.toDate());
-      if (age >= design.duration || age < const Duration(seconds: -5)) continue;
+      final transparent = kIsWeb && design.transparentVideoAsset != null;
+      final freshness = transparent
+          ? const Duration(seconds: 15)
+          : design.duration;
+      if (age >= freshness || age < const Duration(seconds: -5)) continue;
       setState(() {
         _design = design;
         _eventId = event.id;
@@ -76,12 +80,19 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
         _sender = data['senderName'] as String? ?? 'عضو همس الخليج';
         _recipient = data['recipientName'] as String? ?? 'عضو همس الخليج';
       });
-      _motion.duration = design.duration;
-      _motion.forward(
-        from: (age.inMilliseconds / design.duration.inMilliseconds)
-            .clamp(0.0, .99)
-            .toDouble(),
-      );
+      if (transparent) {
+        // Start the video at the beginning even when Firestore delivers it late.
+        // Allow a short window for the browser to prepare its first frame.
+        _motion.duration = design.duration + const Duration(seconds: 3);
+        _motion.forward(from: 0);
+      } else {
+        _motion.duration = design.duration;
+        _motion.forward(
+          from: (age.inMilliseconds / design.duration.inMilliseconds)
+              .clamp(0.0, .99)
+              .toDouble(),
+        );
+      }
       if (design.videoAsset != null) {
         _soundWork = _soundWork.then((_) => _stopSound());
       } else if (widget.sound && age < const Duration(seconds: 3)) {
@@ -144,20 +155,32 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
     final design = _design;
     if (design == null) return const SizedBox.shrink();
     if (design.videoAsset != null) {
+      final transparent = kIsWeb && design.transparentVideoAsset != null;
       return Visibility(
-        visible: !widget.typing,
+        visible: transparent || !widget.typing,
         maintainState: true,
         child: Align(
-          alignment: const Alignment(0, .24),
-          child: kIsWeb && design.transparentVideoAsset != null
-              ? ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 360),
-                  child: TransparentRoomGift(
-                    key: ValueKey(_eventId),
-                    asset: design.transparentVideoAsset!,
-                    sound: widget.sound,
-                    startAt: _videoStart,
-                  ),
+          alignment: Alignment(0, transparent ? .06 : .24),
+          child: transparent
+              ? LayoutBuilder(
+                  builder: (_, bounds) {
+                    final eventId = _eventId;
+                    return SizedBox(
+                      width: math.min(280, bounds.maxWidth * .70),
+                      child: TransparentRoomGift(
+                        key: ValueKey(eventId),
+                        asset: design.transparentVideoAsset!,
+                        posterAsset: design.posterAsset,
+                        label: design.name,
+                        sound: widget.sound,
+                        onEnded: () {
+                          if (!mounted || eventId != _eventId) return;
+                          _motion.stop();
+                          setState(() => _design = null);
+                        },
+                      ),
+                    );
+                  },
                 )
               : RoomGiftVideo(
                   key: ValueKey(_eventId),
