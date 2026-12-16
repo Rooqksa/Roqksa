@@ -8,6 +8,7 @@ import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/castle_store_pack.dart';
 import 'castle_skins_screen.dart';
+import 'castle_bag_screen.dart';
 import 'castle_market_packs_screen.dart';
 
 enum CitySection {
@@ -16,7 +17,7 @@ enum CitySection {
   tribe('القبيلة', Icons.groups_outlined),
   rankings('الترتيب', Icons.emoji_events_outlined),
   events('الفعاليات', Icons.event_outlined),
-  inventory('المخزون', Icons.inventory_2_outlined);
+  inventory('الحقيبة', Icons.inventory_2_outlined);
 
   const CitySection(this.label, this.icon);
 
@@ -103,78 +104,58 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Scaffold(
-      appBar: AppBar(
-        title: Text(widget.section.label),
-        actions: [
-          if (widget.section == CitySection.events ||
-              widget.section == CitySection.rankings)
-            IconButton(
-              tooltip: 'خريطة العالم',
-              onPressed: widget.onOpenWorld,
-              icon: const Icon(Icons.public_outlined),
-            ),
-        ],
-      ),
-      body: switch (widget.section) {
-        CitySection.market ||
-        CitySection.missions ||
-        CitySection.inventory => StreamBuilder<TribeCity?>(
-          stream: _city,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) return _message('تعذر تحميل المدينة.');
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            final city = snapshot.data;
-            if (city == null) return _message('أسّس المدينة أولًا.');
-            return switch (widget.section) {
-              CitySection.market => _market(city),
-              CitySection.missions => _missions(city),
-              _ => ListView(
-                padding: const EdgeInsets.all(16),
-                children: [
-                  ListTile(
-                    title: const Text('قمح'),
-                    trailing: Text('${city.stock.food}'),
-                  ),
-                  ListTile(
-                    title: const Text('خشب'),
-                    trailing: Text('${city.stock.wood}'),
-                  ),
-                  ListTile(
-                    title: const Text('حجر'),
-                    trailing: Text('${city.stock.stone}'),
-                  ),
-                  ListTile(
-                    title: const Text('السعة لكل مورد'),
-                    trailing: Text('${city.storageCapacity}'),
-                  ),
-                ],
+  Widget build(BuildContext context) {
+    if (widget.section == CitySection.inventory) {
+      return CastleBagScreen(tribeId: widget.tribeId, secondary: widget.secondary);
+    }
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(widget.section.label),
+          actions: [
+            if (widget.section == CitySection.events ||
+                widget.section == CitySection.rankings)
+              IconButton(
+                tooltip: 'خريطة العالم',
+                onPressed: widget.onOpenWorld,
+                icon: const Icon(Icons.public_outlined),
               ),
-            };
-          },
+          ],
         ),
-        CitySection.rankings ||
-        CitySection.events => StreamBuilder<List<WorldCastle>>(
-          stream: _castles,
-          builder: (context, snapshot) {
-            if (snapshot.hasError) return _message('تعذر تحميل بيانات العالم.');
-            if (!snapshot.hasData)
-              return const Center(child: CircularProgressIndicator());
-            final castles = snapshot.data!;
-            return widget.section == CitySection.rankings
-                ? _rankings(castles)
-                : _events(castles);
-          },
-        ),
-        // The city opens the existing tribe page directly.
-        CitySection.tribe => const SizedBox.shrink(),
-      },
-    ),
-  );
+        body: switch (widget.section) {
+          CitySection.market || CitySection.missions => StreamBuilder<TribeCity?>(
+            stream: _city,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return _message('تعذر تحميل المدينة.');
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final city = snapshot.data;
+              if (city == null) return _message('أسّس المدينة أولًا.');
+              return widget.section == CitySection.market ? _market(city) : _missions(city);
+            },
+          ),
+          CitySection.inventory => const SizedBox.shrink(),
+          CitySection.rankings ||
+          CitySection.events => StreamBuilder<List<WorldCastle>>(
+            stream: _castles,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) return _message('تعذر تحميل بيانات العالم.');
+              if (!snapshot.hasData)
+                return const Center(child: CircularProgressIndicator());
+              final castles = snapshot.data!;
+              return widget.section == CitySection.rankings
+                  ? _rankings(castles)
+                  : _events(castles);
+            },
+          ),
+          // The city opens the existing tribe page directly.
+          CitySection.tribe => const SizedBox.shrink(),
+        },
+      ),
+    );
+  }
 
   Widget _message(String text) => Center(
     child: Padding(
@@ -209,6 +190,20 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
               tribeId: widget.tribeId,
               secondary: widget.secondary,
               canBuy: widget.isLeader,
+            ),
+          )),
+        ),
+      ),
+      Card(
+        child: ListTile(
+          leading: const Icon(Icons.shopping_bag_outlined),
+          title: const Text('متجر الأغراض'),
+          trailing: const Icon(Icons.chevron_left),
+          onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => CastleBagScreen(
+              tribeId: widget.tribeId,
+              secondary: widget.secondary,
+              initialShop: true,
             ),
           )),
         ),
