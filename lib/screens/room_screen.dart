@@ -1388,6 +1388,13 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   Expanded(
                     child: Stack(fit: StackFit.expand, children: [
                       _chatArea(visuals),
+                      if (_roomGifts != null && !_kicked && !typing &&
+                          viewport.maxHeight >= 330 && !participants.hasError)
+                        Positioned(
+                          left: 16,
+                          bottom: 36,
+                          child: _floatingGiftMember(participants.data),
+                        ),
                       if (liveGifts != null)
                         LiveRoomGift(
                           events: liveGifts,
@@ -3675,6 +3682,101 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               photoUrl: member['photoUrl'] as String?,
             ),
     ];
+  }
+
+  Widget _floatingGiftMember(QuerySnapshot<Map<String, dynamic>>? snapshot) {
+    final recipients = _currentGiftRecipients(
+      _activeRoomMembers(snapshot),
+      DateTime.now(),
+    );
+    if (recipients.isEmpty) return const SizedBox.shrink();
+    final member = recipients.first;
+    return StreamBuilder(
+      stream: _chatProfiles.putIfAbsent(
+        member.uid,
+        () => const VipService().watchProfile(member.uid),
+      ),
+      key: ValueKey(member.uid),
+      builder: (context, profile) {
+        final vip = VipService.levelOf(profile.data);
+        return Tooltip(
+          message: 'اختيار العضو ${member.name} · ${recipients.length} مستلم',
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.center,
+            children: [
+              Material(
+                color: const Color(0xFF141820),
+                elevation: 8,
+                shape: const CircleBorder(
+                  side: BorderSide(color: Color(0xBFF6D365), width: 2),
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () {
+                    final present = _currentGiftRecipients(
+                      _seatAudioParticipants,
+                      DateTime.now(),
+                    );
+                    if (_kicked || !present.any((target) => target.uid == member.uid)) {
+                      _notifyRoom('العضو لم يعد متاحًا لاختيار الهدية.');
+                      return;
+                    }
+                    _openRoomMember(member.uid, member.name, member.photoUrl);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(2),
+                    child: RoomMemberAvatar(url: member.photoUrl, radius: 27),
+                  ),
+                ),
+              ),
+              if (vip > 0)
+                Positioned(
+                  right: -6,
+                  bottom: -2,
+                  child: IgnorePointer(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(
+                          colors: [Color(0xFF4B6CB7), Color(0xFF182848)],
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.white54),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                        child: Text('V$vip', style: const TextStyle(
+                          color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700,
+                        )),
+                      ),
+                    ),
+                  ),
+                ),
+              Positioned(
+                left: -10,
+                top: -4,
+                child: IgnorePointer(
+                  child: Container(
+                    constraints: const BoxConstraints(minWidth: 22),
+                    height: 20,
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: const Color(0xE6141820),
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: Colors.white24),
+                    ),
+                    child: Text('${recipients.length}', style: const TextStyle(
+                      color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700,
+                    )),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
   }
 
   void _giftSheet({BuildContext? contextOverride, String? recipient}) {
