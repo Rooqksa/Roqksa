@@ -6,6 +6,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
@@ -28,6 +29,9 @@ import '../games/room_game_round.dart';
 import '../services/room_game_service.dart';
 import '../services/room_service.dart';
 import '../services/room_gift_service.dart';
+import '../services/room_gift_presence.dart';
+import '../services/room_presence_events_stub.dart'
+    if (dart.library.js_interop) '../services/room_presence_events_web.dart';
 import '../services/room_gift_catalog.dart';
 import '../widgets/live_room_gift.dart';
 import '../widgets/room_gift_sheet.dart';
@@ -201,6 +205,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   final _reactionsByMember = <String, ({String id, Timestamp stamp, RoomReaction sticker, String? partner, bool isTarget, Timer expiry})>{};
   DocumentReference<Map<String, dynamic>>? _presenceRef;
   Timer? _presenceHeartbeat;
+  void Function()? _stopPresenceRecovery;
+  bool _refreshingPresence = false;
+  DateTime? _lastPresenceRefresh;
+  DateTime? _lastTrackingRefresh;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _trackingSettings;
   Future<void> _trackingWrite = Future<void>.value();
   String? _trackingSession;
@@ -398,6 +406,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             if (seen is Timestamp) _seenParticipants[doc.id] = seen;
           }
           _seenParticipants.removeWhere((uid, _) => !current.contains(uid));
+          final previousMutedSeats = _mutedSeatMembers();
           _seatAudioParticipants = [
             for (final doc in snapshot.docs) {...doc.data(), 'uid': doc.id},
           ];
@@ -411,7 +420,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             });
             unawaited(_stopModeratedMicrophone());
           }
-          unawaited(_syncModeratedAudio());
+          if (!setEquals(previousMutedSeats, _mutedSeatMembers())) {
+            unawaited(_syncModeratedAudio());
+          }
         }, onError: (Object _) {});
         _seatInvitationSubscription = _roomRef.collection('seatInvitations')
             .doc(user.uid).snapshots().listen((snapshot) {
@@ -498,15 +509,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _resumeRoom() async {
-    if (!mounted || _currentUser == null || _kicked || _resumingVoice) return;
+    if (!mounted || _currentUser == null || _kicked) return;
+    unawaited(_refreshRoomPresence());
+    if (_resumingVoice) return;
     _resumingVoice = true;
     final generation = _resumeGeneration;
     bool isCurrent() => mounted && !_kicked && generation == _resumeGeneration;
-    if (_presenceRef case final presence? when _presenceName != null) {
-      unawaited(presence.update({
-        'lastSeenAt': FieldValue.serverTimestamp(),
-      }).catchError((Object _) {}));
-    }
     _voiceService.preparePlayback();
     try {
       if (_voiceReconnecting) return;
@@ -671,12 +679,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         }, onError: (Object _) {});
       }
       _presenceHeartbeat?.cancel();
-      _presenceHeartbeat = Timer.periodic(const Duration(seconds: 40), (_) async {
-        try {
-          await ref.update({'lastSeenAt': FieldValue.serverTimestamp()});
-          if (_trackingEnabled) _publishTracking(user.uid, claim: false);
-        } catch (_) {}
-      });
+      _stopPresenceRecovery?.call();
+      _lastPresenceRefresh = null;
+      void refresh() => unawaited(_refreshRoomPresence());
+      _stopPresenceRecovery = watchRoomPresenceRecovery(refresh);
+      _presenceHeartbeat = Timer.periodic(roomPresenceHeartbeatInterval, (_) => refresh());
+      refresh();
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -685,6 +693,31 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       }
     }
   }
+  Future<void> _refreshRoomPresence() async {
+    final presence = _presenceRef;
+    if (!mounted || _kicked || presence == null || _presenceName == null ||
+        _refreshingPresence) return;
+    final now = DateTime.now();
+    final last = _lastPresenceRefresh;
+    if (last != null && now.difference(last) >= Duration.zero &&
+        now.difference(last) < const Duration(seconds: 2)) return;
+    _lastPresenceRefresh = now;
+    _refreshingPresence = true;
+    try {
+      await presence.update({'lastSeenAt': FieldValue.serverTimestamp()});
+      final lastTracking = _lastTrackingRefresh;
+      if (mounted && !_kicked && _trackingEnabled &&
+          (lastTracking == null || now.difference(lastTracking) >= const Duration(seconds: 40))) {
+        _lastTrackingRefresh = now;
+        _publishTracking(presence.id, claim: false);
+      }
+    } catch (_) {
+      // The next interval or reconnect event retries the presence update.
+    } finally {
+      _refreshingPresence = false;
+    }
+  }
+
   static const aqua = Color(0xFF31E4D4);
   static const green = Color(0xFF27D34D);
 
@@ -698,6 +731,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
     _voiceService.onAudioInterrupted = null;
     _presenceHeartbeat?.cancel();
+    _stopPresenceRecovery?.call();
     _clearSpeech();
     for (final level in _speechLevels.values) {
       level.dispose();
@@ -773,16 +807,20 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
+  Set<int> _mutedSeatMembers() => {
+    for (final member in _seatAudioParticipants)
+      if (member['uid'] is String &&
+          _mutedSeats.contains(member['displaySeatIndex'] ?? member['seatIndex']))
+        AgoraVoiceService.rtcUidFor(member['uid'] as String),
+  };
+
   Future<void> _syncModeratedAudio() async {
     try {
       await _voiceService.setModeratedSpeakers({
         for (final entry in _roomControlsByUid.entries)
           if (entry.value['muted'] == true || entry.value['kicked'] == true)
             AgoraVoiceService.rtcUidFor(entry.key),
-        for (final member in _seatAudioParticipants)
-          if (member['uid'] is String &&
-              _mutedSeats.contains(member['displaySeatIndex'] ?? member['seatIndex']))
-            AgoraVoiceService.rtcUidFor(member['uid'] as String),
+        ..._mutedSeatMembers(),
       });
     } catch (error) {
       debugPrint('Room moderation audio update failed: $error');
@@ -3614,9 +3652,37 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
+  List<RoomGiftRecipient> _currentGiftRecipients(
+    Iterable<Map<String, dynamic>> members,
+    DateTime now,
+  ) {
+    return [
+      for (final member in members)
+        if (member['uid'] case final String uid)
+          if (isRoomGiftRecipient(
+            uid: uid,
+            senderUid: _currentUser?.uid,
+            lastSeenAt: (member['lastSeenAt'] is Timestamp
+                ? member['lastSeenAt'] as Timestamp
+                : _seenParticipants[uid])?.toDate(),
+            now: now,
+            hasMicSeat: member['seatIndex'] is int,
+            kicked: _roomControlsByUid[uid]?['kicked'] == true,
+          ))
+            (
+              uid: uid,
+              name: member['displayName'] as String? ?? 'عضو همس الخليج',
+              photoUrl: member['photoUrl'] as String?,
+            ),
+    ];
+  }
+
   void _giftSheet({BuildContext? contextOverride, String? recipient}) {
-    if (_sendingGift || !mounted) return;
+    if (_sendingGift || !mounted || _kicked) return;
     final hasCatalog = _roomGifts != null;
+    final recipientClock = hasCatalog
+        ? Stream<int>.periodic(const Duration(seconds: 5), (tick) => tick)
+        : null;
     showModalBottomSheet<void>(
       context: contextOverride ?? context,
       backgroundColor: RoomGiftSheet.background,
@@ -3630,60 +3696,65 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         heightFactor: .65,
         child: StreamBuilder(
           stream: hasCatalog ? _participantsStream : null,
-          builder: (context, snapshot) => RoomGiftSheet(
-            recipients: [
-              for (final member in _activeRoomMembers(snapshot.data))
-                if (member['uid'] case final String uid)
-                  if (uid != _currentUser?.uid)
-                    (
-                      uid: uid,
-                      name: member['displayName'] as String? ?? 'عضو همس الخليج',
-                      photoUrl: member['photoUrl'] as String?,
-                    ),
-            ],
-            initialRecipient: recipient,
-            senderUid: hasCatalog ? _currentUser?.uid : null,
-            prices: hasCatalog ? _giftPrices : null,
-            soundEnabled: _giftSound,
-            onToggleSound: () {
-              setState(() => _giftSound = !_giftSound);
-              return _giftSound;
-            },
-            onSendSymbol: (symbol, uid) {
-              Navigator.pop(sheet);
-              unawaited(_sendSymbolicRoomGift(symbol, uid));
-            },
-            onSendGift: (gift, price, targets) async {
-              final total = price * targets.length;
-              final label = total == 0 ? 'مجانًا' : 'مقابل $total كونز';
-              final recipientLabel = targets.length == 1
-                  ? targets.single.name
-                  : 'الجميع (${targets.length} أعضاء)';
-              final accepted = await showDialog<bool>(
-                context: sheet,
-                builder: (dialog) => Directionality(
-                  textDirection: TextDirection.rtl,
-                  child: AlertDialog(
-                    title: Text('إرسال ${gift.name}؟'),
-                    content: Text('إلى $recipientLabel $label'),
-                    actions: [
-                      TextButton(
-                        onPressed: () => Navigator.pop(dialog),
-                        child: const Text('إلغاء'),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(dialog, true),
-                        child: const Text('إرسال'),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-              if (accepted == true && mounted && sheet.mounted) {
+          builder: (context, snapshot) => StreamBuilder<int>(
+            stream: recipientClock,
+            builder: (context, _) => RoomGiftSheet(
+              recipients: _currentGiftRecipients(
+                _activeRoomMembers(snapshot.data),
+                DateTime.now(),
+              ),
+              initialRecipient: recipient,
+              senderUid: hasCatalog ? _currentUser?.uid : null,
+              prices: hasCatalog ? _giftPrices : null,
+              soundEnabled: _giftSound,
+              onToggleSound: () {
+                setState(() => _giftSound = !_giftSound);
+                return _giftSound;
+              },
+              onSendSymbol: (symbol, uid) {
                 Navigator.pop(sheet);
-                await _sendRoomGift(gift, price, targets.map((target) => target.uid).toList());
-              }
-            },
+                unawaited(_sendSymbolicRoomGift(symbol, uid));
+              },
+              onSendGift: (gift, price, targets) async {
+                final total = price * targets.length;
+                final label = total == 0 ? 'مجانًا' : 'مقابل $total كونز';
+                final recipientLabel = targets.length == 1
+                    ? targets.single.name
+                    : 'الجميع (${targets.length} أعضاء)';
+                final accepted = await showDialog<bool>(
+                  context: sheet,
+                  builder: (dialog) => Directionality(
+                    textDirection: TextDirection.rtl,
+                    child: AlertDialog(
+                      title: Text('إرسال ${gift.name}؟'),
+                      content: Text('إلى $recipientLabel $label'),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(dialog),
+                          child: const Text('إلغاء'),
+                        ),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(dialog, true),
+                          child: const Text('إرسال'),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+                if (accepted == true && mounted && sheet.mounted) {
+                  final present = _currentGiftRecipients(
+                    _seatAudioParticipants,
+                    DateTime.now(),
+                  ).map((member) => member.uid).toSet();
+                  if (targets.any((target) => !present.contains(target.uid))) {
+                    _notifyRoom('تغيّرت قائمة الحاضرين. اختر المستلمين مرة ثانية.');
+                    return;
+                  }
+                  Navigator.pop(sheet);
+                  await _sendRoomGift(gift, price, targets.map((target) => target.uid).toList());
+                }
+              },
+            ),
           ),
         ),
       ),
