@@ -14,7 +14,8 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
 
     const member = (uid: 'recipient', name: 'سارة', photoUrl: null);
-    (int, int, String)? sent;
+    const other = (uid: 'other', name: 'سعود', photoUrl: null);
+    (int, int, List<String>)? sent;
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -23,15 +24,19 @@ void main() {
             child: FractionallySizedBox(
               heightFactor: .65,
               child: RoomGiftSheet(
-                recipients: const [member],
+                recipients: const [member, other],
                 initialRecipient: null,
                 senderUid: null,
-                prices: Stream.value(const {1: 19}),
+                prices: Stream.value(const {1: 0}),
                 soundEnabled: true,
                 onToggleSound: () => false,
                 onSendSymbol: (symbol, recipientUid) {},
-                onSendGift: (gift, price, recipient) async {
-                  sent = (gift.id, price, recipient.uid);
+                onSendGift: (gift, price, recipients) async {
+                  sent = (
+                    gift.id,
+                    price,
+                    recipients.map((member) => member.uid).toList(),
+                  );
                 },
               ),
             ),
@@ -49,7 +54,15 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('إرسال'));
     await tester.pumpAndSettle();
-    expect(sent, (1, 19, 'recipient'));
+    expect(sent?.$1, 1);
+    expect(sent?.$2, 0);
+    expect(sent?.$3, ['recipient']);
+
+    await tester.tap(find.text('الجميع (2)'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('إرسال'));
+    await tester.pumpAndSettle();
+    expect(sent?.$3, ['recipient', 'other']);
 
     final symbolic = find.text('الرمزية');
     await tester.ensureVisible(symbolic);

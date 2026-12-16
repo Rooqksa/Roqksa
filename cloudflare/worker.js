@@ -564,6 +564,22 @@ async function tribeStore(env, transactional = false) {
       }
       return profiles;
     },
+    async readMany(paths) {
+      const documents = new Map();
+      for (let offset = 0; offset < paths.length; offset += 100) {
+        const response = await fetch(root + ':batchGet', {
+          method: 'POST', headers, body: JSON.stringify({
+            documents: paths.slice(offset, offset + 100).map(path => prefix + '/' + path),
+            transaction,
+          }),
+        });
+        if (!response.ok) throw httpError('تعذر التحقق من أعضاء الغرفة.', 503);
+        for (const {found} of await response.json()) {
+          if (found) documents.set(found.name.slice(prefix.length + 1), found);
+        }
+      }
+      return documents;
+    },
     async read(path) {
       const query = transaction ? '?transaction=' + encodeURIComponent(transaction) : '';
       const response = await fetch(root + '/' + path + query, {headers});

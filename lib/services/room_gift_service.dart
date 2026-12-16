@@ -157,10 +157,13 @@ class RoomGiftService {
         ],
       );
 
-  Future<void> sendDesign(int id, int price, String recipient) =>
+  Future<void> sendDesign(int id, int price, List<String> recipients) =>
       const RoomGiftCatalog()._request('send', {
         'roomId': room.id,
-        'recipient': recipient,
+        if (recipients.length == 1)
+          'recipient': recipients.single
+        else
+          'recipients': recipients,
         'id': id,
         'price': price,
         'requestId': _gifts.doc().id,
@@ -216,9 +219,21 @@ class RoomGiftService {
     var page = await query.limit(pageSize).get();
     while (true) {
       for (final doc in page.docs) {
-        final uid =
-            doc.data()[received ? 'recipientUid' : 'senderUid'] as String;
-        counts.update(uid, (count) => count + 1, ifAbsent: () => 1);
+        final data = doc.data();
+        final recipients = data['recipientUids'] is List
+            ? (data['recipientUids'] as List).whereType<String>().toList()
+            : [if (data['recipientUid'] case final String uid) uid];
+        if (received) {
+          for (final uid in recipients) {
+            counts.update(uid, (count) => count + 1, ifAbsent: () => 1);
+          }
+        } else if (data['senderUid'] case final String uid) {
+          counts.update(
+            uid,
+            (count) => count + recipients.length,
+            ifAbsent: () => recipients.length,
+          );
+        }
       }
       if (page.docs.length < pageSize) break;
       page = await query
