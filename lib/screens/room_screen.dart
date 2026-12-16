@@ -297,6 +297,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   late final _participantsStream = _watchParticipants();
   late final _roomGifts = _hasSharedChat ? RoomGiftService(_roomRef) : null;
+  late final _giftStreamStart = DateTime.now().subtract(const Duration(seconds: 2));
+  late final _liveRoomGifts = _roomGifts?.live(_giftStreamStart);
+  late final _liveTribalGifts = _roomGifts?.live(_giftStreamStart);
   bool _sendingGift = false;
   bool _giftSound = true;
   late final _giftPrices = const RoomGiftCatalog().prices();
@@ -1303,6 +1306,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   Widget _buildRoom(int design, Map<int, Map<String, dynamic>> visuals) {
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
+    final liveGifts = _kicked ? null : _liveRoomGifts;
+    final tribalGifts = _kicked ? null : _liveTribalGifts;
     final appearance = RoomAppearance.designs[design - 1];
     return Scaffold(
       backgroundColor: appearance.surface,
@@ -1341,7 +1346,18 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     )
                   else if (typing && viewport.maxHeight >= 225)
                     _typingSeats(participants.data, visuals),
-                  Expanded(child: _chatArea(visuals)),
+                  Expanded(
+                    child: Stack(fit: StackFit.expand, children: [
+                      _chatArea(visuals),
+                      if (tribalGifts != null)
+                        LiveRoomGift(
+                          events: tribalGifts,
+                          tribal: true,
+                          sound: _giftSound,
+                          typing: typing,
+                        ),
+                    ]),
+                  ),
                   _roomControls(),
                 ]);
               },
@@ -1406,10 +1422,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
             ),
           ),
-        if (!_kicked && _roomGifts != null)
+        if (liveGifts != null)
           Positioned.fill(
             child: LiveRoomGift(
-              service: _roomGifts,
+              events: liveGifts,
               sound: _giftSound,
               typing: typing,
             ),

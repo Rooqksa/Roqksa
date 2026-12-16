@@ -10,23 +10,22 @@ import 'package:flutter/material.dart';
 
 import '../services/room_gift_audio.dart';
 import '../services/room_gift_catalog.dart';
-import '../services/room_gift_service.dart';
 import 'room_gift_art.dart';
 import 'room_gift_video.dart';
-import 'transparent_room_gift_stub.dart'
-    if (dart.library.js_interop) 'transparent_room_gift_web.dart';
 
-typedef _GiftEvent = ({String id, Map<String, dynamic> data});
+typedef RoomGiftEvent = ({String id, Map<String, dynamic> data});
 
 class LiveRoomGift extends StatefulWidget {
   const LiveRoomGift({
     super.key,
-    required this.service,
+    required this.events,
+    this.tribal = false,
     required this.sound,
     required this.typing,
   });
 
-  final RoomGiftService service;
+  final Stream<List<RoomGiftEvent>> events;
+  final bool tribal;
   final bool sound;
   final bool typing;
 
@@ -42,47 +41,55 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
         setState(() => _design = null);
       }
     });
-  late final StreamSubscription<List<_GiftEvent>> _gifts;
+  late final StreamSubscription<List<RoomGiftEvent>> _gifts;
   AudioPlayer? _player;
   Future<void> _soundWork = Future.value();
   RoomGiftDesign? _design;
   String? _eventId;
-  Duration _videoStart = Duration.zero;
   String _sender = '';
   String _recipient = '';
 
   @override
   void initState() {
     super.initState();
-    _gifts = widget.service
-        .live(DateTime.now().subtract(const Duration(seconds: 2)))
-        .listen(_showLatest, onError: (Object _) {});
+    _gifts = widget.events.listen(_showLatest, onError: (Object _) {});
   }
 
-  void _showLatest(List<_GiftEvent> events) {
+  void _showLatest(List<RoomGiftEvent> events) {
     if (!mounted) return;
     final now = DateTime.now();
     for (final event in events) {
       final data = event.data;
       final design = RoomGiftDesign.find(data['design'] as int?);
       final timestamp = data['createdAt'] as Timestamp?;
-      if (design == null || timestamp == null) continue;
+      if (design == null ||
+          design.tribal != widget.tribal ||
+          timestamp == null) {
+        continue;
+      }
       final age = now.difference(timestamp.toDate());
-      if (age >= design.duration || age < const Duration(seconds: -5)) continue;
+      final movie = design.videoAsset != null;
+      final deliveryWindow = movie
+          ? const Duration(seconds: 15)
+          : design.duration;
+      if (age >= deliveryWindow || age < const Duration(seconds: -5)) continue;
       setState(() {
         _design = design;
         _eventId = event.id;
-        _videoStart = age.isNegative ? Duration.zero : age;
         _sender = data['senderName'] as String? ?? 'عضو همس الخليج';
         _recipient = data['recipientName'] as String? ?? 'عضو همس الخليج';
       });
-      _motion.duration = design.duration;
+      _motion.duration = movie
+          ? design.duration + const Duration(seconds: 4)
+          : design.duration;
       _motion.forward(
-        from: (age.inMilliseconds / design.duration.inMilliseconds)
-            .clamp(0.0, .99)
-            .toDouble(),
+        from: movie
+            ? 0.0
+            : (age.inMilliseconds / design.duration.inMilliseconds)
+                  .clamp(0.0, .99)
+                  .toDouble(),
       );
-      if (design.videoAsset != null) {
+      if (movie) {
         _soundWork = _soundWork.then((_) => _stopSound());
       } else if (widget.sound && age < const Duration(seconds: 3)) {
         _soundWork = _soundWork.then((_) => _play(design, event.id));
@@ -144,29 +151,18 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
     final design = _design;
     if (design == null) return const SizedBox.shrink();
     if (design.videoAsset != null) {
-      return Visibility(
-        visible: !widget.typing,
-        maintainState: true,
-        child: Align(
-          alignment: const Alignment(0, .24),
-          child: kIsWeb && design.transparentVideoAsset != null
-              ? ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 360),
-                  child: TransparentRoomGift(
-                    key: ValueKey(_eventId),
-                    asset: design.transparentVideoAsset!,
-                    sound: widget.sound,
-                    startAt: _videoStart,
-                  ),
-                )
-              : RoomGiftVideo(
-                  key: ValueKey(_eventId),
-                  design: design,
-                  sender: _sender,
-                  recipient: _recipient,
-                  sound: widget.sound,
-                  startAt: _videoStart,
-                ),
+      final eventId = _eventId;
+      return Align(
+        alignment: Alignment.center,
+        child: RoomGiftVideo(
+          key: ValueKey(eventId),
+          design: design,
+          sound: widget.sound,
+          onEnded: () {
+            if (!mounted || eventId != _eventId) return;
+            _motion.stop();
+            setState(() => _design = null);
+          },
         ),
       );
     }
