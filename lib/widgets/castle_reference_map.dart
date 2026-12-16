@@ -330,9 +330,11 @@ class _CastleCameraState extends State<_CastleCamera> {
     if (_viewport.isEmpty) return;
     final scale = _fit;
     _controller.value = Matrix4.identity()
-      ..translate((_viewport.width - _width * scale) / 2,
-          (_viewport.height - _height * scale) / 2)
-      ..scale(scale);
+      ..setEntry(0, 0, scale)
+      ..setEntry(1, 1, scale)
+      ..setEntry(2, 2, scale)
+      ..setEntry(0, 3, (_viewport.width - _width * scale) / 2)
+      ..setEntry(1, 3, (_viewport.height - _height * scale) / 2);
   }
 
   void _zoom(double factor) {
@@ -359,6 +361,9 @@ class _CastleCameraState extends State<_CastleCamera> {
     child: IconButton(
       tooltip: label,
       onPressed: action,
+      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
+      padding: EdgeInsets.zero,
+      iconSize: 17,
       icon: Icon(icon, color: const Color(0xFFFFE8A3)),
     ),
   );
