@@ -45,6 +45,7 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
   Future<void> _soundWork = Future.value();
   RoomGiftDesign? _design;
   String? _eventId;
+  Timer? _videoExpiry;
   String _sender = '';
   String _recipient = '';
 
@@ -78,23 +79,35 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
         _sender = data['senderName'] as String? ?? 'عضو همس الخليج';
         _recipient = data['recipientName'] as String? ?? 'عضو همس الخليج';
       });
-      _motion.duration = movie
-          ? design.duration + const Duration(seconds: 4)
-          : design.duration;
-      _motion.forward(
-        from: movie
-            ? 0.0
-            : (age.inMilliseconds / design.duration.inMilliseconds)
-                  .clamp(0.0, .99)
-                  .toDouble(),
-      );
+      _videoExpiry?.cancel();
       if (movie) {
+        _motion.stop();
+        _scheduleVideoExpiry(event.id, const Duration(seconds: 12));
         _soundWork = _soundWork.then((_) => _stopSound());
-      } else if (widget.sound && age < const Duration(seconds: 3)) {
-        _soundWork = _soundWork.then((_) => _play(design, event.id));
+      } else {
+        _motion.duration = design.duration;
+        _motion.forward(
+          from: (age.inMilliseconds / design.duration.inMilliseconds)
+              .clamp(0.0, .99)
+              .toDouble(),
+        );
+        if (widget.sound && age < const Duration(seconds: 3)) {
+          _soundWork = _soundWork.then((_) => _play(design, event.id));
+        }
       }
       break;
     }
+  }
+
+  void _scheduleVideoExpiry(String? eventId, Duration duration) {
+    _videoExpiry?.cancel();
+    _videoExpiry = Timer(duration, () => _closeVideo(eventId));
+  }
+
+  void _closeVideo(String? eventId) {
+    if (!mounted || eventId != _eventId) return;
+    _videoExpiry?.cancel();
+    setState(() => _design = null);
   }
 
   Future<void> _play(RoomGiftDesign design, String eventId) async {
@@ -139,6 +152,7 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
   @override
   void dispose() {
     unawaited(_gifts.cancel());
+    _videoExpiry?.cancel();
     _motion.dispose();
     final player = _player;
     if (player != null) unawaited(_soundWork.whenComplete(player.dispose));
@@ -157,11 +171,15 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
           key: ValueKey(eventId),
           design: design,
           sound: widget.sound,
-          onEnded: () {
-            if (!mounted || eventId != _eventId) return;
-            _motion.stop();
-            setState(() => _design = null);
+          onPlaying: () {
+            if (mounted && eventId == _eventId) {
+              _scheduleVideoExpiry(
+                eventId,
+                design.duration + const Duration(seconds: 1),
+              );
+            }
           },
+          onEnded: () => _closeVideo(eventId),
         ),
       );
     }
