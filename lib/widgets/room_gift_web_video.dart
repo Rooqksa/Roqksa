@@ -139,7 +139,7 @@ class _RoomGiftWebVideoState extends State<RoomGiftWebVideo> {
         _startClock();
         return child;
       },
-      errorBuilder: (_, _, _) => _poster(),
+      errorBuilder: (context, error, stackTrace) => _poster(),
     );
   }
 }
