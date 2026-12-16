@@ -3,16 +3,22 @@ import 'package:flutter/widgets.dart';
 class RoomGiftWebVideo extends StatelessWidget {
   const RoomGiftWebVideo({
     super.key,
-    required this.asset,
+    required this.motionAsset,
+    required this.audioAsset,
     required this.poster,
-    required this.sound,
+    required this.duration,
+    required this.allowSound,
+    required this.soundEnabled,
     required this.onPlaying,
     required this.onEnded,
   });
 
-  final String asset;
+  final String motionAsset;
+  final String audioAsset;
   final String poster;
-  final bool sound;
+  final Duration duration;
+  final bool allowSound;
+  final ValueNotifier<bool> soundEnabled;
   final VoidCallback onPlaying;
   final VoidCallback onEnded;
 
