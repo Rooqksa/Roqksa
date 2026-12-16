@@ -16,7 +16,6 @@ class CastleReferenceMap extends StatelessWidget {
   });
 
   static const artwork = 'assets/tribes/castle-interior-reference.jpg';
-  static const _mapWidth = 1180.0;
   static const _mapTop = 126.0;
   static const _mapHeight = 1458.0 - _mapTop;
 
@@ -126,18 +125,10 @@ class CastleReferenceMap extends StatelessWidget {
   ];
 
   @override
-  Widget build(BuildContext context) => ColoredBox(
-    color: const Color(0xFF33291C),
-    child: InteractiveViewer(
-      maxScale: 4,
-      boundaryMargin: const EdgeInsets.all(16),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: FittedBox(
-          alignment: Alignment.topCenter,
-          child: SizedBox(
-            width: _mapWidth,
-            height: _mapHeight,
+  Widget build(BuildContext context) => _CastleCamera(
+    child: SizedBox(
+      width: 1227,
+      height: _mapHeight,
             child: Stack(
               children: [
                 const Positioned(
@@ -193,11 +184,9 @@ class CastleReferenceMap extends StatelessWidget {
                 ],
               ],
             ),
-          ),
-        ),
-      ),
     ),
   );
+
 
   Widget _target(_Site site, TribeCity town) {
     final building = site.building;
@@ -318,4 +307,97 @@ class _Site {
   final CityBuilding? building;
   final Rect area;
   final Offset? badge;
+}
+
+class _CastleCamera extends StatefulWidget {
+  const _CastleCamera({required this.child});
+  final Widget child;
+
+  @override
+  State<_CastleCamera> createState() => _CastleCameraState();
+}
+
+class _CastleCameraState extends State<_CastleCamera> {
+  final TransformationController _controller = TransformationController();
+  Size _viewport = Size.zero;
+  static const double _width = 1227;
+  static const double _height = 1332;
+
+  double get _fit => (_viewport.width / _width)
+      .clamp(0.0, _viewport.height / _height).toDouble();
+
+  void _reset() {
+    if (_viewport.isEmpty) return;
+    final scale = _fit;
+    _controller.value = Matrix4.identity()
+      ..translate((_viewport.width - _width * scale) / 2,
+          (_viewport.height - _height * scale) / 2)
+      ..scale(scale);
+  }
+
+  void _zoom(double factor) {
+    if (_viewport.isEmpty) return;
+    final old = _controller.value.getMaxScaleOnAxis();
+    final next = (old * factor).clamp(_fit, _fit * 4).toDouble();
+    final center = _viewport.center(Offset.zero);
+    final scene = _controller.toScene(center);
+    _controller.value = Matrix4.identity()
+      ..translate(center.dx - scene.dx * next, center.dy - scene.dy * next)
+      ..scale(next);
+    if (next == _fit) _reset();
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  Widget _button(IconData icon, String label, VoidCallback action) => Material(
+    color: const Color(0xE618120C),
+    shape: const CircleBorder(side: BorderSide(color: Color(0xFFD9AD4C))),
+    child: IconButton(
+      tooltip: label,
+      onPressed: action,
+      icon: Icon(icon, color: const Color(0xFFFFE8A3)),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: LayoutBuilder(builder: (context, constraints) {
+      final size = constraints.biggest;
+      if (size.isEmpty || !size.width.isFinite || !size.height.isFinite) {
+        return const SizedBox.shrink();
+      }
+      if (_viewport != size) {
+        _viewport = size;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _viewport == size) _reset();
+        });
+      }
+      return ColoredBox(
+        color: const Color(0xFF9E916F),
+        child: Stack(fit: StackFit.expand, children: [
+          InteractiveViewer(
+            transformationController: _controller,
+            constrained: false,
+            alignment: Alignment.topLeft,
+            minScale: _fit,
+            maxScale: _fit * 4,
+            boundaryMargin: const EdgeInsets.all(double.infinity),
+            child: widget.child,
+          ),
+          Positioned(left: 8, bottom: 8, child: Column(children: [
+            _button(Icons.add, 'تكبير', () => _zoom(1.25)),
+            const SizedBox(height: 4),
+            _button(Icons.remove, 'تصغير', () => _zoom(0.8)),
+            const SizedBox(height: 4),
+            _button(Icons.center_focus_strong, 'عرض القلعة كاملة', _reset),
+          ])),
+        ]),
+      );
+    }),
+  );
 }
