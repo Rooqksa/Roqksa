@@ -26,15 +26,16 @@ enum _GiftTab {
         all => true,
         flowers => gift.effect == GiftEffect.bloom,
         tribes => gift.tribal,
-        celebrations => !gift.tribal && const {
-            GiftEffect.float,
-            GiftEffect.kiss,
-            GiftEffect.open,
-            GiftEffect.cheer,
-            GiftEffect.spark,
-            GiftEffect.drum,
-            GiftEffect.pour,
-          }.contains(gift.effect),
+        celebrations => !gift.tribal &&
+            const {
+              GiftEffect.float,
+              GiftEffect.kiss,
+              GiftEffect.open,
+              GiftEffect.cheer,
+              GiftEffect.spark,
+              GiftEffect.drum,
+              GiftEffect.pour,
+            }.contains(gift.effect),
         luxury => const {
             GiftEffect.drive,
             GiftEffect.launch,
@@ -78,7 +79,7 @@ class RoomGiftSheet extends StatefulWidget {
   final Future<void> Function(
     RoomGiftDesign gift,
     int price,
-    RoomGiftRecipient recipient,
+    List<RoomGiftRecipient> recipients,
   ) onSendGift;
 
   @override
@@ -91,16 +92,20 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
   _GiftTab _tab = _GiftTab.all;
   int? _selectedGift;
   bool _confirming = false;
+  bool _sendToAll = false;
 
   RoomGiftRecipient? get _recipient => widget.recipients
       .where((member) => member.uid == _recipientUid)
       .firstOrNull;
 
   Future<void> _send(
-      RoomGiftDesign gift, int price, RoomGiftRecipient member) async {
+    RoomGiftDesign gift,
+    int price,
+    List<RoomGiftRecipient> targets,
+  ) async {
     setState(() => _confirming = true);
     try {
-      await widget.onSendGift(gift, price, member);
+      await widget.onSendGift(gift, price, targets);
     } finally {
       if (mounted) setState(() => _confirming = false);
     }
@@ -108,6 +113,13 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final uid = widget.senderUid;
+    return uid == null
+        ? _sheet(context, null, null)
+        : _GiftWallet(key: ValueKey(uid), uid: uid, builder: _sheet);
+  }
+
+  Widget _sheet(BuildContext context, int? balance, String? walletLabel) {
     final hasCatalog = widget.prices != null;
     return Directionality(
       textDirection: TextDirection.rtl,
@@ -124,11 +136,13 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
                 child: Row(
                   children: [
                     const Expanded(
-                      child: Text('هدايا الغرفة',
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                          )),
+                      child: Text(
+                        'هدايا الغرفة',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
                     ),
                     if (hasCatalog)
                       IconButton(
@@ -136,11 +150,14 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
                             ? 'كتم صوت الهدايا'
                             : 'تشغيل صوت الهدايا',
                         color: RoomGiftSheet._muted,
-                        icon: Icon(_soundEnabled
-                            ? Icons.volume_up_outlined
-                            : Icons.volume_off_outlined),
+                        icon: Icon(
+                          _soundEnabled
+                              ? Icons.volume_up_outlined
+                              : Icons.volume_off_outlined,
+                        ),
                         onPressed: () => setState(
-                            () => _soundEnabled = widget.onToggleSound()),
+                          () => _soundEnabled = widget.onToggleSound(),
+                        ),
                       ),
                     IconButton(
                       tooltip: 'إغلاق الهدايا',
@@ -151,10 +168,7 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
                   ],
                 ),
               ),
-              if (hasCatalog) ...[
-                _recipients(),
-                _tabs(),
-              ],
+              if (hasCatalog) ...[_recipients(), _tabs()],
               const Divider(height: 1, color: RoomGiftSheet._surface),
               Expanded(
                 child: !hasCatalog || _tab == _GiftTab.symbolic
@@ -164,21 +178,41 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
                         builder: (context, snapshot) {
                           if (snapshot.hasError) {
                             return const Center(
-                                child: Text('تعذر تحميل أسعار الهدايا.'));
+                              child: Text('تعذر تحميل أسعار الهدايا.'),
+                            );
                           }
                           final prices = snapshot.data;
                           if (prices == null) {
                             return const Center(
-                                child: CircularProgressIndicator(
-                              color: RoomGiftSheet._accent,
-                            ));
+                              child: CircularProgressIndicator(
+                                color: RoomGiftSheet._accent,
+                              ),
+                            );
                           }
-                          return _catalogGrid(prices);
+                          return _catalogGrid(prices, balance);
                         },
                       ),
               ),
-              if (widget.senderUid case final String uid)
-                _GiftWallet(key: ValueKey(uid), uid: uid),
+              if (walletLabel != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 2),
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: RoomGiftSheet._surface,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 7,
+                        ),
+                        child: _CoinLabel(walletLabel),
+                      ),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -191,8 +225,10 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
     if (members.isEmpty) {
       return const Padding(
         padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Text('تحتاج عضوًا حاضرًا في الغرفة لإرسال هدية.',
-            style: TextStyle(color: RoomGiftSheet._muted, fontSize: 12)),
+        child: Text(
+          'تحتاج عضوًا حاضرًا في الغرفة لإرسال هدية.',
+          style: TextStyle(color: RoomGiftSheet._muted, fontSize: 12),
+        ),
       );
     }
     return SizedBox(
@@ -200,10 +236,29 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 10),
-        itemCount: members.length,
+        itemCount: members.length + (_tab == _GiftTab.symbolic ? 0 : 1),
         itemBuilder: (context, index) {
-          final member = members[index];
-          final selected = member.uid == _recipientUid;
+          if (_tab != _GiftTab.symbolic && index == 0) {
+            return Padding(
+              padding: const EdgeInsetsDirectional.only(end: 8),
+              child: Center(
+                child: ChoiceChip(
+                  label: Text('الجميع (${members.length})'),
+                  selected: _sendToAll,
+                  selectedColor: RoomGiftSheet._surface,
+                  showCheckmark: false,
+                  side: BorderSide(
+                    color: _sendToAll
+                        ? RoomGiftSheet._accent
+                        : RoomGiftSheet._muted,
+                  ),
+                  onSelected: (_) => setState(() => _sendToAll = true),
+                ),
+              ),
+            );
+          }
+          final member = members[index - (_tab == _GiftTab.symbolic ? 0 : 1)];
+          final selected = !_sendToAll && member.uid == _recipientUid;
           return Semantics(
             selected: selected,
             button: true,
@@ -211,7 +266,10 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
             excludeSemantics: true,
             child: InkWell(
               borderRadius: BorderRadius.circular(14),
-              onTap: () => setState(() => _recipientUid = member.uid),
+              onTap: () => setState(() {
+                _sendToAll = false;
+                _recipientUid = member.uid;
+              }),
               child: SizedBox(
                 width: 66,
                 child: Column(
@@ -276,30 +334,51 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
                         : RoomGiftSheet._muted,
                     fontWeight: FontWeight.w700,
                   ),
-                  onSelected: (_) => setState(() => _tab = tab),
+                  onSelected: (_) => setState(() {
+                    _tab = tab;
+                    if (tab == _GiftTab.symbolic) _sendToAll = false;
+                  }),
                 ),
               ),
           ],
         ),
       );
 
-  Widget _catalogGrid(Map<int, int> prices) {
+  Widget _catalogGrid(Map<int, int> prices, int? balance) {
     final gifts = RoomGiftDesign.gifts.where(_tab.includes).toList();
+    final targets = _sendToAll
+        ? List<RoomGiftRecipient>.of(widget.recipients)
+        : [if (_recipient case final member?) member];
     return _grid(gifts.length, (context, index, artSize) {
       final gift = gifts[index];
       final price = prices[gift.id];
+      final total = price == null ? null : price * targets.length;
+      final affordable =
+          total == 0 || (balance != null && total != null && balance >= total);
       final selected = _selectedGift == gift.id;
-      final recipient = _recipient;
+      final sendLabel = targets.isEmpty
+          ? 'اختر عضوًا'
+          : targets.length > 450
+              ? 'عدد كبير'
+              : total != null && total > 0 && balance == null
+                  ? 'الرصيد غير متاح'
+                  : !affordable
+                      ? 'رصيد غير كافٍ'
+                      : 'إرسال';
       return _GiftTile(
         name: gift.name,
-        price: price,
+        price: _sendToAll && targets.isNotEmpty ? total : price,
         selected: selected,
         art: RoomGiftArt(design: gift, size: artSize),
         onTap: () => setState(() => _selectedGift = gift.id),
-        onSend: price == null || recipient == null || _confirming
+        onSend: price == null ||
+                targets.isEmpty ||
+                targets.length > 450 ||
+                !affordable ||
+                _confirming
             ? null
-            : () => _send(gift, price, recipient),
-        recipientMissing: recipient == null,
+            : () => _send(gift, price, targets),
+        sendLabel: sendLabel,
       );
     });
   }
@@ -313,31 +392,36 @@ class _RoomGiftSheetState extends State<RoomGiftSheet> {
           art: SizedBox.square(
             dimension: artSize,
             child: Center(
-                child: Text(symbol, style: TextStyle(fontSize: artSize * .58))),
+              child: Text(symbol, style: TextStyle(fontSize: artSize * .58)),
+            ),
           ),
           onTap: () => widget.onSendSymbol(symbol, _recipient?.uid),
         );
       });
 
-  Widget _grid(int itemCount,
-          Widget Function(BuildContext, int, double) buildItem) =>
-      LayoutBuilder(builder: (context, constraints) {
-        final artSize =
-            ((constraints.maxWidth - 68) / 4).clamp(34.0, 92.0).toDouble();
-        return GridView.builder(
-          key: ValueKey(_tab),
-          itemCount: itemCount,
-          padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: 4,
-            mainAxisExtent:
-                artSize + 59 + MediaQuery.textScalerOf(context).scale(22),
-            mainAxisSpacing: 6,
-            crossAxisSpacing: 5,
-          ),
-          itemBuilder: (context, index) => buildItem(context, index, artSize),
-        );
-      });
+  Widget _grid(
+    int itemCount,
+    Widget Function(BuildContext, int, double) buildItem,
+  ) =>
+      LayoutBuilder(
+        builder: (context, constraints) {
+          final artSize =
+              ((constraints.maxWidth - 68) / 4).clamp(34.0, 92.0).toDouble();
+          return GridView.builder(
+            key: ValueKey(_tab),
+            itemCount: itemCount,
+            padding: const EdgeInsets.fromLTRB(10, 9, 10, 8),
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 4,
+              mainAxisExtent:
+                  artSize + 59 + MediaQuery.textScalerOf(context).scale(22),
+              mainAxisSpacing: 6,
+              crossAxisSpacing: 5,
+            ),
+            itemBuilder: (context, index) => buildItem(context, index, artSize),
+          );
+        },
+      );
 }
 
 class _GiftTile extends StatelessWidget {
@@ -348,7 +432,7 @@ class _GiftTile extends StatelessWidget {
     required this.onTap,
     this.selected = false,
     this.onSend,
-    this.recipientMissing = false,
+    this.sendLabel = 'إرسال',
   });
 
   final String name;
@@ -357,7 +441,7 @@ class _GiftTile extends StatelessWidget {
   final VoidCallback onTap;
   final bool selected;
   final VoidCallback? onSend;
-  final bool recipientMissing;
+  final String sendLabel;
 
   @override
   Widget build(BuildContext context) => Material(
@@ -377,20 +461,23 @@ class _GiftTile extends StatelessWidget {
               children: [
                 art,
                 const SizedBox(height: 3),
-                Text(name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontSize: 11, color: RoomGiftSheet._muted)),
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 11, color: RoomGiftSheet._muted),
+                ),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: _CoinLabel(
-                      price == null
-                          ? 'غير متاحة'
-                          : price == 0
-                              ? 'مجانية'
-                              : '$price',
-                      showCoin: price != null && price! > 0),
+                    price == null
+                        ? 'غير متاحة'
+                        : price == 0
+                            ? 'مجانية'
+                            : '$price',
+                    showCoin: price != null && price! > 0,
+                  ),
                 ),
                 if (selected && price != null)
                   SizedBox(
@@ -407,8 +494,11 @@ class _GiftTile extends StatelessWidget {
                         disabledBackgroundColor: RoomGiftSheet.background,
                         disabledForegroundColor: RoomGiftSheet._muted,
                       ),
-                      child: Text(recipientMissing ? 'اختر عضوًا' : 'إرسال',
-                          maxLines: 1, style: const TextStyle(fontSize: 11)),
+                      child: Text(
+                        sendLabel,
+                        maxLines: 1,
+                        style: const TextStyle(fontSize: 11),
+                      ),
                     ),
                   ),
               ],
@@ -431,25 +521,31 @@ class _CoinLabel extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (showCoin) ...[
-              const Icon(Icons.monetization_on_rounded,
-                  size: 13, color: RoomGiftSheet._accent),
+              const Icon(
+                Icons.monetization_on_rounded,
+                size: 13,
+                color: RoomGiftSheet._accent,
+              ),
               const SizedBox(width: 3),
             ],
-            Text(label,
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: RoomGiftSheet._ink,
-                )),
+            Text(
+              label,
+              style: const TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                color: RoomGiftSheet._ink,
+              ),
+            ),
           ],
         ),
       );
 }
 
 class _GiftWallet extends StatefulWidget {
-  const _GiftWallet({required this.uid, super.key});
+  const _GiftWallet({required this.uid, required this.builder, super.key});
 
   final String uid;
+  final Widget Function(BuildContext, int?, String?) builder;
 
   @override
   State<_GiftWallet> createState() => _GiftWalletState();
@@ -466,34 +562,25 @@ class _GiftWalletState extends State<_GiftWallet> {
         builder: (context, orders) => StreamBuilder(
           stream: _wallet,
           builder: (context, wallet) {
-            final total = orders.data?.fold<int>(
+            final credits = orders.data?.fold<int>(
               0,
               (sum, order) =>
-                  sum + (order.status == 'approved' ? order.coins : 0),
+                  sum +
+                  (order.status == 'approved' && order.isFree
+                      ? order.coins
+                      : 0),
             );
             final delta = wallet.data?.data()?['spaceCoinDelta'] as int? ?? 0;
-            final label = orders.hasError || wallet.hasError
+            final failed = orders.hasError || wallet.hasError;
+            final balance = failed || credits == null || !wallet.hasData
+                ? null
+                : credits + delta;
+            final label = failed
                 ? 'الرصيد غير متاح'
-                : total == null || !wallet.hasData
+                : balance == null
                     ? 'رصيد الكونز …'
-                    : 'رصيد الكونز ${total + delta}';
-            return Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(12, 4, 12, 2),
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: RoomGiftSheet._surface,
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                    child: _CoinLabel(label),
-                  ),
-                ),
-              ),
-            );
+                    : 'رصيد الكونز $balance';
+            return widget.builder(context, balance, label);
           },
         ),
       );

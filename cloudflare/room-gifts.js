@@ -8,6 +8,7 @@ const string = value => ({stringValue: value});
 const field = (doc, key) => doc?.fields?.[key];
 const txt = (doc, key) => field(doc, key)?.stringValue;
 const num = (doc, key) => Number(field(doc, key)?.integerValue);
+const strings = (doc, key) => field(doc, key)?.arrayValue?.values?.map(value => value.stringValue);
 const flag = (doc, key) => field(doc, key)?.booleanValue;
 const present = (doc, now) => Date.parse(field(doc, 'lastSeenAt')?.timestampValue) > now - 100000;
 const nameFor = doc => (txt(doc, 'displayName') || 'عضو روكسا').slice(0, 80);
@@ -30,29 +31,37 @@ export async function handleRoomGift(action, uid, input, db, isOwner, now = Date
   }
 
   requireCondition(action === 'send', 'الإجراء غير متاح.', 404);
-  const {roomId, recipient, requestId, price} = input;
-  requireCondition(validKey(roomId) && validKey(recipient) && recipient !== uid &&
+  const {roomId, recipient, recipients, requestId, price} = input;
+  const targets = recipients === undefined ? [recipient] : recipients;
+  requireCondition(validKey(roomId) && Array.isArray(targets) &&
+    targets.length > 0 && targets.length <= 450 &&
+    new Set(targets).size === targets.length &&
+    targets.every(target => validKey(target) && target !== uid) &&
     typeof requestId === 'string' && /^[A-Za-z0-9]{20}$/.test(requestId) && validPrice(price),
     'اختر مستلمًا متاحًا وهدية ذات سعر صالح.', 400);
+  const targetIds = [...targets].sort();
+  const total = price * targetIds.length;
   const root = 'rooms/' + roomId;
   const eventId = uid + '_' + requestId;
   const eventPath = root + '/symbolicGifts/' + eventId;
   const previous = await db.read(eventPath);
   if (previous) {
+    const savedTargets = strings(previous, 'recipientUids') ?? [txt(previous, 'recipientUid')];
     requireCondition(txt(previous, 'senderUid') === uid &&
-      txt(previous, 'recipientUid') === recipient && num(previous, 'design') === id &&
+      savedTargets.length === targetIds.length &&
+      savedTargets.every((target, index) => target === targetIds[index]) &&
+      num(previous, 'design') === id &&
       num(previous, 'price') === price, 'رقم عملية الهدية سبق استخدامه.', 409);
     return {ok: true};
   }
 
-  const [room, sender, receiver, senderControl, recipientControl, listing] = await Promise.all([
-    db.read(root),
-    db.read(root + '/participants/' + uid),
-    db.read(root + '/participants/' + recipient),
-    db.read(root + '/moderation/' + uid),
-    db.read(root + '/moderation/' + recipient),
-    db.read(listingPath),
-  ]);
+  const users = [uid, ...targetIds];
+  const participants = users.map(user => root + '/participants/' + user);
+  const moderation = users.map(user => root + '/moderation/' + user);
+  const documents = await db.readMany([root, listingPath, ...participants, ...moderation]);
+  const room = documents.get(root);
+  const listing = documents.get(listingPath);
+  const sender = documents.get(participants[0]);
   const listedPrice = num(listing, 'price');
   requireCondition(validPrice(listedPrice) && listedPrice === price,
     'تغيّر سعر الهدية أو لم يُحدّد بعد. افتح القائمة مرة ثانية.', 409);
@@ -60,28 +69,32 @@ export async function handleRoomGift(action, uid, input, db, isOwner, now = Date
   const visibility = txt(room, 'visibility');
   const inside = user => visibility == null || visibility === 'public' ||
     txt(room, 'hostId') === user || members.some(entry => entry.stringValue === user);
-  requireCondition(flag(room, 'active') === true && inside(uid) && inside(recipient) &&
-    flag(senderControl, 'kicked') !== true && flag(recipientControl, 'kicked') !== true &&
-    present(sender, now) && present(receiver, now),
-    'تأكد أن المرسل والمستلم حاضران في الروم.', 403);
+  requireCondition(flag(room, 'active') === true &&
+    users.every((user, index) => inside(user) && present(documents.get(participants[index]), now) &&
+      flag(documents.get(moderation[index]), 'kicked') !== true),
+    'تغيّرت قائمة الحاضرين أو غادر أحد المستلمين. افتح الهدايا وحاول مرة ثانية.', 403);
 
   const gift = roomGiftSymbols[id - 1];
   const receipt = {gift: string(gift), design: integer(id)};
+  const group = targetIds.length > 1;
   const writes = [
     db.write(eventPath, null, {
-      ...receipt, senderUid: string(uid), recipientUid: string(recipient),
-      senderName: string(nameFor(sender)), recipientName: string(nameFor(receiver)),
+      ...receipt, senderUid: string(uid), recipientUid: string(targetIds[0]),
+      senderName: string(nameFor(sender)),
+      recipientName: string(group ? 'الجميع (' + targetIds.length + ')' : nameFor(documents.get(participants[1]))),
+      ...(group && {recipientUids: {arrayValue: {values: targetIds.map(string)}}}),
       price: integer(price),
     }, 'createdAt'),
-    db.write('receivedProfileGifts/' + recipient + '/gifts/' + eventId, null, receipt, 'createdAt'),
+    ...targetIds.map(user =>
+      db.write('receivedProfileGifts/' + user + '/gifts/' + eventId, null, receipt, 'createdAt')),
     db.write(root + '/messages/' + eventId, null, {
       senderId: string(uid), senderName: string(nameFor(sender)), text: string(gift),
     }, 'createdAt'),
   ];
-  if (price > 0) {
-    writes.push(await spendWalletCoins(db, uid, price));
+  if (total > 0) {
+    writes.push(await spendWalletCoins(db, uid, total));
     writes.push(db.write('walletLedger/room-gift-' + eventId, null, {
-      uid: string(uid), action: string('roomGiftPurchase'), coins: integer(price),
+      uid: string(uid), action: string('roomGiftPurchase'), coins: integer(total),
       design: integer(id), roomId: string(roomId),
     }, 'createdAt'));
   }

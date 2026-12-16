@@ -19,6 +19,7 @@ function setup() {
   ]);
   const db = {
     read: async path => records.get(path),
+    readMany: async paths => new Map(paths.map(path => [path, records.get(path)])),
     freeCoinCredits: async () => 100,
     write: (path, previous, fields, timestamp) => ({path, previous, fields, timestamp}),
     async commit(writes) {
@@ -69,4 +70,44 @@ test('room access, fresh participation, kicking and insufficient funds prevent c
   records.delete('rooms/room/participants/bob');
   await assert.rejects(handleRoomGift('send', 'alice', input, db, false, now), {status: 403});
   assert.equal(records.has('wallets/alice'), false);
+});
+
+test('a group gift debits once, credits each recipient, and plays once in the room', async () => {
+  const {db, records} = setup();
+  records.set('rooms/room/participants/sara', fresh('سارة'));
+  await handleRoomGift('configure', 'owner', {id: 3, price: 40}, db, true, now);
+  const group = {...input, recipient: undefined, recipients: ['sara', 'bob']};
+  await handleRoomGift('send', 'alice', group, db, false, now);
+  await handleRoomGift('send', 'alice', {...group, recipients: ['bob', 'sara']}, db, false, now);
+  assert.equal(records.get('wallets/alice').fields.spaceCoinDelta.integerValue, '-80');
+  assert.equal(records.get('walletLedger/room-gift-' + eventId).fields.coins.integerValue, '80');
+  assert.deepEqual(records.get('rooms/room/symbolicGifts/' + eventId).fields.recipientUids.arrayValue.values,
+    [str('bob'), str('sara')]);
+  for (const uid of group.recipients) {
+    assert.equal(records.get('receivedProfileGifts/' + uid + '/gifts/' + eventId).fields.design.integerValue, '3');
+  }
+  assert.equal([...records.keys()].filter(path => path.includes('/symbolicGifts/')).length, 1);
+  await assert.rejects(handleRoomGift('send', 'alice', {...group, recipients: ['bob']}, db, false, now), {status: 409});
+});
+
+test('a group with duplicate, absent, or unaffordable recipients produces no partial send', async () => {
+  const {db, records} = setup();
+  await handleRoomGift('configure', 'owner', {id: 3, price: 60}, db, true, now);
+  const group = {...input, recipient: undefined, price: 60};
+  await assert.rejects(handleRoomGift('send', 'alice', {...group, recipients: ['bob', 'bob']}, db, false, now), {status: 400});
+  await assert.rejects(handleRoomGift('send', 'alice', {...group, recipients: ['bob', 'sara']}, db, false, now), {status: 403});
+  records.set('rooms/room/participants/sara', fresh('سارة'));
+  await assert.rejects(handleRoomGift('send', 'alice', {...group, recipients: ['bob', 'sara']}, db, false, now), {status: 409});
+  assert.equal(records.has('wallets/alice'), false);
+  assert.equal(records.has('rooms/room/symbolicGifts/' + eventId), false);
+  assert.equal(records.has('receivedProfileGifts/bob/gifts/' + eventId), false);
+});
+
+test('free group gifts create receipts without debiting a wallet', async () => {
+  const {db, records} = setup();
+  records.set('rooms/room/participants/sara', fresh('سارة'));
+  await handleRoomGift('configure', 'owner', {id: 3, price: 0}, db, true, now);
+  await handleRoomGift('send', 'alice', {...input, price: 0, recipients: ['bob', 'sara']}, db, false, now);
+  assert.equal(records.has('wallets/alice'), false);
+  assert.equal(records.has('receivedProfileGifts/sara/gifts/' + eventId), true);
 });

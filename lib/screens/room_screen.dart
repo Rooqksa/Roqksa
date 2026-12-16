@@ -3569,13 +3569,17 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     },
   );
 
-  Future<void> _sendRoomGift(RoomGiftDesign gift, int price, String recipientUid) async {
+  Future<void> _sendRoomGift(RoomGiftDesign gift, int price, List<String> recipients) async {
     final service = _roomGifts;
     if (_sendingGift || _currentUser == null || service == null) return;
     _sendingGift = true;
     try {
-      await service.sendDesign(gift.id, price, recipientUid);
-      if (mounted) _notifyRoom('تم إرسال الهدية.');
+      await service.sendDesign(gift.id, price, recipients);
+      if (mounted) {
+        _notifyRoom(recipients.length == 1
+            ? 'تم إرسال الهدية.'
+            : 'تم إرسال الهدية إلى ${recipients.length} أعضاء.');
+      }
     } catch (error) {
       if (mounted) _notifyRoom(error is StateError
           ? '${error.message}'
@@ -3645,15 +3649,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               Navigator.pop(sheet);
               unawaited(_sendSymbolicRoomGift(symbol, uid));
             },
-            onSendGift: (gift, price, target) async {
-              final label = price == 0 ? 'مجانًا' : 'مقابل $price كونز';
+            onSendGift: (gift, price, targets) async {
+              final total = price * targets.length;
+              final label = total == 0 ? 'مجانًا' : 'مقابل $total كونز';
+              final recipientLabel = targets.length == 1
+                  ? targets.single.name
+                  : 'الجميع (${targets.length} أعضاء)';
               final accepted = await showDialog<bool>(
                 context: sheet,
                 builder: (dialog) => Directionality(
                   textDirection: TextDirection.rtl,
                   child: AlertDialog(
                     title: Text('إرسال ${gift.name}؟'),
-                    content: Text('إلى ${target.name} $label'),
+                    content: Text('إلى $recipientLabel $label'),
                     actions: [
                       TextButton(
                         onPressed: () => Navigator.pop(dialog),
@@ -3669,7 +3677,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               );
               if (accepted == true && mounted && sheet.mounted) {
                 Navigator.pop(sheet);
-                await _sendRoomGift(gift, price, target.uid);
+                await _sendRoomGift(gift, price, targets.map((target) => target.uid).toList());
               }
             },
           ),
