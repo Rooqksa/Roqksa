@@ -37,7 +37,7 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
     videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
   );
   bool _playing = false;
-  bool _webSound = false;
+  final _webSound = ValueNotifier(false);
   bool _ended = false;
 
   @override
@@ -73,7 +73,7 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
   Future<void> _setVolume() => _player.setVolume(widget.sound ? .65 : 0);
 
   void _toggleWebSound() {
-    setState(() => _webSound = !_webSound);
+    setState(() => _webSound.value = !_webSound.value);
   }
 
   @override
@@ -92,6 +92,7 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
       _player.removeListener(_checkPlayback);
       unawaited(_player.dispose());
     }
+    _webSound.dispose();
     super.dispose();
   }
 
@@ -143,9 +144,13 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
                         Positioned(
                           left: 0,
                           child: IconButton(
-                            tooltip: _webSound ? 'كتم الشيلة' : 'تشغيل الشيلة',
+                            tooltip: _webSound.value
+                                ? 'كتم الشيلة'
+                                : 'تشغيل الشيلة',
                             icon: Icon(
-                              _webSound ? Icons.volume_up : Icons.volume_off,
+                              _webSound.value
+                                  ? Icons.volume_up
+                                  : Icons.volume_off,
                               size: 17,
                               color: const Color(0xFFFFB78D),
                             ),
@@ -163,25 +168,30 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
                 AspectRatio(
                   aspectRatio: _aspectRatio,
                   child: IgnorePointer(
-                    child: kIsWeb
-                        ? RoomGiftWebVideo(
-                            asset: widget.design.videoAsset!,
-                            poster: widget.design.posterAsset!,
-                            sound: widget.sound && _webSound,
-                            onPlaying: () {
-                              if (!_playing) setState(() => _playing = true);
-                            },
-                            onEnded: widget.onEnded,
-                          )
-                        : ClipRRect(
-                            borderRadius: BorderRadius.circular(12),
-                            child: _playing
-                                ? VideoPlayer(_player)
-                                : Image.asset(
-                                    widget.design.posterAsset!,
-                                    fit: BoxFit.cover,
-                                  ),
-                          ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: kIsWeb
+                          ? RoomGiftWebVideo(
+                              motionAsset: widget.design.videoAsset!
+                                  .replaceFirst('.mp4', '-motion.webp'),
+                              audioAsset: widget.design.videoAsset!
+                                  .replaceFirst('.mp4', '.m4a'),
+                              poster: widget.design.posterAsset!,
+                              duration: widget.design.duration,
+                              allowSound: widget.sound,
+                              soundEnabled: _webSound,
+                              onPlaying: () {
+                                if (!_playing) setState(() => _playing = true);
+                              },
+                              onEnded: widget.onEnded,
+                            )
+                          : _playing
+                          ? VideoPlayer(_player)
+                          : Image.asset(
+                              widget.design.posterAsset!,
+                              fit: BoxFit.contain,
+                            ),
+                    ),
                   ),
                 ),
               ],
