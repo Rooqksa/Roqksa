@@ -17,11 +17,13 @@ class RoomGiftVideo extends StatefulWidget {
     required this.design,
     required this.sound,
     required this.onEnded,
+    required this.onPlaying,
   });
 
   final RoomGiftDesign design;
   final bool sound;
   final VoidCallback onEnded;
+  final VoidCallback onPlaying;
 
   @override
   State<RoomGiftVideo> createState() => _RoomGiftVideoState();
@@ -56,10 +58,16 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
       await _setVolume();
       if (!mounted) return;
       await _player.play();
-      if (mounted) setState(() => _playing = true);
+      if (mounted) _markPlaying();
     } catch (_) {
       // Keep the poster visible when the browser cannot play the gift.
     }
+  }
+
+  void _markPlaying() {
+    if (_playing) return;
+    setState(() => _playing = true);
+    widget.onPlaying();
   }
 
   void _checkPlayback() {
@@ -180,9 +188,7 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
                               duration: widget.design.duration,
                               allowSound: widget.sound,
                               soundEnabled: _webSound,
-                              onPlaying: () {
-                                if (!_playing) setState(() => _playing = true);
-                              },
+                              onPlaying: _markPlaying,
                               onEnded: widget.onEnded,
                             )
                           : _playing
