@@ -25,8 +25,8 @@ enum _GiftTab {
   bool includes(RoomGiftDesign gift) => switch (this) {
         all => true,
         flowers => gift.effect == GiftEffect.bloom,
-        tribes => gift.id == 43,
-        celebrations => gift.id != 43 && const {
+        tribes => gift.tribal,
+        celebrations => !gift.tribal && const {
             GiftEffect.float,
             GiftEffect.kiss,
             GiftEffect.open,

@@ -40,6 +40,8 @@ class RoomGiftDesign {
     this.videoAsset,
     this.transparentVideoAsset,
     this.posterAsset,
+    this.tribal = false,
+    this.videoDuration = const Duration(seconds: 22),
   });
   final int id;
   final String name;
@@ -49,8 +51,11 @@ class RoomGiftDesign {
   final String? videoAsset;
   final String? transparentVideoAsset;
   final String? posterAsset;
+  final bool tribal;
+  final Duration videoDuration;
 
-  Duration get duration => Duration(seconds: videoAsset != null ? 22 : id <= 2 ? 20 : 5);
+  Duration get duration =>
+      videoAsset != null ? videoDuration : Duration(seconds: id <= 2 ? 20 : 5);
   Color get accent => Colors.primaries[(id * 7 + 1) % Colors.primaries.length];
 
   static RoomGiftDesign? find(int? id) =>
@@ -114,6 +119,55 @@ class RoomGiftDesign {
       videoAsset: 'assets/room-gifts/celebration-dance.mp4',
       transparentVideoAsset: 'assets/room-gifts/celebration-dance-alpha.mp4',
       posterAsset: 'assets/room-gifts/celebration-dance.webp',
+      tribal: true,
+    ),
+    RoomGiftDesign(
+      44,
+      'رقصة العصي',
+      '🎶',
+      GiftEffect.cheer,
+      illustrated: false,
+      videoAsset: 'assets/room-gifts/cane-dance.mp4',
+      transparentVideoAsset: 'assets/room-gifts/cane-dance-alpha.mp4',
+      posterAsset: 'assets/room-gifts/cane-dance.webp',
+      tribal: true,
+      videoDuration: Duration(seconds: 10),
+    ),
+    RoomGiftDesign(
+      45,
+      'رقصة المجلس',
+      '🥁',
+      GiftEffect.cheer,
+      illustrated: false,
+      videoAsset: 'assets/room-gifts/majlis-dance.mp4',
+      transparentVideoAsset: 'assets/room-gifts/majlis-dance-alpha.mp4',
+      posterAsset: 'assets/room-gifts/majlis-dance.webp',
+      tribal: true,
+      videoDuration: Duration(seconds: 10),
+    ),
+    RoomGiftDesign(
+      46,
+      'رقصة الساحة',
+      '🎵',
+      GiftEffect.cheer,
+      illustrated: false,
+      videoAsset: 'assets/room-gifts/courtyard-dance.mp4',
+      transparentVideoAsset: 'assets/room-gifts/courtyard-dance-alpha.mp4',
+      posterAsset: 'assets/room-gifts/courtyard-dance.webp',
+      tribal: true,
+      videoDuration: Duration(seconds: 12),
+    ),
+    RoomGiftDesign(
+      47,
+      'صف الفرح',
+      '🎊',
+      GiftEffect.cheer,
+      illustrated: false,
+      videoAsset: 'assets/room-gifts/heritage-line.mp4',
+      transparentVideoAsset: 'assets/room-gifts/heritage-line-alpha.mp4',
+      posterAsset: 'assets/room-gifts/heritage-line.webp',
+      tribal: true,
+      videoDuration: Duration(milliseconds: 4500),
     ),
   ];
 }
