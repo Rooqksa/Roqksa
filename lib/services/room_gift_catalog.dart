@@ -38,7 +38,6 @@ class RoomGiftDesign {
     this.effect, {
     this.illustrated = true,
     this.videoAsset,
-    this.transparentVideoAsset,
     this.posterAsset,
     this.tribal = false,
     this.videoDuration = const Duration(seconds: 22),
@@ -49,7 +48,6 @@ class RoomGiftDesign {
   final GiftEffect effect;
   final bool illustrated;
   final String? videoAsset;
-  final String? transparentVideoAsset;
   final String? posterAsset;
   final bool tribal;
   final Duration videoDuration;
@@ -117,7 +115,6 @@ class RoomGiftDesign {
       GiftEffect.cheer,
       illustrated: false,
       videoAsset: 'assets/room-gifts/celebration-dance.mp4',
-      transparentVideoAsset: 'assets/room-gifts/celebration-dance-alpha.mp4',
       posterAsset: 'assets/room-gifts/celebration-dance.webp',
       tribal: true,
     ),
@@ -128,7 +125,6 @@ class RoomGiftDesign {
       GiftEffect.cheer,
       illustrated: false,
       videoAsset: 'assets/room-gifts/cane-dance.mp4',
-      transparentVideoAsset: 'assets/room-gifts/cane-dance-alpha.mp4',
       posterAsset: 'assets/room-gifts/cane-dance.webp',
       tribal: true,
       videoDuration: Duration(seconds: 10),
@@ -140,7 +136,6 @@ class RoomGiftDesign {
       GiftEffect.cheer,
       illustrated: false,
       videoAsset: 'assets/room-gifts/majlis-dance.mp4',
-      transparentVideoAsset: 'assets/room-gifts/majlis-dance-alpha.mp4',
       posterAsset: 'assets/room-gifts/majlis-dance.webp',
       tribal: true,
       videoDuration: Duration(seconds: 10),
@@ -152,7 +147,6 @@ class RoomGiftDesign {
       GiftEffect.cheer,
       illustrated: false,
       videoAsset: 'assets/room-gifts/courtyard-dance.mp4',
-      transparentVideoAsset: 'assets/room-gifts/courtyard-dance-alpha.mp4',
       posterAsset: 'assets/room-gifts/courtyard-dance.webp',
       tribal: true,
       videoDuration: Duration(seconds: 12),
@@ -164,7 +158,6 @@ class RoomGiftDesign {
       GiftEffect.cheer,
       illustrated: false,
       videoAsset: 'assets/room-gifts/heritage-line.mp4',
-      transparentVideoAsset: 'assets/room-gifts/heritage-line-alpha.mp4',
       posterAsset: 'assets/room-gifts/heritage-line.webp',
       tribal: true,
       videoDuration: Duration(milliseconds: 4500),

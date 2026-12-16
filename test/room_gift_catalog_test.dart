@@ -14,7 +14,7 @@ void main() {
     final tribal = designs.where((gift) => gift.tribal).toList();
     expect(tribal.map((gift) => gift.id), [43, 44, 45, 46, 47]);
     for (final gift in tribal) {
-      expect(gift.transparentVideoAsset, endsWith('-alpha.mp4'));
+      expect(gift.videoAsset, endsWith('.mp4'));
       expect(gift.posterAsset, endsWith('.webp'));
     }
     expect(designs.take(2).map((gift) => gift.duration.inSeconds), [20, 20]);

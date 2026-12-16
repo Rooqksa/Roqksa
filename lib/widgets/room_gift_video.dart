@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
@@ -12,33 +13,35 @@ class RoomGiftVideo extends StatefulWidget {
   const RoomGiftVideo({
     super.key,
     required this.design,
-    required this.sender,
-    required this.recipient,
     required this.sound,
-    required this.startAt,
+    required this.onEnded,
   });
 
   final RoomGiftDesign design;
-  final String sender;
-  final String recipient;
   final bool sound;
-  final Duration startAt;
+  final VoidCallback onEnded;
 
   @override
   State<RoomGiftVideo> createState() => _RoomGiftVideoState();
 }
 
 class _RoomGiftVideoState extends State<RoomGiftVideo> {
+  static const _aspectRatio = 480 / 316;
+  static const _headerHeight = 38.0;
+  static const _frameInsets = 10.0;
+
   late final _player = VideoPlayerController.asset(
     widget.design.videoAsset!,
     videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
   );
   bool _playing = false;
   bool _webSound = false;
+  bool _ended = false;
 
   @override
   void initState() {
     super.initState();
+    _player.addListener(_checkPlayback);
     unawaited(_play());
   }
 
@@ -46,22 +49,25 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
     try {
       await _player.initialize();
       if (!mounted) return;
-      if (widget.startAt > Duration.zero) {
-        await _player.seekTo(widget.startAt);
-      }
-      if (!mounted) return;
       await _setVolume();
       if (!mounted) return;
       await _player.play();
       if (mounted) setState(() => _playing = true);
     } catch (_) {
-      // Keep the poster and sender visible when video playback is unavailable.
+      // Keep the poster visible when the browser cannot play the gift.
     }
   }
 
-  Future<void> _setVolume() => _player.setVolume(
-    widget.sound && (!kIsWeb || _webSound) ? .65 : 0,
-  );
+  void _checkPlayback() {
+    final video = _player.value;
+    if (_playing && !_ended && video.isCompleted) {
+      _ended = true;
+      widget.onEnded();
+    }
+  }
+
+  Future<void> _setVolume() =>
+      _player.setVolume(widget.sound && (!kIsWeb || _webSound) ? .65 : 0);
 
   void _toggleWebSound() {
     setState(() => _webSound = !_webSound);
@@ -78,84 +84,95 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
 
   @override
   void dispose() {
+    _player.removeListener(_checkPlayback);
     unawaited(_player.dispose());
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 18),
-    child: LayoutBuilder(
-      builder: (context, bounds) {
-        final width = ((bounds.maxHeight - 55) * 1.2).clamp(0.0, 360.0);
-        if (width < 60) return const SizedBox.shrink();
-        return ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: width.toDouble()),
-          child: _frame(),
-        );
-      },
-    ),
-  );
-
-  Widget _frame() => DecoratedBox(
-    decoration: BoxDecoration(
-      color: const Color(0xF5251724),
-      borderRadius: BorderRadius.circular(18),
-      border: Border.all(color: const Color(0xFFFFB78D)),
-      boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 20)],
-    ),
-    child: Padding(
-      padding: const EdgeInsets.all(6),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: AspectRatio(
-              aspectRatio: _playing ? _player.value.aspectRatio : 690 / 576,
-              child: _playing
-                  ? IgnorePointer(child: VideoPlayer(_player))
-                  : Image.asset(
-                      widget.design.posterAsset!,
-                      fit: BoxFit.cover,
-                    ),
-            ),
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final width = math.min(
+        math.min(bounds.maxWidth * .84, 420.0),
+        (bounds.maxHeight - _headerHeight - _frameInsets - 8) * _aspectRatio +
+            _frameInsets,
+      );
+      if (width < 70) return const SizedBox.shrink();
+      return SizedBox(
+        width: width,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: const Color(0xF524181E),
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: const Color(0xFFDCAB78)),
+            boxShadow: const [BoxShadow(color: Colors.black54, blurRadius: 20)],
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 5),
-            child: Row(
-              textDirection: TextDirection.rtl,
+          child: Padding(
+            padding: const EdgeInsets.all(_frameInsets / 2),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Expanded(
-                  child: Text(
-                    '${widget.sender} أرسل ${widget.design.name} إلى ${widget.recipient}',
-                    textDirection: TextDirection.rtl,
-                    textAlign: TextAlign.center,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                SizedBox(
+                  height: _headerHeight,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      Padding(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: kIsWeb && widget.sound ? 32 : 5,
+                        ),
+                        child: Text(
+                          widget.design.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textDirection: TextDirection.rtl,
+                          style: const TextStyle(
+                            color: Color(0xFFFFEBD9),
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      if (kIsWeb && widget.sound && _playing)
+                        Positioned(
+                          left: 0,
+                          child: IconButton(
+                            tooltip: _webSound ? 'كتم الشيلة' : 'تشغيل الشيلة',
+                            icon: Icon(
+                              _webSound ? Icons.volume_up : Icons.volume_off,
+                              size: 17,
+                              color: const Color(0xFFFFB78D),
+                            ),
+                            constraints: const BoxConstraints.tightFor(
+                              width: 32,
+                              height: 32,
+                            ),
+                            padding: EdgeInsets.zero,
+                            onPressed: _toggleWebSound,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
-                if (kIsWeb && widget.sound && _playing)
-                  IconButton(
-                    tooltip: _webSound ? 'كتم صوت المقطع' : 'تشغيل صوت المقطع',
-                    icon: Icon(
-                      _webSound ? Icons.volume_up : Icons.volume_off,
-                      size: 17,
-                      color: const Color(0xFFFFB78D),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: AspectRatio(
+                    aspectRatio: _aspectRatio,
+                    child: IgnorePointer(
+                      child: _playing
+                          ? VideoPlayer(_player)
+                          : Image.asset(
+                              widget.design.posterAsset!,
+                              fit: BoxFit.cover,
+                            ),
                     ),
-                    constraints: const BoxConstraints.tightFor(
-                      width: 34,
-                      height: 30,
-                    ),
-                    padding: EdgeInsets.zero,
-                    onPressed: _toggleWebSound,
                   ),
+                ),
               ],
             ),
           ),
-        ],
-      ),
-    ),
+        ),
+      );
+    },
   );
 }
