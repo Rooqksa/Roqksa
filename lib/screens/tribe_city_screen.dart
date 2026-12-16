@@ -2,10 +2,16 @@
 
 import 'dart:async';
 
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
+import '../services/vip_service.dart';
+import '../widgets/castle_reference_map.dart';
+import '../widgets/room_member_avatar.dart';
 import '../widgets/tribe_city_map.dart';
+import 'messages_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_world_screen.dart';
 import 'tribe_screen.dart';
@@ -30,12 +36,20 @@ class TribeCityScreen extends StatefulWidget {
   State<TribeCityScreen> createState() => _TribeCityScreenState();
 }
 
-enum _CityTab { map, buildings, army }
+enum _CityTab { map, buildings, army, construction }
 
 class _TribeCityScreenState extends State<TribeCityScreen> {
   late final _service = TribeCityService(secondary: widget.secondary);
   late final _city = _service.watch(widget.tribeId);
   final _clock = ValueNotifier(DateTime.now());
+  late final _profile = _watchProfile();
+
+  Stream<Map<String, dynamic>?>? _watchProfile() {
+    if (Firebase.apps.isEmpty) return null;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    return uid == null ? null : const VipService().watchProfile(uid);
+  }
+
   late final Timer _timer;
   TribeCity? _latestCity;
   bool _finishing = false;
@@ -85,7 +99,9 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     }
   }
 
-  void _openWorld() => Navigator.push<void>(
+  void _openWorld() => _openKingdom();
+
+  void _openKingdom({bool reports = false}) => Navigator.push<void>(
     context,
     MaterialPageRoute(
       builder: (_) => TribeWorldScreen(
@@ -93,6 +109,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
         tribeName: widget.tribeName,
         castle: widget.castle,
         canCommand: widget.isLeader,
+        reportsOnly: reports,
       ),
     ),
   );
@@ -145,22 +162,27 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       builder: (context, snapshot) {
         final city = snapshot.data;
         _latestCity = city;
+        final showMap =
+            city != null && !snapshot.hasError && _tab == _CityTab.map;
         return Scaffold(
-          appBar: AppBar(
-            title: Text(
-              widget.tribeName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            actions: [
-              if (city != null)
-                IconButton(
-                  tooltip: 'خريطة العالم',
-                  icon: const Icon(Icons.public_outlined),
-                  onPressed: _openWorld,
+          backgroundColor: showMap ? const Color(0xFF24231F) : null,
+          appBar: showMap
+              ? null
+              : AppBar(
+                  title: Text(
+                    widget.tribeName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  actions: [
+                    if (city != null)
+                      IconButton(
+                        tooltip: 'خريطة العالم',
+                        icon: const Icon(Icons.public_outlined),
+                        onPressed: _openWorld,
+                      ),
+                  ],
                 ),
-            ],
-          ),
           body: snapshot.hasError
               ? const Center(child: Text('تعذر تحميل مدينة القبيلة.'))
               : snapshot.connectionState == ConnectionState.waiting
@@ -171,8 +193,9 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                   _CityTab.map => _mapView(city),
                   _CityTab.buildings => _buildingsView(city),
                   _CityTab.army => _armyView(city),
+                  _CityTab.construction => _constructionView(city),
                 },
-          bottomNavigationBar: city == null
+          bottomNavigationBar: city == null || showMap
               ? null
               : NavigationBar(
                   height: 64,
@@ -191,6 +214,10 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                     NavigationDestination(
                       icon: Icon(Icons.shield_outlined),
                       label: 'الجيش',
+                    ),
+                    NavigationDestination(
+                      icon: Icon(Icons.construction_outlined),
+                      label: 'مخطط البناء',
                     ),
                   ],
                 ),
@@ -226,7 +253,289 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     ],
   );
 
-  Widget _mapView(TribeCity city) => Column(
+  Widget _mapView(TribeCity city) => SafeArea(
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _castleHeader(city),
+        Expanded(
+          child: CastleReferenceMap(
+            city: city,
+            clock: _clock,
+            onBuilding: (building) {
+              if (city.level(building) == 0 &&
+                  widget.isLeader &&
+                  city.level(CityBuilding.hall) >= building.minimumHall &&
+                  city.upgrade?.building != building) {
+                setState(() => _tab = _CityTab.construction);
+              } else {
+                unawaited(_openBuilding(building));
+              }
+            },
+            onLandmark: (label) {
+              if (label == 'سور القلعة') {
+                _openKingdom(reports: true);
+              } else {
+                _showLandmark(label);
+              }
+            },
+          ),
+        ),
+        _castleNavigation(),
+      ],
+    ),
+  );
+
+  void _showLandmark(String label) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: ListTile(
+          title: Text(label),
+          subtitle: const Text('هذا المبنى غير متاح للترقية حاليًا.'),
+        ),
+      ),
+    );
+  }
+
+  Widget _castleHeader(TribeCity city) => StreamBuilder<Map<String, dynamic>?>(
+    stream: _profile,
+    builder: (context, snapshot) => _castleHeaderContent(city, snapshot.data),
+  );
+
+  Widget _castleHeaderContent(TribeCity city, Map<String, dynamic>? profile) {
+    final picture = profile?['photoUrl'];
+    final vip = VipService.levelOf(profile);
+    return Material(
+      color: const Color(0xFF232521),
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: Color(0xFFAE8945), width: 2),
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+          child: Directionality(
+            textDirection: TextDirection.ltr,
+            child: Row(
+              children: [
+                Semantics(
+                  label: 'العودة من قلعة ${widget.tribeName}',
+                  button: true,
+                  child: InkWell(
+                    onTap: () => Navigator.maybePop(context),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border.all(color: const Color(0xFFD5B56A)),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(2),
+                        child: RoomMemberAvatar(
+                          url: picture is String ? picture : null,
+                          radius: 17,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 3),
+                PopupMenuButton<String>(
+                  tooltip: 'خيارات القلعة',
+                  padding: EdgeInsets.zero,
+                  onSelected: (choice) {
+                    switch (choice) {
+                      case 'buildings':
+                        setState(() => _tab = _CityTab.buildings);
+                      case 'army':
+                        setState(() => _tab = _CityTab.army);
+                      case 'construction':
+                        setState(() => _tab = _CityTab.construction);
+                      case 'market':
+                        _openSection(CitySection.market);
+                    }
+                  },
+                  itemBuilder: (_) => const [
+                    PopupMenuItem(
+                      value: 'buildings',
+                      child: Text('المباني والموارد'),
+                    ),
+                    PopupMenuItem(value: 'army', child: Text('الجيش')),
+                    PopupMenuItem(
+                      value: 'construction',
+                      child: Text('مخطط البناء والتجوّل'),
+                    ),
+                    PopupMenuItem(value: 'market', child: Text('سوق القلعة')),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 2,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          '⚔ ${_shortResource(city.totalUnits)}',
+                          semanticsLabel: 'الجيش ${city.totalUnits}',
+                          style: const TextStyle(
+                            color: Color(0xFFFFE7B4),
+                            fontWeight: FontWeight.w800,
+                            fontSize: 12,
+                          ),
+                        ),
+                        if (vip > 0)
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: const Color(0xFF692E27),
+                              borderRadius: BorderRadius.circular(4),
+                              border: Border.all(
+                                color: const Color(0xFFB58C4A),
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                              ),
+                              child: Text(
+                                'VIP $vip',
+                                style: const TextStyle(
+                                  color: Color(0xFFFFDA88),
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                _resource('🌾', 'طعام', city.stock.food),
+                _resource('🪵', 'خشب', city.stock.wood),
+                _resource('🪨', 'حجر', city.stock.stone),
+                _resource('⛓️', 'حديد', null),
+                _resource('🪙', 'ذهب', null),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static String _shortResource(int amount) => amount < 10000
+      ? amount.toString()
+      : '${(amount / 1000).toStringAsFixed(0)}K';
+
+  Widget _resource(String icon, String name, int? amount) => Expanded(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          '$icon $name',
+          style: const TextStyle(fontSize: 9, color: Color(0xFFE3CF9C)),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          textDirection: TextDirection.rtl,
+        ),
+        Text(
+          amount == null ? '—' : _shortResource(amount),
+          style: const TextStyle(
+            fontSize: 12,
+            color: Color(0xFFFFEDC6),
+            fontWeight: FontWeight.w800,
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget _castleNavigation() => Material(
+    color: const Color(0xFF232521),
+    child: DecoratedBox(
+      decoration: const BoxDecoration(
+        border: Border(top: BorderSide(color: Color(0xFFAE8945), width: 2)),
+      ),
+      child: Row(
+        textDirection: TextDirection.ltr,
+        children: [
+          _castleNavItem(Icons.public, 'خريطة المملكة', _openWorld),
+          _castleNavItem(
+            Icons.backpack_outlined,
+            'الحقيبة',
+            () => _openSection(CitySection.inventory),
+          ),
+          _castleNavItem(
+            Icons.shield_outlined,
+            'التحالف',
+            () => _openSection(CitySection.tribe),
+          ),
+          _castleNavItem(Icons.mail_outline_rounded, 'البريد', _openMail),
+          _castleNavItem(
+            Icons.description_outlined,
+            'التقارير',
+            () => _openKingdom(reports: true),
+          ),
+          _castleNavItem(
+            Icons.assignment_outlined,
+            'المهام',
+            () => _openSection(CitySection.missions),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  void _openMail() => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: const Text('البريد')),
+        body: const MessagesScreen(),
+      ),
+    ),
+  );
+
+  Widget _castleNavItem(IconData icon, String label, VoidCallback onTap) =>
+      Expanded(
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            height: 57,
+            alignment: Alignment.center,
+            decoration: const BoxDecoration(
+              border: Border(right: BorderSide(color: Color(0x557F704D))),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(icon, size: 25, color: const Color(0xFFF4D08A)),
+                const SizedBox(height: 3),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      style: const TextStyle(
+                        color: Color(0xFFFFEBC4),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 11,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+  Widget _constructionView(TribeCity city) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Material(

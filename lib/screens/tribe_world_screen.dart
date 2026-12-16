@@ -39,12 +39,14 @@ class TribeWorldScreen extends StatefulWidget {
     required this.tribeName,
     required this.castle,
     required this.canCommand,
+    this.reportsOnly = false,
   });
 
   final String tribeId;
   final String tribeName;
   final int castle;
   final bool canCommand;
+  final bool reportsOnly;
 
   @override
   State<TribeWorldScreen> createState() => _TribeWorldScreenState();
@@ -437,8 +439,39 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     ));
   }
 
+  Widget _reportsPage() => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('التقارير')),
+      body: _march == null
+          ? const Center(child: Text('تقارير المسيرات متاحة لقائد القبيلة.'))
+          : StreamBuilder<TribeMarch?>(
+              stream: _march,
+              builder: (context, snapshot) {
+                if (snapshot.hasError) {
+                  return const Center(child: Text('تعذّر تحميل التقارير.'));
+                }
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                final mission = snapshot.data;
+                if (mission == null) {
+                  return const Center(child: Text('لا توجد مسيرات لعرض تقاريرها.'));
+                }
+                return StreamBuilder<List<WorldCastle>>(
+                  stream: _castles,
+                  builder: (context, castles) => ListView(
+                    padding: const EdgeInsets.all(12),
+                    children: [_missionBar(mission, castles.data ?? const [])],
+                  ),
+                );
+              },
+            ),
+    ),
+  );
+
   @override
-  Widget build(BuildContext context) => Directionality(
+  Widget build(BuildContext context) => widget.reportsOnly ? _reportsPage() : Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
       body: _worldBody(),
