@@ -2355,6 +2355,14 @@ service cloud.firestore {
       return /databases/$(database)/documents/worldMarches/$(id);
     }
 
+    function scoutProtectionActive(target) {
+      let bag = /databases/$(database)/documents/tribes/$(target)/castleBags/city;
+      return exists(bag) && (
+        get(bag).data.get('effects', {}).get('antiScout', {}).get('end', 0) > request.time.toMillis()
+        || get(bag).data.get('effects', {}).get('camouflage', {}).get('end', 0) > request.time.toMillis()
+      );
+    }
+
     function publicAttack(mission) {
       return {'target': mission.target, 'units': mission.units, 'sentAt': mission.sentAt};
     }
@@ -2520,6 +2528,7 @@ service cloud.firestore {
         let after = request.resource.data;
         let target = get(tribeGame(before.target, 'city')).data;
         return before.mode == 'scout' && before.state == 'marching'
+          && !scoutProtectionActive(before.target)
           && after.state == 'resolved' && missionArrived(before)
           && request.time < before.sentAt + duration.value(600, 's')
           && after.diff(before).affectedKeys().hasOnly(['state', 'report'])
@@ -2547,6 +2556,7 @@ service cloud.firestore {
         let mission = get(path).data;
         return mission.mode == 'scout' && mission.target == target
           && mission.state == 'marching' && missionArrived(mission)
+          && !scoutProtectionActive(target)
           && request.time < mission.sentAt + duration.value(600, 's');
       }
 

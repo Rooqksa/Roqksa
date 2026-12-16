@@ -73,3 +73,27 @@ test('a successful spear defense against cavalry does not transfer or ignite any
   assert.equal(s.docs.has(fire), false);
   assert.deepEqual(asStock(s.docs.get(defender).fields), {food: 1000, wood: 1000, stone: 1000});
 });
+
+
+test('arrival uses the shortened march and a timed shield prevents loot and fire', async () => {
+  const s = setup({rams: 70, crossbowmen: 25}, {infantry: 5});
+  s.docs.get(mission).fields.speedupSeconds = {integerValue: '20'};
+  s.docs.set('tribes/away/castleBags/city', {fields: {effects: {mapValue: {fields: {
+    shield: ints({start: sentAt, end: now + 1000}),
+  }}}}});
+  await assert.rejects(resolveTribeBattle('leader', request, s.db, now - 20001), {status: 409});
+  await resolveTribeBattle('leader', request, s.db, now - 20000);
+  assert.equal(s.docs.get(mission).fields.shielded.booleanValue, true);
+  assert.equal(s.docs.has(fire), false);
+  assert.deepEqual(asStock(s.docs.get(defender).fields), {food: 1000, wood: 1000, stone: 1000});
+});
+
+test('a protected scouting report cannot reveal troops or resources', async () => {
+  const s = setup({}, {infantry: 5});
+  s.docs.get(mission).fields.mode = txt('scout');
+  s.docs.set('tribes/away/castleBags/city', {fields: {effects: {mapValue: {fields: {
+    antiScout: ints({start: sentAt, end: now + 1000}),
+  }}}}});
+  await resolveTribeBattle('leader', request, s.db, now);
+  assert.deepEqual(s.docs.get(mission).fields.report.mapValue.fields, {blocked: {booleanValue: true}});
+});

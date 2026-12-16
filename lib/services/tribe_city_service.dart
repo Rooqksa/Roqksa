@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import 'castle_bag_service.dart';
+
 abstract final class CastleRank {
   static const finalLevel = 35;
   static const _tiers = ['جنرال', 'سلطات', 'هيبة ١', 'هيبة ٢', 'ملك'];
@@ -385,14 +387,7 @@ class TribeCityService {
     });
   }
 
-  Future<void> harvest(String id) => _change(id, (city) {
-    return {
-      'stock': city.harvest.toData(),
-      'lastHarvestAt': FieldValue.serverTimestamp(),
-      'action': 'harvest',
-      'target': '',
-    };
-  });
+  Future<void> harvest(String id) => CastleBagService(id, secondary).harvest();
 
   Future<void> upgrade(
     String id,

@@ -737,7 +737,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             });
           }
           final String status;
-          if (mission.resolved) {
+          if (mission.recalled) {
+            status = 'استُدعي الجيش إلى القلعة';
+          } else if (mission.shielded) {
+            status = 'أوقف درع الحماية الهجوم';
+          } else if (mission.resolved) {
             status = mission.isAttack
                 ? (mission.victory == true
                       ? 'انتصار جيشك'
@@ -811,7 +815,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                 ),
                 const SizedBox(height: 12),
                 if (mission.isAttack) ...[
-                  Text(mission.victory == true ? 'انتصر جيشك.' : 'صدّ المدافعون الهجوم.'),
+                  Text(mission.recalled
+                      ? 'استُدعي الجيش إلى القلعة.'
+                      : mission.shielded
+                      ? 'أوقف درع الحماية الهجوم.'
+                      : mission.victory == true ? 'انتصر جيشك.' : 'صدّ المدافعون الهجوم.'),
                   if (mission.victory == true && report != null)
                     Wrap(
                       spacing: 8,
@@ -821,12 +829,16 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                         Chip(label: Text('غنائم الحجر ${report['stone'] ?? 0}')),
                       ],
                     ),
-                ] else if (stock != null)
+                ] else if (report?['blocked'] == true)
+                  const Text('منعت حماية الاستطلاع وصول التقرير.')
+                else if (stock != null)
                   Wrap(
                     spacing: 8,
                     runSpacing: 4,
                     children: [
-                      Chip(label: Text('الجيش ${report!['units']}')),
+                      Chip(label: Text(report?['concealed'] == true
+                          ? 'التمويه يخفي عدد القوات'
+                          : 'الجيش ${report!['units']}')),
                       Chip(label: Text('الغذاء ${stock['food']}')),
                       Chip(label: Text('الخشب ${stock['wood']}')),
                       Chip(label: Text('الحجر ${stock['stone']}')),
@@ -949,6 +961,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         });
       }
       final routes = {...attacks, if (march != null) widget.tribeId: march};
+      if (march?.recalled == true) routes.remove(widget.tribeId);
       final paths = {
         for (final route in routes.entries)
           if (_route(route.key, route.value.target) case final path?)
