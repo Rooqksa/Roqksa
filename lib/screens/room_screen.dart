@@ -789,8 +789,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _notifyRoom(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  void _notifyRoom(String message, {bool floating = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      behavior: floating ? SnackBarBehavior.floating : null,
+    ));
   }
 
   void _exitRoom() {
@@ -3574,9 +3577,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     try {
       await service.sendDesign(gift.id, price, recipients);
       if (mounted) {
-        _notifyRoom(recipients.length == 1
-            ? 'تم إرسال الهدية.'
-            : 'تم إرسال الهدية إلى ${recipients.length} أعضاء.');
+        _notifyRoom(
+          recipients.length == 1
+              ? 'تم إرسال الهدية.'
+              : 'تم إرسال الهدية إلى ${recipients.length} أعضاء.',
+          floating: true,
+        );
       }
     } catch (error) {
       if (mounted) _notifyRoom(error is StateError
