@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:async';
+import 'dart:ui' show FontFeature;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -370,12 +371,9 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                     PopupMenuItem(value: 'market', child: Text('سوق القلعة')),
                   ],
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 2,
-                    ),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+
                     child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
@@ -385,9 +383,12 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                             color: Color(0xFFFFE7B4),
                             fontWeight: FontWeight.w800,
                             fontSize: 12,
+                            height: 1.15,
+                            fontFeatures: [FontFeature.tabularFigures()],
                           ),
                         ),
-                        if (vip > 0)
+                        if (vip > 0) ...[
+                          const SizedBox(height: 2),
                           DecoratedBox(
                             decoration: BoxDecoration(
                               color: const Color(0xFF692E27),
@@ -410,6 +411,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                               ),
                             ),
                           ),
+                        ],
                       ],
                     ),
                   ),
@@ -432,25 +434,51 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       : '${(amount / 1000).toStringAsFixed(0)}K';
 
   Widget _resource(String icon, String name, int? amount) => Expanded(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '$icon $name',
-          style: const TextStyle(fontSize: 9, color: Color(0xFFE3CF9C)),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          textDirection: TextDirection.rtl,
-        ),
-        Text(
-          amount == null ? '—' : _shortResource(amount),
-          style: const TextStyle(
-            fontSize: 12,
-            color: Color(0xFFFFEDC6),
-            fontWeight: FontWeight.w800,
+    child: Semantics(
+      label: '$name ${amount ?? "غير متاح"}',
+      excludeSemantics: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 2),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                textDirection: TextDirection.rtl,
+                children: [
+                  Text(
+                    icon,
+                    style: const TextStyle(fontSize: 11, height: 1.15),
+                  ),
+                  const SizedBox(width: 3),
+                  Text(
+                    name,
+                    textDirection: TextDirection.rtl,
+                    style: const TextStyle(
+                      fontSize: 10,
+                      height: 1.15,
+                      color: Color(0xFFE3CF9C),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
-      ],
+          const SizedBox(height: 3),
+          Text(
+            amount == null ? '—' : _shortResource(amount),
+            style: const TextStyle(
+              fontSize: 13,
+              height: 1.1,
+              color: Color(0xFFFFEDC6),
+              fontWeight: FontWeight.w800,
+              fontFeatures: [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
+      ),
     ),
   );
 

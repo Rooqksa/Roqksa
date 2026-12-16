@@ -17,8 +17,8 @@ class CastleReferenceMap extends StatelessWidget {
 
   static const artwork = 'assets/tribes/castle-interior-reference.jpg';
   static const _mapWidth = 1180.0;
-  static const _mapTop = 68.0;
-  static const _mapHeight = 1390.0;
+  static const _mapTop = 126.0;
+  static const _mapHeight = 1458.0 - _mapTop;
 
   final TribeCity? city;
   final ValueListenable<DateTime> clock;
@@ -131,8 +131,10 @@ class CastleReferenceMap extends StatelessWidget {
     child: InteractiveViewer(
       maxScale: 4,
       boundaryMargin: const EdgeInsets.all(16),
-      child: Center(
+      child: Align(
+        alignment: Alignment.topCenter,
         child: FittedBox(
+          alignment: Alignment.topCenter,
           child: SizedBox(
             width: _mapWidth,
             height: _mapHeight,
@@ -143,22 +145,25 @@ class CastleReferenceMap extends StatelessWidget {
                   left: 0,
                   width: 1227,
                   height: 1631,
-                  child: Image(
-                    image: AssetImage(artwork),
-                    fit: BoxFit.fill,
-                    excludeFromSemantics: true,
+                  child: ClipPath(
+                    clipper: _CastleArtworkClipper(),
+                    child: Image(
+                      image: AssetImage(artwork),
+                      fit: BoxFit.fill,
+                      excludeFromSemantics: true,
+                    ),
                   ),
                 ),
                 if (city case final town?) ...[
                   for (final site in _sites) _target(site, town),
                   for (final site in _sites)
                     if (site.badge case final badge?) _level(site, badge, town),
-                  // The sample timer in the artwork is covered by this live strip.
+                  // Replace the baked countdown and caption with the live label.
                   Positioned(
-                    left: 712,
-                    top: 758 - _mapTop,
-                    width: 158,
-                    height: 38,
+                    left: 703,
+                    top: 727 - _mapTop,
+                    width: 166,
+                    height: 56,
                     child: IgnorePointer(
                       child: _timer(town, CityBuilding.academy),
                     ),
@@ -290,6 +295,21 @@ class CastleReferenceMap extends StatelessWidget {
       ),
     ),
   );
+}
+
+/// Excludes the original portrait and the corner of the old navigation globe.
+class _CastleArtworkClipper extends CustomClipper<Path> {
+  const _CastleArtworkClipper();
+
+  @override
+  Path getClip(Size size) => Path()
+    ..fillType = PathFillType.evenOdd
+    ..addRect(Offset.zero & size)
+    ..addRect(const Rect.fromLTRB(0, 0, 118, 180))
+    ..addRect(const Rect.fromLTRB(0, 1420, 163, 1631));
+
+  @override
+  bool shouldReclip(covariant _CastleArtworkClipper oldClipper) => false;
 }
 
 class _Site {
