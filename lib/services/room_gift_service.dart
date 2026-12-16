@@ -131,6 +131,8 @@ enum RoomGiftPeriod {
   }
 }
 
+typedef RoomGiftEvent = ({String id, Map<String, dynamic> data});
+
 typedef RoomGiftRank = ({String uid, int count});
 
 class RoomGiftService {
@@ -141,21 +143,35 @@ class RoomGiftService {
   CollectionReference<Map<String, dynamic>> get _gifts =>
       room.collection('symbolicGifts');
 
-  Stream<List<({String id, Map<String, dynamic> data})>> live(
-    DateTime joinedAt,
-  ) => _gifts
-      .where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(joinedAt))
-      .orderBy('createdAt', descending: true)
-      .limit(25)
-      .snapshots()
-      .map(
-        (snapshot) => [
-          for (final change in snapshot.docChanges)
-            if (change.type == DocumentChangeType.added)
-              if (change.doc.data() case final Map<String, dynamic> data)
-                (id: change.doc.id, data: data),
-        ],
-      );
+  Stream<List<RoomGiftEvent>> live(DateTime joinedAt) {
+    final query = _gifts
+        .where(
+          'createdAt',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(joinedAt),
+        )
+        .orderBy('createdAt', descending: true)
+        .limit(25);
+    StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? subscription;
+    late final StreamController<List<RoomGiftEvent>> events;
+    events = StreamController.broadcast(
+      onListen: () {
+        subscription = query.snapshots().listen((snapshot) {
+          final added = <RoomGiftEvent>[
+            for (final change in snapshot.docChanges)
+              if (change.type == DocumentChangeType.added)
+                if (change.doc.data() case final Map<String, dynamic> data)
+                  (id: change.doc.id, data: data),
+          ];
+          if (added.isNotEmpty) events.add(added);
+        }, onError: events.addError);
+      },
+      onCancel: () {
+        unawaited(subscription?.cancel());
+        subscription = null;
+      },
+    );
+    return events.stream;
+  }
 
   Future<void> sendDesign(int id, int price, List<String> recipients) =>
       const RoomGiftCatalog()._request('send', {

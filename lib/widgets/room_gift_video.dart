@@ -8,6 +8,8 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../services/room_gift_catalog.dart';
+import 'room_gift_web_video_stub.dart'
+    if (dart.library.js_interop) 'room_gift_web_video.dart';
 
 class RoomGiftVideo extends StatefulWidget {
   const RoomGiftVideo({
@@ -41,8 +43,10 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
   @override
   void initState() {
     super.initState();
-    _player.addListener(_checkPlayback);
-    unawaited(_play());
+    if (!kIsWeb) {
+      _player.addListener(_checkPlayback);
+      unawaited(_play());
+    }
   }
 
   Future<void> _play() async {
@@ -66,26 +70,28 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
     }
   }
 
-  Future<void> _setVolume() =>
-      _player.setVolume(widget.sound && (!kIsWeb || _webSound) ? .65 : 0);
+  Future<void> _setVolume() => _player.setVolume(widget.sound ? .65 : 0);
 
   void _toggleWebSound() {
     setState(() => _webSound = !_webSound);
-    unawaited(_setVolume().catchError((Object _) {}));
   }
 
   @override
   void didUpdateWidget(RoomGiftVideo oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.sound != widget.sound && _player.value.isInitialized) {
+    if (!kIsWeb &&
+        oldWidget.sound != widget.sound &&
+        _player.value.isInitialized) {
       unawaited(_setVolume().catchError((Object _) {}));
     }
   }
 
   @override
   void dispose() {
-    _player.removeListener(_checkPlayback);
-    unawaited(_player.dispose());
+    if (!kIsWeb) {
+      _player.removeListener(_checkPlayback);
+      unawaited(_player.dispose());
+    }
     super.dispose();
   }
 
@@ -154,18 +160,28 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
                     ],
                   ),
                 ),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(12),
-                  child: AspectRatio(
-                    aspectRatio: _aspectRatio,
-                    child: IgnorePointer(
-                      child: _playing
-                          ? VideoPlayer(_player)
-                          : Image.asset(
-                              widget.design.posterAsset!,
-                              fit: BoxFit.cover,
-                            ),
-                    ),
+                AspectRatio(
+                  aspectRatio: _aspectRatio,
+                  child: IgnorePointer(
+                    child: kIsWeb
+                        ? RoomGiftWebVideo(
+                            asset: widget.design.videoAsset!,
+                            poster: widget.design.posterAsset!,
+                            sound: widget.sound && _webSound,
+                            onPlaying: () {
+                              if (!_playing) setState(() => _playing = true);
+                            },
+                            onEnded: widget.onEnded,
+                          )
+                        : ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: _playing
+                                ? VideoPlayer(_player)
+                                : Image.asset(
+                                    widget.design.posterAsset!,
+                                    fit: BoxFit.cover,
+                                  ),
+                          ),
                   ),
                 ),
               ],

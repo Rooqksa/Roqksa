@@ -10,10 +10,9 @@ import 'package:flutter/material.dart';
 
 import '../services/room_gift_audio.dart';
 import '../services/room_gift_catalog.dart';
+import '../services/room_gift_service.dart';
 import 'room_gift_art.dart';
 import 'room_gift_video.dart';
-
-typedef RoomGiftEvent = ({String id, Map<String, dynamic> data});
 
 class LiveRoomGift extends StatefulWidget {
   const LiveRoomGift({

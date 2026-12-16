@@ -299,7 +299,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   late final _roomGifts = _hasSharedChat ? RoomGiftService(_roomRef) : null;
   late final _giftStreamStart = DateTime.now().subtract(const Duration(seconds: 2));
   late final _liveRoomGifts = _roomGifts?.live(_giftStreamStart);
-  late final _liveTribalGifts = _roomGifts?.live(_giftStreamStart);
   bool _sendingGift = false;
   bool _giftSound = true;
   late final _giftPrices = const RoomGiftCatalog().prices();
@@ -790,8 +789,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
-  void _notifyRoom(String message) {
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  void _notifyRoom(String message, {bool floating = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(message),
+      behavior: floating ? SnackBarBehavior.floating : null,
+    ));
   }
 
   void _exitRoom() {
@@ -1307,7 +1309,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   Widget _buildRoom(int design, Map<int, Map<String, dynamic>> visuals) {
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final liveGifts = _kicked ? null : _liveRoomGifts;
-    final tribalGifts = _kicked ? null : _liveTribalGifts;
     final appearance = RoomAppearance.designs[design - 1];
     return Scaffold(
       backgroundColor: appearance.surface,
@@ -1349,9 +1350,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   Expanded(
                     child: Stack(fit: StackFit.expand, children: [
                       _chatArea(visuals),
-                      if (tribalGifts != null)
+                      if (liveGifts != null)
                         LiveRoomGift(
-                          events: tribalGifts,
+                          events: liveGifts,
                           tribal: true,
                           sound: _giftSound,
                           typing: typing,
@@ -3576,9 +3577,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     try {
       await service.sendDesign(gift.id, price, recipients);
       if (mounted) {
-        _notifyRoom(recipients.length == 1
-            ? 'تم إرسال الهدية.'
-            : 'تم إرسال الهدية إلى ${recipients.length} أعضاء.');
+        _notifyRoom(
+          recipients.length == 1
+              ? 'تم إرسال الهدية.'
+              : 'تم إرسال الهدية إلى ${recipients.length} أعضاء.',
+          floating: true,
+        );
       }
     } catch (error) {
       if (mounted) _notifyRoom(error is StateError
