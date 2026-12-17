@@ -17,6 +17,7 @@ import '../widgets/tribe_map_viewport.dart';
 import '../widgets/tribe_castle_theme.dart';
 import '../widgets/castle_detail_card.dart';
 import '../widgets/najdi_castle_ui.dart';
+import '../widgets/kingdom_camera_controls.dart';
 import '../widgets/castle_battle_effect.dart';
 import '../widgets/castle_battle_report.dart';
 import '../widgets/palace_world_marker.dart';
@@ -73,11 +74,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   late final AnimationController _zoomAnimation =
       AnimationController(
         vsync: this,
-        duration: const Duration(milliseconds: 300),
+        duration: const Duration(milliseconds: 240),
       )..addListener(() {
         if (_zoomTween case final tween?) {
           _transform.value = tween.transform(
-            Curves.easeInOut.transform(_zoomAnimation.value),
+            Curves.easeOutCubic.transform(_zoomAnimation.value),
           );
         }
       });
@@ -1245,50 +1246,53 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             ),
           ),
           Positioned(
-            right: MediaQuery.paddingOf(context).right + 10,
-            bottom: 10 + MediaQuery.paddingOf(context).bottom,
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (canRelocate)
-                  _mapButton(
-                    _choosingRelocation ? 'إخفاء الأراضي المتاحة' : 'نقل القلعة',
-                    _choosingRelocation ? Icons.close : Icons.add_location_alt_outlined,
-                    () => setState(() => _choosingRelocation = !_choosingRelocation),
-                  ),
-                _mapButton(
-                  'تكبير خريطة القلاع',
-                  Icons.add,
-                  () => _zoom(tribeMapZoomStep),
+            right: MediaQuery.paddingOf(context).right + 12,
+            bottom: 14 + MediaQuery.paddingOf(context).bottom,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: math.max(
+                  0.0,
+                  viewport.height - MediaQuery.paddingOf(context).vertical - 96,
                 ),
-                _mapButton(
-                  'تصغير خريطة القلاع',
-                  Icons.remove,
-                  () => _zoom(-tribeMapZoomStep),
-                ),
-                _mapButton(
-                  'إعادة تمركز الخريطة',
-                  Icons.center_focus_strong,
-                  _showExplorationView,
-                ),
-                _mapButton(
-                  'الخريطة كاملة',
-                  Icons.fit_screen_outlined,
-                  _openWorldOverview,
-                ),
-                if (nearby.length > 1)
-                  _mapButton('قلاع القبائل', Icons.castle_outlined, () {
-                    showModalBottomSheet<void>(
-                      context: context,
-                      builder: (context) => SafeArea(
-                        child: _selector(
-                          nearby,
-                          onPick: () => Navigator.pop(context),
-                        ),
+              ),
+              child: SingleChildScrollView(
+                reverse: true,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  textDirection: TextDirection.ltr,
+                  children: [
+                    if (canRelocate)
+                      _mapButton(
+                        _choosingRelocation ? 'إخفاء الأراضي المتاحة' : 'نقل القلعة',
+                        _choosingRelocation ? Icons.close : Icons.add_location_alt_outlined,
+                        () => setState(() => _choosingRelocation = !_choosingRelocation),
                       ),
-                    );
-                  }),
-              ],
+                    _mapButton(
+                      'الخريطة كاملة',
+                      Icons.fit_screen_outlined,
+                      _openWorldOverview,
+                    ),
+                    if (nearby.length > 1)
+                      _mapButton('قلاع القبائل', Icons.castle_outlined, () {
+                        showModalBottomSheet<void>(
+                          context: context,
+                          builder: (context) => SafeArea(
+                            child: _selector(
+                              nearby,
+                              onPick: () => Navigator.pop(context),
+                            ),
+                          ),
+                        );
+                      }),
+                    KingdomCameraControls(
+                      onPan: _panCamera,
+                      onZoom: _zoom,
+                      onReset: _resetCamera,
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
           Positioned(
@@ -1379,17 +1383,42 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         ),
       );
 
-  void _zoom(double step) {
+  Matrix4 get _cameraTarget =>
+      (_zoomAnimation.isAnimating ? _zoomTween?.end : null) ?? _transform.value;
+
+  void _zoom(double factor) {
     final viewport = _viewport;
     if (viewport == null) return;
-    final point = _transform.toScene(viewport.center(Offset.zero));
-    final scale =
-        (_zoomAnimation.isAnimating
-            ? _zoomTween?.end?.getMaxScaleOnAxis()
-            : null) ??
-        _transform.value.getMaxScaleOnAxis();
+    final target = _cameraTarget;
+    final point = MatrixUtils.transformPoint(
+      Matrix4.inverted(target),
+      viewport.center(Offset.zero),
+    );
     _atOverview = false;
-    _focus(point, scale: scale + step, animate: true);
+    _focus(point, scale: target.getMaxScaleOnAxis() * factor, animate: true);
+  }
+
+  void _panCamera(Offset direction) {
+    final viewport = _viewport;
+    if (viewport == null) return;
+    final target = _cameraTarget;
+    final point = MatrixUtils.transformPoint(
+      Matrix4.inverted(target),
+      viewport.center(Offset.zero) + direction,
+    );
+    _atOverview = false;
+    _focus(point, scale: target.getMaxScaleOnAxis(), animate: true);
+  }
+
+  void _resetCamera() {
+    final viewport = _viewport;
+    if (viewport == null) return;
+    _atOverview = false;
+    _focus(
+      Offset(_sceneSize / 2, _sceneSize / 2),
+      scale: tribeMapMinimumScale(viewport, _sceneSize),
+      animate: true,
+    );
   }
 
   Widget _vacantMarket(Offset point, WorldCastle? home) => Positioned(
