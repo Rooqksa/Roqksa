@@ -98,19 +98,23 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     }
   }
 
-  void _openWorld() => _openKingdom();
-
-  void _openKingdom({bool reports = false}) => Navigator.push<void>(
+  void _openWorld() => Navigator.push<void>(
     context,
-    MaterialPageRoute(
-      builder: (_) => TribeWorldScreen(
-        tribeId: widget.tribeId,
-        tribeName: widget.tribeName,
-        castle: widget.castle,
-        canCommand: widget.isLeader,
-        reportsOnly: reports,
-      ),
-    ),
+    MaterialPageRoute(builder: (_) => _kingdom()),
+  );
+
+  void _openReports() => showDialog<void>(
+    context: context,
+    barrierColor: const Color(0xC20A0704),
+    builder: (_) => _kingdom(reports: true),
+  );
+
+  Widget _kingdom({bool reports = false}) => TribeWorldScreen(
+    tribeId: widget.tribeId,
+    tribeName: widget.tribeName,
+    castle: widget.castle,
+    canCommand: widget.isLeader,
+    reportsOnly: reports,
   );
 
   void _openSection(CitySection section) {
@@ -472,7 +476,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
           _castleNavItem(
             Icons.description_outlined,
             'التقارير',
-            () => _openKingdom(reports: true),
+            _openReports,
           ),
           _castleNavItem(
             Icons.assignment_outlined,
@@ -733,7 +737,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
               TextButton(
                 onPressed: () {
                   if (onUpgrade != null) Navigator.pop(context);
-                  _openKingdom(reports: true);
+                  _openReports();
                 },
                 child: const Text('تقارير القلعة'),
               ),
