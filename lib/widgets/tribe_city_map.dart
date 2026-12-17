@@ -257,8 +257,11 @@ class _TribeCityMapState extends State<TribeCityMap> {
         widget.onBuild != null &&
         city.upgrade == null &&
         CityBuilding.values.any(
-          (item) => item.expansion && city.level(item) == 0 &&
-                      city.level(CityBuilding.hall) >= item.minimumHall,
+          (item) =>
+              item.expansion &&
+              item.reservedPlot == null &&
+              city.level(item) == 0 &&
+              city.level(CityBuilding.hall) >= item.minimumHall,
         );
     void tap() {
       if (existing != null) {
@@ -370,7 +373,9 @@ class _TribeCityMapState extends State<TribeCityMap> {
               spacing: 5,
               children: [
                 for (final item in CityBuilding.values)
-                  if (item.expansion && city.level(item) == 0 &&
+                  if (item.expansion &&
+                      item.reservedPlot == null &&
+                      city.level(item) == 0 &&
                       city.level(CityBuilding.hall) >= item.minimumHall)
                     ChoiceChip(
                       avatar: Image.asset(
@@ -435,7 +440,8 @@ class _TribeCityMapState extends State<TribeCityMap> {
       height: widget.royalInterior ? 102 : 88,
       child: Semantics(
         button: true,
-        label: '${building.label}، ${building == CityBuilding.hall ? CastleRank.label(level) : 'المستوى $level'}',
+        label:
+            '${building.label}، ${building == CityBuilding.hall ? CastleRank.label(level) : 'المستوى $level'}',
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () => widget.onBuilding!(building),

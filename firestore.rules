@@ -2636,19 +2636,24 @@ service cloud.firestore {
         let tier = level == 0 ? 1 : level;
         let plots = before.get('plots', {});
         let plot = after.expansion.plot;
+        let reserved = {'hospital': 6, 'ironMine': 7, 'wall': 8}.get(building, -1);
         return !('upgrade' in before) && !('expansion' in before)
           && after.diff(before).affectedKeys().hasOnly(['expansion', 'stock', 'action', 'target'])
           && after.expansion == {
             'building': building, 'fromLevel': level, 'startedAt': request.time, 'plot': plot
           }
-          && level < before.levels.hall && plot is int && plot >= 0 && plot < 6
+          && level < before.levels.hall && plot is int && plot >= 0
+          && (reserved >= 0 ? plot == reserved : plot < 6)
           && (building != 'eliteAcademy' || before.levels.hall >= 20)
           && ((level == 0
               && plot != plots.get('academy', -1)
               && plot != plots.get('market', -1)
               && plot != plots.get('watchtower', -1)
               && plot != plots.get('archeryRange', -1)
-              && plot != plots.get('eliteAcademy', -1))
+              && plot != plots.get('eliteAcademy', -1)
+              && plot != plots.get('hospital', -1)
+              && plot != plots.get('ironMine', -1)
+              && plot != plots.get('wall', -1))
             || (level > 0 && plots.get(building, -1) == plot))
           && spends(90 * tier, 70 * tier, 50 * tier);
       }
@@ -2768,7 +2773,8 @@ service cloud.firestore {
             'lumberyard', 'quarry', 'stable', 'workshop']
           && validUpgradeStart(request.resource.data.target))
         || (request.resource.data.action == 'expansionStart'
-          && request.resource.data.target in ['academy', 'market', 'watchtower', 'archeryRange', 'eliteAcademy']
+          && request.resource.data.target in ['academy', 'market', 'watchtower',
+            'archeryRange', 'eliteAcademy', 'hospital', 'ironMine', 'wall']
           && validExpansionStart(request.resource.data.target))
         || (request.resource.data.action == 'train'
           && validTraining(request.resource.data.target)));

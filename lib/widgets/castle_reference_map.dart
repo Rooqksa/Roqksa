@@ -9,10 +9,9 @@ import '../services/tribe_city_service.dart';
 class CastleReferenceMap extends StatelessWidget {
   const CastleReferenceMap({
     super.key,
-    required this.city,
+    this.city,
     required this.clock,
     required this.onBuilding,
-    required this.onLandmark,
   });
 
   static const artwork = 'assets/tribes/IMG_4879.jpeg';
@@ -22,7 +21,6 @@ class CastleReferenceMap extends StatelessWidget {
   final TribeCity? city;
   final ValueListenable<DateTime> clock;
   final ValueChanged<CityBuilding> onBuilding;
-  final ValueChanged<String> onLandmark;
 
   static const _sites = <_Site>[
     _Site(
@@ -75,7 +73,7 @@ class CastleReferenceMap extends StatelessWidget {
     ),
     _Site(
       'المستشفى',
-      null,
+      CityBuilding.hospital,
       Rect.fromLTWH(380, 865, 190, 135),
       badge: Offset(467, 871),
     ),
@@ -85,7 +83,12 @@ class CastleReferenceMap extends StatelessWidget {
       Rect.fromLTWH(660, 865, 190, 135),
       badge: Offset(750, 872),
     ),
-    _Site('سور القلعة', null, Rect.fromLTWH(490, 1030, 240, 150)),
+    _Site(
+      'سور القلعة',
+      CityBuilding.wall,
+      Rect.fromLTWH(490, 1030, 240, 150),
+      badge: Offset(610, 1060),
+    ),
     _Site(
       'المزارع',
       CityBuilding.farm,
@@ -112,7 +115,7 @@ class CastleReferenceMap extends StatelessWidget {
     ),
     _Site(
       'مناجم الحديد',
-      null,
+      CityBuilding.ironMine,
       Rect.fromLTWH(850, 1110, 190, 155),
       badge: Offset(943, 1120),
     ),
@@ -129,79 +132,71 @@ class CastleReferenceMap extends StatelessWidget {
     child: SizedBox(
       width: 1227,
       height: _mapHeight,
-            child: Stack(
-              clipBehavior: Clip.hardEdge,
-              children: [
-                const Positioned(
-                  top: -_mapTop,
-                  left: 0,
-                  width: 1227,
-                  height: 1702.5,
-                  child: Image(
-                      image: AssetImage(artwork),
-                      fit: BoxFit.fill,
-                      excludeFromSemantics: true,
-                  ),
-                ),
-                if (city case final town?) ...[
-                  for (final site in _sites) _target(site, town),
-                  for (final site in _sites)
-                    if (site.badge case final badge?) _level(site, badge, town),
-                  // Replace the baked countdown and caption with the live label.
-                  Positioned(
-                    left: 675,
-                    top: 790 - _mapTop,
-                    width: 166,
-                    height: 56,
-                    child: IgnorePointer(
-                      child: _timer(town, CityBuilding.academy),
-                    ),
-                  ),
-                  if (town.upgrade case final job?)
-                    for (final site in _sites)
-                      if (site.building == job.building &&
-                          site.building != CityBuilding.academy &&
-                          site.label != 'المزارع')
-                        Positioned(
-                          left: site.area.center.dx - 65,
-                          top: site.area.bottom - _mapTop - 41,
-                          width: 130,
-                          height: 32,
-                          child: IgnorePointer(
-                            child: _timer(town, job.building),
-                          ),
-                        ),
-                  if (town.upgrade?.building != CityBuilding.eliteAcademy)
-                    Positioned(
-                      left: 545,
-                      top: 890 - _mapTop,
-                      width: 132,
-                      height: 29,
-                      child: IgnorePointer(child: _tag('مركز الأبحاث')),
-                    ),
-                ],
-              ],
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          const Positioned(
+            top: -_mapTop,
+            left: 0,
+            width: 1227,
+            height: 1702.5,
+            child: Image(
+              image: AssetImage(artwork),
+              fit: BoxFit.fill,
+              excludeFromSemantics: true,
             ),
+          ),
+          if (city case final town?) ...[
+            for (final site in _sites) _target(site, town),
+            for (final site in _sites)
+              if (site.badge case final badge?) _level(site, badge, town),
+            // Replace the baked countdown and caption with the live label.
+            Positioned(
+              left: 675,
+              top: 790 - _mapTop,
+              width: 166,
+              height: 56,
+              child: IgnorePointer(child: _timer(town, CityBuilding.academy)),
+            ),
+            if (town.upgrade case final job?)
+              for (final site in _sites)
+                if (site.building == job.building &&
+                    site.building != CityBuilding.academy &&
+                    site.label != 'المزارع')
+                  Positioned(
+                    left: site.area.center.dx - 65,
+                    top: site.area.bottom - _mapTop - 41,
+                    width: 130,
+                    height: 32,
+                    child: IgnorePointer(child: _timer(town, job.building)),
+                  ),
+            if (town.upgrade?.building != CityBuilding.eliteAcademy)
+              Positioned(
+                left: 545,
+                top: 890 - _mapTop,
+                width: 132,
+                height: 29,
+                child: IgnorePointer(child: _tag('مركز الأبحاث')),
+              ),
+          ],
+        ],
+      ),
     ),
   );
 
-
   Widget _target(_Site site, TribeCity town) {
     final building = site.building;
-    final level = building == null ? null : town.level(building);
+    final level = town.level(building);
     return Positioned.fromRect(
       rect: site.area.shift(const Offset(0, -_mapTop)),
       child: Semantics(
         button: true,
-        label: level == null
-            ? site.label
-            : level == 0
+        label: level == 0
             ? '${site.label} · غير مبني'
             : '${site.label} · مستوى $level',
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () =>
-              building == null ? onLandmark(site.label) : onBuilding(building),
+          onTap: () => onBuilding(building),
         ),
       ),
     );
@@ -210,14 +205,16 @@ class CastleReferenceMap extends StatelessWidget {
   Widget _level(_Site site, Offset badge, TribeCity town) {
     final building = site.building;
     final upgrade = town.upgrade;
-    final active = building != null && upgrade?.building == building;
-    final level = building == null ? 0 : town.level(building);
+    final active = upgrade?.building == building;
+    final level = town.level(building);
     return Positioned(
       left: badge.dx - 31,
       top: badge.dy - _mapTop - 30,
       width: 62,
       height: 62,
-      child: IgnorePointer(
+      child: GestureDetector(
+        excludeFromSemantics: true,
+        onTap: () => onBuilding(building),
         child: DecoratedBox(
           decoration: BoxDecoration(
             shape: BoxShape.circle,
@@ -287,7 +284,7 @@ class CastleReferenceMap extends StatelessWidget {
 class _Site {
   const _Site(this.label, this.building, this.area, {this.badge});
   final String label;
-  final CityBuilding? building;
+  final CityBuilding building;
   final Rect area;
   final Offset? badge;
 }
@@ -312,25 +309,24 @@ class _CastleCameraState extends State<_CastleCamera> {
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.ltr,
-    child: LayoutBuilder(builder: (context, constraints) {
-      final size = constraints.biggest;
-      if (size.isEmpty || !size.width.isFinite || !size.height.isFinite) {
-        return const SizedBox.shrink();
-      }
-      return InteractiveViewer(
-        transformationController: _controller,
-        minScale: 1,
-        maxScale: 4,
-        clipBehavior: Clip.hardEdge,
-        child: SizedBox(
-          width: size.width,
-          height: size.height,
-          child: FittedBox(
-            fit: BoxFit.contain,
-            child: widget.child,
+    child: LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        if (size.isEmpty || !size.width.isFinite || !size.height.isFinite) {
+          return const SizedBox.shrink();
+        }
+        return InteractiveViewer(
+          transformationController: _controller,
+          minScale: 1,
+          maxScale: 4,
+          clipBehavior: Clip.hardEdge,
+          child: SizedBox(
+            width: size.width,
+            height: size.height,
+            child: FittedBox(fit: BoxFit.contain, child: widget.child),
           ),
-        ),
-      );
-    }),
+        );
+      },
+    ),
   );
 }
