@@ -1,4 +1,5 @@
 import { spendWalletCoins } from './tribe-markets.js';
+import { convoyArmorRewardWrites } from './king-armor.js';
 
 const fourHours = 4 * 60 * 60 * 1000;
 export const ransomLimits = Object.freeze({ food: 150000, wood: 30000, coins: 6000 });
@@ -41,6 +42,7 @@ export async function recordConvoyCapture(db, event) {
   const deadline = event.capturedAt + fourHours;
   const state = { ...event, status: 'held', deadline, settleAt: deadline, ransom: null };
   await db.commit([
+    ...await convoyArmorRewardWrites(db, event.captor.uid),
     prisonWrite(db, state, null),
     db.write(prisonerPath(event.captive.uid), null, { caseId: string(event.id) }),
   ]);
@@ -86,11 +88,67 @@ export async function settleConvoyCaptivity(db, id, now) {
   ]);
 }
 
+async function sendSupportBox(db, uid, state, input, now) {
+  check(active(state) && uid !== state.captive.uid && uid !== state.captor.uid,
+    'هذا الملك غير متاح للدعم.', 403);
+  const [member, friendship] = await Promise.all([
+    db.read('tribeMemberships/' + uid),
+    db.read('friendships/' + uid + '/friends/' + state.captive.uid),
+  ]);
+  const senderTribe = field(member, 'tribeId')?.stringValue;
+  check(senderTribe === state.captive.tribe || field(friendship, 'status')?.stringValue === 'accepted',
+    'إرسال الصناديق متاح لأفراد القبيلة والأصدقاء.', 403);
+
+  const resources = { food: 150000, wood: 30000, stone: 30000, coins: 6000 };
+  const amount = input?.amount;
+  const type = input?.resource;
+  check(Object.hasOwn(resources, type) && Number.isSafeInteger(amount) && amount > 0 && amount <= resources[type],
+    'حدد نوع الصندوق وكميته ضمن الحد المسموح.', 400);
+  check(typeof input?.requestId === 'string' && /^[a-zA-Z0-9-]{16,80}$/.test(input.requestId),
+    'معرف صندوق الدعم غير صالح.', 400);
+  const receiptPath = 'convoySupportBoxes/' + uid + '_' + input.requestId;
+  const past = await db.read(receiptPath);
+  if (past) {
+    check(field(past, 'caseId')?.stringValue === state.id &&
+      field(past, 'resource')?.stringValue === type &&
+      Number(field(past, 'amount')?.integerValue) === amount, 'هذا الطلب مستخدم بالفعل.');
+    return { sent: true };
+  }
+  const writes = [];
+  if (type === 'coins') {
+    const walletPath = 'wallets/' + state.captive.uid;
+    const [debit, wallet] = await Promise.all([spendWalletCoins(db, uid, amount), db.read(walletPath)]);
+    const delta = Number(field(wallet, 'spaceCoinDelta')?.integerValue ?? 0);
+    writes.push(debit, db.write(walletPath, wallet, { spaceCoinDelta: integer(delta + amount) }));
+  } else {
+    check(senderTribe && senderTribe !== state.captive.tribe,
+      'موارد القلعة مشتركة بين أفراد القبيلة. يمكنك دعم ملكك بالكوينز من محفظتك.');
+    const [tribe, source, target] = await Promise.all([
+      db.read('tribes/' + senderTribe), db.read(cityPath(senderTribe)),
+      db.read(cityPath(state.captive.tribe)),
+    ]);
+    check(field(tribe, 'leaderUid')?.stringValue === uid, 'صناديق الموارد من صلاحيات قائد القلعة.', 403);
+    check(source && target && stockAmount(source, type) >= amount, 'رصيد الموارد غير كافٍ.');
+    const delta = { [type]: amount };
+    writes.push(
+      stockChange(db, senderTribe, source, delta, -1),
+      stockChange(db, state.captive.tribe, target, delta, 1),
+    );
+  }
+  writes.push(db.write(receiptPath, null, {
+    caseId: string(state.id), senderUid: string(uid), captiveUid: string(state.captive.uid),
+    resource: string(type), amount: integer(amount), sentAt: integer(now),
+  }));
+  await db.commit(writes);
+  return { sent: true };
+}
+
 export async function convoyPrisonAction(db, uid, action, input, now) {
   check(typeof input?.id === 'string' && /^[a-f0-9-]{36}$/.test(input.id), 'معرّف الأسر غير صالح.', 400);
   const previous = await db.read(casePath(input.id));
   const state = prisonState(previous);
   check(state, 'حالة الأسر غير موجودة.', 404);
+  if (action === 'support') return sendSupportBox(db, uid, state, input, now);
   const isCaptor = state.captor.uid === uid;
   check(isCaptor || state.captive.uid === uid, 'هذه المبارزة تخص لاعبين آخرين.', 403);
   if (action === 'status') return state;

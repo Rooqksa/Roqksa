@@ -89,3 +89,21 @@ test('shortages keep the case open without partial deductions', async () => {
   await db.commit([db.write(blueCity, city, stock({ food: 50000, wood: 30000, stone: 30000 }))]);
   assert.equal((await settleConvoyCaptivity(db, event.id, deadline + 60000)).status, 'penalty_paid');
 });
+
+test('a friend can send a resource box, a retry never charges again', async () => {
+  const db = database({ food: 50000, wood: 2000, stone: 30000 });
+  const writes = [
+    db.write('tribeMemberships/friend', null, { tribeId: { stringValue: 'green' } }),
+    db.write('friendships/friend/friends/victim', null, { status: { stringValue: 'accepted' } }),
+    db.write('tribes/green', null, { leaderUid: { stringValue: 'friend' } }),
+    db.write('tribes/green/game/city', null, stock({ food: 0, wood: 28000, stone: 0 })),
+  ];
+  await db.commit(writes);
+  const { deadline } = await recordConvoyCapture(db, event);
+  const box = { id: event.id, requestId: '00000000-0000-4000-8000-000000000024', resource: 'wood', amount: 28000 };
+  await assert.rejects(convoyPrisonAction(db, 'stranger', 'support', box, deadline), { status: 403 });
+  assert.deepEqual(await convoyPrisonAction(db, 'friend', 'support', box, deadline), { sent: true });
+  assert.deepEqual(await convoyPrisonAction(db, 'friend', 'support', box, deadline), { sent: true });
+  assert.equal(await db.resource(blueCity, 'wood'), 30000);
+  assert.equal((await settleConvoyCaptivity(db, event.id, deadline)).status, 'penalty_paid');
+});

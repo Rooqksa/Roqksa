@@ -1,3 +1,4 @@
+import { kingArmorAction } from './king-armor.js';
 import { ConvoyDuelRoom as ConvoyArena } from './convoy-duel.js';
 import { convoyPrisonAction, prisonState, recordConvoyCapture, settleConvoyCaptivity }
   from './convoy-prison.js';
@@ -787,6 +788,18 @@ export default {
     const ban = await firestoreDocument(`accountBans/${encodeURIComponent(user.sub)}`, m[1]);
     if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
     const body=await request.json();
+    if (path.startsWith('/king-armor/')) {
+      const action = path.slice('/king-armor/'.length);
+      const now = Date.now();
+      const isOwner = user.roqksaOwner === true && Boolean(env.ROQKSA_OWNER_UID) &&
+        user.sub === env.ROQKSA_OWNER_UID;
+      const state = await withConvoyTransaction(env, async db => {
+        const member = await db.read('tribeMemberships/' + user.sub);
+        if (!member && !isOwner) throw httpError('الدروع متاحة لأعضاء القلاع.', 403);
+        return kingArmorAction(db, user.sub, action, body, now, isOwner);
+      });
+      return reply(state, 200, origin);
+    }
     if (path.startsWith('/convoy-prison/')) {
       const action = path.slice('/convoy-prison/'.length);
       const now = Date.now();
@@ -822,9 +835,20 @@ export default {
         throw httpError('يجب إنشاء القلعة أولًا.', 403);
       }
       const room = env.CONVOY_DUELS.get(env.CONVOY_DUELS.idFromName('kingdom-road'));
+      const ambush = body.ambush === true;
+      let friendEscorts = [];
+      if (ambush) {
+        const esc = await room.fetch('https://convoy.internal/escorts');
+        const candidates = (await esc.json()).filter(candidate => candidate.tribe !== tribe);
+        const verified = await Promise.all(candidates.map(async candidate => {
+          const friend = await db.read('friendships/' + user.sub + '/friends/' + candidate.uid);
+          return friend?.fields?.status?.stringValue === 'accepted' ? candidate.matchId : null;
+        }));
+        friendEscorts = verified.filter(Boolean);
+      }
       const ticket = await room.fetch('https://convoy.internal/ticket', {
         method: 'POST',
-        body: JSON.stringify({uid: user.sub, tribe, ambush: body.ambush === true}),
+        body: JSON.stringify({ uid: user.sub, tribe, ambush, friendEscorts }),
       });
       return reply(await ticket.json(), ticket.status, origin);
     }

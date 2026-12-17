@@ -31,6 +31,7 @@ import 'alliance_challenge_screen.dart';
 import 'castle_skins_screen.dart';
 import 'convoy_duel_screen.dart';
 import 'convoy_prison_screen.dart';
+import 'king_armor_screen.dart';
 import 'castle_market_packs_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_city_screen.dart';
@@ -1574,21 +1575,27 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             onTap: () => Navigator.pop(sheet, 'duel'),
           ),
           ListTile(
-            title: const Text('نصب كمين لتحرير ملك القبيلة'),
+            title: const Text('نصب كمين لتحرير ملك من القبيلة أو الأصدقاء'),
             onTap: () => Navigator.pop(sheet, 'ambush'),
           ),
           ListTile(
             title: const Text('السجن والفدية'),
             onTap: () => Navigator.pop(sheet, 'prison'),
           ),
+          ListTile(
+            title: const Text('دروع الملك'),
+            onTap: () => Navigator.pop(sheet, 'armor'),
+          ),
         ],
       )),
     );
     if (!mounted || action == null) return;
     await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => action == 'prison'
-          ? const ConvoyPrisonScreen()
-          : ConvoyDuelScreen(tribeId: widget.tribeId, ambush: action == 'ambush'),
+      builder: (_) => switch (action) {
+        'prison' => const ConvoyPrisonScreen(),
+        'armor' => const KingArmorScreen(),
+        _ => ConvoyDuelScreen(tribeId: widget.tribeId, ambush: action == 'ambush'),
+      },
     ));
   }
 

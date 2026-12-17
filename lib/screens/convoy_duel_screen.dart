@@ -150,7 +150,7 @@ class _ConvoyDuelScreenState extends State<ConvoyDuelScreen> {
             'capture' => winner == _side ? 'وصلت بالملك الأسير إلى السجن.' : 'وصلت المرافقة إلى السجن.',
             'custody_failed' => 'تعذّر تسجيل الأسر. حاول مرة أخرى.',
             'no_opponent' => 'لم يصل ملك منافس إلى القافلة بعد.',
-            'no_escort' => 'لا توجد مرافقة لملك من قبيلتك الآن.',
+            'no_escort' => 'لا توجد مرافقة لملك من قبيلتك أو أصدقائك الآن.',
             'timeout' => 'انتهى وقت المبارزة بالتعادل.',
             _ => 'انتهت المبارزة بعد مغادرة أحد اللاعبين.',
           };
@@ -241,13 +241,13 @@ class _ConvoyDuelScreenState extends State<ConvoyDuelScreen> {
   }
 
   String _escortInstruction(Map escort) {
-    if (escort['captive'] == _side) return 'أُسرت. يستطيع أفراد قبيلتك نصب كمين من قافلة الطريق.';
+    if (escort['captive'] == _side) return 'أُسرت. يستطيع أفراد قبيلتك وأصدقاؤك نصب كمين من قافلة الطريق.';
     if (escort['captor'] == _side) {
       return escort['reversed'] == true
-          ? 'تحرّر ملك قبيلتك. قد الأسير إلى البوابة اليسرى.'
+          ? 'تحرّر الملك. قد الأسير إلى البوابة اليسرى.'
           : 'قد الأسير إلى البوابة اليمنى قبل انتهاء الوقت.';
     }
-    if (escort['rescuer'] == _side) return 'اعترض الملك الآسر لتحرير ملك قبيلتك.';
+    if (escort['rescuer'] == _side) return 'اعترض الملك الآسر لتحرير الملك.';
     return 'تحررت بعد نجاح الكمين.';
   }
 

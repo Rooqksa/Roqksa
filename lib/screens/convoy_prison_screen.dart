@@ -1,7 +1,9 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
 class ConvoyPrisonScreen extends StatefulWidget {
@@ -51,7 +53,12 @@ class _ConvoyPrisonScreenState extends State<ConvoyPrisonScreen> {
     try {
       if (action != 'list') await _post(action, body);
       final records = await _post('list', const {});
-      if (mounted) setState(() => _records = records);
+      if (mounted) {
+        setState(() => _records = records);
+        if (action == 'support') {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم إرسال صندوق الدعم')));
+        }
+      }
     } on StateError catch (error) {
       if (mounted) setState(() => _error = error.message.toString());
     } catch (_) {
@@ -99,6 +106,52 @@ class _ConvoyPrisonScreenState extends State<ConvoyPrisonScreen> {
     if (mounted && values != null) await _run('set-ransom', values);
   }
 
+  Future<void> _sendBox() async {
+    final id = TextEditingController();
+    final amount = TextEditingController();
+    var resource = 'food';
+    final box = await showDialog<Map<String, Object>>(
+      context: context,
+      builder: (dialog) => StatefulBuilder(builder: (context, change) => AlertDialog(
+        title: const Text('إرسال صندوق دعم'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: id, decoration: const InputDecoration(labelText: 'رمز الأسر')),
+            DropdownButton<String>(
+              value: resource,
+              items: [
+                for (final entry in _labels.entries)
+                  DropdownMenuItem(value: entry.key, child: Text(entry.value)),
+              ],
+              onChanged: (value) => change(() => resource = value ?? resource),
+            ),
+            TextField(
+              controller: amount,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'الكمية'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('إلغاء')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialog, <String, Object>{
+              'id': id.text.trim(),
+              'amount': int.tryParse(amount.text) ?? 0,
+              'resource': resource,
+              'requestId': '${DateTime.now().microsecondsSinceEpoch}-${math.Random.secure().nextInt(1 << 31)}',
+            }),
+            child: const Text('إرسال'),
+          ),
+        ],
+      )),
+    );
+    id.dispose();
+    amount.dispose();
+    if (mounted && box != null) await _run('support', box);
+  }
+
   String _amounts(Map values) => values.entries
       .where((entry) => entry.value is num && (entry.value as num) > 0)
       .map((entry) => '${entry.value} ${_labels[entry.key]}')
@@ -123,6 +176,16 @@ class _ConvoyPrisonScreenState extends State<ConvoyPrisonScreen> {
           Wrap(
             spacing: 8,
             children: [
+              if (captive)
+                OutlinedButton(
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: id));
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم نسخ رمز الأسر')));
+                    }
+                  },
+                  child: const Text('نسخ رمز الدعم'),
+                ),
               if (captive && ransom is Map && !elapsed)
                 FilledButton(
                   onPressed: _busy ? null : () => _run('pay', {'id': id}),
@@ -169,6 +232,11 @@ class _ConvoyPrisonScreenState extends State<ConvoyPrisonScreen> {
           for (final record in captives) _case(record as Map, captive: false),
           if (_records != null && own == null && captives.isEmpty)
             const Center(child: Text('لا توجد حالات أسر حالية.')),
+          const SizedBox(height: 12),
+          OutlinedButton(
+            onPressed: _busy ? null : _sendBox,
+            child: const Text('إرسال صندوق دعم'),
+          ),
         ],
       ),
     ));

@@ -185,6 +185,15 @@ export class ConvoyDuelRoom {
   async fetch(request) {
     const url = new URL(request.url);
     const now = Date.now();
+    if (url.pathname === '/escorts' && request.method === 'GET') {
+      return Response.json([...this.matches]
+        .filter(({ duel }) => duel.escort && !duel.result && !duel.escort.reversed && duel.escort.rescuer === null)
+        .slice(0, 24)
+        .map(match => {
+          const captive = match.peers[match.duel.escort.captive];
+          return { matchId: match.id, uid: captive.uid, tribe: captive.tribe };
+        }));
+    }
     if (url.pathname === '/ticket' && request.method === 'POST') {
       for (const [key, value] of this.tickets) {
         if (value.until < now) this.tickets.delete(key);
@@ -223,7 +232,8 @@ export class ConvoyDuelRoom {
       const match = [...this.matches].find(candidate => {
         const escort = candidate.duel.escort;
         return escort && !escort.reversed && escort.rescuer === null &&
-          candidate.peers[escort.captive].tribe === peer.tribe;
+          (candidate.peers[escort.captive].tribe === peer.tribe ||
+            peer.friendEscorts?.includes(candidate.id));
       });
       const number = match ? joinAmbush(match.duel, now) : null;
       if (number === null) {
