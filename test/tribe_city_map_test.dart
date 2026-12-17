@@ -12,7 +12,6 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    addTearDown(semantics.dispose);
     final clock = ValueNotifier(DateTime(2026));
     addTearDown(clock.dispose);
     final city = TribeCity.fromData({
@@ -40,6 +39,7 @@ void main() {
     await tester.tap(find.bySemanticsLabel('المستشفى · غير مبني'));
     await tester.tap(find.bySemanticsLabel('مناجم الحديد · غير مبني'));
     await tester.tap(find.bySemanticsLabel('سور القلعة · غير مبني'));
+    semantics.dispose();
     expect(opened, [
       CityBuilding.barracks,
       CityBuilding.archeryRange,
