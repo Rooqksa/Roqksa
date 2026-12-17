@@ -1230,22 +1230,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
           Positioned(
             left: MediaQuery.paddingOf(context).left + 10,
             top: MediaQuery.paddingOf(context).top + 122,
-            bottom: 12,
             width: 78,
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _worldStoreButton(castles, markets),
-                    _shortcut(CitySection.missions, 'missions'),
-                    _shortcut(CitySection.events, 'events'),
-                    _shortcut(CitySection.inventory, 'inventory'),
-                  ],
-                ),
-              ),
-            ),
+            child: _worldStoreButton(castles, markets),
           ),
           Positioned(
             right: MediaQuery.paddingOf(context).right + 12,
@@ -1340,22 +1326,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         isLeader: widget.canCommand,
         section: section,
         onOpenWorld: () => Navigator.pop(sectionContext),
-      ),
-    ),
-  );
-
-  Widget _shortcut(CitySection section, String art) => InkWell(
-    onTap: () => _openCitySection(section),
-    child: SizedBox(
-      width: double.infinity,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 5, horizontal: 3),
-        child: Column(
-          children: [
-            _art(art, size: 49),
-            Text(section.label, style: _royalText, maxLines: 1),
-          ],
-        ),
       ),
     ),
   );
