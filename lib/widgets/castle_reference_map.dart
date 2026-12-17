@@ -15,9 +15,9 @@ class CastleReferenceMap extends StatelessWidget {
     required this.onLandmark,
   });
 
-  static const artwork = 'assets/tribes/castle-interior-reference.jpg';
-  static const _mapTop = 126.0;
-  static const _mapHeight = 1458.0 - _mapTop;
+  static const artwork = 'assets/tribes/IMG_4879.jpeg';
+  static const _mapTop = 149.0;
+  static const _mapHeight = 1504.0 - _mapTop;
 
   final TribeCity? city;
   final ValueListenable<DateTime> clock;
@@ -28,99 +28,99 @@ class CastleReferenceMap extends StatelessWidget {
     _Site(
       'قصر الإمارة',
       CityBuilding.hall,
-      Rect.fromLTWH(268, 103, 635, 481),
-      badge: Offset(589, 506),
+      Rect.fromLTWH(390, 350, 450, 340),
+      badge: Offset(619, 638),
     ),
     _Site(
       'ثكنة المشاة',
       CityBuilding.barracks,
-      Rect.fromLTWH(33, 472, 249, 220),
-      badge: Offset(167, 499),
+      Rect.fromLTWH(230, 625, 190, 150),
+      badge: Offset(329, 633),
     ),
     _Site(
       'الحظائر',
       CityBuilding.stable,
-      Rect.fromLTWH(239, 577, 264, 220),
-      badge: Offset(368, 605),
+      Rect.fromLTWH(375, 700, 190, 135),
+      badge: Offset(466, 705),
     ),
     _Site(
       'برج المراقبة',
       CityBuilding.watchtower,
-      Rect.fromLTWH(880, 479, 256, 219),
-      badge: Offset(1002, 506),
+      Rect.fromLTWH(810, 630, 190, 150),
+      badge: Offset(901, 637),
     ),
     _Site(
       'الأكاديمية',
       CityBuilding.academy,
-      Rect.fromLTWH(651, 572, 241, 219),
-      badge: Offset(791, 609),
+      Rect.fromLTWH(675, 705, 165, 125),
+      badge: Offset(757, 708),
     ),
     _Site(
       'ميدان الرماية',
       CityBuilding.archeryRange,
-      Rect.fromLTWH(28, 705, 255, 206),
-      badge: Offset(151, 730),
+      Rect.fromLTWH(220, 780, 190, 135),
+      badge: Offset(319, 788),
     ),
     _Site(
       'مركز الأبحاث',
       CityBuilding.eliteAcademy,
-      Rect.fromLTWH(443, 692, 230, 220),
-      badge: Offset(581, 721),
+      Rect.fromLTWH(530, 780, 170, 135),
+      badge: Offset(611, 784),
     ),
     _Site(
       'الحداد',
       CityBuilding.workshop,
-      Rect.fromLTWH(865, 711, 264, 190),
-      badge: Offset(998, 737),
+      Rect.fromLTWH(820, 790, 170, 135),
+      badge: Offset(899, 795),
     ),
     _Site(
       'المستشفى',
       null,
-      Rect.fromLTWH(243, 831, 261, 209),
-      badge: Offset(368, 849),
+      Rect.fromLTWH(380, 865, 190, 135),
+      badge: Offset(467, 871),
     ),
     _Site(
       'المخازن',
       CityBuilding.warehouse,
-      Rect.fromLTWH(654, 831, 254, 214),
-      badge: Offset(780, 850),
+      Rect.fromLTWH(660, 865, 190, 135),
+      badge: Offset(750, 872),
     ),
-    _Site('سور القلعة', null, Rect.fromLTWH(426, 1082, 327, 229)),
+    _Site('سور القلعة', null, Rect.fromLTWH(490, 1030, 240, 150)),
     _Site(
       'المزارع',
       CityBuilding.farm,
-      Rect.fromLTWH(0, 1113, 171, 176),
-      badge: Offset(95, 1137),
-    ),
-    _Site(
-      'المزارع',
-      CityBuilding.farm,
-      Rect.fromLTWH(147, 1198, 183, 177),
-      badge: Offset(238, 1219),
+      Rect.fromLTWH(40, 1030, 190, 155),
+      badge: Offset(148, 1042),
     ),
     _Site(
       'المزارع',
       CityBuilding.farm,
-      Rect.fromLTWH(286, 1277, 218, 175),
-      badge: Offset(395, 1300),
+      Rect.fromLTWH(185, 1110, 190, 155),
+      badge: Offset(288, 1120),
+    ),
+    _Site(
+      'المزارع',
+      CityBuilding.farm,
+      Rect.fromLTWH(340, 1190, 190, 155),
+      badge: Offset(441, 1200),
     ),
     _Site(
       'مناشر الخشب',
       CityBuilding.lumberyard,
-      Rect.fromLTWH(694, 1280, 182, 169),
-      badge: Offset(783, 1301),
+      Rect.fromLTWH(690, 1190, 190, 155),
+      badge: Offset(786, 1200),
     ),
     _Site(
       'مناجم الحديد',
       null,
-      Rect.fromLTWH(846, 1193, 170, 175),
-      badge: Offset(942, 1219),
+      Rect.fromLTWH(850, 1110, 190, 155),
+      badge: Offset(943, 1120),
     ),
     _Site(
       'مقالع الحجر',
       CityBuilding.quarry,
-      Rect.fromLTWH(1002, 1117, 175, 173),
-      badge: Offset(1092, 1137),
+      Rect.fromLTWH(990, 1030, 190, 155),
+      badge: Offset(1089, 1042),
     ),
   ];
 
@@ -136,7 +136,7 @@ class CastleReferenceMap extends StatelessWidget {
                   top: -_mapTop,
                   left: 0,
                   width: 1227,
-                  height: 1631,
+                  height: 1702.5,
                   child: Image(
                       image: AssetImage(artwork),
                       fit: BoxFit.fill,
@@ -149,8 +149,8 @@ class CastleReferenceMap extends StatelessWidget {
                     if (site.badge case final badge?) _level(site, badge, town),
                   // Replace the baked countdown and caption with the live label.
                   Positioned(
-                    left: 703,
-                    top: 727 - _mapTop,
+                    left: 675,
+                    top: 790 - _mapTop,
                     width: 166,
                     height: 56,
                     child: IgnorePointer(
@@ -173,8 +173,8 @@ class CastleReferenceMap extends StatelessWidget {
                         ),
                   if (town.upgrade?.building != CityBuilding.eliteAcademy)
                     Positioned(
-                      left: 520,
-                      top: 878 - _mapTop,
+                      left: 545,
+                      top: 890 - _mapTop,
                       width: 132,
                       height: 29,
                       child: IgnorePointer(child: _tag('مركز الأبحاث')),
@@ -326,7 +326,7 @@ class _CastleCameraState extends State<_CastleCamera> {
           width: size.width,
           height: size.height,
           child: FittedBox(
-            fit: BoxFit.fill,
+            fit: BoxFit.contain,
             child: widget.child,
           ),
         ),
