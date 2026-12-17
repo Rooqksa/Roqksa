@@ -13,6 +13,9 @@ import '../widgets/app_palette_control.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
 import 'admin_permissions_screen.dart';
+import 'room_observation_screen.dart';
+import 'safety_reports_screen.dart';
+import 'create_room_dialog.dart';
 import 'alliance_challenge_screen.dart';
 import 'farm_wheel_screen.dart';
 import 'last_chair_admin_screen.dart';
@@ -326,6 +329,7 @@ class SubscriptionControl extends StatefulWidget {
 }
 
 class _SubscriptionControlState extends State<SubscriptionControl> {
+  late final _owner = FirebaseAuth.instance.currentUser?.getIdTokenResult();
   final _service = const MicStyleService();
   late final _visibility = _service.visibility();
   final _accountOptions = const AccountOptionsService();
@@ -353,221 +357,334 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
     textDirection: TextDirection.rtl,
     child: Scaffold(
       appBar: AppBar(title: const Text('لوحة التحكم')),
-      body: ListView(
+      body: FutureBuilder<IdTokenResult>(
+        future: _owner,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          if (snapshot.data?.claims?['roqksaOwner'] != true) {
+            return const Center(child: Text('هذه اللوحة مخصصة لمالك التطبيق.'));
+          }
+          return _dashboard(context);
+        },
+      ),
+    ),
+  );
+
+  Widget _dashboard(BuildContext context) => Align(
+    alignment: Alignment.topCenter,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 900),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
         children: [
-          StreamBuilder<bool>(
-            stream: _visibility,
-            builder: (context, snapshot) => SwitchListTile(
-              title: const Text('إظهار اشتراك أشكال المايك'),
-              subtitle: const Text('في الحساب وأدوات الروم'),
-              value: snapshot.data ?? false,
-              onChanged: _saving || !snapshot.hasData
-                  ? null
-                  : (value) async {
-                      setState(() => _saving = true);
-                      try {
-                        await _service.setVisible(value);
-                      } catch (_) {
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text('تعذر حفظ إعداد الاشتراك.'),
-                            ),
-                          );
-                        }
-                      } finally {
-                        if (mounted) setState(() => _saving = false);
-                      }
-                    },
-            ),
-          ),
-          StreamBuilder<bool>(
-            stream: _accountOptionsVisibility,
-            builder: (context, snapshot) => SwitchListTile(
-              title: const Text('إظهار المزيد من خيارات الحساب'),
-              subtitle: const Text('إظهار الزر في صفحة «حسابي» للجميع'),
-              secondary: const Icon(Icons.more_horiz),
-              value: snapshot.data ?? true,
-              onChanged: _savingAccountOptions || !snapshot.hasData
-                  ? null
-                  : _setAccountOptionsVisible,
-            ),
-          ),
-          const Divider(),
-          ListTile(
-            leading: const Icon(Icons.manage_accounts_outlined),
-            title: const Text('طاقم الإدارة والصلاحيات'),
-            subtitle: const Text('تعيين الرتب وتفويض VIP وسجل الإجراءات'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const AdminPermissionsScreen()),
-            ),
-          ),
-          const AppPaletteControl(),
-          const HomeCampaignBannerControl(),
-          ListTile(
-            leading: const Icon(Icons.tune_rounded),
-            title: const Text('إدارة باقات الاشتراك'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => const SubscriptionTiersAdminScreen(),
+          _section(
+            'الغرف والمايكات',
+            Icons.graphic_eq,
+            [
+              _page(
+                context,
+                Icons.visibility_outlined,
+                'الغرف العامة النشطة',
+                const RoomObservationScreen(owner: true),
+                subtitle: 'البحث عن غرفة ومراجعة الصوت والدردشة',
               ),
-            ),
-          ),
-          const RoomAppearanceControl(),
-          const RoomReactionPackControl(),
-          const AllianceVisibilityControl(),
-          ListTile(
-            leading: const Icon(Icons.workspace_premium_outlined),
-            title: const Text('إدارة VIP'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const VipAdminScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.color_lens_outlined),
-            title: const Text('مظهر VIP في الروم'),
-            subtitle: const Text('ألوان الإطار وموجة الصوت وفقاعة الدردشة لكل مستوى'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const VipRoomVisualsAdminScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.account_circle_outlined),
-            title: const Text('إطارات مستويات VIP'),
-            subtitle: const Text('اختيار الإطار الذي يظهر تلقائيًا لكل مستوى'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => const VipAvatarFramesAdminScreen(),
+              ListTile(
+                leading: const Icon(Icons.add_circle_outline),
+                title: const Text('إنشاء غرفة'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () async {
+                  final room = await showCreateRoomDialog(context);
+                  if (room == null || !context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('تم إنشاء غرفة ${room.name}.')),
+                  );
+                },
               ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('إدارة صور الحساب'),
-            subtitle: const Text('الصور المتحركة وسعر الاشتراك'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const ProfilePhotoAdminScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.graphic_eq),
-            title: const Text('إدارة موجات الصوت'),
-            subtitle: const Text('إظهار وإخفاء كل موجة وتحديد سعرها بالكونز'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => const VoiceWaveCatalogAdminScreen(),
+              StreamBuilder<bool>(
+                stream: _visibility,
+                builder: (context, snapshot) => SwitchListTile(
+                  title: const Text('إظهار اشتراك أشكال المايك'),
+                  subtitle: const Text('في الحساب وأدوات الروم'),
+                  value: snapshot.data ?? false,
+                  onChanged: _saving || !snapshot.hasData
+                      ? null
+                      : (value) async {
+                          setState(() => _saving = true);
+                          try {
+                            await _service.setVisible(value);
+                          } catch (_) {
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('تعذر حفظ إعداد الاشتراك.'),
+                                ),
+                              );
+                            }
+                          } finally {
+                            if (mounted) setState(() => _saving = false);
+                          }
+                        },
+                ),
               ),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.color_lens_outlined),
-            title: const Text('ألوان الأسماء'),
-            subtitle: const Text('اختيار لون اسمك ومنح الألوان للأعضاء'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const VipAdminScreen(nameColorsOnly: true)),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.monetization_on_outlined),
-            title: const Text('إدارة متجر الكونزات'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const CoinStoreAdminScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.card_giftcard_outlined),
-            title: const Text('إهداء الكونزات'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const CoinGiftsScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.redeem_outlined),
-            title: const Text('أسعار هدايا الرومات'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const RoomGiftPricesScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.storefront_outlined),
-            title: const Text('إدارة أسواق القلاع'),
-            subtitle: const Text('شروط الإيجار ومنح الموارد للأسواق المستأجرة'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const TribeMarketAdminScreen()),
-            ),
-          ),
-          ListTile(
-            leading: const Icon(Icons.inventory_2_outlined),
-            title: const Text('إدارة باقات القلعة'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-              builder: (_) => const CastleMarketPacksScreen.admin(),
-            )),
-          ),
-          ListTile(
-            leading: const Icon(Icons.auto_awesome_outlined),
-            title: const Text('إدارة زينات القلاع'),
-            subtitle: const Text('إظهار وإخفاء الزينات وتحديد أسعارها بالكونز'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) =>
-                    const CastleSkinsScreen(mode: CastleSkinsMode.admin),
+              const RoomAppearanceControl(),
+              const RoomReactionPackControl(),
+              ListTile(
+                leading: const Icon(Icons.graphic_eq),
+                title: const Text('إدارة موجات الصوت'),
+                subtitle: const Text('إظهار وإخفاء كل موجة وتحديد سعرها بالكونز'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => const VoiceWaveCatalogAdminScreen(),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.castle_outlined),
-            title: const Text('تحكم في القصر'),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const PalaceAdminScreen(gifts: false)),
-            ),
+          _section(
+            'الهدايا والمتجر',
+            Icons.redeem_outlined,
+            [
+              ListTile(
+                leading: const Icon(Icons.redeem_outlined),
+                title: const Text('أسعار هدايا الرومات'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const RoomGiftPricesScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.monetization_on_outlined),
+                title: const Text('إدارة متجر الكونزات'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const CoinStoreAdminScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.card_giftcard_outlined),
+                title: const Text('إهداء الكونزات'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const CoinGiftsScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.receipt_long_outlined),
+                title: const Text('طلبات شحن الكونزات'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const CoinTopUpScreen()),
+                ),
+              ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.card_giftcard),
-            title: const Text('هدايا القصر'),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const PalaceAdminScreen(gifts: true)),
-            ),
+          _section(
+            'المستخدمون وVIP',
+            Icons.workspace_premium_outlined,
+            [
+              ListTile(
+                leading: const Icon(Icons.manage_accounts_outlined),
+                title: const Text('طاقم الإدارة والصلاحيات'),
+                subtitle: const Text('تعيين الرتب وتفويض VIP وسجل الإجراءات'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const AdminPermissionsScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.workspace_premium_outlined),
+                title: const Text('إدارة VIP'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const VipAdminScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.color_lens_outlined),
+                title: const Text('ألوان الأسماء'),
+                subtitle: const Text('اختيار لون اسمك ومنح الألوان للأعضاء'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const VipAdminScreen(nameColorsOnly: true)),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.color_lens_outlined),
+                title: const Text('مظهر VIP في الروم'),
+                subtitle: const Text('ألوان الإطار وموجة الصوت وفقاعة الدردشة لكل مستوى'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const VipRoomVisualsAdminScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.account_circle_outlined),
+                title: const Text('إطارات مستويات VIP'),
+                subtitle: const Text('اختيار الإطار الذي يظهر تلقائيًا لكل مستوى'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => const VipAvatarFramesAdminScreen(),
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.photo_camera_outlined),
+                title: const Text('إدارة صور الحساب'),
+                subtitle: const Text('الصور المتحركة وسعر الاشتراك'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const ProfilePhotoAdminScreen()),
+                ),
+              ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.receipt_long_outlined),
-            title: const Text('طلبات شحن الكونزات'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const CoinTopUpScreen()),
-            ),
+          _section(
+            'البلاغات والإشراف',
+            Icons.shield_outlined,
+            [
+              _page(
+                context,
+                Icons.flag_outlined,
+                'مراجعة البلاغات',
+                const SafetyReportsScreen(),
+              ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.chair_alt_outlined),
-            title: const Text('إدارة الكرسي الأخير'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const LastChairAdminScreen()),
-            ),
+          _section(
+            'إعدادات التطبيق والاشتراكات',
+            Icons.settings_outlined,
+            [
+              StreamBuilder<bool>(
+                stream: _accountOptionsVisibility,
+                builder: (context, snapshot) => SwitchListTile(
+                  title: const Text('إظهار المزيد من خيارات الحساب'),
+                  subtitle: const Text('إظهار الزر في صفحة «حسابي» للجميع'),
+                  secondary: const Icon(Icons.more_horiz),
+                  value: snapshot.data ?? true,
+                  onChanged: _savingAccountOptions || !snapshot.hasData
+                      ? null
+                      : _setAccountOptionsVisible,
+                ),
+              ),
+              const AppPaletteControl(),
+              const HomeCampaignBannerControl(),
+              ListTile(
+                leading: const Icon(Icons.tune_rounded),
+                title: const Text('إدارة باقات الاشتراك'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => const SubscriptionTiersAdminScreen(),
+                  ),
+                ),
+              ),
+            ],
           ),
-          ListTile(
-            leading: const Icon(Icons.casino_outlined),
-            title: const Text('إدارة عجلة المزرعة'),
-            trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const FarmWheelAdminScreen()),
-            ),
+          _section(
+            'القبائل والقلاع',
+            Icons.castle_outlined,
+            [
+              const AllianceVisibilityControl(),
+              ListTile(
+                leading: const Icon(Icons.storefront_outlined),
+                title: const Text('إدارة أسواق القلاع'),
+                subtitle: const Text('شروط الإيجار ومنح الموارد للأسواق المستأجرة'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const TribeMarketAdminScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.inventory_2_outlined),
+                title: const Text('إدارة باقات القلعة'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => const CastleMarketPacksScreen.admin(),
+                )),
+              ),
+              ListTile(
+                leading: const Icon(Icons.auto_awesome_outlined),
+                title: const Text('إدارة زينات القلاع'),
+                subtitle: const Text('إظهار وإخفاء الزينات وتحديد أسعارها بالكونز'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) =>
+                        const CastleSkinsScreen(mode: CastleSkinsMode.admin),
+                  ),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.castle_outlined),
+                title: const Text('تحكم في القصر'),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const PalaceAdminScreen(gifts: false)),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.card_giftcard),
+                title: const Text('هدايا القصر'),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const PalaceAdminScreen(gifts: true)),
+                ),
+              ),
+            ],
+          ),
+          _section(
+            'الألعاب',
+            Icons.sports_esports_outlined,
+            [
+              ListTile(
+                leading: const Icon(Icons.chair_alt_outlined),
+                title: const Text('إدارة الكرسي الأخير'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const LastChairAdminScreen()),
+                ),
+              ),
+              ListTile(
+                leading: const Icon(Icons.casino_outlined),
+                title: const Text('إدارة عجلة المزرعة'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(builder: (_) => const FarmWheelAdminScreen()),
+                ),
+              ),
+            ],
           ),
         ],
       ),
+    ),
+  );
+
+  Widget _section(String title, IconData icon, List<Widget> children) {
+    return Card(
+      child: ExpansionTile(
+        key: PageStorageKey(title),
+        leading: Icon(icon),
+        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
+        children: children,
+      ),
+    );
+  }
+
+  Widget _page(
+    BuildContext context,
+    IconData icon,
+    String title,
+    Widget screen, {
+    String? subtitle,
+  }) => ListTile(
+    leading: Icon(icon),
+    title: Text(title),
+    subtitle: subtitle == null ? null : Text(subtitle),
+    trailing: const Icon(Icons.chevron_left),
+    onTap: () => Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => screen),
     ),
   );
 }

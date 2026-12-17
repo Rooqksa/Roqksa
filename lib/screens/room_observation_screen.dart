@@ -22,6 +22,7 @@ class RoomObservationScreen extends StatefulWidget {
 class _RoomObservationScreenState extends State<RoomObservationScreen> {
   late final _rooms = const AppSafetyService().publicRooms.snapshots();
   bool _opening = false;
+  String _query = '';
 
   Future<void> _open(QueryDocumentSnapshot<Map<String, dynamic>> room) async {
     if (_opening) return;
@@ -64,27 +65,64 @@ class _RoomObservationScreenState extends State<RoomObservationScreen> {
           final rooms = snapshot.data?.docs;
           if (rooms == null)
             return const Center(child: CircularProgressIndicator());
-          if (rooms.isEmpty)
-            return const Center(child: Text('ما فيه رومات عامة نشطة.'));
+          final matchingRooms = rooms.where((room) {
+            final data = room.data();
+            return [data['title'], data['publicRoomId'], room.id].any(
+              (value) => (value?.toString() ?? '').toLowerCase().contains(_query),
+            );
+          }).toList();
           return ListView(
+            padding: const EdgeInsets.symmetric(vertical: 8),
             children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: TextField(
+                  decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    labelText: 'اسم الغرفة أو رقمها',
+                  ),
+                  onChanged: (value) =>
+                      setState(() => _query = value.trim().toLowerCase()),
+                ),
+              ),
               const ListTile(
                 subtitle: Text(
                   'استماع وقراءة فقط. اسمك ما يظهر في الحاضرين، والروم يعرض تنبيه المراجعة.',
                 ),
               ),
-              for (final room in rooms)
-                ListTile(
-                  title: Text(room.data()['title'] as String? ?? 'روم همس الخليج'),
-                  trailing: const Icon(Icons.visibility_outlined),
-                  onTap: _opening ? null : () => _open(room),
-                ),
+              if (rooms.isEmpty)
+                const ListTile(title: Text('ما فيه رومات عامة نشطة.'))
+              else if (matchingRooms.isEmpty)
+                const ListTile(title: Text('ما فيه غرفة تطابق البحث.')),
+              for (final room in matchingRooms)
+                _roomTile(room),
             ],
           );
         },
       ),
     ),
   );
+  Widget _roomTile(QueryDocumentSnapshot<Map<String, dynamic>> room) {
+    final data = room.data();
+    final number = data['publicRoomId']?.toString();
+    final seats = data['seatCount'];
+    final micMode = switch (data['micMode']) {
+      'open' => 'المايك مفتوح',
+      'approval' => 'الصعود للمايك بموافقة المضيف',
+      _ => null,
+    };
+    final details = [
+      if (number != null && number.isNotEmpty) 'رقم الغرفة $number',
+      if (seats is int) '$seats مقعد',
+      if (micMode != null) micMode,
+    ];
+    return ListTile(
+      title: Text(data['title'] as String? ?? 'روم همس الخليج'),
+      subtitle: details.isEmpty ? null : Text(details.join(' · ')),
+      trailing: const Icon(Icons.visibility_outlined),
+      onTap: _opening ? null : () => _open(room),
+    );
+  }
 }
 
 class _ObserveRoom extends StatefulWidget {
