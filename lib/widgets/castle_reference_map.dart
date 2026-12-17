@@ -326,7 +326,7 @@ class _CastleCameraState extends State<_CastleCamera> {
           width: size.width,
           height: size.height,
           child: FittedBox(
-            fit: BoxFit.fill,
+            fit: BoxFit.contain,
             child: widget.child,
           ),
         ),
