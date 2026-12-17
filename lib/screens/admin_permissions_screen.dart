@@ -12,6 +12,7 @@ import '../widgets/profile_badges.dart';
 import '../widgets/owner_mic_wave_control.dart';
 import '../widgets/premium_id_catalog.dart';
 import '../widgets/premium_id_color.dart';
+import 'coin_agency_screen.dart';
 import 'coin_top_up_screen.dart';
 import 'room_observation_screen.dart';
 import 'safety_reports_screen.dart';
@@ -237,6 +238,16 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
       if (_member case final member?) ...[
         const SizedBox(height: 12),
         Text((member['displayName'] ?? 'عضو همس الخليج').toString()),
+        ListTile(
+          leading: const Icon(Icons.account_balance_wallet_outlined),
+          title: const Text('وكالة شحن العضو'),
+          onTap: () => Navigator.of(context).push<void>(
+            MaterialPageRoute(builder: (_) => CoinAgencyAdminScreen(
+              initialUid: member['uid'] as String,
+              initialName: member['displayName']?.toString(),
+            )),
+          ),
+        ),
         OwnerMicWaveControl(
           key: ValueKey(('mic-wave', member['uid'])),
           uid: member['uid'] as String,

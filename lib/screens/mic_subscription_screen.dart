@@ -21,6 +21,7 @@ import 'farm_wheel_screen.dart';
 import 'last_chair_admin_screen.dart';
 import 'coin_store_screen.dart';
 import 'coin_gifts_screen.dart';
+import 'coin_agency_screen.dart';
 import 'room_gift_prices_screen.dart';
 import 'coin_top_up_screen.dart';
 import 'tribe_market_screen.dart';
@@ -471,6 +472,12 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                   MaterialPageRoute(builder: (_) => const CoinGiftsScreen()),
                 ),
               ),
+              _page(
+                context,
+                Icons.store_mall_directory_outlined,
+                'إدارة وكلاء الشحن',
+                const CoinAgencyAdminScreen(),
+              ),
               ListTile(
                 leading: const Icon(Icons.receipt_long_outlined),
                 title: const Text('طلبات شحن الكونزات'),
@@ -715,6 +722,7 @@ class _SubscriptionMenuState extends State<SubscriptionMenu> {
           ),
         ),
       ),
+      AgencyAccountEntry(key: ValueKey(widget.uid), uid: widget.uid),
       FutureBuilder<IdTokenResult>(
         future: _owner,
         builder: (context, snapshot) =>

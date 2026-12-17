@@ -984,6 +984,11 @@ service cloud.firestore {
             && vipAudit(request.resource.data)));
     }
 
+    match /coinAgencies/{uid} {
+      allow get: if isSelf(uid);
+      allow list, write: if false;
+    }
+
     match /wallets/{uid} {
       allow read: if isSelf(uid);
       allow write: if false;

@@ -3121,3 +3121,21 @@ test('castle pack catalog and receipts can only be written by the trusted backen
   await assertFails(getDoc(doc(outsider, receipt)));
   await assertFails(setDoc(doc(leader, receipt + '-fake'), {city: 'city', payload: '{}'}));
 });
+
+test('only a member can read their own agency state and clients cannot change balances', async () => {
+  const agencyId = 'agency-rules-member';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'coinAgencies', agencyId), {
+      active: true, balance: 100,
+    });
+  });
+  const member = testEnv.authenticatedContext(agencyId).firestore();
+  const other = testEnv.authenticatedContext('agency-rules-other').firestore();
+  const owner = testEnv.authenticatedContext('agency-rules-owner', { roqksaOwner: true }).firestore();
+  await assertSucceeds(getDoc(doc(member, 'coinAgencies', agencyId)));
+  await assertFails(getDoc(doc(other, 'coinAgencies', agencyId)));
+  await assertFails(getDocs(collection(member, 'coinAgencies')));
+  await assertFails(updateDoc(doc(member, 'coinAgencies', agencyId), { balance: 999 }));
+  await assertFails(updateDoc(doc(owner, 'coinAgencies', agencyId), { balance: 999 }));
+  await assertFails(getDoc(doc(member, 'coinAgencies', agencyId, 'operations', 'test')));
+});
