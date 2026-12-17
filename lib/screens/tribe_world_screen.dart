@@ -29,6 +29,9 @@ import '../widgets/tribe_world_terrain.dart';
 import '../widgets/tribe_world_terrain_layer.dart';
 import 'alliance_challenge_screen.dart';
 import 'castle_skins_screen.dart';
+import 'convoy_duel_screen.dart';
+import 'convoy_prison_screen.dart';
+import 'king_armor_screen.dart';
 import 'castle_market_packs_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_city_screen.dart';
@@ -1122,6 +1125,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                           .firstOrNull
                       case final selected?)
                     _marker(selected, _locations[selected.id]!),
+                  _roadConvoy(),
                   for (final market in markets)
                     if (castles
                             .where((castle) => castle.id == market.id)
@@ -1517,6 +1521,82 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         ),
       ),
     );
+  }
+
+  Widget _roadConvoy() {
+    final size = _sceneSize / 17;
+    return ValueListenableBuilder<DateTime>(
+      valueListenable: _marchFrames,
+      builder: (_, now, child) {
+        final phase = now.millisecondsSinceEpoch % 120000 / 120000;
+        final turn = phase <= .5 ? phase * 2 : (1 - phase) * 2;
+        return Positioned(
+          left: _palaceArea.center.dx - _palaceArea.width * .95 +
+              turn * _palaceArea.width * 1.9 - size / 2,
+          top: _palaceArea.bottom + _palaceArea.height * .52,
+          width: size,
+          height: size,
+          child: child!,
+        );
+      },
+      child: Tooltip(
+        message: 'قافلة الطريق',
+        child: InkWell(
+          onTap: _convoyActions,
+          child: Column(
+            children: [
+              Expanded(child: Image.asset(
+                'assets/tribes/convoy-wagon.webp',
+                fit: BoxFit.contain,
+              )),
+              const FittedBox(child: Text(
+                'قافلة الطريق',
+                style: TextStyle(
+                  color: Color(0xFFFFE8A3),
+                  fontWeight: FontWeight.bold,
+                  shadows: [Shadow(color: Colors.black, blurRadius: 5)],
+                ),
+              )),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _convoyActions() async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ListTile(
+            title: const Text('اعتراض القافلة بالملك'),
+            onTap: () => Navigator.pop(sheet, 'duel'),
+          ),
+          ListTile(
+            title: const Text('نصب كمين لتحرير ملك من القبيلة أو الأصدقاء'),
+            onTap: () => Navigator.pop(sheet, 'ambush'),
+          ),
+          ListTile(
+            title: const Text('السجن والفدية'),
+            onTap: () => Navigator.pop(sheet, 'prison'),
+          ),
+          ListTile(
+            title: const Text('دروع الملك'),
+            onTap: () => Navigator.pop(sheet, 'armor'),
+          ),
+        ],
+      )),
+    );
+    if (!mounted || action == null) return;
+    await Navigator.of(context).push<void>(MaterialPageRoute(
+      builder: (_) => switch (action) {
+        'prison' => const ConvoyPrisonScreen(),
+        'armor' => const KingArmorScreen(),
+        _ => ConvoyDuelScreen(tribeId: widget.tribeId, ambush: action == 'ambush'),
+      },
+    ));
   }
 
   Widget _marketMarker(WorldCastle castle, TribeMarket market) {

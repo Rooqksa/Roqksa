@@ -16,3 +16,11 @@ crons = ["* * * * *"]
 [[services]]
 binding = "SPACE_WHEEL_SERVICE"
 service = "roqksa-space-wheel"
+
+[[durable_objects.bindings]]
+name = "CONVOY_DUELS"
+class_name = "ConvoyDuelRoom"
+
+[[migrations]]
+tag = "convoy-duel-v1"
+new_sqlite_classes = ["ConvoyDuelRoom"]

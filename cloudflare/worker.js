@@ -1,3 +1,7 @@
+import { kingArmorAction } from './king-armor.js';
+import { ConvoyDuelRoom as ConvoyArena } from './convoy-duel.js';
+import { convoyPrisonAction, prisonState, recordConvoyCapture, settleConvoyCaptivity }
+  from './convoy-prison.js';
 import { handleCastleBag } from './castle-bag.js';
 import { handleCastleMarketPack } from './castle-market-packs.js';
 import { handleJackaroo } from './jackaroo.js';
@@ -688,8 +692,52 @@ async function tribeStore(env, transactional = false) {
     },
   };
 }
+async function withConvoyTransaction(env, action) {
+  const db = await tribeStore(env, true);
+  try {
+    return await action(db);
+  } finally {
+    await db.rollback().catch(() => {});
+  }
+}
+
+export class ConvoyDuelRoom extends ConvoyArena {
+  recordCapture(event) {
+    return withConvoyTransaction(this.env, db => recordConvoyCapture(db, event));
+  }
+}
+
+const convoyCaseFilter = (fieldPath, op, value) => ({ fieldFilter: {
+  field: { fieldPath }, op, value,
+} });
+
+async function settleConvoyPrison(env) {
+  const now = Date.now();
+  const lookup = await tribeStore(env);
+  const matches = await lookup.auditQuery('', {
+    from: [{ collectionId: 'convoyCaptivities' }],
+    select: { fields: [{ fieldPath: '__name__' }] },
+    where: { compositeFilter: { op: 'AND', filters: [
+      convoyCaseFilter('settleAt', 'GREATER_THAN', { integerValue: '0' }),
+      convoyCaseFilter('settleAt', 'LESS_THAN_OR_EQUAL', { integerValue: String(now) }),
+    ] } },
+    limit: 25,
+  });
+  for (const match of matches) {
+    const id = match.name.split('/').at(-1);
+    try {
+      await withConvoyTransaction(env, db => settleConvoyCaptivity(db, id, now));
+    } catch (error) {
+      console.error('Convoy prison settlement:', error.message);
+    }
+  }
+}
+
 export default {
   async scheduled(_event, env, context) {
+    if (env.CONVOY_DUELS) context.waitUntil(settleConvoyPrison(env).catch(error => {
+      console.error('Convoy prison:', error.message);
+    }));
     context.waitUntil((async () => {
       const lookup = await tribeStore(env);
       const state = await lookup.read('appConfig/palace');
@@ -723,6 +771,15 @@ export default {
     return reply({resourceMarkets: true, defaultMarketLimit, marketRentalDays}, 200, origin);
   if (request.method === 'GET' && new URL(request.url).pathname === '/palace/capabilities')
     return reply({palaceCapture: true, palaceDays: 3, towerDays: 1}, 200, origin);
+  const path = new URL(request.url).pathname;
+  if (request.method === 'GET' && path === '/convoy-duel/play') {
+    if (!env.CONVOY_DUELS) return reply({error: 'المبارزة غير متاحة حاليًا.'}, 503, origin);
+    const from = new URL(request.url);
+    const destination = new URL('https://convoy.internal/play');
+    destination.searchParams.set('ticket', from.searchParams.get('ticket') || '');
+    const room = env.CONVOY_DUELS.get(env.CONVOY_DUELS.idFromName('kingdom-road'));
+    return room.fetch(new Request(destination, request));
+  }
   if(request.method!=="POST") return reply({error:"استخدم POST فقط."},405,origin);
   try {
     const m=(request.headers.get("Authorization")||"").match(/^Bearer\s+(.+)$/i);
@@ -731,7 +788,70 @@ export default {
     const ban = await firestoreDocument(`accountBans/${encodeURIComponent(user.sub)}`, m[1]);
     if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
     const body=await request.json();
-    const path = new URL(request.url).pathname;
+    if (path.startsWith('/king-armor/')) {
+      const action = path.slice('/king-armor/'.length);
+      const now = Date.now();
+      const isOwner = user.roqksaOwner === true && Boolean(env.ROQKSA_OWNER_UID) &&
+        user.sub === env.ROQKSA_OWNER_UID;
+      const state = await withConvoyTransaction(env, async db => {
+        const member = await db.read('tribeMemberships/' + user.sub);
+        if (!member && !isOwner) throw httpError('الدروع متاحة لأعضاء القلاع.', 403);
+        return kingArmorAction(db, user.sub, action, body, now, isOwner);
+      });
+      return reply(state, 200, origin);
+    }
+    if (path.startsWith('/convoy-prison/')) {
+      const action = path.slice('/convoy-prison/'.length);
+      const now = Date.now();
+      if (action === 'list') {
+        const db = await tribeStore(env);
+        const lock = await db.read('convoyPrisonerLocks/' + user.sub);
+        const id = lock?.fields?.caseId?.stringValue;
+        const [ownCase, captives] = await Promise.all([
+          id ? db.read('convoyCaptivities/' + id) : null,
+          db.auditQuery('', {
+            from: [{ collectionId: 'convoyCaptivities' }],
+            where: convoyCaseFilter('activeCaptor', 'EQUAL', { stringValue: user.sub }),
+            limit: 25,
+          }),
+        ]);
+        return reply({ ownCase: prisonState(ownCase), captives: captives.map(prisonState) }, 200, origin);
+      }
+      const state = await withConvoyTransaction(env,
+        db => convoyPrisonAction(db, user.sub, action, body, now));
+      return reply(state, 200, origin);
+    }
+    if (path === '/convoy-duel/ticket') {
+      if (!env.CONVOY_DUELS) throw httpError('المبارزة غير متاحة حاليًا.', 503);
+      const db = await tribeStore(env);
+      const [membership, prisonLock] = await Promise.all([
+        db.read('tribeMemberships/' + user.sub),
+        db.read('convoyPrisonerLocks/' + user.sub),
+      ]);
+      if (prisonLock) throw httpError('ملكك في السجن. راجع شاشة الأسر والفدية.', 409);
+      const tribe = membership?.fields?.tribeId?.stringValue;
+      if (!tribe || tribe !== body?.tribeId) throw httpError('المبارزة متاحة لأعضاء القلعة.', 403);
+      if (!await db.read('tribes/' + tribe + '/game/city')) {
+        throw httpError('يجب إنشاء القلعة أولًا.', 403);
+      }
+      const room = env.CONVOY_DUELS.get(env.CONVOY_DUELS.idFromName('kingdom-road'));
+      const ambush = body.ambush === true;
+      let friendEscorts = [];
+      if (ambush) {
+        const esc = await room.fetch('https://convoy.internal/escorts');
+        const candidates = (await esc.json()).filter(candidate => candidate.tribe !== tribe);
+        const verified = await Promise.all(candidates.map(async candidate => {
+          const friend = await db.read('friendships/' + user.sub + '/friends/' + candidate.uid);
+          return friend?.fields?.status?.stringValue === 'accepted' ? candidate.matchId : null;
+        }));
+        friendEscorts = verified.filter(Boolean);
+      }
+      const ticket = await room.fetch('https://convoy.internal/ticket', {
+        method: 'POST',
+        body: JSON.stringify({ uid: user.sub, tribe, ambush, friendEscorts }),
+      });
+      return reply(await ticket.json(), ticket.status, origin);
+    }
     if (path.startsWith('/owner/message-audit/')) {
       const isOwner = user.roqksaOwner === true &&
         Boolean(env.ROQKSA_OWNER_UID) && user.sub === env.ROQKSA_OWNER_UID;
