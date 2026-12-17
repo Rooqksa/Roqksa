@@ -2,15 +2,13 @@
 
 import 'dart:async';
 
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/castle_store_pack.dart';
-import '../widgets/king_caravans_launch_stub.dart'
-    if (dart.library.js_interop) '../widgets/king_caravans_launch_web.dart';
 import 'castle_skins_screen.dart';
+import 'convoy_actions.dart';
 import 'castle_bag_screen.dart';
 import 'castle_market_packs_screen.dart';
 
@@ -143,14 +141,11 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
           CitySection.rankings => _worldData(_rankings),
           CitySection.events => Column(
             children: [
-              if (kIsWeb)
-                ListTile(
-                  leading: const Icon(Icons.fort_outlined),
-                  title: const Text('قوافل المملكة'),
-                  subtitle: const Text('تجربة محلية للعب بالملك'),
-                  trailing: const Icon(Icons.open_in_new),
-                  onTap: openKingCaravans,
-                ),
+              ListTile(
+                leading: const Icon(Icons.fort_outlined),
+                title: const Text('قوافل المملكة'),
+                onTap: () => openConvoyActions(context, tribeId: widget.tribeId),
+              ),
               Expanded(child: _worldData(_events)),
             ],
           ),

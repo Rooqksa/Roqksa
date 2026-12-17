@@ -4,15 +4,13 @@ import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/castle_reference_map.dart';
-import '../widgets/king_caravans_launch_stub.dart'
-    if (dart.library.js_interop) '../widgets/king_caravans_launch_web.dart';
 import '../widgets/room_member_avatar.dart';
+import 'convoy_actions.dart';
 import 'messages_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_world_screen.dart';
@@ -486,8 +484,11 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
             'المهام',
             () => _openSection(CitySection.missions),
           ),
-          if (kIsWeb)
-            _castleNavItem(Icons.fort_outlined, 'القوافل', openKingCaravans),
+          _castleNavItem(
+            Icons.fort_outlined,
+            'القوافل',
+            () => openConvoyActions(context, tribeId: widget.tribeId),
+          ),
         ],
       ),
     ),
