@@ -66,6 +66,8 @@ enum TribeCastleTheme {
   String get selectionArt =>
       id <= 3 ? 'assets/tribes/castle-selection-$id.webp' : art;
 
+  String get worldArt => 'assets/tribes/world-fantasy-castle-$id.webp';
+
   String get art => 'assets/tribes/tribe-banner-$id.webp';
   String get crest => 'assets/tribes/tribe-crest-$id.webp';
 

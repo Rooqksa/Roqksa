@@ -14,6 +14,7 @@ import '../services/tribe_city_service.dart';
 import '../services/tribe_market_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/tribe_map_viewport.dart';
+import '../widgets/tribe_castle_theme.dart';
 import '../widgets/castle_detail_card.dart';
 import '../widgets/najdi_castle_ui.dart';
 import '../widgets/castle_battle_effect.dart';
@@ -1301,11 +1302,9 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                   tooltip: 'العودة لقلعتي',
                   onPressed: _focusHome,
                   icon: Image.asset(
-                    CastleSkin.mapArtwork(
-                      widget.castle,
-                      home?.hallLevel,
-                      home?.equippedSkin,
-                    ),
+                    home == null
+                        ? TribeCastleTheme.forCastle(widget.castle).worldArt
+                        : _mapArtwork(home),
                     width: 30,
                     height: 30,
                     fit: BoxFit.contain,
@@ -1600,10 +1599,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     );
   }
 
-  String _mapArtwork(WorldCastle castle) =>
-      castle.style == 1 && castle.equippedSkin == null
-          ? 'assets/tribes/world-castle-najdi-selection.webp'
-          : CastleSkin.mapArtwork(castle.style, castle.hallLevel, castle.equippedSkin);
+  String _mapArtwork(WorldCastle castle) {
+    final equipped = CastleSkin.resolve(castle.style, null, castle.equippedSkin);
+    if (equipped != null) return CastleSkin.sprite(equipped);
+    return TribeCastleTheme.forCastle(castle.style).worldArt;
+  }
 
   Widget _marker(WorldCastle castle, Offset at) {
     const footprint = _castleImageSize;
