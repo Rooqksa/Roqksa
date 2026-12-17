@@ -43,20 +43,42 @@ class _HomeCampaignBannerState extends State<HomeCampaignBanner> {
   );
 }
 
-class HomeCampaignBannerControl extends StatefulWidget {
+class HomeCampaignBannerControl extends StatelessWidget {
   const HomeCampaignBannerControl({super.key});
 
   @override
-  State<HomeCampaignBannerControl> createState() => _HomeCampaignBannerControlState();
+  Widget build(BuildContext context) => ListTile(
+    leading: const Icon(Icons.campaign_outlined),
+    title: const Text('الإعلان في الرئيسية'),
+    subtitle: const Text('تعديل صورة الإعلان وإظهارها للأعضاء'),
+    trailing: const Icon(Icons.chevron_left),
+    onTap: () => Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => const _HomeCampaignBannerEditor()),
+    ),
+  );
 }
 
-class _HomeCampaignBannerControlState extends State<HomeCampaignBannerControl> {
+class _HomeCampaignBannerEditor extends StatefulWidget {
+  const _HomeCampaignBannerEditor();
+
+  @override
+  State<_HomeCampaignBannerEditor> createState() =>
+      _HomeCampaignBannerEditorState();
+}
+
+class _HomeCampaignBannerEditorState extends State<_HomeCampaignBannerEditor> {
   final _url = TextEditingController();
-  late final _load = _banner.get();
   bool _enabled = false;
-  bool _ready = false;
+  bool _loading = true;
+  bool _loadFailed = false;
   bool _saving = false;
   String? _status;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
 
   @override
   void dispose() {
@@ -64,66 +86,120 @@ class _HomeCampaignBannerControlState extends State<HomeCampaignBannerControl> {
     super.dispose();
   }
 
+  Future<void> _load() async {
+    try {
+      final data = (await _banner.get()).data();
+      if (!mounted) return;
+      _url.text = data?['imageUrl']?.toString() ?? '';
+      setState(() {
+        _enabled = data?['enabled'] == true;
+        _loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loadFailed = true;
+        _loading = false;
+      });
+    }
+  }
+
   Future<void> _save() async {
+    if (_saving) return;
     final value = _url.text.trim();
     final uri = Uri.tryParse(value);
-    if (value.length > 1800 || (value.isEmpty ? _enabled :
-        uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty)) {
+    final validUrl = uri != null &&
+        uri.scheme == 'https' &&
+        uri.host.isNotEmpty &&
+        uri.userInfo.isEmpty;
+    if (value.length > 1800 || (value.isEmpty ? _enabled : !validUrl)) {
       setState(() => _status = 'أدخل رابط HTTPS مباشرًا للصورة.');
       return;
     }
+
     setState(() {
       _saving = true;
       _status = null;
     });
+
+    String message;
     try {
       await _banner.set({'imageUrl': value, 'enabled': _enabled});
-      if (mounted) _status = 'تم حفظ الإعلان.';
+      message = 'تم حفظ الإعلان.';
     } catch (_) {
-      if (mounted) _status = 'تعذّر حفظ الإعلان.';
-    } finally {
-      if (mounted) setState(() => _saving = false);
+      message = 'تعذّر حفظ الإعلان. حاول مجددًا.';
     }
+
+    if (!mounted) return;
+    setState(() {
+      _status = message;
+      _saving = false;
+    });
   }
 
   @override
-  Widget build(BuildContext context) => ExpansionTile(
-    leading: const Icon(Icons.campaign_outlined),
-    title: const Text('الإعلان في الرئيسية'),
-    children: [
-      FutureBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-        future: _load,
-        builder: (context, snapshot) {
-          if (snapshot.hasError) return const ListTile(title: Text('تعذّر تحميل الإعلان.'));
-          if (!snapshot.hasData) return const LinearProgressIndicator();
-          if (!_ready) {
-            final data = snapshot.data!.data();
-            _url.text = data?['imageUrl'] as String? ?? '';
-            _enabled = data?['enabled'] == true;
-            _ready = true;
-          }
-          return Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.rtl,
+    child: Scaffold(
+      appBar: AppBar(title: const Text('الإعلان في الرئيسية')),
+      body: Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (_loading) ...[
+                const ListTile(title: Text('جارٍ تحميل إعدادات الإعلان…')),
+                const SizedBox(height: 4, child: LinearProgressIndicator()),
+              ] else if (_loadFailed) ...[
+                const ListTile(title: Text('تعذّر تحميل إعدادات الإعلان.')),
+                OutlinedButton(
+                  onPressed: () {
+                    setState(() {
+                      _loadFailed = false;
+                      _loading = true;
+                    });
+                    _load();
+                  },
+                  child: const Text('إعادة المحاولة'),
+                ),
+              ] else ...[
                 TextField(
                   controller: _url,
+                  enabled: !_saving,
                   keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(labelText: 'رابط صورة الإعلان'),
+                  textDirection: TextDirection.ltr,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: const InputDecoration(
+                    labelText: 'رابط صورة الإعلان',
+                    helperText: 'أدخل رابط HTTPS مباشرًا للصورة.',
+                  ),
                 ),
+                const SizedBox(height: 8),
                 SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
                   title: const Text('إظهار الإعلان في الرئيسية'),
                   value: _enabled,
-                  onChanged: _saving ? null : (value) => setState(() => _enabled = value),
+                  onChanged: _saving
+                      ? null
+                      : (value) => setState(() => _enabled = value),
                 ),
-                FilledButton(onPressed: _saving ? null : _save, child: const Text('حفظ الإعلان')),
-                if (_status case final String status) Text(status),
+                FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: Text(_saving ? 'جارٍ الحفظ…' : 'حفظ الإعلان'),
+                ),
+                if (_status case final String status)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Semantics(liveRegion: true, child: Text(status)),
+                  ),
               ],
-            ),
-          );
-        },
+            ],
+          ),
+        ),
       ),
-    ],
+    ),
   );
 }
