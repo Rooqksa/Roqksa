@@ -46,7 +46,6 @@ class MicSubscriptionScreen extends StatefulWidget {
 }
 
 class _MicSubscriptionScreenState extends State<MicSubscriptionScreen> {
-  late final _owner = FirebaseAuth.instance.currentUser?.getIdTokenResult();
   final _service = const MicStyleService();
   late final _visibility = _service.visibility();
   late final _selection = _service.watch(widget.uid);
@@ -330,6 +329,7 @@ class SubscriptionControl extends StatefulWidget {
 }
 
 class _SubscriptionControlState extends State<SubscriptionControl> {
+  late final _owner = FirebaseAuth.instance.currentUser?.getIdTokenResult();
   final _service = const MicStyleService();
   late final _visibility = _service.visibility();
   final _accountOptions = const AccountOptionsService();
