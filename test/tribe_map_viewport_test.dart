@@ -5,8 +5,52 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/widgets/kingdom_camera_controls.dart';
 import 'package:roqksa/widgets/tribe_map_viewport.dart';
+import 'package:roqksa/widgets/tribe_map_navigation.dart';
 
 void main() {
+  test('kingdom coordinates locate the palace without moving it', () {
+    const scene = Size.square(1260);
+    expect(tribeMapGridPoint(scene, const Offset(55, 55)), const Offset(630, 630));
+    expect(
+      tribeMapGridPoint(scene, const Offset(110, 110)) -
+          tribeMapGridPoint(scene, Offset.zero),
+      const Offset(tribeMapWorldSize, tribeMapWorldSize),
+    );
+  });
+
+  testWidgets('X and Y accept Arabic digits and the palace shortcut', (tester) async {
+    final visits = <Offset>[];
+    await tester.pumpWidget(MaterialApp(home: Scaffold(
+      body: TribeCoordinateControls(onGo: visits.add),
+    )));
+    final fields = find.byType(TextField);
+    await tester.enterText(fields.at(0), '٢٣');
+    await tester.enterText(fields.at(1), '٤١');
+    await tester.tap(find.byTooltip('انتقال إلى الإحداثيات'));
+    expect(visits, const [Offset(23, 41)]);
+    await tester.tap(find.byTooltip('إحداثيات القصر X 55، Y 55'));
+    expect(visits.last, const Offset(55, 55));
+  });
+
+  testWidgets('castle compass turns as the map moves', (tester) async {
+    final controller = TransformationController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: TribeCastleCompass(
+      transform: controller,
+      viewport: const Size(200, 200),
+      castle: const Offset(200, 100),
+      onPressed: () {},
+    ))));
+    final reflection = find.descendant(
+      of: find.byType(TribeCastleCompass),
+      matching: find.byType(Transform),
+    ).first;
+    expect(tester.widget<Transform>(reflection).transform.entry(1, 0), closeTo(1, .001));
+    controller.value = Matrix4.translationValues(-200, 0, 0);
+    await tester.pump();
+    expect(tester.widget<Transform>(reflection).transform.entry(1, 0), closeTo(-1, .001));
+  });
+
   testWidgets('kingdom camera arrows keep physical directions in RTL', (tester) async {
     final directions = <Offset>[];
     final zooms = <double>[];
@@ -315,7 +359,12 @@ void main() {
     await first.moveTo(const Offset(300, 50));
     await second.moveTo(const Offset(300, 350));
     await tester.pump();
-    expect(controller.value.getMaxScaleOnAxis(), greaterThan(1.2));
+    final expanded = controller.value.getMaxScaleOnAxis();
+    expect(expanded, greaterThan(1.2));
+    await first.moveTo(const Offset(300, 105));
+    await second.moveTo(const Offset(300, 295));
+    await tester.pump();
+    expect(controller.value.getMaxScaleOnAxis(), lessThan(expanded));
     await first.up();
     await second.up();
 

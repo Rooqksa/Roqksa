@@ -106,17 +106,40 @@ class CastleNameplate extends StatelessWidget {
     required this.name,
     required this.level,
     this.secondary = false,
+    this.showName = true,
   });
 
   final String name;
   final int level;
   final bool secondary;
+  final bool showName;
 
   @override
   Widget build(BuildContext context) {
     final rank = level <= 30
         ? MaterialLocalizations.of(context).formatDecimal(level)
         : CastleRank.label(level);
+    final badge = Container(
+      constraints: const BoxConstraints(maxWidth: 44),
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(colors: _gold),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Text(
+        rank,
+        semanticsLabel: 'المستوى $rank',
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: _ink,
+          fontSize: 11,
+          fontWeight: FontWeight.w900,
+        ),
+      ),
+    );
+    if (!showName) return badge;
     return Container(
       width: double.infinity,
       padding: const EdgeInsetsDirectional.fromSTEB(8, 3, 5, 3),
@@ -154,25 +177,7 @@ class CastleNameplate extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 4),
-          Container(
-            constraints: const BoxConstraints(maxWidth: 44),
-            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(colors: _gold),
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Text(
-              rank,
-              semanticsLabel: 'المستوى $rank',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11,
-                color: _ink,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
-          ),
+          badge,
         ],
       ),
     );
