@@ -17,6 +17,7 @@ class _RoomGiftPricesScreenState extends State<RoomGiftPricesScreen> {
   final _catalog = const RoomGiftCatalog();
   late final _prices = _catalog.prices();
   bool _saving = false;
+  String _query = '';
 
   Future<void> _edit(RoomGiftDesign gift, int? current) async {
     final controller = TextEditingController(text: current?.toString());
@@ -95,10 +96,30 @@ class _RoomGiftPricesScreenState extends State<RoomGiftPricesScreen> {
           if (!snapshot.hasData)
             return const Center(child: CircularProgressIndicator());
           final prices = snapshot.data!;
+          final gifts = RoomGiftDesign.gifts.where(
+            (gift) => gift.name.toLowerCase().contains(_query) ||
+                gift.id.toString() == _query,
+          ).toList();
           return ListView.builder(
-            itemCount: RoomGiftDesign.gifts.length,
+            itemCount: gifts.isEmpty ? 2 : gifts.length + 1,
             itemBuilder: (context, index) {
-              final gift = RoomGiftDesign.gifts[index];
+              if (index == 0) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+                  child: TextField(
+                    decoration: const InputDecoration(
+                      prefixIcon: Icon(Icons.search),
+                      labelText: 'اسم الهدية أو رقمها',
+                    ),
+                    onChanged: (value) =>
+                        setState(() => _query = value.trim().toLowerCase()),
+                  ),
+                );
+              }
+              if (gifts.isEmpty) {
+                return const ListTile(title: Text('ما فيه هدية تطابق البحث.'));
+              }
+              final gift = gifts[index - 1];
               final price = prices[gift.id];
               return ListTile(
                 leading: RoomGiftArt(design: gift, size: 44),
