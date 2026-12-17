@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>قوافل المملكة | همس الخليج</title>
+<style>
+:root{color-scheme:dark;--bg:#18130d;--panel:#221b12;--card:#15100a;--gold:#e4ba5a;--text:#fff3d2;--muted:#cbb992;--shield:#48c9d6}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:780px;padding:12px 12px 28px;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,Tahoma,sans-serif}
+h1,h2,p{margin:0}
+header,section,details{background:var(--panel);border:1px solid #e4ba5a59;border-radius:14px;padding:12px;margin-bottom:12px}
+header{display:flex;align-items:center;justify-content:space-between;gap:8px;border-color:var(--gold)}
+header h1{font-size:19px;color:#ffe8a3}
+a{color:#ffe8a3} small, label{color:var(--muted)}
+summary{cursor:pointer;font-weight:800;color:#ffe8a3}
+h2{font-size:16px;color:#ffe8a3}
+.row,.head{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.head{justify-content:space-between;margin-bottom:10px}
+.row{margin-top:8px}
+.pill{border:1px solid #aa8746;padding:3px 9px;border-radius:999px;background:var(--card);color:#ffe8a3;font-size:12px}
+.pill.off{border-color:#df5b4f;color:#ffaba0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-top:8px}
+label{display:grid;gap:4px;font-size:12px}
+input,select,button{font:inherit}
+input,select{width:100%;padding:7px;border:1px solid #a07d42;border-radius:8px;color:var(--text);background:var(--card);min-height:40px}
+button{border:1px solid #a07d42;border-radius:9px;color:var(--text);background:#2b2216;padding:7px 10px;cursor:pointer;min-height:42px;font-weight:700}
+button.gold{background:linear-gradient(90deg,#b68826,var(--gold));color:#211500}
+button.danger{color:#ffb4a9;border-color:#df5b4f}
+button:disabled{opacity:.52;cursor:not-allowed}
+:focus-visible{outline:2px solid #fbe182;outline-offset:2px}
+canvas{display:block;width:100%;aspect-ratio:720/250;border:1px solid #a07d42;border-radius:12px;background:#c7ae7c}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;margin-top:10px}
+.cards article,.log{background:var(--card);border:1px solid #e4ba5a50;border-radius:10px;padding:9px}
+.cards article.shielded{border-color:var(--shield)}
+.cards p{font-size:12px;margin:6px 0}
+.dpad{display:grid;grid-template-columns:repeat(3,42px);gap:4px;direction:ltr}
+.dpad button{padding:0}
+.skills{display:flex;flex-wrap:wrap;gap:6px}
+.log{margin-top:10px;min-height:44px;color:#eedfb9}
+.slider{display:grid;grid-template-columns:70px 1fr 70px;align-items:center;gap:8px;margin-top:8px}
+.slider input{min-height:32px;padding:0;accent-color:var(--gold)}
+.slider output{text-align:center;color:#ffe8a3}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>قوافل المملكة</h1><small>تجربة محلية · لا تغيّر موارد حسابك</small></div>
+  <a href="./">همس الخليج</a>
+</header>
+<details>
+  <summary>إعدادات التجربة</summary>
+  <div class="grid">
+    <label>ظهور اللعب<select id="visibleSelect"><option value="true">ظاهر</option><option value="false">مخفي</option></select></label>
+    <label>التشغيل<select id="enabledSelect"><option value="true">مفعّل</option><option value="false">موقوف</option></select></label>
+    <label>قمح القافلة التلقائية<input id="cfgWheat" type="number" min="0" step="1"></label>
+    <label>خشب القافلة التلقائية<input id="cfgWood" type="number" min="0" step="1"></label>
+    <label>كوينز القافلة التلقائية<input id="cfgCoins" type="number" min="0" step="1"></label>
+  </div>
+  <div class="row">
+    <button id="saveAdminBtn" class="gold">حفظ الإعدادات</button>
+    <button id="launchAutoBtn">إطلاق قافلة الآن</button>
+    <button id="toggleMineShieldBtn">تبديل حماية قافلة المنجم</button>
+  </div>
+</details>
+<section id="statusPanel" class="head">
+  <span class="pill" id="masterStatusBadge"></span>
+  <span class="pill" id="timerBadge"></span>
+</section>
+<main id="kingGameplayRoot">
+  <section>
+    <div class="head"><h2>خريطة القوافل</h2><span class="pill" id="phaseBadge"></span></div>
+    <canvas id="arenaCanvas" width="720" height="250" aria-label="عرض مرئي لمرحلة اللعب"></canvas>
+    <div id="caravanList" class="cards"></div>
+    <div class="row" id="combatHud" hidden>
+      <div class="dpad">
+        <span></span><button data-move="up" aria-label="أعلى">▲</button><span></span>
+        <button data-move="left" aria-label="يسار">◀</button><button data-move="down" aria-label="أسفل">▼</button><button data-move="right" aria-label="يمين">▶</button>
+      </div>
+      <div class="skills"><button id="swordBtn" class="gold">ضربة سيف</button><button id="heavyBtn">مهارة خاصة</button><button id="shieldBtn">صد بالدرع</button></div>
+    </div>
+    <div class="row" id="escortControls" hidden>
+      <button id="advanceEscortBtn" class="gold">التقدم نحو القلعة</button><button id="clanAmbushBtn" class="danger">فك قيد الملك</button>
+    </div>
+    <p class="log" id="eventLog" role="status">اختر قافلة غير محمية ليعترضها الملك.</p>
+  </section>
+  <section id="prisonSection" hidden>
+    <div class="head"><h2>سجن القلعة</h2><span class="pill off">الملك مأسور</span></div>
+    <label class="slider" for="ransomWheat">قمح<input id="ransomWheat" type="range" min="0" max="150000" step="1" value="150000"><output for="ransomWheat">150,000</output></label>
+    <label class="slider" for="ransomWood">خشب<input id="ransomWood" type="range" min="0" max="20000" step="1" value="20000"><output for="ransomWood">20,000</output></label>
+    <label class="slider" for="ransomCoins">كوينز<input id="ransomCoins" type="range" min="0" max="6000" step="1" value="6000"><output for="ransomCoins">6,000</output></label>
+    <div class="row"><button id="payRansomBtn" class="gold">دفع الفدية وإطلاق الملك</button><button id="freeReleaseBtn">إطلاق بدون فدية</button></div>
+  </section>
+</main>
+<script>
+"use strict";
+const KEY = "rooq_king_caravan_all_in_one_v1";
+const INTERVAL = 3 * 60 * 60 * 1000;
+const LIMITS = {wheat: 150000, wood: 20000, coins: 6000};
+const rewardsFields = {wheat: "cfgWheat", wood: "cfgWood", coins: "cfgCoins"};
+const ransomFields = {wheat: "ransomWheat", wood: "ransomWood", coins: "ransomCoins"};
+const $ = id => document.getElementById(id);
+const format = n => n.toLocaleString("en-US");
+const integer = (v, max = 1000000000) => Math.max(0, Math.min(max, Math.trunc(Number(v) || 0)));
+const report = text => { $("eventLog").textContent = text; };
+function load() {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY)) || {}; } catch {}
+  return {
+    visible: saved.visible !== false,
+    enabled: saved.enabled !== false,
+    mineShield: saved.mineShield !== false,
+    nextAutoAt: Number.isFinite(saved.nextAutoAt) && saved.nextAutoAt > 0 ? saved.nextAutoAt : Date.now() + INTERVAL,
+    autoRewards: Object.fromEntries(Object.keys(LIMITS).map(key => [key, integer(saved.autoRewards?.[key] ?? LIMITS[key])])),
+  };
+}
+const cfg = load();
+function save() { try { localStorage.setItem(KEY, JSON.stringify(cfg)); } catch {} }
+const caravans = [
+  {id:"auto", name:"القافلة التلقائية", label:"قافلة 3س", x:100, speed:33},
+  {id:"road", name:"قافلة الطريق", label:"الطريق", x:330, speed:25},
+  {id:"mine", name:"قافلة المنجم", label:"المنجم", x:510, speed:21},
+];
+const labels = {map:"خريطة القوافل", combat:"مبارزة الملك", escort:"المرافقة إلى القلعة", prison:"السجن والفدية"};
+let phase = "map";
+let king, enemy, progress = 0;
+function canPlay(expected) { return cfg.visible && cfg.enabled && phase === expected; }
+function protectedConvoy(convoy) { return convoy.id === "mine" && cfg.mineShield; }
+function sync() {
+  $("masterStatusBadge").className = "pill" + (cfg.enabled && cfg.visible ? "" : " off");
+  $("masterStatusBadge").textContent = !cfg.visible ? "مخفي" : cfg.enabled ? "مفعّل" : "موقوف";
+  $("kingGameplayRoot").hidden = !cfg.visible;
+  $("caravanList").hidden = phase !== "map";
+  $("combatHud").hidden = !canPlay("combat");
+  $("escortControls").hidden = !canPlay("escort");
+  $("prisonSection").hidden = !canPlay("prison");
+  $("phaseBadge").textContent = labels[phase];
+  const container = $("caravanList");
+  container.replaceChildren(...caravans.map(convoy => {
+    const protectedMine = protectedConvoy(convoy);
+    const card = document.createElement("article");
+    card.classList.toggle("shielded", protectedMine);
+    const name = document.createElement("strong");
+    name.textContent = convoy.name;
+    const detail = document.createElement("p");
+    const {wheat, wood, coins} = cfg.autoRewards;
+    detail.textContent = convoy.id === "auto"
+      ? `${format(wheat)} قمح · ${format(wood)} خشب · ${format(coins)} كوينز`
+      : protectedMine ? "محمية بالدرع" : "متاحة للاعتراض";
+    const button = document.createElement("button");
+    button.className = "gold";
+    button.disabled = !canPlay("map") || protectedMine;
+    button.textContent = protectedMine ? "محمية بالدرع" : "اعتراض القافلة";
+    button.onclick = () => fight(convoy);
+    card.append(name, detail, button);
+    return card;
+  }));
+}
+function changePhase(next, message) { phase = next; sync(); report(message); }
+function fight(convoy) {
+  if (!canPlay("map") || protectedConvoy(convoy)) return;
+  king = {x:210, y:155, hp:100, shieldUntil:0, slashUntil:0, strikeAt:0, heavyAt:0};
+  enemy = {x:470, y:155, hp:100, hitAt:performance.now() + 1400};
+  changePhase("combat", `خرج الملك لاعتراض «${convoy.name}». اقترب من الخصم واضرب بالسيف.`);
+}
+function strike(heavy = false) {
+  if (!canPlay("combat")) return;
+  const now = performance.now();
+  const cooldown = heavy ? "heavyAt" : "strikeAt";
+  if (king[cooldown] > now) return;
+  king[cooldown] = now + (heavy ? 1900 : 400);
+  king.slashUntil = now + 240;
+  if (Math.hypot(enemy.x - king.x, enemy.y - king.y) > 160) {
+    report("اقترب من الملك الخصم لتصل إليه الضربة.");
+    return;
+  }
+  enemy.hp = Math.max(0, enemy.hp - (heavy ? 45 : 25));
+  if (enemy.hp > 0) { report(`صحة الخصم: ${enemy.hp}%.`); return; }
+  progress = 25;
+  changePhase("escort", "أُسر الملك الخصم. تقدّم به إلى القلعة أو فك قيده.");
+}
+document.querySelectorAll("[data-move]").forEach(button => {
+  button.onclick = () => {
+    if (!canPlay("combat")) return;
+    const [dx, dy] = {up:[0,-24],down:[0,24],left:[-34,0],right:[34,0]}[button.dataset.move];
+    king.x = Math.max(55, Math.min(665, king.x + dx));
+    king.y = Math.max(85, Math.min(205, king.y + dy));
+  };
+});
+$("swordBtn").onclick = () => strike();
+$("heavyBtn").onclick = () => strike(true);
+$("shieldBtn").onclick = () => {
+  if (!canPlay("combat")) return;
+  king.shieldUntil = performance.now() + 1400;
+  report("الدرع مفعّل.");
+};
+$("advanceEscortBtn").onclick = () => {
+  if (!canPlay("escort")) return;
+  progress = Math.min(100, progress + 38);
+  if (progress === 100) changePhase("prison", "وصل الملك إلى سجن القلعة. حدّد الفدية التدريبية أو أطلق سراحه.");
+  else report(`المرافقة إلى القلعة: ${progress}%.`);
+};
+$("clanAmbushBtn").onclick = () => {
+  if (canPlay("escort")) changePhase("map", "استعادت القبيلة ملكها وانتهت المرافقة.");
+};
+for (const id of Object.values(ransomFields)) {
+  const field = $(id), output = document.querySelector(`output[for="${id}"]`);
+  field.oninput = () => { output.value = format(integer(field.value, Number(field.max))); };
+}
+$("payRansomBtn").onclick = () => {
+  if (!canPlay("prison")) return;
+  const values = Object.keys(LIMITS).map(key => format(integer($(ransomFields[key]).value, LIMITS[key])));
+  changePhase("map", `أُطلق الملك بفدية تجريبية: ${values[0]} قمح · ${values[1]} خشب · ${values[2]} كوينز.`);
+};
+$("freeReleaseBtn").onclick = () => {
+  if (canPlay("prison")) changePhase("map", "أُطلق الملك بدون فدية.");
+};
+$("visibleSelect").value = String(cfg.visible);
+$("enabledSelect").value = String(cfg.enabled);
+for (const [key, id] of Object.entries(rewardsFields)) $(id).value = cfg.autoRewards[key];
+$("saveAdminBtn").onclick = () => {
+  cfg.visible = $("visibleSelect").value === "true";
+  cfg.enabled = $("enabledSelect").value === "true";
+  for (const [key,id] of Object.entries(rewardsFields)) {
+    cfg.autoRewards[key] = integer($(id).value);
+    $(id).value = cfg.autoRewards[key];
+  }
+  if (!cfg.visible || !cfg.enabled) phase = "map";
+  save(); sync(); updateTimer(); report("حُفظت إعدادات التجربة.");
+};
+$("toggleMineShieldBtn").onclick = () => {
+  cfg.mineShield = !cfg.mineShield;
+  save(); sync(); report(cfg.mineShield ? "قافلة المنجم محمية بالدرع." : "أُزيل درع قافلة المنجم في التجربة.");
+};
+function launch(now) {
+  cfg.nextAutoAt = now + INTERVAL;
+  caravans[0].x = 0;
+  save();
+  report("انطلقت القافلة التلقائية وأُعيد ضبط المؤقت.");
+}
+$("launchAutoBtn").onclick = () => { if (cfg.enabled) { launch(Date.now()); updateTimer(); } };
+function updateTimer() {
+  $("launchAutoBtn").disabled = !cfg.enabled;
+  if (!cfg.enabled) { $("timerBadge").textContent = "مؤقت القافلة موقوف"; return; }
+  const now = Date.now();
+  if (cfg.nextAutoAt <= now) launch(now);
+  const seconds = Math.ceil((cfg.nextAutoAt - now) / 1000);
+  const clock = [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(value => String(value).padStart(2, "0")).join(":");
+  $("timerBadge").textContent = "القافلة التلقائية: " + clock;
+}
+const ctx = $("arenaCanvas").getContext("2d");
+function text(value, x, y, color = "#fff3d2") { ctx.fillStyle = color; ctx.fillText(value, x, y); }
+function circle(x, y, radius, fill, outline) {
+  ctx.beginPath(); ctx.arc(x, y, radius, 0, Math.PI * 2);
+  if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+  if (outline) { ctx.strokeStyle = outline; ctx.lineWidth = 3; ctx.stroke(); }
+}
+function drawKing(x,y,color,label) {
+  circle(x,y,19,color);
+  text("♞",x,y+5);
+  text(label,x,y-27,"#22180d");
+}
+let last = performance.now();
+function frame(now) {
+  const elapsed = Math.min(.05, (now-last)/1000);
+  last = now;
+  if (canPlay("combat") && now >= enemy.hitAt &&
+      Math.hypot(enemy.x-king.x, enemy.y-king.y) < 150) {
+    enemy.hitAt = now + 1500;
+    if (king.shieldUntil <= now) {
+      king.hp = Math.max(0, king.hp - 14);
+      if (!king.hp) changePhase("map", "خسر الملك المبارزة وعاد إلى القلعة.");
+      else report(`صحة ملكك: ${king.hp}%.`);
+    } else report("صدّ الملك الضربة.");
+  }
+  ctx.fillStyle = phase === "prison" ? "#282119" : "#c9b07e";
+  ctx.fillRect(0,0,720,250);
+  ctx.font = "bold 15px system-ui"; ctx.textAlign = "center";
+  if (phase !== "prison") {
+    ctx.fillStyle = "#9c8052"; ctx.fillRect(0,134,720,44);
+    ctx.fillStyle = "#8a6d43"; ctx.fillRect(645,70,62,110);
+    text("القلعة",676,62,"#261a0e");
+  }
+  if (phase === "map") {
+    for (const convoy of caravans) {
+      if (cfg.enabled && cfg.visible) convoy.x = (convoy.x + convoy.speed * elapsed) % 580;
+      const x = 40 + convoy.x;
+      ctx.fillStyle = convoy.id === "auto" ? "#e2ab48" : "#654725";
+      ctx.fillRect(x-22,138,44,25); circle(x-14,164,6,"#352719"); circle(x+14,164,6,"#352719");
+      if (protectedConvoy(convoy)) circle(x,150,33,"#48c9d633","#48c9d6");
+      text(convoy.label,x,119,"#261a0e");
+    }
+  } else if (phase === "combat") {
+    drawKing(king.x,king.y,"#2b4d7e",`ملكك ${king.hp}%`);
+    drawKing(enemy.x,enemy.y,"#8f2e24",`الخصم ${enemy.hp}%`);
+    if (king.shieldUntil > now) circle(king.x,king.y,27,null,"#48c9d6");
+    if (king.slashUntil > now) text("⚔",king.x+30,king.y,"#fff3a1");
+  } else if (phase === "escort") {
+    const x = 110 + progress * 5.2;
+    ctx.fillStyle = "#5c3d1e"; ctx.fillRect(x-61,153,61,4);
+    drawKing(x,155,"#2b4d7e","ملكك");
+    drawKing(x-61,155,"#8f2e24","الملك المأسور");
+  } else {
+    circle(360,135,29,"#8f2e24");
+    for (let x=260;x<=460;x+=40) { ctx.fillStyle="#81796b"; ctx.fillRect(x,60,6,165); }
+    text("الملك داخل السجن",360,35);
+  }
+  requestAnimationFrame(frame);
+}
+save(); sync(); updateTimer();
+setInterval(updateTimer,1000);
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

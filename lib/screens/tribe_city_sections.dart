@@ -2,11 +2,14 @@
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/castle_store_pack.dart';
+import '../widgets/king_caravans_launch_stub.dart'
+    if (dart.library.js_interop) '../widgets/king_caravans_launch_web.dart';
 import 'castle_skins_screen.dart';
 import 'castle_bag_screen.dart';
 import 'castle_market_packs_screen.dart';
@@ -137,18 +140,19 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
             },
           ),
           CitySection.inventory => const SizedBox.shrink(),
-          CitySection.rankings ||
-          CitySection.events => StreamBuilder<List<WorldCastle>>(
-            stream: _castles,
-            builder: (context, snapshot) {
-              if (snapshot.hasError) return _message('تعذر تحميل بيانات العالم.');
-              if (!snapshot.hasData)
-                return const Center(child: CircularProgressIndicator());
-              final castles = snapshot.data!;
-              return widget.section == CitySection.rankings
-                  ? _rankings(castles)
-                  : _events(castles);
-            },
+          CitySection.rankings => _worldData(_rankings),
+          CitySection.events => Column(
+            children: [
+              if (kIsWeb)
+                ListTile(
+                  leading: const Icon(Icons.fort_outlined),
+                  title: const Text('قوافل المملكة'),
+                  subtitle: const Text('تجربة محلية للعب بالملك'),
+                  trailing: const Icon(Icons.open_in_new),
+                  onTap: openKingCaravans,
+                ),
+              Expanded(child: _worldData(_events)),
+            ],
           ),
           // The city opens the existing tribe page directly.
           CitySection.tribe => const SizedBox.shrink(),
@@ -156,6 +160,18 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
       ),
     );
   }
+
+  Widget _worldData(Widget Function(List<WorldCastle>) content) =>
+      StreamBuilder<List<WorldCastle>>(
+        stream: _castles,
+        builder: (context, snapshot) {
+          if (snapshot.hasError) return _message('تعذر تحميل بيانات العالم.');
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator());
+          }
+          return content(snapshot.data!);
+        },
+      );
 
   Widget _message(String text) => Center(
     child: Padding(
