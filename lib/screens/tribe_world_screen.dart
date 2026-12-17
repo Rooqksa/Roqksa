@@ -17,6 +17,7 @@ import '../widgets/tribe_map_viewport.dart';
 import '../widgets/castle_detail_card.dart';
 import '../widgets/najdi_castle_ui.dart';
 import '../widgets/castle_battle_effect.dart';
+import '../widgets/castle_battle_report.dart';
 import '../widgets/palace_world_marker.dart';
 import '../widgets/tribe_market_map_marker.dart';
 import '../widgets/tribe_march_formation.dart';
@@ -85,7 +86,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   late final Timer _ticker;
   late final _attacks = _service.worldAttacks();
   final _fires = ValueNotifier<Map<String, CastleFire>>(const {});
-  late final StreamSubscription<Map<String, CastleFire>> _fireSubscription;
+  StreamSubscription<Map<String, CastleFire>>? _fireSubscription;
   final _extinguishing = ValueNotifier(false);
   DateTime? _autoCollectedAt;
   var _terrain = const TribeWorldTerrain(1260);
@@ -313,6 +314,13 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   @override
   void initState() {
     super.initState();
+    if (widget.reportsOnly) {
+      _ticker = Timer.periodic(
+        const Duration(seconds: 1),
+        (_) => _clock.value = DateTime.now(),
+      );
+      return;
+    }
     _fireSubscription = _service.castleFires().listen(
       (fires) => _fires.value = fires,
       onError: (Object error, StackTrace stackTrace) {
@@ -339,7 +347,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   @override
   void dispose() {
     _ticker.cancel();
-    unawaited(_fireSubscription.cancel());
+    unawaited(_fireSubscription?.cancel());
     _fires.dispose();
     _extinguishing.dispose();
     _allianceTimer?.cancel();
@@ -439,39 +447,39 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     ));
   }
 
-  Widget _reportsPage() => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Scaffold(
-      appBar: AppBar(title: const Text('التقارير')),
-      body: _march == null
-          ? const Center(child: Text('تقارير المسيرات متاحة لقائد القبيلة.'))
-          : StreamBuilder<TribeMarch?>(
-              stream: _march,
-              builder: (context, snapshot) {
-                if (snapshot.hasError) {
-                  return const Center(child: Text('تعذّر تحميل التقارير.'));
-                }
-                if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(child: CircularProgressIndicator());
-                }
-                final mission = snapshot.data;
-                if (mission == null) {
-                  return const Center(child: Text('لا توجد مسيرات لعرض تقاريرها.'));
-                }
-                return StreamBuilder<List<WorldCastle>>(
-                  stream: _castles,
-                  builder: (context, castles) => ListView(
-                    padding: const EdgeInsets.all(12),
-                    children: [_missionBar(mission, castles.data ?? const [])],
-                  ),
-                );
-              },
-            ),
-    ),
+  Widget _reportsDialog() => CastleReportDialog(
+    title: 'التقارير',
+    child: _march == null
+        ? const Text('تقارير المسيرات متاحة لقائد القبيلة.')
+        : StreamBuilder<TribeMarch?>(
+            stream: _march,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return const Text('تعذّر تحميل التقارير.');
+              }
+              if (snapshot.connectionState == ConnectionState.waiting) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final mission = snapshot.data;
+              if (mission == null) {
+                return const Text('لا توجد مسيرات لعرض تقاريرها.');
+              }
+              return StreamBuilder<List<WorldCastle>>(
+                stream: _castles,
+                builder: (context, snapshot) {
+                  final castles = snapshot.data ?? const <WorldCastle>[];
+                  if (mission.isAttack && mission.resolved) {
+                    return _battleReport(mission, castles);
+                  }
+                  return _missionBar(mission, castles);
+                },
+              );
+            },
+          ),
   );
 
   @override
-  Widget build(BuildContext context) => widget.reportsOnly ? _reportsPage() : Directionality(
+  Widget build(BuildContext context) => widget.reportsOnly ? _reportsDialog() : Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
       body: _worldBody(),
@@ -801,7 +809,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                 subtitle: Text(status),
                 trailing: report != null || mission.resolved
                     ? TextButton(
-                        onPressed: () => _showReport(mission),
+                        onPressed: () => _showReport(mission, castles),
                         child: const Text('التقرير'),
                       )
                     : FilledButton.tonal(
@@ -818,7 +826,29 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         },
       );
 
-  void _showReport(TribeMarch mission) {
+  CastleBattleReport _battleReport(
+    TribeMarch mission,
+    List<WorldCastle> castles,
+  ) {
+    final target = castles.where((castle) => castle.id == mission.target).firstOrNull;
+    return CastleBattleReport(
+      mission: mission,
+      attacker: widget.tribeName,
+      defender: target?.name ?? 'القلعة المستهدفة',
+      targetTile: target?.relocationTile,
+    );
+  }
+
+  void _showReport(TribeMarch mission, List<WorldCastle> castles) {
+    if (mission.isAttack) {
+      showDialog<void>(
+        context: context,
+        barrierColor: const Color(0xC20A0704),
+        builder: (_) => CastleReportDialog(child: _battleReport(mission, castles)),
+      );
+      return;
+    }
+
     final report = mission.report;
     final stock = report?['stock'] as Map?;
     showModalBottomSheet<void>(
@@ -834,35 +864,20 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Text(
-                  mission.isAttack ? 'نتيجة الهجوم' : 'تقرير الاستطلاع',
+                  'تقرير الاستطلاع',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: 12),
                 ClipRRect(
                   borderRadius: BorderRadius.circular(12),
                   child: Image.asset(
-                    'assets/tribes/world-${mission.isAttack ? 'attack' : 'scout'}.webp',
+                    'assets/tribes/world-scout.webp',
                     height: 190,
                     fit: BoxFit.cover,
                   ),
                 ),
                 const SizedBox(height: 12),
-                if (mission.isAttack) ...[
-                  Text(mission.recalled
-                      ? 'استُدعي الجيش إلى القلعة.'
-                      : mission.shielded
-                      ? 'أوقف درع الحماية الهجوم.'
-                      : mission.victory == true ? 'انتصر جيشك.' : 'صدّ المدافعون الهجوم.'),
-                  if (mission.victory == true && report != null)
-                    Wrap(
-                      spacing: 8,
-                      children: [
-                        Chip(label: Text('غنائم القمح ${report['food'] ?? 0}')),
-                        Chip(label: Text('غنائم الخشب ${report['wood'] ?? 0}')),
-                        Chip(label: Text('غنائم الحجر ${report['stone'] ?? 0}')),
-                      ],
-                    ),
-                ] else if (report?['blocked'] == true)
+                if (report?['blocked'] == true)
                   const Text('منعت حماية الاستطلاع وصول التقرير.')
                 else if (stock != null)
                   Wrap(

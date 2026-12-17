@@ -98,16 +98,19 @@ class CastleFire {
 
 class TribeMarch {
   TribeMarch.fromDoc(DocumentSnapshot<Map<String, dynamic>> doc)
-    : target = doc.data()!['target'] as String,
-      mode = MarchMode.values.byName(doc.data()!['mode'] as String),
-      sentAt = (doc.data()!['sentAt'] as Timestamp).toDate(),
-      units = Map<String, int>.from(doc.data()!['units'] as Map),
-      report = doc.data()!['report'] as Map<String, dynamic>?,
-      victory = doc.data()!['victory'] as bool?,
-      speedupSeconds = doc.data()!['speedupSeconds'] as int? ?? 0,
-      recalled = doc.data()!['recalled'] == true,
-      shielded = doc.data()!['shielded'] == true,
-      resolved = doc.data()!['state'] == 'resolved';
+    : this.fromData(doc.data()!);
+
+  TribeMarch.fromData(Map<String, dynamic> data)
+    : target = data['target'] as String,
+      mode = MarchMode.values.byName(data['mode'] as String),
+      sentAt = (data['sentAt'] as Timestamp).toDate(),
+      units = Map<String, int>.from(data['units'] as Map),
+      report = data['report'] as Map<String, dynamic>?,
+      victory = data['victory'] as bool?,
+      speedupSeconds = data['speedupSeconds'] as int? ?? 0,
+      recalled = data['recalled'] == true,
+      shielded = data['shielded'] == true,
+      resolved = data['state'] == 'resolved';
 
   TribeMarch.fromWorldAttack(Map<String, dynamic> data)
     : target = data['target'] as String,
