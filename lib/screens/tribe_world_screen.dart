@@ -602,7 +602,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                   ),
                 ),
               if (march.data case final TribeMarch mission)
-                _missionBar(mission, castles),
+                _missionBar(mission, castles, onMap: true),
             ],
           ),
         );
@@ -756,7 +756,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     );
   }
 
-  Widget _missionBar(TribeMarch mission, List<WorldCastle> castles) =>
+  Widget _missionBar(
+    TribeMarch mission,
+    List<WorldCastle> castles, {
+    bool onMap = false,
+  }) =>
       ValueListenableBuilder(
         valueListenable: _clock,
         builder: (context, now, _) {
@@ -803,12 +807,20 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
           return SafeArea(
             top: false,
             child: Material(
-              color: Theme.of(context).colorScheme.surfaceContainer,
+              color: onMap ? const Color(0xFF1E170F) : Theme.of(context).colorScheme.surfaceContainer,
+              shape: onMap
+                  ? const Border(top: BorderSide(color: Color(0xFFC4983F)))
+                  : null,
               child: ListTile(
-                title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                subtitle: Text(status),
+                title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: onMap ? _royalText : null),
+                subtitle: Text(status,
+                  style: onMap ? const TextStyle(color: Color(0xFFD5C49E)) : null),
                 trailing: report != null || mission.resolved
                     ? TextButton(
+                        style: onMap
+                            ? TextButton.styleFrom(foregroundColor: const Color(0xFFE6BE63))
+                            : null,
                         onPressed: () => _showReport(mission, castles),
                         child: const Text('التقرير'),
                       )
@@ -1219,42 +1231,14 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             child: Align(
               alignment: Alignment.topLeft,
               child: SingleChildScrollView(
-                child: Material(
-                  color: const Color(0xFF073322),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                    side: const BorderSide(color: Color(0xFFC89D4D)),
-                  ),
-                  clipBehavior: Clip.antiAlias,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _shortcut(CitySection.market, 'market'),
-                      ListTile(
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 3,
-                        ),
-                        title: Column(
-                          children: [
-                            Image.asset(
-                              TribeMarketService.artwork,
-                              width: 40,
-                              height: 35,
-                            ),
-                            const Text(
-                              'الأسواق',
-                              style: _royalText,
-                              textAlign: TextAlign.center,
-                            ),
-                          ],
-                        ),
-                        onTap: () => _marketDirectory(castles, markets),
-                      ),
-                      _shortcut(CitySection.missions, 'missions'),
-                      _shortcut(CitySection.events, 'events'),
-                      _shortcut(CitySection.inventory, 'inventory'),
-                    ],
-                  ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _worldStoreButton(castles, markets),
+                    _shortcut(CitySection.missions, 'missions'),
+                    _shortcut(CitySection.events, 'events'),
+                    _shortcut(CitySection.inventory, 'inventory'),
+                  ],
                 ),
               ),
             ),
@@ -1280,6 +1264,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                   'تصغير خريطة القلاع',
                   Icons.remove,
                   () => _zoom(-tribeMapZoomStep),
+                ),
+                _mapButton(
+                  'إعادة تمركز الخريطة',
+                  Icons.center_focus_strong,
+                  _showExplorationView,
                 ),
                 _mapButton(
                   'الخريطة كاملة',
@@ -1350,18 +1339,20 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     excludeFromSemantics: true,
   );
 
-  Widget _shortcut(CitySection section, String art) => InkWell(
-    onTap: () => Navigator.push<void>(
-      context,
-      MaterialPageRoute(
-        builder: (sectionContext) => TribeCitySectionScreen(
-          tribeId: widget.tribeId,
-          isLeader: widget.canCommand,
-          section: section,
-          onOpenWorld: () => Navigator.pop(sectionContext),
-        ),
+  void _openCitySection(CitySection section) => Navigator.push<void>(
+    context,
+    MaterialPageRoute(
+      builder: (sectionContext) => TribeCitySectionScreen(
+        tribeId: widget.tribeId,
+        isLeader: widget.canCommand,
+        section: section,
+        onOpenWorld: () => Navigator.pop(sectionContext),
       ),
     ),
+  );
+
+  Widget _shortcut(CitySection section, String art) => InkWell(
+    onTap: () => _openCitySection(section),
     child: SizedBox(
       width: double.infinity,
       child: Padding(
@@ -1466,37 +1457,113 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     );
   }
 
-  void _marketDirectory(List<WorldCastle> castles, List<TribeMarket> markets) {
+  Widget _worldStoreButton(List<WorldCastle> castles, List<TribeMarket> markets) =>
+      Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: () => _openWorldStore(castles, markets),
+          customBorder: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(12)),
+          ),
+          child: const SizedBox(
+            width: double.infinity,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: 6),
+              child: Column(
+                children: [
+                  Icon(Icons.storefront_rounded, size: 40, color: Color(0xFFFFE59E),
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 8)]),
+                  Text('المتجر', style: TextStyle(
+                    color: Color(0xFFFFF4D2), fontWeight: FontWeight.w900,
+                    shadows: [Shadow(color: Colors.black87, blurRadius: 6)],
+                  )),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+  void _openWorldStore(List<WorldCastle> castles, List<TribeMarket> markets) {
     final active = {
       for (final market in markets)
-        if (market.activeAt(DateTime.now())) market.id: market,
+        if (market.activeAt(DateTime.now())) market.id,
     };
+    final available = castles.where((castle) =>
+      active.contains(castle.id) ||
+      (widget.canCommand && castle.id == widget.tribeId),
+    ).toList();
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      builder: (sheet) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final castle in castles)
-              if (active.containsKey(castle.id) ||
-                  (widget.canCommand && castle.id == widget.tribeId))
-                ListTile(
-                  leading: Image.asset(TribeMarketService.artwork, width: 44),
-                  title: Text(
-                    active.containsKey(castle.id)
-                        ? 'سوق ${castle.name}'
-                        : 'استأجر سوقًا بجانب قلعتك',
+      useSafeArea: true,
+      backgroundColor: const Color(0xFF1D160E),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+        side: BorderSide(color: Color(0xFFD9AD4C), width: 1.4),
+      ),
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(
+          top: false,
+          child: DefaultTabController(
+            length: 2,
+            child: SizedBox(
+              height: 285,
+              child: Column(
+                children: [
+                  const TabBar(
+                    indicatorColor: Color(0xFFE6BE63),
+                    labelColor: Color(0xFFFFE8A3),
+                    unselectedLabelColor: Color(0xFFE5D4AC),
+                    tabs: [
+                      Tab(text: 'سوق موارد'),
+                      Tab(text: 'المتجر والعروض'),
+                    ],
                   ),
-                  trailing: const Icon(Icons.chevron_left),
-                  onTap: () {
-                    Navigator.pop(sheet);
-                    _openMarket(castle);
-                  },
-                ),
-            if (active.isEmpty && !widget.canCommand)
-              const ListTile(title: Text('ما فيه أسواق مفتوحة حاليًا.')),
-          ],
+                  Expanded(
+                    child: TabBarView(
+                      children: [
+                        ListView(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          children: [
+                            if (available.isEmpty)
+                              const ListTile(title: Text('ما فيه أسواق مفتوحة حاليًا.', style: _royalText)),
+                            for (final castle in available)
+                              ListTile(
+                                leading: Image.asset(TribeMarketService.artwork, width: 44),
+                                title: Text(active.contains(castle.id)
+                                    ? 'سوق ${castle.name}'
+                                    : 'استأجر سوقًا بجانب قلعتك', style: _royalText),
+                                trailing: const Icon(Icons.chevron_left, color: Color(0xFFFFE8A3)),
+                                onTap: () {
+                                  Navigator.pop(sheet);
+                                  _openMarket(castle);
+                                },
+                              ),
+                          ],
+                        ),
+                        ListView(
+                          padding: const EdgeInsets.symmetric(vertical: 8),
+                          children: [
+                            ListTile(
+                              leading: _art('market', size: 44),
+                              title: const Text('متجر القلعة والعروض', style: _royalText),
+                              trailing: const Icon(Icons.chevron_left, color: Color(0xFFFFE8A3)),
+                              onTap: () {
+                                Navigator.pop(sheet);
+                                _openCitySection(CitySection.market);
+                              },
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );
