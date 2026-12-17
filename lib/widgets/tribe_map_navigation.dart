@@ -63,45 +63,67 @@ class _TribeCoordinateControlsState extends State<TribeCoordinateControls> {
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.ltr,
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          _field('X', _x),
-          const SizedBox(width: 4),
-          _field('Y', _y),
-          IconButton(
-            tooltip: 'انتقال إلى الإحداثيات',
-            icon: const Icon(Icons.my_location, color: _goldText),
-            onPressed: _go,
-          ),
-          IconButton(
-            tooltip: 'إحداثيات القصر X 55، Y 55',
-            icon: const Icon(Icons.fort_outlined, color: _goldText),
-            onPressed: _goToPalace,
-          ),
-        ],
+    child: DecoratedBox(
+      decoration: BoxDecoration(
+        color: const Color(0x66150F0A),
+        border: Border.all(color: const Color(0x88C89D4D)),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 2),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 3,
+          children: [
+            _field('X', _x),
+            _field('Y', _y),
+            _button('انتقال إلى الإحداثيات', Icons.my_location, _go),
+            _button('إحداثيات القصر X 55، Y 55', Icons.fort_outlined, _goToPalace),
+          ],
+        ),
       ),
     ),
   );
 
+  Widget _button(String tooltip, IconData icon, VoidCallback action) => IconButton(
+    tooltip: tooltip,
+    iconSize: 17,
+    color: _goldText,
+    style: IconButton.styleFrom(
+      fixedSize: const Size.square(32),
+      minimumSize: const Size.square(32),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      visualDensity: VisualDensity.standard,
+      padding: EdgeInsets.zero,
+    ),
+    icon: Icon(icon),
+    onPressed: action,
+  );
+
   Widget _field(String axis, TextEditingController controller) => SizedBox(
-    width: 57,
+    width: 39,
+    height: 34,
     child: TextField(
       controller: controller,
       textInputAction: TextInputAction.go,
       onSubmitted: (_) => _go(),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       textAlign: TextAlign.center,
-      style: const TextStyle(color: _goldText, fontWeight: FontWeight.bold),
+      style: const TextStyle(color: _goldText, fontSize: 13, fontWeight: FontWeight.bold),
       decoration: InputDecoration(
         labelText: axis,
-        labelStyle: const TextStyle(color: _goldText, fontSize: 12),
+        labelStyle: const TextStyle(color: _goldText, fontSize: 10),
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 5, vertical: 8),
+        filled: true,
+        fillColor: const Color(0x55150F0A),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 3, vertical: 5),
         enabledBorder: const OutlineInputBorder(
-          borderSide: BorderSide(color: Color(0xFFC89D4D)),
+          borderRadius: BorderRadius.all(Radius.circular(4)),
+          borderSide: BorderSide(color: Color(0x99C89D4D)),
+        ),
+        focusedBorder: const OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(4)),
+          borderSide: BorderSide(color: _goldText),
         ),
       ),
     ),
