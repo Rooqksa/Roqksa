@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>لوحة وكيل شحن الكوينز</title>
+<style>
+:root {
+  color-scheme: dark;
+  --gold: #d4a34e;
+  --gold-line: #ad8a50;
+  --text: #f2f3f4;
+  --muted: #a9b2be;
+  --field: #121b29;
+  --panel: #1d2735;
+  --gutter: clamp(16px, 5.58vw, 72px);
+}
+* { box-sizing: border-box }
+body { margin: 0; color: var(--text); background: #111823; font: 600 18px/1.5 system-ui, -apple-system, Tahoma, sans-serif }
+button, input { font: inherit }
+button { cursor: pointer }
+button:focus-visible, input:focus-visible { outline: 2px solid #f5c968; outline-offset: 3px }
+bdi { font-variant-numeric: tabular-nums }
+header { border-bottom: 2px solid #242e3d; background: #111925 }
+.header-inner { max-width: 1440px; margin: auto; padding-inline: var(--gutter); min-height: 83px; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding-block: 8px }
+h1, h2, h3, p { margin: 0 }
+h1 { font-size: 30px; font-weight: 800; display: flex; align-items: center; gap: 12px }
+.coins-icon { display: inline-block; position: relative; width: 1em; height: 1em; color: var(--gold); flex: 0 0 auto }
+.coins-icon::before, .coins-icon::after {
+  content: ""; position: absolute; width: .62em; height: .23em; border-radius: 50%; background: currentColor;
+  box-shadow: 0 .15em 0 -.015em currentColor, 0 .30em 0 -.015em currentColor, 0 .45em 0 -.02em currentColor;
+}
+.coins-icon::before { inset: .08em 0 auto auto; opacity: .82 }
+.coins-icon::after { inset: .34em auto auto 0; outline: 1px solid #493c28; z-index: 1 }
+.agent { display: flex; align-items: center; gap: 12px; white-space: nowrap; color: #c1c7ce }
+.agent-info { padding: 8px 15px; border: 1px solid #3b495a; border-radius: 13px; background: #202b3a }
+.online, .done, .pending { border-radius: 8px; padding: 2px 10px; display: inline-block; color: #80d8a7; background: #18392f; font-size: .88em; font-weight: 750 }
+.online { border-radius: 20px }
+.avatar { display: grid; place-items: center; position: relative; border-radius: 50%; background: #dee4e9; width: 42px; height: 42px; font-size: 29px; overflow: visible }
+.avatar::after { content: ""; position: absolute; right: -1px; bottom: 0; width: 11px; height: 11px; border: 2px solid #152130; border-radius: 50%; background: #63b87e }
+main { max-width: 1440px; margin: auto; padding: 53px var(--gutter) 30px; background: radial-gradient(ellipse at 13% 12%, #94734132, transparent 24%), radial-gradient(ellipse at 92% 89%, #76613a24, transparent 27%), #111823 }
+section + section { margin-top: 40px }
+.panel { background: linear-gradient(115deg, #202b3a, #1a2533 60%, #202a39); border: 2px solid #756341; border-radius: 19px }
+.balance-panel { padding: 40px 20px; text-align: center; box-shadow: 0 12px 45px #b9913226 }
+.seal { display: inline-flex; align-items: center; gap: 8px; color: #e0b563; background: #3b362c; border: 1px solid #766448; border-radius: 999px; padding: 7px 17px; font-size: 21px; font-weight: 800 }
+.balance { color: var(--gold); font-size: clamp(26px, 3.5vw, 46px); font-weight: 850; margin-block: 13px 16px; display: flex; align-items: center; justify-content: center; gap: .36em }
+.metrics { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 13px; color: var(--muted); font-size: 20px }
+.metrics strong, .estimate strong { color: #efc16e }
+h2 { font-size: 27px; font-weight: 800; margin-block-end: 15px; display: flex; gap: .4em; align-items: center }
+.spark, .transfer { color: var(--gold) }
+.packs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 27px; padding-top: 12px }
+.pack { position: relative; background: #121a28; padding: 36px 30px 31px; text-align: center; border: 2px solid #7c6947; outline: 1px solid #ad8a5087; outline-offset: -11px; border-radius: 29px 3px; min-width: 0 }
+.pack::before { content: ""; position: absolute; inset: 7px -2px; border-inline: 2px solid #92754b77; border-radius: 9px; pointer-events: none }
+.pack.popular { background: radial-gradient(ellipse at 66% 36%, #454032, #292b29 72%); border-color: #ab8a4d; box-shadow: 0 11px 30px #d6aa4933 }
+.ribbon { position: absolute; inset: -19px 0 auto auto; background: linear-gradient(100deg, #e5b654, #d3a040); font-size: 17px; border-radius: 999px; padding: 6px 13px; color: #292017; font-weight: 850; line-height: 1.4; white-space: nowrap }
+.pack h3 { font-size: 24px; font-weight: 800 }
+.pack-count { color: var(--gold); font-size: clamp(20px, 3.02vw, 39px); font-weight: 850; margin-block: 7px 11px; white-space: nowrap }
+.price { display: inline-block; border: 1px solid #796546; border-radius: 999px; padding: 4px 16px; background: #352f27; color: #e3b964; font-size: 21px; font-weight: 800 }
+.pack button, .confirm { display: block; width: 100%; border-radius: 12px; min-height: 58px; font-weight: 850 }
+.pack button { margin-top: 20px; background: linear-gradient(110deg, #1c2735, #202a38); border: 2px solid #776342; color: #dfb360; font-size: 22px }
+.pack button:hover { border-color: #dfb866 }
+form { padding: 31px }
+label { display: block; color: var(--muted); font-size: 18px; margin-block-end: 6px }
+.input-wrap { position: relative; margin-block-end: 18px }
+input { display: block; width: 100%; min-height: 56px; padding: 9px 15px; border: 2px solid #333f4e; border-radius: 12px; background: var(--field); color: var(--text); text-align: right }
+input::placeholder { color: #a7afbb; opacity: 1 }
+.check { position: absolute; inset: 50% auto auto 17px; transform: translateY(-50%); width: 22px; height: 22px; border-radius: 50%; background: #d9aa55; text-align: center; color: #252018; font-size: 15px }
+.estimate { color: var(--muted); font-size: 18px; display: flex; flex-wrap: wrap; gap: 3px 12px; margin: 20px 0 29px }
+.confirm { border: 1px solid #a98237; background: linear-gradient(96deg, #d6a544, #efc45e 49%, #d8a647); color: #1b1813; box-shadow: 0 5px 21px #d9a84f42; font-size: 22px }
+.confirm .coins-icon { color: #292319; margin-inline-end: 6px; vertical-align: middle }
+.status { color: #9dd9b2; font-size: 15px; margin-block-start: 10px }
+.status:empty { display: none }
+.status.error { color: #ffafa8 }
+.history-heading { justify-content: flex-start }
+.table-wrap { border: 1px solid #344052; border-radius: 15px 15px 0 0; overflow: hidden }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 18px; background: #131c2a }
+th, td { text-align: right; padding: 11px 16px; border-bottom: 1px solid #394252; overflow-wrap: anywhere }
+th { color: #bac2cc; background: #222d3d }
+td { color: #d7dce5 }
+.pending { color: #f4cb86; background: #443727 }
+dialog { max-width: min(410px, 92vw); border: 1px solid var(--gold-line); border-radius: 15px; background: var(--panel); color: var(--text); padding: 22px }
+dialog::backdrop { background: #080a0dd0 }
+dialog p { margin-block: 10px 16px }
+.dialog-actions { display: flex; flex-wrap: wrap; gap: 9px }
+.dialog-actions button { border: 1px solid var(--gold-line); border-radius: 8px; background: var(--field); color: var(--text); padding: 7px 12px }
+.dialog-actions button[value="approve"] { background: #e3b45a; color: #241b12 }
+footer { background: #111218; min-height: 90px }
+@media (max-width: 760px) {
+  .header-inner { min-height: 63px; align-items: center }
+  h1 { font-size: clamp(15px, 3.4vw, 25px); gap: 5px }
+  .agent { gap: 5px; font-size: clamp(9px, 2.15vw, 15px) }
+  .agent-info { padding: 4px 6px; border-radius: 8px }
+  .avatar { width: 25px; height: 25px; font-size: 17px }
+  .avatar::after { width: 7px; height: 7px }
+  main { padding-top: 25px }
+  section + section { margin-top: 27px }
+  .balance-panel { padding: 23px 8px }
+  .balance { margin-block: 8px; font-size: clamp(18px, 4.5vw, 33px) }
+  .seal, .metrics { font-size: clamp(10px, 2.5vw, 16px) }
+  .seal { padding: 4px 8px }
+  .metrics { gap: 3px 6px }
+  h2 { font-size: clamp(15px, 3.8vw, 23px); margin-block-end: 11px }
+  .packs { gap: 6px }
+  .pack { padding: 20px 4px 10px; outline-offset: -4px; border-width: 1px; border-radius: 10px 2px }
+  .pack::before { display: none }
+  .pack h3, .price { font-size: clamp(10px, 2.6vw, 16px) }
+  .price { padding: 2px 5px }
+  .pack-count { font-size: clamp(11px, 3vw, 23px); line-height: 1.3; white-space: normal }
+  .ribbon { inset-block-start: -12px; font-size: clamp(8px, 2vw, 13px); padding: 3px 5px }
+  .pack button { font-size: clamp(10px, 2.8vw, 16px); margin-top: 10px; min-height: 42px; border-width: 1px; border-radius: 6px }
+  form { padding: 13px }
+  input { min-height: 45px; font-size: 16px }
+  label, .estimate { font-size: 13px }
+  .estimate { margin: 14px 0 16px }
+  .confirm { min-height: 47px; font-size: 16px }
+  table { font-size: clamp(10px, 2.7vw, 16px) }
+  th, td { padding: 8px 5px }
+  .done, .pending { padding-inline: 4px }
+  footer { min-height: 35px }
+}
+</style>
+</head>
+<body>
+<header><div class="header-inner">
+  <h1><span class="coins-icon" aria-hidden="true"></span>لوحة وكيل شحن الكوينز</h1>
+  <div class="agent"><span class="agent-info">الوكيل: أحمد الشهري · <span class="online" title="العمليات محاكاة ولا تخصم رصيدًا حقيقيًا">تجريبي</span></span><span class="avatar" aria-hidden="true">👨🏻</span></div>
+</div></header>
+<main>
+  <section class="panel balance-panel" aria-label="رصيد الوكالة">
+    <div class="seal">وكيل شحن معتمد <bdi dir="ltr">#AG-104</bdi> <span aria-hidden="true">⛨</span></div>
+    <p class="balance"><span class="coins-icon" aria-hidden="true"></span><span>رصيد الوكالة الحالي: <bdi id="balance">250,000</bdi> كوينز</span></p>
+    <p class="metrics"><span>نسبة الربح: <bdi dir="ltr">12%</bdi></span><span aria-hidden="true">·</span><span>العمليات اليوم: <bdi id="operationCount">38</bdi> عملية</span><span aria-hidden="true">·</span><span>تصنيف الوكيل: <strong>ذهبي 🌟</strong></span></p>
+  </section>
+  <section>
+    <h2><span class="spark" aria-hidden="true">✦</span>شراء باقة وكالة جديدة (بالجملة)</h2>
+    <div class="packs">
+      <article class="pack">
+        <h3>باقة النخبة</h3><p class="pack-count"><bdi>1,000,000</bdi> كوينز</p><p class="price"><bdi>2,750</bdi> ر.س</p>
+        <button type="button" data-pack="elite" aria-label="شراء باقة النخبة">شراء الباقة</button>
+      </article>
+      <article class="pack popular">
+        <span class="ribbon">🔥 الأكثر طلبًا</span>
+        <h3>باقة النمو</h3><p class="pack-count"><bdi>500,000</bdi> كوينز</p><p class="price"><bdi>1,450</bdi> ر.س</p>
+        <button type="button" data-pack="growth" aria-label="شراء باقة النمو">شراء الباقة</button>
+      </article>
+      <article class="pack">
+        <h3>باقة البداية</h3><p class="pack-count"><bdi>100,000</bdi> كوينز</p><p class="price"><bdi>320</bdi> ر.س</p>
+        <button type="button" data-pack="starter" aria-label="شراء باقة البداية">شراء الباقة</button>
+      </article>
+    </div>
+    <p class="status" id="packStatus" role="status"></p>
+  </section>
+  <section>
+    <h2><span class="transfer" aria-hidden="true">⇄</span><span>تحويل كوينز لمستخدم بالمعرّف (ID)</span></h2>
+    <form class="panel" id="charge" novalidate>
+      <label for="userId">معرّف المستخدم (ID)</label>
+      <div class="input-wrap"><input id="userId" inputmode="numeric" maxlength="24" placeholder="50124 (مجلس القصيم)" autocomplete="off"><span class="check" aria-hidden="true" title="مثال توضيحي">✓</span></div>
+      <label for="amount">عدد الكوينز المراد تحويلها</label>
+      <div class="input-wrap"><input id="amount" inputmode="numeric" maxlength="18" placeholder="10,000 كوينز" autocomplete="off"></div>
+      <p class="estimate"><span>تكلفة الخصم من رصيد الوكالة: <bdi id="debit">10,000</bdi> كوينز</span><span aria-hidden="true">·</span><span>صافي ربح الوكيل: <strong><bdi id="profit">120</bdi> ر.س</strong></span></p>
+      <button class="confirm" type="submit"><span class="coins-icon" aria-hidden="true"></span> تأكيد الشحن الفوري</button>
+      <p class="status" id="chargeStatus" role="status"></p>
+    </form>
+  </section>
+  <section>
+    <h2 class="history-heading">سجل التحويلات الأخيرة</h2>
+    <div class="table-wrap"><table>
+      <thead><tr><th scope="col">العملية</th><th scope="col">معرّف العميل</th><th scope="col">الكمية</th><th scope="col">الحالة</th></tr></thead>
+      <tbody id="history"></tbody>
+    </table></div>
+  </section>
+</main>
+<footer aria-hidden="true"></footer>
+<dialog id="packDialog" aria-labelledby="packTitle">
+  <h2 id="packTitle"></h2>
+  <p id="packDescription"></p>
+  <form method="dialog" class="dialog-actions"><button value="cancel" autofocus>إلغاء</button><button value="approve">تسجيل طلب تجريبي</button></form>
+</dialog>
+<script>
+"use strict";
+const KEY = "coin_agency_state_v1";
+const packs = {
+  elite: {name: "باقة النخبة", coins: 1000000, price: 2750},
+  growth: {name: "باقة النمو", coins: 500000, price: 1450},
+  starter: {name: "باقة البداية", coins: 100000, price: 320},
+};
+const initial = {
+  balance: 250000,
+  count: 38,
+  next: 8822,
+  history: [
+    {type: "#TR-8821", ref: "ID: 50124", coins: 10000, status: "مكتملة"},
+    {type: "#TR-8820", ref: "ID: 32386", coins: 5000, status: "مكتملة"},
+    {type: "#TR-8819", ref: "ID: 44102", coins: 25000, status: "مكتملة"},
+    {type: "#TR-8818", ref: "ID: 19844", coins: 2500, status: "مكتملة"},
+  ],
+};
+const state = readState();
+const el = (id) => document.getElementById(id);
+const format = new Intl.NumberFormat("en-US", {maximumFractionDigits: 2});
+const dialog = el("packDialog");
+let selectedPack;
+
+function readState() {
+  try {
+    const data = JSON.parse(localStorage.getItem(KEY) ?? "null");
+    if (!data || !Number.isSafeInteger(data.balance) || data.balance < 0 || !Array.isArray(data.history)) return structuredClone(initial);
+    return {
+      balance: data.balance,
+      count: Number.isSafeInteger(data.count) ? data.count : initial.count,
+      next: Number.isSafeInteger(data.next) ? data.next : initial.next,
+      history: data.history.filter(row => row && Number.isSafeInteger(row.coins) && row.coins > 0),
+    };
+  } catch {
+    return structuredClone(initial);
+  }
+}
+
+function saveState() {
+  try { localStorage.setItem(KEY, JSON.stringify(state)); return true; }
+  catch { return false; }
+}
+
+function announce(id, message, error = false) {
+  const output = el(id);
+  output.textContent = message;
+  output.classList.toggle("error", error);
+}
+
+function render() {
+  el("balance").textContent = format.format(state.balance);
+  el("operationCount").textContent = format.format(state.count);
+  el("history").replaceChildren(...state.history.map(row => {
+    const tr = document.createElement("tr");
+    [row.type, row.ref, format.format(row.coins) + " كوينز", row.status].forEach((value, index) => {
+      const cell = tr.insertCell();
+      const item = document.createElement(index === 3 ? "span" : "bdi");
+      item.textContent = value;
+      if (index === 3) item.className = /مكتمل/.test(value) ? "done" : "pending";
+      cell.append(item);
+    });
+    return tr;
+  }));
+}
+
+function normalizeDigits(value) {
+  return value.trim().replace(/[٠-٩۰-۹]/g, ch => String(ch.charCodeAt(0) & 15));
+}
+
+function readAmount() {
+  const value = normalizeDigits(el("amount").value).replace(/[,٬\s]/g, "");
+  if (!/^\d+$/.test(value)) return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number > 0 ? number : null;
+}
+
+function renderEstimate() {
+  const amount = el("amount").value.trim() ? readAmount() ?? 0 : 10000;
+  el("debit").textContent = format.format(amount);
+  el("profit").textContent = format.format(amount * 0.012);
+}
+
+document.querySelectorAll("[data-pack]").forEach(button => {
+  button.addEventListener("click", () => {
+    selectedPack = packs[button.dataset.pack];
+    el("packTitle").textContent = selectedPack.name;
+    el("packDescription").textContent = format.format(selectedPack.coins) + " كوينز · " + format.format(selectedPack.price) + " ر.س · معاينة دون دفع";
+    dialog.returnValue = "";
+    dialog.showModal();
+  });
+});
+
+dialog.addEventListener("close", () => {
+  if (dialog.returnValue !== "approve" || !selectedPack) return;
+  state.history.unshift({type: "طلب وكالة", ref: selectedPack.name, coins: selectedPack.coins, status: "بانتظار التأكيد"});
+  const saved = saveState();
+  render();
+  announce("packStatus", "تم تسجيل طلب تجريبي." + (saved ? "" : " يبقى الطلب متاحًا حتى إغلاق الصفحة."));
+});
+
+el("amount").addEventListener("input", renderEstimate);
+el("userId").addEventListener("input", () => {
+  document.querySelector(".check").hidden = el("userId").value !== "";
+});
+el("charge").addEventListener("submit", event => {
+  event.preventDefault();
+  const id = normalizeDigits(el("userId").value);
+  const amount = readAmount();
+  if (!/^\d{1,24}$/.test(id) || amount === null) {
+    announce("chargeStatus", "أدخل معرّف المستخدم وعدد الكوينز بشكل صحيح.", true);
+    return;
+  }
+  if (amount > state.balance) {
+    announce("chargeStatus", "رصيد الوكالة غير كافٍ لإتمام التحويل.", true);
+    return;
+  }
+  state.balance -= amount;
+  state.count += 1;
+  state.history.unshift({type: "#TR-" + state.next++, ref: "ID: " + id, coins: amount, status: "مكتملة"});
+  const saved = saveState();
+  event.target.reset();
+  document.querySelector(".check").hidden = false;
+  renderEstimate();
+  render();
+  announce("chargeStatus", "تم تسجيل تحويل تجريبي إلى المعرّف " + id + "." + (saved ? "" : " يبقى التحويل متاحًا حتى إغلاق الصفحة."));
+});
+
+render();
+</script>
+</body>
+</html>
