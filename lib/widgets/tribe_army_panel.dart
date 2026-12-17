@@ -224,12 +224,23 @@ class _TribeArmyPickerState extends State<_TribeArmyPicker> {
                 child: Stack(
                   fit: StackFit.expand,
                   children: [
-                    Image.asset(
-                      theme?.art ?? 'assets/tribes/design-$id.webp',
-                      fit: BoxFit.cover,
-                      alignment: Alignment.topCenter,
-                      excludeFromSemantics: true,
-                    ),
+                    if (theme == null)
+                      Image.asset(
+                        'assets/tribes/design-$id.webp',
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        excludeFromSemantics: true,
+                      )
+                    else
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(6, 6, 6, 4),
+                        child: Image.asset(
+                          theme.worldArt,
+                          fit: BoxFit.contain,
+                          alignment: Alignment.bottomCenter,
+                          excludeFromSemantics: true,
+                        ),
+                      ),
                     if (theme != null)
                       PositionedDirectional(
                         bottom: 5,
