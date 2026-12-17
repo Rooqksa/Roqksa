@@ -7,6 +7,7 @@ import { handleCastleSkin } from './castle-skins.js';
 import { handlePalace, palaceSiteDue, palaceSites, settlePalaceSite } from './palace.js';
 import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
 import { handleCoinGift } from './coin-gifts.js';
+import { handleCoinAgency } from './coin-agency.js';
 import { activateProfilePhotoSubscription } from './profile-photo-subscription.js';
 import { handleVoiceWave } from './voice-wave-store.js';
 import { handleMessageAudit } from './message-audit.js';
@@ -356,19 +357,26 @@ async function ensureMemberId(actor, env) {
   }
   throw httpError("تعذر إنشاء الأيدي الآن. حاول مرة أخرى.",503);
 }
-async function lookupMemberId(actor, body, env) {
+async function lookupMemberId(actor, body, env, store) {
   const raw = body?.memberId;
   if(typeof raw !== "string") throw httpError("الأيدي غير صالح.",400);
   const input = raw.normalize("NFKC").trim().replace(/[\u0660-\u0669]/g,c=>String(c.charCodeAt(0)-0x660)).replace(/[\u06f0-\u06f9]/g,c=>String(c.charCodeAt(0)-0x6f0));
   const base = /^[0-9]{8}$/.test(input);
   const key = base ? input : normalizePremiumId(input).key;
-  const token = await firestoreAccessToken(env);
-  const root = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/`;
-  const headers = {authorization:"Bearer "+token};
-  const response = await fetch(root+(base?"memberIds/":"premiumMemberIds/")+encodeURIComponent(key),{headers});
-  if(response.status===404) throw httpError("لم يتم العثور على الأيدي.",404);
-  if(!response.ok) throw httpError("تعذر البحث حالياً.",503);
-  const fields=(await response.json()).fields;
+  const path = (base ? "memberIds/" : "premiumMemberIds/") + encodeURIComponent(key);
+  let document;
+  if (store) {
+    document = await store.read(path);
+  } else {
+    const token = await firestoreAccessToken(env);
+    const root = `https://firestore.googleapis.com/v1/projects/${PROJECT_ID}/databases/(default)/documents/`;
+    const response = await fetch(root + path, {headers: {authorization: "Bearer " + token}});
+    if (response.status !== 404) {
+      if (!response.ok) throw httpError("تعذر البحث حالياً.", 503);
+      document = await response.json();
+    }
+  }
+  const fields = document?.fields;
   const uid=fields?.[base?"uid":"ownerUid"]?.stringValue;
   if(!uid || uid.includes("/") || uid==="." || uid==="..") throw httpError("لم يتم العثور على العضو.",404);
   // Return only the identifier; public profile reads remain subject to client rules.
@@ -629,7 +637,7 @@ async function tribeStore(env, transactional = false) {
       return (await response.json()).reduce((sum, row) => {
         const fields = row.document?.fields;
         if (fields?.status?.stringValue !== 'approved' ||
-            !['free', 'ownerGift'].includes(fields.purchaseMode?.stringValue) ||
+            !['free', 'ownerGift', 'agencyTransfer'].includes(fields.purchaseMode?.stringValue) ||
             fields.priceHalalas?.integerValue !== '0') return sum;
         return Math.min(Number.MAX_SAFE_INTEGER, sum + Number(fields.coins.integerValue));
       }, 0);
@@ -768,6 +776,20 @@ export default {
       const result = await handleWheelWallet(action, user.sub, body, await tribeStore(env),
         path => readWalletRound(env.SPACE_WHEEL_SERVICE, path));
       return reply(result, 200, origin);
+    }
+    if (path.startsWith('/coin-agency/')) {
+      const action = path.slice('/coin-agency/'.length);
+      const isOwner = user.roqksaOwner === true &&
+        (!env.ROQKSA_OWNER_UID || user.sub === env.ROQKSA_OWNER_UID);
+      const store = await tribeStore(env, !['status', 'dashboard', 'owner-dashboard'].includes(action));
+      try {
+        return reply(await handleCoinAgency(action, user.sub, body ?? {}, store,
+          async (memberId, transaction) =>
+            (await lookupMemberId(user, {memberId}, env, transaction)).uid,
+          isOwner), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
     }
     if (path.startsWith('/owner/coin-gifts/')) {
       if (user.roqksaOwner !== true || (env.ROQKSA_OWNER_UID && user.sub !== env.ROQKSA_OWNER_UID))

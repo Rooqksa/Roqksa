@@ -17,6 +17,7 @@ import '../widgets/room_tribe_badge.dart';
 import '../widgets/royal_public_profile.dart';
 import '../services/vip_service.dart';
 import '../widgets/vip_color.dart';
+import 'coin_agency_screen.dart';
 import 'direct_chat_screen.dart';
 import 'safety_reports_screen.dart';
 import 'tribe_screen.dart';
@@ -53,6 +54,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _friendship;
   bool _sending = false;
   bool _sent = false;
+  late final _token = FirebaseAuth.instance.currentUser?.getIdTokenResult();
 
   @override
   void initState() {
@@ -98,6 +100,24 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           backgroundColor: const Color(0xFF331012),
           centerTitle: true,
           actions: [
+            FutureBuilder<IdTokenResult>(
+              future: _token,
+              builder: (context, snapshot) {
+                if (snapshot.data?.claims?['roqksaOwner'] != true) {
+                  return const SizedBox.shrink();
+                }
+                return IconButton(
+                  tooltip: 'وكالة شحن العضو',
+                  icon: const Icon(Icons.account_balance_wallet_outlined),
+                  onPressed: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(builder: (_) => CoinAgencyAdminScreen(
+                      initialUid: widget.userId,
+                      initialName: widget.fallbackName,
+                    )),
+                  ),
+                );
+              },
+            ),
             if (FirebaseAuth.instance.currentUser case final User viewer
                 when viewer.uid != widget.userId)
               IconButton(
