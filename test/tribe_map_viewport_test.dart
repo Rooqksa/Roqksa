@@ -3,7 +3,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:roqksa/widgets/kingdom_camera_controls.dart';
 import 'package:roqksa/widgets/tribe_map_viewport.dart';
 import 'package:roqksa/widgets/tribe_map_navigation.dart';
 
@@ -23,6 +22,9 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: Scaffold(
       body: TribeCoordinateControls(onGo: visits.add),
     )));
+    final panel = tester.getSize(find.byType(TribeCoordinateControls));
+    expect(panel.width, lessThanOrEqualTo(160));
+    expect(panel.height, lessThanOrEqualTo(40));
     final fields = find.byType(TextField);
     await tester.enterText(fields.at(0), '٢٣');
     await tester.enterText(fields.at(1), '٤١');
@@ -49,40 +51,6 @@ void main() {
     controller.value = Matrix4.translationValues(-200, 0, 0);
     await tester.pump();
     expect(tester.widget<Transform>(reflection).transform.entry(1, 0), closeTo(-1, .001));
-  });
-
-  testWidgets('kingdom camera arrows keep physical directions in RTL', (tester) async {
-    final directions = <Offset>[];
-    final zooms = <double>[];
-    var resets = 0;
-    await tester.pumpWidget(
-      MaterialApp(home: Scaffold(body: Directionality(
-        textDirection: TextDirection.rtl,
-        child: KingdomCameraControls(
-          onPan: directions.add,
-          onZoom: zooms.add,
-          onReset: () => resets++,
-        ),
-      ))),
-    );
-
-    final left = find.byTooltip('تحريك الكاميرا لليسار');
-    final right = find.byTooltip('تحريك الكاميرا لليمين');
-    expect(tester.getCenter(left).dx, lessThan(tester.getCenter(right).dx));
-    await tester.tap(left);
-    await tester.tap(right);
-    await tester.tap(find.byTooltip('تحريك الكاميرا للأعلى'));
-    await tester.tap(find.byTooltip('تحريك الكاميرا للأسفل'));
-    await tester.tap(find.byTooltip('تكبير خريطة القلاع'));
-    await tester.tap(find.byTooltip('تصغير خريطة القلاع'));
-    await tester.tap(find.byTooltip('إعادة تمركز الخريطة'));
-
-    expect(directions, const [
-      Offset(-150, 0), Offset(150, 0), Offset(0, -150), Offset(0, 150),
-    ]);
-    expect(zooms.first, 1.3);
-    expect(zooms.first * zooms.last, closeTo(1, .0001));
-    expect(resets, 1);
   });
 
   test('pan and zoom keep the world anchor under the focal point', () {

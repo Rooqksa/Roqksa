@@ -17,7 +17,6 @@ import '../widgets/tribe_map_viewport.dart';
 import '../widgets/tribe_castle_theme.dart';
 import '../widgets/castle_detail_card.dart';
 import '../widgets/najdi_castle_ui.dart';
-import '../widgets/kingdom_camera_controls.dart';
 import '../widgets/tribe_map_navigation.dart';
 import '../widgets/castle_battle_effect.dart';
 import '../widgets/castle_battle_report.dart';
@@ -197,7 +196,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     _atOverview = false;
     _focus(
       tribeMapGridPoint(Size.square(_sceneSize), coordinates),
-      scale: _cameraTarget.getMaxScaleOnAxis(),
+      scale: _transform.value.getMaxScaleOnAxis(),
       animate: true,
     );
   }
@@ -1201,11 +1200,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                       ),
                       Expanded(
                         child: Center(
-                          child: DecoratedBox(
-                            decoration: _royalPanel,
-                            child: TribeCoordinateControls(
-                              onGo: _goToCoordinates,
-                            ),
+                          child: TribeCoordinateControls(
+                            onGo: _goToCoordinates,
                           ),
                         ),
                       ),
@@ -1291,11 +1287,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                           ),
                         );
                       }),
-                    KingdomCameraControls(
-                      onPan: _panCamera,
-                      onZoom: _zoom,
-                      onReset: _resetCamera,
-                    ),
                   ],
                 ),
               ),
@@ -1381,44 +1372,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
           ),
         ),
       );
-
-  Matrix4 get _cameraTarget =>
-      (_zoomAnimation.isAnimating ? _zoomTween?.end : null) ?? _transform.value;
-
-  void _zoom(double factor) {
-    final viewport = _viewport;
-    if (viewport == null) return;
-    final target = _cameraTarget;
-    final point = MatrixUtils.transformPoint(
-      Matrix4.inverted(target),
-      viewport.center(Offset.zero),
-    );
-    _atOverview = false;
-    _focus(point, scale: target.getMaxScaleOnAxis() * factor, animate: true);
-  }
-
-  void _panCamera(Offset direction) {
-    final viewport = _viewport;
-    if (viewport == null) return;
-    final target = _cameraTarget;
-    final point = MatrixUtils.transformPoint(
-      Matrix4.inverted(target),
-      viewport.center(Offset.zero) + direction,
-    );
-    _atOverview = false;
-    _focus(point, scale: target.getMaxScaleOnAxis(), animate: true);
-  }
-
-  void _resetCamera() {
-    final viewport = _viewport;
-    if (viewport == null) return;
-    _atOverview = false;
-    _focus(
-      Offset(_sceneSize / 2, _sceneSize / 2),
-      scale: tribeMapMinimumScale(viewport, _sceneSize),
-      animate: true,
-    );
-  }
 
   Widget _vacantMarket(Offset point, WorldCastle? home) => Positioned(
     left: point.dx - 35,
