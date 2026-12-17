@@ -137,13 +137,10 @@ class CastleReferenceMap extends StatelessWidget {
                   left: 0,
                   width: 1227,
                   height: 1631,
-                  child: ClipPath(
-                    clipper: _CastleArtworkClipper(),
-                    child: Image(
+                  child: Image(
                       image: AssetImage(artwork),
                       fit: BoxFit.fill,
                       excludeFromSemantics: true,
-                    ),
                   ),
                 ),
                 if (city case final town?) ...[
@@ -287,21 +284,6 @@ class CastleReferenceMap extends StatelessWidget {
   );
 }
 
-/// Excludes the original portrait and the corner of the old navigation globe.
-class _CastleArtworkClipper extends CustomClipper<Path> {
-  const _CastleArtworkClipper();
-
-  @override
-  Path getClip(Size size) => Path()
-    ..fillType = PathFillType.evenOdd
-    ..addRect(Offset.zero & size)
-    ..addRect(const Rect.fromLTRB(0, 0, 118, 180))
-    ..addRect(const Rect.fromLTRB(0, 1420, 163, 1631));
-
-  @override
-  bool shouldReclip(covariant _CastleArtworkClipper oldClipper) => false;
-}
-
 class _Site {
   const _Site(this.label, this.building, this.area, {this.badge});
   final String label;
@@ -320,54 +302,12 @@ class _CastleCamera extends StatefulWidget {
 
 class _CastleCameraState extends State<_CastleCamera> {
   final TransformationController _controller = TransformationController();
-  Size _viewport = Size.zero;
-  static const double _width = 1227;
-  static const double _height = 1332;
-
-  double get _fit => (_viewport.width / _width)
-      .clamp(0.0, _viewport.height / _height).toDouble();
-
-  void _reset() {
-    if (_viewport.isEmpty) return;
-    final scale = _fit;
-    _controller.value = Matrix4.identity()
-      ..setEntry(0, 0, scale)
-      ..setEntry(1, 1, scale)
-      ..setEntry(2, 2, scale)
-      ..setEntry(0, 3, (_viewport.width - _width * scale) / 2)
-      ..setEntry(1, 3, (_viewport.height - _height * scale) / 2);
-  }
-
-  void _zoom(double factor) {
-    if (_viewport.isEmpty) return;
-    final old = _controller.value.getMaxScaleOnAxis();
-    final next = (old * factor).clamp(_fit, _fit * 4).toDouble();
-    final center = _viewport.center(Offset.zero);
-    final scene = _controller.toScene(center);
-    _controller.value = Matrix4.identity()
-      ..translate(center.dx - scene.dx * next, center.dy - scene.dy * next)
-      ..scale(next);
-    if (next == _fit) _reset();
-  }
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
   }
-
-  Widget _button(IconData icon, String label, VoidCallback action) => Material(
-    color: const Color(0xE618120C),
-    shape: const CircleBorder(side: BorderSide(color: Color(0xFFD9AD4C))),
-    child: IconButton(
-      tooltip: label,
-      onPressed: action,
-      constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-      padding: EdgeInsets.zero,
-      iconSize: 17,
-      icon: Icon(icon, color: const Color(0xFFFFE8A3)),
-    ),
-  );
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -377,35 +317,19 @@ class _CastleCameraState extends State<_CastleCamera> {
       if (size.isEmpty || !size.width.isFinite || !size.height.isFinite) {
         return const SizedBox.shrink();
       }
-      if (_viewport != size) {
-        _viewport = size;
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && _viewport == size) _reset();
-        });
-      }
-      return ColoredBox(
-        color: const Color(0xFFC8B38A),
-        child: Stack(fit: StackFit.expand, children: [
-          InteractiveViewer(
-            transformationController: _controller,
-            constrained: false,
-            alignment: Alignment.topLeft,
-            minScale: _fit,
-            maxScale: _fit * 4,
-            boundaryMargin: EdgeInsets.symmetric(
-              horizontal: (_viewport.width / _fit - _width).clamp(0.0, double.infinity).toDouble() / 2,
-              vertical: (_viewport.height / _fit - _height).clamp(0.0, double.infinity).toDouble() / 2,
-            ),
+      return InteractiveViewer(
+        transformationController: _controller,
+        minScale: 1,
+        maxScale: 4,
+        clipBehavior: Clip.hardEdge,
+        child: SizedBox(
+          width: size.width,
+          height: size.height,
+          child: FittedBox(
+            fit: BoxFit.fill,
             child: widget.child,
           ),
-          Positioned(left: 8, bottom: 8, child: Column(children: [
-            _button(Icons.add, 'تكبير', () => _zoom(1.25)),
-            const SizedBox(height: 4),
-            _button(Icons.remove, 'تصغير', () => _zoom(0.8)),
-            const SizedBox(height: 4),
-            _button(Icons.center_focus_strong, 'عرض القلعة كاملة', _reset),
-          ])),
-        ]),
+        ),
       );
     }),
   );
