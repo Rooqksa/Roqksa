@@ -1283,7 +1283,23 @@ test('royal construction locks a plot, validates payment, and preserves existing
   await assertSucceeds(updateDoc(doc(member, path), finish(1)));
   const nextCost = {food: 120, wood: 160, stone: 200};
   await assertFails(updateDoc(city, start('market', 1, nextCost)));
-  await assertSucceeds(updateDoc(city, start('market', 2, nextCost)));
+  await assertFails(updateDoc(city, start('market', 6, nextCost)));
+  await assertFails(updateDoc(city, start('hospital', 2, nextCost)));
+  await assertFails(updateDoc(doc(member, path), start('hospital', 6, nextCost)));
+  await assertSucceeds(updateDoc(city, start('hospital', 6, nextCost)));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await updateDoc(doc(context.firestore(), path), {
+      'expansion.startedAt': new Date(Date.now() - 31000),
+    });
+  });
+  await assertSucceeds(updateDoc(city, {
+    action: 'expansionFinish', target: 'hospital', expansion: deleteField(),
+    'levels.hospital': 1, 'plots.hospital': 6,
+  }));
+  const finalCost = {food: 30, wood: 90, stone: 150};
+  await assertFails(updateDoc(city, start('ironMine', 8, finalCost)));
+  await assertFails(updateDoc(city, start('wall', 7, finalCost)));
+  await assertSucceeds(updateDoc(city, start('market', 2, finalCost)));
   assert.equal((await getDoc(city)).data().levels.warehouse, 1);
 });
 

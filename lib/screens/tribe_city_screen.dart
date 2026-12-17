@@ -10,7 +10,6 @@ import '../services/tribe_city_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/castle_reference_map.dart';
 import '../widgets/room_member_avatar.dart';
-import '../widgets/tribe_city_map.dart';
 import 'messages_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_world_screen.dart';
@@ -36,7 +35,7 @@ class TribeCityScreen extends StatefulWidget {
   State<TribeCityScreen> createState() => _TribeCityScreenState();
 }
 
-enum _CityTab { map, buildings, army, construction }
+enum _CityTab { map, buildings, army }
 
 class _TribeCityScreenState extends State<TribeCityScreen> {
   late final _service = TribeCityService(secondary: widget.secondary);
@@ -193,7 +192,6 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                   _CityTab.map => _mapView(city),
                   _CityTab.buildings => _buildingsView(city),
                   _CityTab.army => _armyView(city),
-                  _CityTab.construction => _constructionView(city),
                 },
           bottomNavigationBar: city == null || showMap
               ? null
@@ -215,10 +213,6 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                       icon: Icon(Icons.shield_outlined),
                       label: 'الجيش',
                     ),
-                    NavigationDestination(
-                      icon: Icon(Icons.construction_outlined),
-                      label: 'مخطط البناء',
-                    ),
                   ],
                 ),
         );
@@ -229,7 +223,9 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
   Widget _beforeFounding() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Expanded(child: TribeCityMap(castle: widget.castle, royalInterior: true)),
+      Expanded(
+        child: CastleReferenceMap(clock: _clock, onBuilding: _openBuilding),
+      ),
       SafeArea(
         top: false,
         child: Padding(
@@ -262,42 +258,13 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
           child: CastleReferenceMap(
             city: city,
             clock: _clock,
-            onBuilding: (building) {
-              if (city.level(building) == 0 &&
-                  widget.isLeader &&
-                  city.level(CityBuilding.hall) >= building.minimumHall &&
-                  city.upgrade?.building != building) {
-                setState(() => _tab = _CityTab.construction);
-              } else {
-                unawaited(_openBuilding(building));
-              }
-            },
-            onLandmark: (label) {
-              if (label == 'سور القلعة') {
-                _openKingdom(reports: true);
-              } else {
-                _showLandmark(label);
-              }
-            },
+            onBuilding: _openBuilding,
           ),
         ),
         _castleNavigation(),
       ],
     ),
   );
-
-  void _showLandmark(String label) {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: ListTile(
-          title: Text(label),
-          subtitle: const Text('هذا المبنى غير متاح للترقية حاليًا.'),
-        ),
-      ),
-    );
-  }
 
   Widget _castleHeader(TribeCity city) => StreamBuilder<Map<String, dynamic>?>(
     stream: _profile,
@@ -351,10 +318,12 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                         setState(() => _tab = _CityTab.buildings);
                       case 'army':
                         setState(() => _tab = _CityTab.army);
-                      case 'construction':
-                        setState(() => _tab = _CityTab.construction);
                       case 'market':
                         _openSection(CitySection.market);
+                      case 'rankings':
+                        _openSection(CitySection.rankings);
+                      case 'events':
+                        _openSection(CitySection.events);
                     }
                   },
                   itemBuilder: (_) => const [
@@ -363,11 +332,9 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                       child: Text('المباني والموارد'),
                     ),
                     PopupMenuItem(value: 'army', child: Text('الجيش')),
-                    PopupMenuItem(
-                      value: 'construction',
-                      child: Text('مخطط البناء والتجوّل'),
-                    ),
                     PopupMenuItem(value: 'market', child: Text('سوق القلعة')),
+                    PopupMenuItem(value: 'rankings', child: Text('الترتيب')),
+                    PopupMenuItem(value: 'events', child: Text('الفعاليات')),
                   ],
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 5),
@@ -562,90 +529,6 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
         ),
       );
 
-  Widget _constructionView(TribeCity city) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Material(
-        color: const Color(0xFF350D1A),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 8,
-            runSpacing: 4,
-            children: [
-              Text(
-                _stockLabel(city.stock),
-                style: const TextStyle(color: Color(0xFFFFEAC5)),
-              ),
-              if (widget.isLeader)
-                _HarvestButton(
-                  city: city,
-                  enabled: !_busy,
-                  onPressed: () =>
-                      _perform(() => _service.harvest(widget.tribeId)),
-                  compact: true,
-                ),
-            ],
-          ),
-        ),
-      ),
-      Expanded(
-        child: TribeCityMap(
-          castle: widget.castle,
-          city: city,
-          royalInterior: true,
-          onBuild: widget.isLeader
-              ? (building, plot) => _upgrade(building, 0, plot: plot)
-              : null,
-          onBuilding: (building) => _openBuilding(building),
-        ),
-      ),
-      if (city.upgrade case final CityUpgrade upgrade)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-          child: _upgradeStatus(upgrade),
-        ),
-      Material(
-        color: const Color(0xFF2D0914),
-        child: Row(
-          children: [
-            for (final item in CitySection.values)
-              Expanded(
-                child: InkWell(
-                  onTap: () => _openSection(item),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 7),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          item.icon,
-                          color: const Color(0xFFECC780),
-                          size: 21,
-                        ),
-                        const SizedBox(height: 3),
-                        Text(
-                          item.label,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            color: Color(0xFFFFEAC5),
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        ),
-      ),
-    ],
-  );
-
   Widget _buildingsView(TribeCity city) => ListView(
     padding: const EdgeInsets.all(14),
     children: [
@@ -685,7 +568,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
 
   Future<void> _openBuilding(CityBuilding building) async {
     final stream = _service.watch(widget.tribeId);
-    final fromLevel = await showModalBottomSheet<int>(
+    final selection = await showModalBottomSheet<({int level, int? plot})>(
       context: context,
       showDragHandle: true,
       builder: (sheet) => Directionality(
@@ -705,8 +588,10 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                     _buildBuilding(
                       city,
                       building,
-                      onUpgrade: () =>
-                          Navigator.pop(sheet, city.level(building)),
+                      onUpgrade: () => Navigator.pop(sheet, (
+                        level: city.level(building),
+                        plot: city.constructionPlot(building),
+                      )),
                     ),
                     if (city.upgrade case final CityUpgrade upgrade)
                       if (upgrade.building == building) _upgradeStatus(upgrade),
@@ -720,7 +605,9 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
         ),
       ),
     );
-    if (mounted && fromLevel != null) await _upgrade(building, fromLevel);
+    if (mounted && selection != null) {
+      await _upgrade(building, selection.level, plot: selection.plot);
+    }
   }
 
   Future<void> _upgrade(
@@ -812,7 +699,11 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
       CityBuilding.archeryRange => 'يدرّب رماة السهام والنشاب',
       CityBuilding.eliteAcademy =>
         'تفتح عند مستوى القلعة ٢٠ وتدرّب وحدات النخبة والملكية',
+      CityBuilding.hospital => 'مستشفى القلعة',
+      CityBuilding.ironMine => 'منجم الحديد في القلعة',
+      CityBuilding.wall => 'سور القلعة',
     };
+    final plot = city.constructionPlot(building);
     final atFinalRank =
         building == CityBuilding.hall && level >= CastleRank.finalLevel;
     final upgradeLocked =
@@ -838,11 +729,13 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
               ),
             ),
             Text(description),
-            if (onUpgrade != null && building != CityBuilding.hall)
-              Image.asset(
-                building.artwork,
-                height: 110,
-                excludeFromSemantics: true,
+            if (building == CityBuilding.wall)
+              TextButton(
+                onPressed: () {
+                  if (onUpgrade != null) Navigator.pop(context);
+                  _openKingdom(reports: true);
+                },
+                child: const Text('تقارير القلعة'),
               ),
             if (building == CityBuilding.market && level > 0)
               TextButton(
@@ -860,7 +753,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
                 child: Text(
                   city.level(CityBuilding.hall) < building.minimumHall
                       ? 'يفتح عند مستوى القلعة ${building.minimumHall}.'
-                      : 'اختر أرضًا فارغة من خريطة القلعة للبناء.',
+                      : 'غير مبني',
                 ),
               ),
             const SizedBox(height: 10),
@@ -886,14 +779,18 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
             ],
             if (widget.isLeader && upgradeLocked)
               Text('الترقية تتطلب قاعة المدينة بالمستوى ${level + 1}'),
-            if (widget.isLeader && level > 0 && !atFinalRank) ...[
+            if (widget.isLeader && !atFinalRank) ...[
               const SizedBox(height: 8),
               FilledButton(
                 style: _cityGoldButton,
-                onPressed: _busy || !city.canUpgrade(building)
+                onPressed: _busy || !city.canUpgrade(building, plot: plot)
                     ? null
-                    : onUpgrade ?? () => _upgrade(building, level),
-                child: Text('ترقية إلى ${_buildingRank(building, level + 1)}'),
+                    : onUpgrade ?? () => _upgrade(building, level, plot: plot),
+                child: Text(
+                  level == 0
+                      ? 'بناء'
+                      : 'ترقية إلى ${_buildingRank(building, level + 1)}',
+                ),
               ),
             ],
           ],
@@ -1115,13 +1012,11 @@ class _HarvestButton extends StatefulWidget {
     required this.city,
     required this.enabled,
     required this.onPressed,
-    this.compact = false,
   });
 
   final TribeCity city;
   final bool enabled;
   final VoidCallback onPressed;
-  final bool compact;
 
   @override
   State<_HarvestButton> createState() => _HarvestButtonState();
@@ -1162,8 +1057,6 @@ class _HarvestButtonState extends State<_HarvestButton> {
             ? 'المخزون ممتلئ'
             : remaining > 0
             ? 'الحصاد بعد $remaining ثانية'
-            : widget.compact
-            ? 'حصاد'
             : 'جمع الغذاء والخشب والحجر',
       ),
     );

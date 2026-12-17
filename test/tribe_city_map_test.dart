@@ -3,10 +3,62 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:roqksa/services/tribe_city_service.dart';
+import 'package:roqksa/widgets/castle_reference_map.dart';
 import 'package:roqksa/widgets/tribe_city_map.dart';
 import 'package:roqksa/widgets/tribe_city_walk.dart';
 
 void main() {
+  testWidgets('castle illustration opens built and unbuilt sites', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final clock = ValueNotifier(DateTime(2026));
+    addTearDown(clock.dispose);
+    final city = TribeCity.fromData({
+      'levels': {'hall': 2, 'barracks': 1, 'academy': 1},
+      'plots': {'academy': 0},
+      'units': <String, int>{},
+      'stock': {'food': 300, 'wood': 300, 'stone': 300},
+    });
+    final opened = <CityBuilding>[];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: CastleReferenceMap(
+            city: city,
+            clock: clock,
+            onBuilding: opened.add,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('ثكنة المشاة · مستوى 1'));
+    await tester.tap(find.bySemanticsLabel('ميدان الرماية · غير مبني'));
+    await tester.tap(find.bySemanticsLabel('المستشفى · غير مبني'));
+    await tester.tap(find.bySemanticsLabel('مناجم الحديد · غير مبني'));
+    await tester.tap(find.bySemanticsLabel('سور القلعة · غير مبني'));
+    semantics.dispose();
+    expect(opened, [
+      CityBuilding.barracks,
+      CityBuilding.archeryRange,
+      CityBuilding.hospital,
+      CityBuilding.ironMine,
+      CityBuilding.wall,
+    ]);
+
+    expect(city.constructionPlot(CityBuilding.archeryRange), 1);
+    expect(city.canUpgrade(CityBuilding.hospital, plot: 1), isFalse);
+    expect(
+      city.canUpgrade(
+        CityBuilding.hospital,
+        plot: city.constructionPlot(CityBuilding.hospital),
+      ),
+      isTrue,
+    );
+  });
+
   testWidgets('the city map can pan, zoom, reset, and select a building', (
     tester,
   ) async {
@@ -184,7 +236,10 @@ void main() {
     expect(city.level(CityBuilding.academy), 0);
     expect(city.canUpgrade(CityBuilding.academy), isFalse);
     expect(city.canUpgrade(CityBuilding.academy, plot: 0), isTrue);
-    expect(city.canUpgrade(CityBuilding.academy, plot: TribeCity.plotCount), isFalse);
+    expect(
+      city.canUpgrade(CityBuilding.academy, plot: TribeCity.plotCount),
+      isFalse,
+    );
     await tester.tap(find.bySemanticsLabel('أرض للبناء 1'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('الأكاديمية'));

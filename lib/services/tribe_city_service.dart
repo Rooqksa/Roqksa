@@ -25,17 +25,22 @@ enum CityBuilding {
   market('السوق', expansion: true),
   watchtower('برج المراقبة', expansion: true),
   archeryRange('ميدان الرماية', expansion: true),
-  eliteAcademy('أكاديمية النخبة', expansion: true, minimumHall: 20);
+  eliteAcademy('أكاديمية النخبة', expansion: true, minimumHall: 20),
+  hospital('المستشفى', expansion: true, reservedPlot: 6),
+  ironMine('مناجم الحديد', expansion: true, reservedPlot: 7),
+  wall('سور القلعة', expansion: true, reservedPlot: 8);
 
   const CityBuilding(
     this.label, {
     this.expansion = false,
     this.minimumHall = 1,
+    this.reservedPlot,
   });
 
   final String label;
   final bool expansion;
   final int minimumHall;
+  final int? reservedPlot;
 
   String get artwork {
     final model = switch (this) {
@@ -272,6 +277,15 @@ class TribeCity {
     return null;
   }
 
+  int? constructionPlot(CityBuilding building) {
+    if (!building.expansion || level(building) != 0) return null;
+    if (building.reservedPlot case final plot?) return plot;
+    for (var plot = 0; plot < plotCount; plot++) {
+      if (buildingAt(plot) == null) return plot;
+    }
+    return null;
+  }
+
   int unitCount(ArmyUnit unit) => units[unit.name] ?? 0;
   int get totalUnits => units.values.fold(0, (sum, count) => sum + count);
   int get storageCapacity => level(CityBuilding.warehouse) * 750;
@@ -305,7 +319,9 @@ class TribeCity {
             (building.expansion &&
                 plot != null &&
                 plot >= 0 &&
-                plot < plotCount &&
+                (building.reservedPlot == null
+                    ? plot < plotCount
+                    : plot == building.reservedPlot) &&
                 buildingAt(plot) == null)) &&
         stock.covers(building.upgradeCost(current));
   }
