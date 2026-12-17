@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 const tribeMapMaxScale = 2.2;
 const tribeMapZoomStep = .25;
 const tribeMapWorldSize = 3000000.0;
+const tribeMapGridMax = 110.0;
 const tribeMapTravelSpeed = tribeMapWorldSize / (20 * 60);
 
 Matrix4 tribeMapTransform({
@@ -24,6 +25,12 @@ double tribeMapMinimumScale(Size viewport, double sceneSize) =>
 
 double tribeMapExplorationScale(Size viewport, double sceneSize) =>
     1.15 * viewport.longestSide / sceneSize;
+
+Offset tribeMapGridPoint(Size scene, Offset coordinates) {
+  final middle = scene.center(Offset.zero);
+  final gridMiddle = const Offset(tribeMapGridMax / 2, tribeMapGridMax / 2);
+  return middle + (coordinates - gridMiddle) * (tribeMapWorldSize / tribeMapGridMax);
+}
 
 double tribeMapHorizontalDrag(double delta, double zoom, Duration elapsed) {
   final maxDelta =
@@ -87,6 +94,7 @@ class _TribeMapViewportState extends State<TribeMapViewport> {
   Duration? _previousTime;
 
   void _start(ScaleStartDetails details) {
+    widget.onInteraction?.call();
     _previousFocalPoint = details.localFocalPoint;
     _previousScale = 1;
     _pointerCount = details.pointerCount;

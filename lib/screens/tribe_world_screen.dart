@@ -18,6 +18,7 @@ import '../widgets/tribe_castle_theme.dart';
 import '../widgets/castle_detail_card.dart';
 import '../widgets/najdi_castle_ui.dart';
 import '../widgets/kingdom_camera_controls.dart';
+import '../widgets/tribe_map_navigation.dart';
 import '../widgets/castle_battle_effect.dart';
 import '../widgets/castle_battle_report.dart';
 import '../widgets/palace_world_marker.dart';
@@ -190,6 +191,15 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
     if (!mounted || point == null) return;
     _atOverview = false;
     _focus(point);
+  }
+
+  void _goToCoordinates(Offset coordinates) {
+    _atOverview = false;
+    _focus(
+      tribeMapGridPoint(Size.square(_sceneSize), coordinates),
+      scale: _cameraTarget.getMaxScaleOnAxis(),
+      animate: true,
+    );
   }
 
   void _focusHome() {
@@ -1193,12 +1203,8 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                         child: Center(
                           child: DecoratedBox(
                             decoration: _royalPanel,
-                            child: const Padding(
-                              padding: EdgeInsets.symmetric(
-                                horizontal: 18,
-                                vertical: 9,
-                              ),
-                              child: Text('خريطة العالم', style: _royalText),
+                            child: TribeCoordinateControls(
+                              onGo: _goToCoordinates,
                             ),
                           ),
                         ),
@@ -1302,18 +1308,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             child: Center(
               child: DecoratedBox(
                 decoration: _royalPanel,
-                child: IconButton(
-                  tooltip: 'العودة لقلعتي',
-                  onPressed: _focusHome,
-                  icon: Image.asset(
-                    home == null
-                        ? TribeCastleTheme.forCastle(widget.castle).worldArt
-                        : _mapArtwork(home),
-                    width: 30,
-                    height: 30,
-                    fit: BoxFit.contain,
-                    excludeFromSemantics: true,
-                  ),
+                child: TribeCastleCompass(
+                  transform: _transform,
+                  viewport: viewport,
+                  castle: origin,
+                  onPressed: origin == null ? null : _focusHome,
                 ),
               ),
             ),
@@ -1760,6 +1759,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                 name: castle.name,
                 level: level,
                 secondary: castle.secondary,
+                showName: false,
               ),
             ],
           ),
