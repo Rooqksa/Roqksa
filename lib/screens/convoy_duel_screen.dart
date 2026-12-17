@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import 'convoy_prison_screen.dart';
+
 const _worker = 'roqksa-agora.j222j2222.workers.dev';
 const _gold = Color(0xFFFFDA89);
 const _blueKing = 'assets/tribes/convoy-mounted-blue.webp';
@@ -38,6 +40,7 @@ class _ConvoyDuelScreenState extends State<ConvoyDuelScreen> {
   String? _message;
   bool _waiting = false;
   bool _terminal = false;
+  bool _showPrison = false;
 
   @override
   void initState() {
@@ -61,6 +64,7 @@ class _ConvoyDuelScreenState extends State<ConvoyDuelScreen> {
     }
     setState(() {
       _terminal = false;
+      _showPrison = false;
       _waiting = true;
       _state = null;
       _side = null;
@@ -141,8 +145,10 @@ class _ConvoyDuelScreenState extends State<ConvoyDuelScreen> {
         setState(() {
           _waiting = false;
           if (data['fighters'] != null) _state = data;
+          _showPrison = data['custody'] is Map;
           _message = switch (data['reason']) {
-            'capture' => winner == _side ? 'فزت بالمبارزة.' : 'فاز الملك الخصم بالمبارزة.',
+            'capture' => winner == _side ? 'وصلت بالملك الأسير إلى السجن.' : 'وصلت المرافقة إلى السجن.',
+            'custody_failed' => 'تعذّر تسجيل الأسر. حاول مرة أخرى.',
             'no_opponent' => 'لم يصل ملك منافس إلى القافلة بعد.',
             'no_escort' => 'لا توجد مرافقة لملك من قبيلتك الآن.',
             'timeout' => 'انتهى وقت المبارزة بالتعادل.',
@@ -204,7 +210,14 @@ class _ConvoyDuelScreenState extends State<ConvoyDuelScreen> {
                 child: Text(message, textAlign: TextAlign.center,
                   style: const TextStyle(color: _gold, fontSize: 18)),
               ),
-            if (_terminal)
+            if (_showPrison)
+              Center(child: FilledButton(
+                onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => const ConvoyPrisonScreen(),
+                )),
+                child: const Text('السجن والفدية'),
+              )),
+            if (_terminal && !_showPrison)
               Center(child: FilledButton(onPressed: _retry, child: const Text('العودة إلى القافلة'))),
             if (!_terminal && !_waiting && _side != null && !_isCaptive)
               _controls(),

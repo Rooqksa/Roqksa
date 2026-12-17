@@ -1,4 +1,6 @@
-export { ConvoyDuelRoom } from './convoy-duel.js';
+import { ConvoyDuelRoom as ConvoyArena } from './convoy-duel.js';
+import { convoyPrisonAction, prisonState, recordConvoyCapture, settleConvoyCaptivity }
+  from './convoy-prison.js';
 import { handleCastleBag } from './castle-bag.js';
 import { handleCastleMarketPack } from './castle-market-packs.js';
 import { handleJackaroo } from './jackaroo.js';
@@ -689,8 +691,52 @@ async function tribeStore(env, transactional = false) {
     },
   };
 }
+async function withConvoyTransaction(env, action) {
+  const db = await tribeStore(env, true);
+  try {
+    return await action(db);
+  } finally {
+    await db.rollback().catch(() => {});
+  }
+}
+
+export class ConvoyDuelRoom extends ConvoyArena {
+  recordCapture(event) {
+    return withConvoyTransaction(this.env, db => recordConvoyCapture(db, event));
+  }
+}
+
+const convoyCaseFilter = (fieldPath, op, value) => ({ fieldFilter: {
+  field: { fieldPath }, op, value,
+} });
+
+async function settleConvoyPrison(env) {
+  const now = Date.now();
+  const lookup = await tribeStore(env);
+  const matches = await lookup.auditQuery('', {
+    from: [{ collectionId: 'convoyCaptivities' }],
+    select: { fields: [{ fieldPath: '__name__' }] },
+    where: { compositeFilter: { op: 'AND', filters: [
+      convoyCaseFilter('settleAt', 'GREATER_THAN', { integerValue: '0' }),
+      convoyCaseFilter('settleAt', 'LESS_THAN_OR_EQUAL', { integerValue: String(now) }),
+    ] } },
+    limit: 25,
+  });
+  for (const match of matches) {
+    const id = match.name.split('/').at(-1);
+    try {
+      await withConvoyTransaction(env, db => settleConvoyCaptivity(db, id, now));
+    } catch (error) {
+      console.error('Convoy prison settlement:', error.message);
+    }
+  }
+}
+
 export default {
   async scheduled(_event, env, context) {
+    if (env.CONVOY_DUELS) context.waitUntil(settleConvoyPrison(env).catch(error => {
+      console.error('Convoy prison:', error.message);
+    }));
     context.waitUntil((async () => {
       const lookup = await tribeStore(env);
       const state = await lookup.read('appConfig/palace');
@@ -741,10 +787,35 @@ export default {
     const ban = await firestoreDocument(`accountBans/${encodeURIComponent(user.sub)}`, m[1]);
     if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
     const body=await request.json();
+    if (path.startsWith('/convoy-prison/')) {
+      const action = path.slice('/convoy-prison/'.length);
+      const now = Date.now();
+      if (action === 'list') {
+        const db = await tribeStore(env);
+        const lock = await db.read('convoyPrisonerLocks/' + user.sub);
+        const id = lock?.fields?.caseId?.stringValue;
+        const [ownCase, captives] = await Promise.all([
+          id ? db.read('convoyCaptivities/' + id) : null,
+          db.auditQuery('', {
+            from: [{ collectionId: 'convoyCaptivities' }],
+            where: convoyCaseFilter('activeCaptor', 'EQUAL', { stringValue: user.sub }),
+            limit: 25,
+          }),
+        ]);
+        return reply({ ownCase: prisonState(ownCase), captives: captives.map(prisonState) }, 200, origin);
+      }
+      const state = await withConvoyTransaction(env,
+        db => convoyPrisonAction(db, user.sub, action, body, now));
+      return reply(state, 200, origin);
+    }
     if (path === '/convoy-duel/ticket') {
       if (!env.CONVOY_DUELS) throw httpError('المبارزة غير متاحة حاليًا.', 503);
       const db = await tribeStore(env);
-      const membership = await db.read('tribeMemberships/' + user.sub);
+      const [membership, prisonLock] = await Promise.all([
+        db.read('tribeMemberships/' + user.sub),
+        db.read('convoyPrisonerLocks/' + user.sub),
+      ]);
+      if (prisonLock) throw httpError('ملكك في السجن. راجع شاشة الأسر والفدية.', 409);
       const tribe = membership?.fields?.tribeId?.stringValue;
       if (!tribe || tribe !== body?.tribeId) throw httpError('المبارزة متاحة لأعضاء القلعة.', 403);
       if (!await db.read('tribes/' + tribe + '/game/city')) {

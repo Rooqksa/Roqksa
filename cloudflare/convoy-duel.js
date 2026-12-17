@@ -168,7 +168,9 @@ export function duelSnapshot(duel, now) {
 }
 
 export class ConvoyDuelRoom {
-  constructor() {
+  constructor(context, env) {
+    this.context = context;
+    this.env = env;
     this.tickets = new Map();
     this.peers = new Map();
     this.queue = [];
@@ -242,7 +244,7 @@ export class ConvoyDuelRoom {
       this.send(peer, { type: 'waiting' });
     } else {
       const [opponent] = this.queue.splice(opponentIndex, 1);
-      const match = { duel: createDuel(now), peers: [opponent, peer], lastFrame: now };
+      const match = { id: crypto.randomUUID(), duel: createDuel(now), peers: [opponent, peer], lastFrame: now };
       this.matches.add(match);
       match.peers.forEach((player, index) => {
         player.match = match;
@@ -266,11 +268,11 @@ export class ConvoyDuelRoom {
     applyDuelInput(match.duel, peer.number, input, now);
   }
 
-  finish(match, reason) {
+  finish(match, reason, custody = null) {
     this.matches.delete(match);
     for (const player of match.peers) {
       player.match = null;
-      this.send(player, { type: 'finished', reason, ...duelSnapshot(match.duel, Date.now()) });
+      this.send(player, { type: 'finished', reason, custody, ...duelSnapshot(match.duel, Date.now()) });
       this.disconnect(player);
       try { player.socket.close(1000, 'Round finished'); } catch {}
     }
@@ -288,12 +290,29 @@ export class ConvoyDuelRoom {
       fighter.dx = 0;
       fighter.dy = 0;
       match.duel.projectiles = match.duel.projectiles.filter(shot => shot.player !== peer.number);
-    } else if (match) {
+    } else if (match && !match.saving) {
       this.finish(match, 'disconnect');
     }
     if (this.peers.size === 0 && this.timer !== null) {
       clearInterval(this.timer);
       this.timer = null;
+    }
+  }
+
+  async finishCapture(match, now) {
+    const { captor, captive } = match.duel.escort;
+    const identity = index => {
+      const { uid, tribe } = match.peers[index];
+      return { uid, tribe };
+    };
+    try {
+      const state = await this.recordCapture({
+        id: match.id, captor: identity(captor), captive: identity(captive), capturedAt: now,
+      });
+      this.finish(match, 'capture', { id: state.id, deadline: state.deadline });
+    } catch (error) {
+      console.error('Convoy capture:', error.message);
+      this.finish(match, 'custody_failed');
     }
   }
 
@@ -308,7 +327,11 @@ export class ConvoyDuelRoom {
     for (const match of this.matches) {
       advanceDuel(match.duel, now, now - match.lastFrame);
       match.lastFrame = now;
-      if (match.duel.result) this.finish(match, match.duel.result.reason);
+      if (match.duel.result?.reason === 'capture') {
+        this.matches.delete(match);
+        match.saving = true;
+        this.context.waitUntil(this.finishCapture(match, now));
+      } else if (match.duel.result) this.finish(match, match.duel.result.reason);
       else {
         const update = { type: 'frame', ...duelSnapshot(match.duel, now) };
         for (const peer of match.peers) this.send(peer, update);

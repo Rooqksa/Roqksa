@@ -30,6 +30,7 @@ import '../widgets/tribe_world_terrain_layer.dart';
 import 'alliance_challenge_screen.dart';
 import 'castle_skins_screen.dart';
 import 'convoy_duel_screen.dart';
+import 'convoy_prison_screen.dart';
 import 'castle_market_packs_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_city_screen.dart';
@@ -1563,25 +1564,31 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   }
 
   Future<void> _convoyActions() async {
-    final ambush = await showModalBottomSheet<bool>(
+    final action = await showModalBottomSheet<String>(
       context: context,
       builder: (sheet) => SafeArea(child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           ListTile(
             title: const Text('اعتراض القافلة بالملك'),
-            onTap: () => Navigator.pop(sheet, false),
+            onTap: () => Navigator.pop(sheet, 'duel'),
           ),
           ListTile(
             title: const Text('نصب كمين لتحرير ملك القبيلة'),
-            onTap: () => Navigator.pop(sheet, true),
+            onTap: () => Navigator.pop(sheet, 'ambush'),
+          ),
+          ListTile(
+            title: const Text('السجن والفدية'),
+            onTap: () => Navigator.pop(sheet, 'prison'),
           ),
         ],
       )),
     );
-    if (!mounted || ambush == null) return;
+    if (!mounted || action == null) return;
     await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => ConvoyDuelScreen(tribeId: widget.tribeId, ambush: ambush),
+      builder: (_) => action == 'prison'
+          ? const ConvoyPrisonScreen()
+          : ConvoyDuelScreen(tribeId: widget.tribeId, ambush: action == 'ambush'),
     ));
   }
 
