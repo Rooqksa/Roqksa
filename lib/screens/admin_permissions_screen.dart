@@ -4,8 +4,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import 'royal_convoy_admin_screen.dart';
-
 import '../services/app_staff_service.dart';
 import '../services/app_safety_service.dart';
 import '../services/friends_service.dart';
@@ -200,14 +198,6 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
   Widget _ownerControls() => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      ListTile(
-        leading: const Icon(Icons.fort_outlined),
-        title: const Text('قافلة المملكة'),
-        onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-          builder: (_) => const RoyalConvoyAdminScreen(),
-        )),
-      ),
-
       _reportQueue(),
       _observeRooms(owner: true),
       ListTile(

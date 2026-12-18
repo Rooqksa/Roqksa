@@ -29,8 +29,6 @@ import '../widgets/tribe_world_terrain.dart';
 import '../widgets/tribe_world_terrain_layer.dart';
 import 'alliance_challenge_screen.dart';
 import 'castle_skins_screen.dart';
-import 'convoy_actions.dart';
-import 'royal_convoy_map.dart';
 import 'castle_market_packs_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_city_screen.dart';
@@ -45,7 +43,6 @@ class TribeWorldScreen extends StatefulWidget {
     required this.castle,
     required this.canCommand,
     this.reportsOnly = false,
-    this.trackRoyalConvoy = false,
   });
 
   final String tribeId;
@@ -53,7 +50,6 @@ class TribeWorldScreen extends StatefulWidget {
   final int castle;
   final bool canCommand;
   final bool reportsOnly;
-  final bool trackRoyalConvoy;
 
   @override
   State<TribeWorldScreen> createState() => _TribeWorldScreenState();
@@ -62,7 +58,6 @@ class TribeWorldScreen extends StatefulWidget {
 class _TribeWorldScreenState extends State<TribeWorldScreen>
     with SingleTickerProviderStateMixin {
   final _service = const TribeWorldService();
-  late final _royal = RoyalConvoyMap(widget.tribeId);
   final _markets = const TribeMarketService().markets();
   final _marketTerms = const TribeMarketService().terms();
   Timer? _allianceTimer;
@@ -330,13 +325,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   @override
   void initState() {
     super.initState();
-    if (!widget.reportsOnly) {
-      _royal.start(follow: widget.trackRoyalConvoy);
-      if (widget.trackRoyalConvoy) {
-        _royal.addListener(_focusRoyalFromNotice);
-      }
-    }
-
     if (widget.reportsOnly) {
       _ticker = Timer.periodic(
         const Duration(seconds: 1),
@@ -369,7 +357,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
 
   @override
   void dispose() {
-    _royal.dispose();
     _ticker.cancel();
     unawaited(_fireSubscription?.cancel());
     _fires.dispose();
@@ -1135,8 +1122,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                           .firstOrNull
                       case final selected?)
                     _marker(selected, _locations[selected.id]!),
-                  _roadConvoy(),
-                  Positioned.fill(child: _royal.scene(_sceneSize, origin ?? _palaceArea.center)),
                   for (final market in markets)
                     if (castles
                             .where((castle) => castle.id == market.id)
@@ -1222,7 +1207,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                       ),
                     ],
                   ),
-                  _royalControls(),
                   if (_alliancesVisible)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
@@ -1529,145 +1513,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                 ],
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _focusRoyalFromNotice() {
-    if (!_royal.active || _royal.raid?['position'] is! Map) return;
-    _royal.removeListener(_focusRoyalFromNotice);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _focusRoyal();
-    });
-  }
-
-  void _focusRoyal() {
-    final target = _royal.raid?['position'];
-    if (!_royal.active || target is! Map) return;
-    final position = RoyalConvoyMap.point(target, _sceneSize);
-    _royal.rememberGuide(_locations[widget.tribeId] ?? _palaceArea.center);
-    if (!_royal.tracking) _royal.follow();
-    _focus(position, scale: _transform.value.getMaxScaleOnAxis());
-  }
-
-  Widget _royalControls() => ListenableBuilder(
-    listenable: _royal,
-    builder: (_, child) {
-      final raid = _royal.raid;
-      final myself = _royal.me;
-      final alive = myself != null && (myself['hp'] as num) > 0 && myself['held'] != true;
-      final end = raid?[_royal.protected ? 'unlockAt' : 'endsAt'] as int? ?? 0;
-      final time = _royal.now == 0 ? 0 : math.max(0, ((end - _royal.now) / 1000).ceil());
-      final countdown = '${time ~/ 60}:${(time % 60).toString().padLeft(2, '0')}';
-      final respawn = math.max(0, (((myself?['respawnAt'] as int? ?? 0) - _royal.now) / 1000).ceil());
-      final selected = _royal.riders.where((p) => p['id'] == _royal.target).firstOrNull;
-      final hold = raid?['hold'] as Map?;
-      final holdSeconds = raid?['holdSeconds'] as int? ?? 15;
-      final captureTime = hold == null ? 0 :
-        math.max(0, holdSeconds - ((_royal.now - (hold['since'] as int)) ~/ 1000));
-      return Wrap(
-        spacing: 5,
-        runSpacing: 3,
-        alignment: WrapAlignment.center,
-        children: [
-          if (_royal.active)
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.notifications_active_outlined, size: 17),
-              onPressed: _focusRoyal,
-              label: Text('قافلة ${raid!['name']} · ${_royal.protected ? 'الهجوم بعد' : 'تنتهي بعد'} $countdown'),
-            ),
-          if (!_royal.riding)
-            FilledButton.tonalIcon(
-              icon: const Icon(Icons.directions_run, size: 17),
-              onPressed: _royal.connecting ? null : () => _royal.mount(_locations[widget.tribeId], _sceneSize),
-              label: const Text('امتطِ الحصان'),
-            ),
-          if (_royal.riding && alive) ...[
-            IconButton.filledTonal(
-              onPressed: _royal.toggleChoosing,
-              icon: Icon(_royal.choosing ? Icons.touch_app : Icons.pan_tool_outlined),
-              tooltip: _royal.choosing ? 'النقر يحرّك الفارس' : 'اختر وجهة الفارس بالنقر',
-            ),
-            if (_royal.home case final home?)
-              IconButton.filledTonal(
-                onPressed: () {
-                  final point = RoyalConvoyMap.point(home, _sceneSize);
-                  _focus(point, scale: _transform.value.getMaxScaleOnAxis());
-                  _royal.move(point, _sceneSize);
-                },
-                tooltip: _royal.escort ? 'قد الأسير إلى القلعة' : 'العودة لنقطة الانطلاق',
-                icon: const Icon(Icons.fort_outlined),
-              ),
-            if (!_royal.protected && selected != null) ...[
-              FilledButton.tonal(onPressed: () => _royal.action('strike'), child: const Text('سيف')),
-              FilledButton.tonal(onPressed: () => _royal.action('arrow'), child: const Text('سهم')),
-              if (!_royal.open)
-                FilledButton.tonal(onPressed: () => _royal.action('capture'), child: const Text('أسر')),
-            ],
-            if (_royal.open)
-              IconButton.filledTonal(
-                onPressed: _royal.voice,
-                tooltip: _royal.microphone ? 'كتم المايك' : 'تشغيل مايك القافلة',
-                icon: Icon(_royal.microphone ? Icons.mic : Icons.mic_off),
-              ),
-            if (_royal.active && myself['leader'] == true)
-              for (final ally in _royal.riders.where((p) => p['leader'] == true && p['tribe'] != widget.tribeId))
-                ActionChip(label: Text('دعم ${ally['name']}'),
-                  onPressed: () => _royal.support(ally['tribe'] as String, accept: false)),
-            for (final offer in _royal.offers)
-              ActionChip(label: const Text('قبول دعم تحالف'),
-                onPressed: () => _royal.support(offer, accept: true)),
-          ],
-          if (myself?['held'] == true) const Chip(label: Text('ملكك أسير')),
-          if (respawn > 0) Chip(label: Text('عودتك بعد $respawn ث')),
-          if (_royal.open && hold != null) Chip(label: Text('السيطرة بعد $captureTime ث')),
-          if (raid?['phase'] == 'won' && _royal.now < (raid!['endsAt'] as int) + 20000)
-            const Chip(label: Text('استولى تحالف على القافلة')),
-          if (raid?['phase'] == 'expired' && _royal.now < (raid!['endsAt'] as int) + 20000)
-            const Chip(label: Text('اختفت القافلة')),
-          if (_royal.error case final error?) Chip(label: Text(error)),
-        ],
-      );
-    },
-  );
-
-  Widget _roadConvoy() {
-    final size = _sceneSize / 17;
-    return ValueListenableBuilder<DateTime>(
-      valueListenable: _marchFrames,
-      builder: (_, now, child) {
-        final phase = now.millisecondsSinceEpoch % 120000 / 120000;
-        final turn = phase <= .5 ? phase * 2 : (1 - phase) * 2;
-        return Positioned(
-          left: _palaceArea.center.dx - _palaceArea.width * .95 +
-              turn * _palaceArea.width * 1.9 - size / 2,
-          top: _palaceArea.bottom + _palaceArea.height * .52,
-          width: size,
-          height: size,
-          child: child!,
-        );
-      },
-      child: Tooltip(
-        message: 'قافلة الطريق',
-        child: InkWell(
-          onTap: () => openConvoyActions(context, tribeId: widget.tribeId),
-          child: Column(
-            children: [
-              Expanded(child: Image.asset(
-                'assets/tribes/convoy-wagon.webp',
-                fit: BoxFit.contain,
-              )),
-              const FittedBox(child: Text(
-                'قافلة الطريق',
-                style: TextStyle(
-                  color: Color(0xFFFFE8A3),
-                  fontWeight: FontWeight.bold,
-                  shadows: [Shadow(color: Colors.black, blurRadius: 5)],
-                ),
-              )),
-            ],
           ),
         ),
       ),
