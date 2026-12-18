@@ -60,6 +60,7 @@ button{font:inherit;cursor:pointer;touch-action:manipulation}
   .hud-top{top:calc(env(safe-area-inset-top) + 5px)}
   .convoy{top:calc(env(safe-area-inset-top) + 59px)}
   #toast{bottom:calc(env(safe-area-inset-bottom) + 35px)}
-  .vital{top:calc(env(safe-area-inset-top) + 105px);bottom:auto;left:15px;width:111px;transform:none}
+  .duel-link{top:calc(env(safe-area-inset-top) + 83px)}
+  .vital{top:calc(env(safe-area-inset-top) + 131px);bottom:auto;left:15px;width:111px;transform:none}
 }
 @media (max-width:380px){.duel-link{top:calc(env(safe-area-inset-top) + 145px)}}
