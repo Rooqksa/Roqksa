@@ -18,10 +18,15 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
       .collection('profilePosts')
       .doc(widget.uid)
       .collection('entries');
-  late final _feed = (_mine ? _posts : _posts.where('public', isEqualTo: true))
-      .orderBy('createdAt', descending: true)
-      .limit(50)
-      .snapshots();
+  static final _beginning = Timestamp.fromMillisecondsSinceEpoch(0);
+  late final _feed =
+      (_mine
+              ? _posts.orderBy('createdAt', descending: true)
+              : _posts
+                    .where('publicAt', isGreaterThan: _beginning)
+                    .orderBy('publicAt', descending: true))
+          .limit(50)
+          .snapshots();
   bool _saving = false;
 
   Future<void> _edit([
@@ -67,9 +72,11 @@ class _ProfilePostsScreenState extends State<ProfilePostsScreen> {
       ),
     );
     if (!mounted || confirmed != true) return;
+    final published = post?.data()['publicAt'] as Timestamp?;
     final fields = <String, dynamic>{
       'text': text.trim(),
       'public': visible,
+      'publicAt': visible ? published ?? FieldValue.serverTimestamp() : null,
       'updatedAt': FieldValue.serverTimestamp(),
     };
     await _write(() async {
