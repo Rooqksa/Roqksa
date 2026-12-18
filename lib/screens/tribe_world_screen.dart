@@ -1608,11 +1608,11 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
             ],
             if (_royal.open)
               IconButton.filledTonal(
-                onPressed: () => _royal.voice(context),
+                onPressed: _royal.voice,
                 tooltip: _royal.microphone ? 'كتم المايك' : 'تشغيل مايك القافلة',
                 icon: Icon(_royal.microphone ? Icons.mic : Icons.mic_off),
               ),
-            if (_royal.active && myself?['leader'] == true)
+            if (_royal.active && myself['leader'] == true)
               for (final ally in _royal.riders.where((p) => p['leader'] == true && p['tribe'] != widget.tribeId))
                 ActionChip(label: Text('دعم ${ally['name']}'),
                   onPressed: () => _royal.support(ally['tribe'] as String, accept: false)),

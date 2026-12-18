@@ -42,7 +42,8 @@ class _RoyalConvoyBellState extends State<RoyalConvoyBell> {
       final raid = response['raid'] as Map?;
       if (!mounted) return;
       final active = raid?['phase'] == 'protected' || raid?['phase'] == 'open';
-      if ((active ? raid?['id'] : null) == _raid?['id']) return;
+      final id = active ? (raid?['id']) : null;
+      if (id == _raid?['id']) return;
       setState(() => _raid = active ? raid : null);
     } catch (_) {}
   }

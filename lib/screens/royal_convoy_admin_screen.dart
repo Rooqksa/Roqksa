@@ -40,7 +40,7 @@ class _RoyalConvoyAdminScreenState extends State<RoyalConvoyAdminScreen> {
 
   Future<void> _request(String action) async {
     if (_busy) return;
-    FocusScope.of(context).unfocus();
+    if (_loaded) FocusManager.instance.primaryFocus?.unfocus();
     setState(() { _busy = true; _message = null; });
     try {
       final data = await royalConvoyRequest(action, {

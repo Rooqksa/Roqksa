@@ -227,10 +227,11 @@ export class RoyalConvoyArena {
       return Response.json({...this.view(), settings: this.settings});
     }
     if (url.pathname === '/start' && request.method === 'POST') {
+      const settings = royalSettings(await request.json());
       check(!['protected', 'open'].includes(royalPhase(this.world.raid, now)) &&
         !this.processing && !(this.world.raid?.winner && !this.world.raid.settled),
         'هناك قافلة جارية أو مكافأة قيد التسوية.');
-      const raid = newRoyalRaid(royalSettings(await request.json()), now);
+      const raid = newRoyalRaid(settings, Date.now());
       this.settings = {name: raid.name, holdSeconds: raid.holdSeconds, prizes: raid.prizes};
       this.world.raid = raid;
       for (const rider of this.world.riders.values()) {

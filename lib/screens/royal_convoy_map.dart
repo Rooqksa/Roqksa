@@ -25,6 +25,7 @@ class RoyalConvoyMap extends ChangeNotifier {
   bool microphone = false;
   AgoraVoiceService? _voice;
   String? _voiceChannel;
+  String? _autoVoiceRaid;
   String? error;
   String? self;
   String? target;
@@ -75,6 +76,10 @@ class RoyalConvoyMap extends ChangeNotifier {
     if (data['home'] case final Map p) home = p;
     escort = data['escort'] == true;
     if (!open && _voice != null && !_voiceBusy) unawaited(_leaveVoice());
+    if (open && riding && !_voiceBusy && _voice == null && raid?['id'] != _autoVoiceRaid) {
+      _autoVoiceRaid = raid!['id'] as String;
+      unawaited(_listen(_autoVoiceRaid!));
+    }
     _refresh();
   }
 
@@ -130,7 +135,7 @@ class RoyalConvoyMap extends ChangeNotifier {
     target = null;
     riders = const [];
     choosing = false;
-    _subscription?.cancel();
+    unawaited(_subscription?.cancel());
     _connection = null;
     unawaited(_leaveVoice());
     _refresh();
@@ -172,7 +177,36 @@ class RoyalConvoyMap extends ChangeNotifier {
     _send({'kind': accept ? 'accept' : 'support', 'tribe': tribe});
   }
 
-  Future<void> voice(BuildContext context) async {
+  Future<AgoraVoiceService> _joinVoice(String id) async {
+    final channel = 'royal_${id.replaceAll('-', '')}';
+    if (_voice case final current? when _voiceChannel == channel) return current;
+    final current = AgoraVoiceService(royalConvoyId: id);
+    _voice = current;
+    current.preparePlayback();
+    await current.join(channelName: channel, onRemoteUserJoined: (_) {},
+      onRemoteUserLeft: (_) {}, onLocalJoin: () {}, onConnectionStateChanged: (_) {},
+      onSpeechDetected: (_, __) {});
+    _voiceChannel = channel;
+    if (!open || !riding || _disposed) {
+      await _leaveVoice();
+      throw StateError('انتهت قناة القافلة.');
+    }
+    return current;
+  }
+
+  Future<void> _listen(String id) async {
+    _voiceBusy = true;
+    try {
+      await _joinVoice(id);
+    } catch (_) {
+      await _leaveVoice();
+    } finally {
+      _voiceBusy = false;
+      _refresh();
+    }
+  }
+
+  Future<void> voice() async {
     if (_voiceBusy || !open || !riding) return;
     _voiceBusy = true;
     error = null;
@@ -184,19 +218,8 @@ class RoyalConvoyMap extends ChangeNotifier {
         return;
       }
       final id = raid!['id'] as String;
-      final channel = 'royal_${id.replaceAll('-', '')}';
-      if (_voice == null || _voiceChannel != channel) {
-        if (_disposed || !context.mounted) return;
-        final current = AgoraVoiceService(royalConvoyId: id);
-        _voice = current;
-        current.preparePlayback();
-        await current.join(channelName: channel, onRemoteUserJoined: (_) {},
-          onRemoteUserLeft: (_) {}, onLocalJoin: () {}, onConnectionStateChanged: (_) {},
-          onSpeechDetected: (_, __) {});
-        _voiceChannel = channel;
-      }
-      if (!open || !riding || _disposed) { await _leaveVoice(); return; }
-      await _voice!.startMicrophone(channel);
+      final voice = await _joinVoice(id);
+      await voice.startMicrophone(_voiceChannel!);
       microphone = true;
     } catch (_) {
       error = 'تعذّر تشغيل الصوت. تحقق من إذن المايك.';
