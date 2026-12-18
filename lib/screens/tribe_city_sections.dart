@@ -8,6 +8,8 @@ import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/castle_store_pack.dart';
 import 'castle_skins_screen.dart';
+import '../widgets/convoy_open_world_stub.dart'
+    if (dart.library.js_interop) '../widgets/convoy_open_world_web.dart';
 import 'convoy_actions.dart';
 import 'castle_bag_screen.dart';
 import 'castle_market_packs_screen.dart';
@@ -144,7 +146,11 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
               ListTile(
                 leading: const Icon(Icons.fort_outlined),
                 title: const Text('قوافل المملكة'),
-                onTap: () => openConvoyActions(context, tribeId: widget.tribeId),
+                onTap: () {
+                  if (!openConvoyWorld()) {
+                    openConvoyActions(context, tribeId: widget.tribeId);
+                  }
+                },
               ),
               Expanded(child: _worldData(_events)),
             ],

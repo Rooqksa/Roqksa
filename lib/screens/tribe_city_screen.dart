@@ -10,6 +10,8 @@ import '../services/tribe_city_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/castle_reference_map.dart';
 import '../widgets/room_member_avatar.dart';
+import '../widgets/convoy_open_world_stub.dart'
+    if (dart.library.js_interop) '../widgets/convoy_open_world_web.dart';
 import 'convoy_actions.dart';
 import 'messages_screen.dart';
 import 'tribe_city_sections.dart';
@@ -487,7 +489,11 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
           _castleNavItem(
             Icons.fort_outlined,
             'القوافل',
-            () => openConvoyActions(context, tribeId: widget.tribeId),
+            () {
+                  if (!openConvoyWorld()) {
+                    openConvoyActions(context, tribeId: widget.tribeId);
+                  }
+                },
           ),
         ],
       ),
