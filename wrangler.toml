@@ -24,3 +24,11 @@ class_name = "ConvoyDuelRoom"
 [[migrations]]
 tag = "convoy-duel-v1"
 new_sqlite_classes = ["ConvoyDuelRoom"]
+
+[[durable_objects.bindings]]
+name = "ROYAL_CONVOY"
+class_name = "RoyalConvoyRoom"
+
+[[migrations]]
+tag = "royal-convoy-v1"
+new_sqlite_classes = ["RoyalConvoyRoom"]

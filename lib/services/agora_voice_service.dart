@@ -16,9 +16,10 @@ enum RoomVoiceEcho { off, artist, poet }
 /// Agora RTC session. The certificate stays on Cloudflare; only a short-lived
 /// token is returned after the Worker verifies the signed-in Firebase user.
 class AgoraVoiceService {
-  AgoraVoiceService({this.allianceChallengeId});
+  AgoraVoiceService({this.allianceChallengeId, this.royalConvoyId});
 
   final String? allianceChallengeId;
+  final String? royalConvoyId;
   static const String _tokenUrl = 'https://roqksa-agora.j222j2222.workers.dev/';
   RtcEngine? _engine;
   WebRoomVoice? _webVoice;
@@ -53,6 +54,7 @@ class AgoraVoiceService {
     final challengeId = allianceChallengeId;
     final response = await http.post(
       Uri.parse(
+        royalConvoyId != null ? '${_tokenUrl}royal-convoy/voice' :
         challengeId == null ? _tokenUrl : '${_tokenUrl}alliances/voice',
       ),
       headers: {
@@ -63,6 +65,7 @@ class AgoraVoiceService {
         'channelName': channelName,
         'role': role,
         if (challengeId != null) 'id': challengeId,
+        if (royalConvoyId != null) 'raidId': royalConvoyId,
       }),
     );
     Map<String, dynamic> data;
