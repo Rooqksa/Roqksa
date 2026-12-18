@@ -3,8 +3,9 @@ import * as T from './vendor/three.module.min.js';
 const dimensions = {mount: 2.84, foot: 1.98, horse: 2.02, cart: 3.72, deer: 1.53, guard: 2.04};
 
 export async function loadScenery(renderer) {
-  const identifiers = ['mount2','mount3','rear0','rear1','rear2','rear3',
-    'foot1','foot2','foot3','walk0','walk1','walk2','walk3',
+  const gaits = ['whiteWalk','whiteSide','whiteRear','whiteRun','whiteFoot'];
+  const identifiers = [...gaits.flatMap(gait=>[0,1,2,3].map(step=>gait+step)),
+    'whiteHorse','mountBow','mountSword','footBow','footSword',
     'cart','tree0','tree1','brush0','brush1','dirt','grass','deer0','deer1','guard0','guard1','guard2','guard3'];
   const loader = new T.TextureLoader();
   const maps = Object.fromEntries(await Promise.all(identifiers.map(async id => {

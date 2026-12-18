@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>وادي القوافل</title>
-<link rel="stylesheet" href="./world.css">
+<link rel="stylesheet" href="./world.css?v=white-horse-controls">
 </head>
 <body>
 <main id="game">
@@ -14,6 +14,9 @@
     <symbol id="bow" viewBox="0 0 24 24"><path d="M5 4c9 0 15 6 15 15M5 4l15 15M4 19 19 4m-5 0h5v5"/></symbol>
     <symbol id="horse" viewBox="0 0 24 24"><path d="M5 19h14M7 16V9l4-3 2-4 2 4 4 4v3h-4l-3-2v5z"/></symbol>
     <symbol id="sword" viewBox="0 0 24 24"><path d="m4 20 5-5m-3-2 5 5m-2-3L19 4l2-1-1 3-9 11"/></symbol>
+    <symbol id="sprint" viewBox="0 0 24 24"><path d="m4 16 5 4 4-3 7-1v-4H14l-2-8H7l2 10-5 2ZM15 5h5m-4 3h6"/></symbol>
+    <symbol id="center" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 4 6v6c0 4 4 8 8 10 4-2 8-6 8-10V6z"/></symbol>
     <symbol id="trail" viewBox="0 0 24 24"><path d="M4 19c6 0 2-9 7-9 3 0 2 6 5 6 2 0 3-4 3-7m-4 0 4-4 4 4"/></symbol>
   </svg>
   <header class="hud-top">
@@ -22,17 +25,21 @@
     <div class="count"><span id="counter">٠</span><small>الصيد</small></div>
   </header>
   <button class="convoy" id="track" type="button" aria-pressed="false"><svg><use href="#trail"/></svg><span><b>قافلة الملك روق</b><small id="trail-label">تتبّع القافلة</small></span><strong id="distance"></strong></button>
-  <a class="convoy duel-link" href="../white-horse-duel/"><svg aria-hidden="true"><use href="#sword"/></svg><span><b>مبارزة الحصان</b><small>الحصان الأبيض</small></span></a>
+  <a class="convoy duel-link" href="../white-horse-duel/"><svg><use href="#sword"/></svg><span><b>مبارزة الحصان</b></span></a>
+  <output id="pace" aria-label="سرعة الفارس">وقوف</output>
   <div id="reticle" hidden><span></span><span></span><span></span><span></span></div>
   <div class="vital" id="vital" hidden><small>صحة الفارس</small><progress id="health" value="100" max="100"></progress></div>
   <div id="toast" role="status" hidden></div>
-  <div class="actions">
+  <div class="actions" role="group" aria-label="التحكم بالفارس">
+    <button type="button" id="center-camera" aria-label="توسيط الكاميرا"><svg><use href="#center"/></svg><span>كاميرا</span></button>
+    <button type="button" id="sprint-btn" aria-label="تبديل المشي والركض" aria-pressed="false"><svg><use href="#sprint"/></svg><span>ركض</span></button>
     <button type="button" id="mount" aria-label="ركوب الحصان"><svg><use href="#horse"/></svg><span>ركوب</span></button>
-    <button type="button" id="blade" aria-label="السيف"><svg><use href="#sword"/></svg><span>السيف</span></button>
-    <button type="button" id="shoot" aria-label="الصيد بالقوس"><svg><use href="#bow"/></svg><span>الصيد</span></button>
+    <button type="button" id="weapon" aria-label="تبديل القوس والسيف"><svg><use href="#sword"/></svg><span>تبديل للسيف</span></button>
+    <button type="button" id="shield-btn" aria-label="صد بالدرع" aria-pressed="false"><svg><use href="#shield"/></svg><span>صد</span></button>
+    <button type="button" id="shoot" aria-label="رمي سهم"><svg><use href="#bow"/></svg><span>رمي سهم</span></button>
   </div>
   <div id="stick" aria-label="عصا الحركة"><span></span><i></i></div>
   <div id="error" hidden role="alert"></div>
 </main>
-<script type="module" src="./world.js"></script>
+<script type="module" src="./world.js?v=white-horse-controls"></script>
 </body></html>

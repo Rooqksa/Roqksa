@@ -1,5 +1,5 @@
 import * as T from './vendor/three.module.min.js';
-import { billboard, groundMaterial, loadScenery, makeShadows, placeForest } from './natural-scene.js';
+import { billboard, groundMaterial, loadScenery, makeShadows, placeForest } from './natural-scene.js?v=white-horse-controls';
 
 const element = id => document.getElementById(id);
 const canvas = element('world');
@@ -124,12 +124,12 @@ instanced(rockGeo,simple('#ffffff',{flatShading:true}),420,(o,i)=>{
   return color.set(i%3?'#8d8169':'#a3977b').multiplyScalar(.76+rand()*.4);
 },true);
 
-const actor=billboard(scene,landscape,'mount','rear0');
-const foot=billboard(scene,landscape,'foot','walk0');
-const restingHorse=billboard(scene,landscape,'horse','foot3');
+const actor=billboard(scene,landscape,'mount','whiteRear0');
+const foot=billboard(scene,landscape,'foot','whiteFoot0');
+const restingHorse=billboard(scene,landscape,'horse','whiteHorse');
 const riderShadow=makeShadow(), horseShadow=makeShadow();
 
-const player={x:pathX(3)+.8,z:3,yaw:0,travelYaw:0,viewYaw:0,reversing:false,mounted:true,speed:0,stroke:0,walk:0,aimed:false,health:100,lastHit:0};
+const player={x:pathX(3)+.8,z:3,yaw:0,travelYaw:0,viewYaw:0,reversing:false,mounted:true,speed:0,stroke:0,walk:0,weapon:"bow",sprint:false,drawUntil:0,shieldUntil:0,health:100,lastHit:0};
 const parked={x:player.x,z:player.z,yaw:0};
 const caravan=billboard(scene,landscape,'cart','cart');
 const wagonShadow=makeShadow();
@@ -158,7 +158,7 @@ function fight(dt) {
       }else if(elapsed-enemy.attack>1.48){
         enemy.attack=elapsed;
         if(elapsed-player.lastHit>.53){
-          player.health=Math.max(0,player.health-13);
+          player.health=Math.max(0,player.health-(player.shieldUntil>elapsed?0:13));
           player.lastHit=elapsed;
         }
       }
@@ -183,8 +183,22 @@ function fight(dt) {
 const routeMaterial=new T.LineDashedMaterial({color:'#ffe59a',dashSize:.65,gapSize:.45,transparent:true,opacity:.84});
 const guide=new T.Line(new T.BufferGeometry(),routeMaterial);
 guide.visible=false;scene.add(guide);
-const bolt=new T.Mesh(new T.CylinderGeometry(.028,.047,.62,6),simple('#7d6744'));
+const bolt=new T.Group();
+const shaft=new T.Mesh(new T.CylinderGeometry(.013,.013,.78,6),simple('#785026'));
+const point=new T.Mesh(new T.ConeGeometry(.045,.17,6),simple('#d2d9db',{metalness:.45}));
+point.position.y=.46;
+const fletching=new T.Mesh(new T.BoxGeometry(.14,.13,.033),simple('#aa663b'));
+fletching.position.y=-.31;
+bolt.add(shaft,point,fletching);
 bolt.visible=false;scene.add(bolt);
+const swingPoints=Array.from({length:18},(_,i)=>{
+  const arc=(i/17-.5)*1.95;
+  return v(Math.sin(arc)*1.45,Math.sin(arc)*.34,Math.cos(arc)*1.45);
+});
+const swing=new T.Line(new T.BufferGeometry().setFromPoints(swingPoints),
+  new T.LineBasicMaterial({color:'#ffe2a0',transparent:true,opacity:0}));
+swing.visible=false;
+scene.add(swing);
 let arrow=null, hunted=0, following=false, noticeTimer=0;
 const keys=new Set();let joy={x:0,y:0}, cameraTurn=0;
 function note(value){
@@ -192,6 +206,7 @@ function note(value){
   clearTimeout(noticeTimer);noticeTimer=setTimeout(()=>n.hidden=true,2500);
 }
 function mount(){
+  if(player.drawUntil>elapsed)return;
   if(player.mounted){
     player.yaw=player.travelYaw;
     player.speed=0;player.reversing=false;
@@ -202,29 +217,63 @@ function mount(){
     Object.assign(player,{x:parked.x,z:parked.z,yaw:parked.yaw});player.mounted=true;
   }
   element('mount').querySelector('span').textContent=player.mounted?'نزول':'ركوب';
+  element('mount').setAttribute('aria-label',player.mounted?'النزول عن الحصان':'ركوب الحصان');
 }
-function targetDeer(){
-  return animals.filter(a=>!a.hunted).map(a=>{
-    const d=Math.hypot(a.x-player.x,a.z-player.z);
-    const heading=Math.atan2(a.x-player.x,a.z-player.z);
-    return {a,d,offset:Math.abs(Math.atan2(Math.sin(heading-player.yaw),Math.cos(heading-player.yaw)))};
-  }).filter(a=>a.d<42 && a.offset<1.02).sort((a,b)=>a.offset*12+a.d-b.offset*12-b.d)[0];
+function bowTarget(){
+  const heading=player.viewYaw;
+  const candidates=[
+    ...animals.filter(a=>!a.hunted).map(target=>({target,hunt:true})),
+    ...enemies.filter(e=>!e.dead).map(target=>({target,hunt:false})),
+  ];
+  for(const item of candidates){
+    const dx=item.target.x-player.x,dz=item.target.z-player.z;
+    item.distance=Math.hypot(dx,dz);
+    item.offset=Math.abs(angleDifference(Math.atan2(dx,dz),heading));
+  }
+  return candidates.filter(item=>item.distance<32 && item.offset<.48)
+    .sort((a,b)=>a.offset*32+a.distance-b.offset*32-b.distance)[0];
 }
-function hunt(){
-  const target=targetDeer();
-  if(!player.aimed){
-    player.aimed=true;element('reticle').hidden=false;element('shoot').setAttribute('aria-pressed','true');
-    if(target) player.yaw=Math.atan2(target.a.x-player.x,target.a.z-player.z);
-    return;
-  }
-  const from=v(player.x+Math.sin(player.yaw)*.35,height(player.x,player.z)+(player.mounted?2.7:1.35),player.z+Math.cos(player.yaw)*.35);
-  let to=v(from.x+Math.sin(player.yaw)*29,from.y-.25,from.z+Math.cos(player.yaw)*29);
-  if(target){
-    to=v(target.a.x,height(target.a.x,target.a.z)+1.05,target.a.z);
-    player.yaw=Math.atan2(to.x-player.x,to.z-player.z);
-  }
-  arrow={from,to,target:target?.a,elapsed:0,duration:.44+.013*from.distanceTo(to)};
-  bolt.visible=true; player.aimed=false;element('reticle').hidden=true;element('shoot').setAttribute('aria-pressed','false');
+function setWeapon(){
+  if(player.drawUntil>elapsed || player.stroke>0)return;
+  const bow=player.weapon==='sword';
+  player.weapon=bow?'bow':'sword';
+  const main=element('shoot'), switcher=element('weapon');
+  main.querySelector('use').setAttribute('href',bow?'#bow':'#sword');
+  switcher.querySelector('use').setAttribute('href',bow?'#sword':'#bow');
+  main.querySelector('span').textContent=bow?'رمي سهم':'ضربة سيف';
+  main.setAttribute('aria-label',bow?'رمي سهم':'ضربة سيف');
+  switcher.querySelector('span').textContent=bow?'تبديل للسيف':'تبديل للقوس';
+  element('reticle').hidden=!bow;
+}
+function defend(){
+  if(player.shieldUntil>elapsed)return;
+  player.shieldUntil=elapsed+.85;
+  element('shield-btn').setAttribute('aria-pressed','true');
+}
+function attack(){
+  if(player.weapon==='sword'){slash();return;}
+  if(!arrow && player.drawUntil<=elapsed)player.drawUntil=elapsed+.28;
+}
+function releaseArrow(){
+  const item=bowTarget(), theta=player.viewYaw;
+  const from=v(player.x+Math.sin(theta)*.66,height(player.x,player.z)+(player.mounted?2.42:1.54),
+    player.z+Math.cos(theta)*.66);
+  const to=item
+    ?v(item.target.x,height(item.target.x,item.target.z)+1.08,item.target.z)
+    :v(from.x+Math.sin(theta)*27,from.y-.65,from.z+Math.cos(theta)*27);
+  arrow={from,to,item,elapsed:0,duration:Math.max(.18,from.distanceTo(to)/34)};
+  bolt.position.copy(from);
+  bolt.visible=true;
+  player.drawUntil=0;
+}
+function damageEnemy(enemy, damage){
+  if(enemy.dead)return;
+  enemy.health=Math.max(0,enemy.health-damage);
+  if(enemy.health)return;
+  enemy.dead=true;
+  enemy.actor.sprite.visible=false;
+  enemy.shadow.visible=false;
+  note('صدّ الفارس الهجوم');
 }
 function slash(){
   if(player.stroke>.18)return;
@@ -233,16 +282,27 @@ function slash(){
     .sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0];
   if(!enemy)return;
   player.yaw=Math.atan2(enemy.x-player.x,enemy.z-player.z);
-  enemy.health-=34;
-  if(enemy.health>0)return;
-  enemy.dead=true;
-  enemy.actor.sprite.visible=false;
-  enemy.shadow.visible=false;
-  note('صدّ الفارس الهجوم');
+  damageEnemy(enemy,34);
 }
 element('mount').addEventListener('click',mount);
-element('shoot').addEventListener('click',hunt);
-element('blade').addEventListener('click',slash);
+element('shoot').addEventListener('click',attack);
+element('weapon').addEventListener('click',setWeapon);
+element('shield-btn').addEventListener('click',defend);
+function toggleSprint(){
+  player.sprint=!player.sprint;
+  const button=element('sprint-btn');
+  button.setAttribute('aria-pressed',String(player.sprint));
+  button.querySelector('span').textContent=player.sprint?'مشي':'ركض';
+}
+element('sprint-btn').addEventListener('click',toggleSprint);
+function centerCamera(){
+  cameraTurn=0;
+  player.viewYaw=player.travelYaw;
+}
+element('center-camera').addEventListener('click',centerCamera);
+element('center-camera').addEventListener('pointerup',event=>{
+  if(event.pointerType==='touch')centerCamera();
+});
 element('track').addEventListener('click',()=>{
   following=!following;guide.visible=following;
   element('track').setAttribute('aria-pressed',String(following));
@@ -253,7 +313,10 @@ window.addEventListener('keydown',e=>{
   if(['w','a','s','d','arrowup','arrowdown','arrowleft','arrowright',' '].includes(k))e.preventDefault();
   keys.add(k);
   if(e.repeat)return;
-  if(k==='e')mount();if(k==='f')hunt();if(k===' ')slash();
+  if(k==='e')mount();
+  if(k==='q')setWeapon();
+  if(k===' ')attack();
+  if(k==='f')defend();
 });
 window.addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
 window.addEventListener('blur',()=>{keys.clear();joy={x:0,y:0};});
@@ -289,9 +352,16 @@ function renderFrame(dt,draw=true){
   const forward=(has('w','arrowup')?1:0)-(has('s','arrowdown')?1:0)-joy.y;
   const steer=(has('d','arrowright')?1:0)-(has('a','arrowleft')?1:0)+joy.x;
   const moving=Math.abs(forward)>.06||Math.abs(steer)>.08;
-  const gain=Math.abs(forward)>.05 ? forward : (Math.abs(steer)>.08?.32*Math.abs(steer):0);
-  player.yaw-=steer*dt*(player.mounted?1.7:2.35)*(player.aimed?.50:1);
-  player.speed=lerp(player.speed,gain*(player.mounted?10.8:4.5)*(player.aimed?.53:1),1-Math.exp(-5*dt));
+  const gain=Math.abs(forward)>.08 ? range(forward,-1,1) : 0;
+  const running=Math.abs(gain)>.68 || player.sprint&&gain!==0;
+  const sprint=player.mounted?14.5:7.8;
+  const walk=player.mounted?7.5:4.2;
+  const speed=running
+    ? lerp(walk,sprint,player.sprint?Math.abs(gain):(Math.abs(gain)-.68)/.32)
+    : walk*Math.abs(gain)/.68;
+  const aiming=player.drawUntil>0;
+  player.yaw-=steer*dt*(player.mounted?1.7:2.35)*(aiming?.5:1);
+  player.speed=lerp(player.speed,Math.sign(gain)*speed*(aiming?.58:1),1-Math.exp(-5*dt));
   const oldX=player.x,oldZ=player.z;
   player.x=range(player.x+Math.sin(player.yaw)*player.speed*dt,-135,135);
   player.z=range(player.z+Math.cos(player.yaw)*player.speed*dt,-32,390);
@@ -313,10 +383,10 @@ function renderFrame(dt,draw=true){
   if(stepping){
     player.reversing=reversing;
     player.travelYaw=player.yaw+(reversing?Math.PI:0);
-  }else if(player.aimed || player.stroke>0 || Math.abs(steer)>.08){
+  }else if(player.stroke>0 || Math.abs(steer)>.08){
     player.travelYaw=player.yaw;
   }
-  if(moving&&!look)cameraTurn=lerp(cameraTurn,0,dt*3.2);
+  if(moving&&!look&&!aiming)cameraTurn=lerp(cameraTurn,0,dt*3.2);
   const desiredView=player.travelYaw+cameraTurn;
   if(recenter) {
     player.viewYaw=desiredView;
@@ -325,7 +395,12 @@ function renderFrame(dt,draw=true){
   }
   const visualAngle=angleDifference(player.viewYaw,player.travelYaw);
   const sideView=Math.abs(visualAngle)>1.03;
-  const stride=player.mounted?3.45:1.70;
+  const galloping=player.mounted&&Math.abs(player.speed)>7.8;
+  const stride=player.mounted?(galloping?4.8:3.45):1.70;
+  const pace=stepping?(Math.abs(player.speed)>(player.mounted?7.8:4.4)?'ركض':'مشي'):'وقوف';
+  if(element('pace').textContent!==pace)element('pace').textContent=pace;
+  if(player.shieldUntil<=elapsed&&element('shield-btn').getAttribute('aria-pressed')==='true')
+    element('shield-btn').setAttribute('aria-pressed','false');
   const gait=stepping?Math.floor(player.walk*4/stride)%4:0;
   const rise=stepping?Math.sin(player.walk*4*Math.PI/stride)*.017:0;
   actor.sprite.visible=player.mounted;
@@ -333,15 +408,25 @@ function renderFrame(dt,draw=true){
   restingHorse.sprite.visible=!player.mounted;
   horseShadow.visible=!player.mounted;
   if(player.mounted){
-    actor.frame(sideView?'mount'+(2+Math.floor(gait/2)):'rear'+gait,sideView&&visualAngle>0);
+    const sideFrame=galloping?'whiteSide'+(2+gait%2):stepping?'whiteWalk'+gait:'whiteSide0';
+    actor.frame(aiming?'mountBow':player.stroke>0?'mountSword':
+      sideView?sideFrame:(galloping?'whiteRun':'whiteRear')+gait,
+      sideView&&visualAngle>0&&!aiming&&player.stroke===0);
     actor.sprite.position.set(player.x,py+rise,player.z);
     actor.sprite.material.rotation=0;
   }else{
-    foot.frame(player.aimed?'foot1':player.stroke>0?'foot2':'walk'+gait);
+    foot.frame(aiming?'footBow':player.stroke>0?'footSword':'whiteFoot'+gait);
     foot.sprite.position.set(player.x,py+rise,player.z);
     restingHorse.sprite.position.set(parked.x,height(parked.x,parked.z),parked.z);
     horseShadow.position.set(parked.x,height(parked.x,parked.z)+.06,parked.z);
     horseShadow.scale.set(1.34,1,2.48);
+  }
+  swing.visible=player.stroke>.32;
+  if(swing.visible){
+    const part=(.65-player.stroke)/.33;
+    swing.position.set(player.x,py+(player.mounted?1.95:1.12),player.z);
+    swing.rotation.y=player.yaw-.47+part*.87;
+    swing.material.opacity=Math.sin(Math.PI*part)*.77;
   }
   riderShadow.position.set(player.x,py+.055,player.z);
   riderShadow.scale.set(player.mounted?1.80:1.12,1,player.mounted?2.67:1.15);
@@ -366,7 +451,7 @@ function renderFrame(dt,draw=true){
     const n=Math.hypot(a.x-player.x,a.z-player.z);
 
     let pace=.22;
-    if(n<5.2 && !player.aimed){a.yaw=Math.atan2(a.x-player.x,a.z-player.z);pace=2.3;}
+    if(n<5.2 && !aiming){a.yaw=Math.atan2(a.x-player.x,a.z-player.z);pace=2.3;}
     else a.yaw+=Math.sin(elapsed*.43+a.phase)*dt*.26;
     a.x+=Math.sin(a.yaw)*dt*pace;a.z+=Math.cos(a.yaw)*dt*pace;
     const ground=height(a.x,a.z);
@@ -375,17 +460,24 @@ function renderFrame(dt,draw=true){
     a.shadow.position.set(a.x,ground+.055,a.z);a.shadow.scale.set(1.11,1,1.62);
   }
   fight(dt);
+  if(aiming && elapsed>=player.drawUntil)releaseArrow();
   if(arrow){
     arrow.elapsed+=dt;
     const p=range(arrow.elapsed/arrow.duration,0,1);
     bolt.position.copy(arrow.from).lerp(arrow.to,p);bolt.position.y+=Math.sin(Math.PI*p)*.7;
-    bolt.quaternion.setFromUnitVectors(v(0,1,0),arrow.to.clone().sub(arrow.from).normalize());
-    if(p===1){
-      const target=arrow.target;
-      if(target && !target.hunted){
-        target.hunted=true; hunted++;target.actor.sprite.visible=false;target.shadow.visible=false;
+    const direction=arrow.to.clone().sub(arrow.from);
+    direction.y+=Math.cos(Math.PI*p)*Math.PI*.7;
+    bolt.quaternion.setFromUnitVectors(v(0,1,0),direction.normalize());
+    const hitGround=bolt.position.y<=height(bolt.position.x,bolt.position.z);
+    if(p===1 || hitGround){
+      const item=arrow.item;
+      const reached=!hitGround && item && Math.hypot(item.target.x-arrow.to.x,item.target.z-arrow.to.z)<1.3;
+      if(reached && item.hunt && !item.target.hunted){
+        item.target.hunted=true; hunted++;item.target.actor.sprite.visible=false;item.target.shadow.visible=false;
         element('counter').textContent=hunted.toLocaleString('ar');note('تم الصيد');
-      }else note('مرّ السهم بجانب الهدف');
+      }else if(reached && !item.hunt && !item.target.dead){
+        damageEnemy(item.target,28);
+      }
       bolt.visible=false;arrow=null;
     }
   }
@@ -410,11 +502,16 @@ if(manualRecording){
   window.captureStep=(seconds,draw=true)=>renderFrame(Math.min(.06,seconds),draw);
   window.captureInput=(x,y)=>{joy={x,y};};
   window.captureState=()=>({x:player.x,z:player.z,heading:player.yaw,mounted:player.mounted,
-    following,aimed:player.aimed,hunted,caravanZ,travelYaw:player.travelYaw,viewYaw:player.viewYaw,
-    actorFrame:player.mounted?actor.currentFrame:foot.currentFrame,guards:enemies.map(e=>e.actor.currentFrame),health:player.health,enemies:enemies.map(e=>e.health),road:pathX(player.z+10),wagonX:pathX(caravanZ),nearest:targetDeer()?.d??null});
+    following,hunted,caravanZ,travelYaw:player.travelYaw,viewYaw:player.viewYaw,
+    actorFrame:player.mounted?actor.currentFrame:foot.currentFrame,speed:player.speed,
+    weapon:player.weapon,arrow:!!arrow,shield:player.shieldUntil>elapsed,
+    health:player.health,enemies:enemies.map(e=>({x:e.x,z:e.z,hp:e.health})),
+    road:pathX(player.z+10),wagonX:pathX(caravanZ),target:bowTarget()?.hunt??null});
   renderFrame(0);
 }else{
   animate();
 }
 element('mount').querySelector('span').textContent='نزول';
+element('mount').setAttribute('aria-label','النزول عن الحصان');
+element('reticle').hidden=false;
 document.documentElement.dataset.ready='true';
