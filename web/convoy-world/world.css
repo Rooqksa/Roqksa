@@ -41,3 +41,6 @@ button{font:inherit;cursor:pointer;touch-action:manipulation}
 .vital{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 120px);width:132px;transform:translateX(-50%);color:#fceac7;background:#15190ed9;border:1px solid #bf9b615b;padding:5px 9px;border-radius:9px;text-align:center}
 .vital small{display:block;font-size:11px}
 .vital progress{display:block;width:100%;height:7px;margin-top:4px;accent-color:#a74d3d}
+
+.duel-link{right:auto;left:16px;text-decoration:none;min-height:44px}
+@media(max-width:360px){.duel-link{left:9px;padding-inline:7px;gap:5px}.duel-link svg{width:18px}}

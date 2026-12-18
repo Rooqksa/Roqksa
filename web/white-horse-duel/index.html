@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>مبارزة الحصان الأبيض</title>
+<link rel="stylesheet" href="./arena.css">
+</head>
+<body>
+<canvas id="gameCanvas" aria-label="ساحة قتال الحصان الأبيض"></canvas>
+<div class="hud-top">
+  <a class="world-back" href="../convoy-world/">وادي القوافل</a>
+  <div class="bar-wrap">
+    <span>الملك</span><div class="hp-track"><div class="hp-fill" id="kingHpBar"></div></div>
+    <span class="badge" id="modeBadge">على الحصان الأبيض • مشي</span>
+  </div>
+  <div class="bar-wrap">
+    <span id="enemyLabel">الخصم</span><div class="hp-track"><div class="hp-fill enemy" id="enemyHpBar"></div></div>
+  </div>
+</div>
+<div id="touchPad" aria-label="اسحب للتحرك"></div>
+<div class="floating-joy" id="floatingJoy" hidden><div class="knob" id="floatingKnob"></div></div>
+<div class="mobile-actions">
+  <button type="button" class="m-btn mount" id="mMountBtn" aria-label="ركوب أو نزول"><b>♞</b><span id="mMountLbl">نزول</span></button>
+  <button type="button" class="m-btn weapon" id="mWeaponBtn" aria-label="تبديل السلاح"><b>⚔</b><span id="mWeaponLbl">رمح</span></button>
+  <button type="button" class="m-btn shield" id="mShieldBtn" aria-label="صد بالدرع"><b>⛨</b><span>صد</span></button>
+  <button type="button" class="m-btn atk" id="mAtkBtn" aria-label="هجوم"><b>⚔</b><span>هجوم</span></button>
+</div>
+<section id="resolve" hidden aria-labelledby="resolve-title">
+  <div><strong id="resolve-title">الخصم مُنهك</strong><p>اختر مصيره</p>
+    <div class="choices">
+      <button type="button" id="mBindBtn">تقييد</button>
+      <button type="button" id="mFinishBtn">قتل</button>
+    </div>
+  </div>
+</section>
+<section id="defeated" hidden><div><strong>سقط الفارس</strong><button type="button" id="restart">إعادة اللعب</button></div></section>
+<p id="arena-note" role="status" hidden></p>
+<section id="rotate" aria-label="تدوير الشاشة">
+  <div><strong>دوّر الجوال بالعرض</strong><p>اللعب الأفقي يوسّع مجال الرؤية أمام الحصان.</p><button type="button" id="fullscreen">ملء الشاشة</button><a href="../convoy-world/">الرجوع إلى وادي القوافل</a></div>
+</section>
+<p id="loading" role="status">جارٍ تحميل الساحة</p>
+<script src="./arena.js" defer></script>
+</body>
+</html>
