@@ -124,12 +124,12 @@ instanced(rockGeo,simple('#ffffff',{flatShading:true}),420,(o,i)=>{
   return color.set(i%3?'#8d8169':'#a3977b').multiplyScalar(.76+rand()*.4);
 },true);
 
-const actor=billboard(scene,landscape,'mount','mount0');
-const foot=billboard(scene,landscape,'foot','foot0');
+const actor=billboard(scene,landscape,'mount','rear0');
+const foot=billboard(scene,landscape,'foot','walk0');
 const restingHorse=billboard(scene,landscape,'horse','foot3');
 const riderShadow=makeShadow(), horseShadow=makeShadow();
 
-const player={x:pathX(3)+.8,z:3,yaw:0,mounted:true,speed:0,stroke:0,walk:0,aimed:false,health:100,lastHit:0};
+const player={x:pathX(3)+.8,z:3,yaw:0,travelYaw:0,viewYaw:0,reversing:false,mounted:true,speed:0,stroke:0,walk:0,aimed:false,health:100,lastHit:0};
 const parked={x:player.x,z:player.z,yaw:0};
 const caravan=billboard(scene,landscape,'cart','cart');
 const wagonShadow=makeShadow();
@@ -164,7 +164,8 @@ function fight(dt) {
       }
     }
     const strikeTime=elapsed-enemy.attack;
-    enemy.actor.frame(strikeTime<.40?'guard1':'guard0',enemy.index!==0);
+    const stance=enemy.index*2+(strikeTime<.40?1:0);
+    enemy.actor.frame('guard'+stance,enemy.index!==0);
     enemy.actor.sprite.position.set(enemy.x,height(enemy.x,enemy.z),enemy.z);
     enemy.shadow.position.set(enemy.x,height(enemy.x,enemy.z)+.055,enemy.z);
     enemy.shadow.scale.set(1.0,1,1.04);
@@ -173,7 +174,8 @@ function fight(dt) {
   visual.hidden=!activeClash;
   if(activeClash)element('health').value=player.health;
   if(player.health===0){
-    Object.assign(player,{x:parked.x,z:parked.z,yaw:parked.yaw,mounted:true,health:100,speed:0});
+    Object.assign(player,{x:parked.x,z:parked.z,yaw:parked.yaw,travelYaw:parked.yaw,
+      viewYaw:parked.yaw,reversing:false,mounted:true,health:100,speed:0});
     element('mount').querySelector('span').textContent='نزول';
     note('عاد الفارس إلى حصانه');
   }
@@ -191,6 +193,8 @@ function note(value){
 }
 function mount(){
   if(player.mounted){
+    player.yaw=player.travelYaw;
+    player.speed=0;player.reversing=false;
     Object.assign(parked,{x:player.x,z:player.z,yaw:player.yaw});player.mounted=false;
     player.x+=Math.cos(player.yaw)*1.27;player.z-=Math.sin(player.yaw)*1.27;
   }else{
@@ -279,6 +283,7 @@ const lookAt=v(player.x,height(player.x,player.z)+1.55,player.z+8);
 let elapsed=0, frame=0;
 const manualRecording = new URLSearchParams(location.search).has('record');
 const has=(a,b)=>keys.has(a)||keys.has(b);
+const angleDifference=(target,from)=>Math.atan2(Math.sin(target-from),Math.cos(target-from));
 function renderFrame(dt,draw=true){
   elapsed+=dt;frame++;
   const forward=(has('w','arrowup')?1:0)-(has('s','arrowdown')?1:0)-joy.y;
@@ -287,6 +292,7 @@ function renderFrame(dt,draw=true){
   const gain=Math.abs(forward)>.05 ? forward : (Math.abs(steer)>.08?.32*Math.abs(steer):0);
   player.yaw-=steer*dt*(player.mounted?1.7:2.35)*(player.aimed?.50:1);
   player.speed=lerp(player.speed,gain*(player.mounted?10.8:4.5)*(player.aimed?.53:1),1-Math.exp(-5*dt));
+  const oldX=player.x,oldZ=player.z;
   player.x=range(player.x+Math.sin(player.yaw)*player.speed*dt,-135,135);
   player.z=range(player.z+Math.cos(player.yaw)*player.speed*dt,-32,390);
   const cartX=pathX(caravanZ),dxToCart=player.x-cartX,dzToCart=player.z-caravanZ;
@@ -297,37 +303,56 @@ function renderFrame(dt,draw=true){
     player.z=caravanZ+Math.cos(angle)*3.05;
     player.speed*=.45;
   }
-  player.walk+=Math.abs(player.speed)*dt*1.6;
+  const travel=Math.min(Math.abs(player.speed)*dt,Math.hypot(player.x-oldX,player.z-oldZ));
+  player.walk+=travel;
   player.stroke=Math.max(0,player.stroke-dt);
   const py=height(player.x,player.z);
-  const stepping = Math.abs(player.speed)>1.05;
-  const stride = stepping ? Math.abs(Math.sin(player.walk))*.043 : Math.sin(elapsed*1.85)*.009;
-  const shifted = Math.abs(cameraTurn)>.73;
-  const variant = stepping && Math.sin(player.walk)>0 ? 1 : 0;
+  const stepping=Math.abs(player.speed)>.70 && travel>.001;
+  const reversing=stepping && player.speed<0;
+  const recenter=stepping && reversing!==player.reversing;
+  if(stepping){
+    player.reversing=reversing;
+    player.travelYaw=player.yaw+(reversing?Math.PI:0);
+  }else if(player.aimed || player.stroke>0 || Math.abs(steer)>.08){
+    player.travelYaw=player.yaw;
+  }
+  if(moving&&!look)cameraTurn=lerp(cameraTurn,0,dt*3.2);
+  const desiredView=player.travelYaw+cameraTurn;
+  if(recenter) {
+    player.viewYaw=desiredView;
+  } else {
+    player.viewYaw+=angleDifference(desiredView,player.viewYaw)*(1-Math.exp(-12*dt));
+  }
+  const visualAngle=angleDifference(player.viewYaw,player.travelYaw);
+  const sideView=Math.abs(visualAngle)>1.03;
+  const stride=player.mounted?3.45:1.70;
+  const gait=stepping?Math.floor(player.walk*4/stride)%4:0;
+  const rise=stepping?Math.sin(player.walk*4*Math.PI/stride)*.017:0;
   actor.sprite.visible=player.mounted;
   foot.sprite.visible=!player.mounted;
   restingHorse.sprite.visible=!player.mounted;
   horseShadow.visible=!player.mounted;
   if(player.mounted){
-    actor.frame('mount'+(shifted?2+variant:variant),shifted&&cameraTurn>0);
-    actor.sprite.position.set(player.x,py+stride,player.z);
-    actor.sprite.material.rotation=stepping ? Math.sin(player.walk)*.009 : 0;
+    actor.frame(sideView?'mount'+(2+Math.floor(gait/2)):'rear'+gait,sideView&&visualAngle>0);
+    actor.sprite.position.set(player.x,py+rise,player.z);
+    actor.sprite.material.rotation=0;
   }else{
-    foot.frame(player.aimed?'foot1':player.stroke>0?'foot2':'foot0',false);
-    foot.sprite.position.set(player.x,py+stride,player.z);
+    foot.frame(player.aimed?'foot1':player.stroke>0?'foot2':'walk'+gait);
+    foot.sprite.position.set(player.x,py+rise,player.z);
     restingHorse.sprite.position.set(parked.x,height(parked.x,parked.z),parked.z);
     horseShadow.position.set(parked.x,height(parked.x,parked.z)+.06,parked.z);
     horseShadow.scale.set(1.34,1,2.48);
   }
   riderShadow.position.set(player.x,py+.055,player.z);
   riderShadow.scale.set(player.mounted?1.80:1.12,1,player.mounted?2.67:1.15);
-  if(moving&&!look)cameraTurn=lerp(cameraTurn,0,dt*2);
-  const yaw=player.yaw+cameraTurn;
+  const yaw=player.viewYaw;
   const gap=player.mounted?6.2:5;
   const fx=Math.sin(yaw),fz=Math.cos(yaw);
-  const camX=player.x-fx*gap-.62*Math.cos(yaw),camZ=player.z-fz*gap+.62*Math.sin(yaw);
-  cam.lerp(v(camX,Math.max(py,height(camX,camZ))+(player.mounted?3.74:2.84),camZ),1-Math.exp(-7*dt));
-  lookAt.lerp(v(player.x+fx*7,py+(player.mounted?1.66:1.35),player.z+fz*7),1-Math.exp(-7*dt));
+  const sideOffset=stepping?.22:.38;
+  const camX=player.x-fx*gap-sideOffset*Math.cos(yaw),camZ=player.z-fz*gap+sideOffset*Math.sin(yaw);
+  const blend=recenter?1:1-Math.exp(-8.8*dt);
+  cam.lerp(v(camX,Math.max(py,height(camX,camZ))+(player.mounted?3.87:2.99),camZ),blend);
+  lookAt.lerp(v(player.x+fx*7,py+(player.mounted?1.85:1.54),player.z+fz*7),blend);
   camera.position.copy(cam);camera.lookAt(lookAt);sky.position.copy(cam);
   light.position.set(player.x-34,py+45,player.z+4);light.target.position.set(player.x,py,player.z+9);
 
@@ -385,7 +410,8 @@ if(manualRecording){
   window.captureStep=(seconds,draw=true)=>renderFrame(Math.min(.06,seconds),draw);
   window.captureInput=(x,y)=>{joy={x,y};};
   window.captureState=()=>({x:player.x,z:player.z,heading:player.yaw,mounted:player.mounted,
-    following,aimed:player.aimed,hunted,caravanZ,health:player.health,enemies:enemies.map(e=>e.health),road:pathX(player.z+10),wagonX:pathX(caravanZ),nearest:targetDeer()?.d??null});
+    following,aimed:player.aimed,hunted,caravanZ,travelYaw:player.travelYaw,viewYaw:player.viewYaw,
+    actorFrame:player.mounted?actor.currentFrame:foot.currentFrame,guards:enemies.map(e=>e.actor.currentFrame),health:player.health,enemies:enemies.map(e=>e.health),road:pathX(player.z+10),wagonX:pathX(caravanZ),nearest:targetDeer()?.d??null});
   renderFrame(0);
 }else{
   animate();
