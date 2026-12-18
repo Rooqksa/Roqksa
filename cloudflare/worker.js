@@ -1,3 +1,5 @@
+import { RoyalConvoyArena } from './royal-convoy.js';
+import { awardRoyalConvoy } from './royal-prizes.js';
 import { kingArmorAction } from './king-armor.js';
 import { ConvoyDuelRoom as ConvoyArena } from './convoy-duel.js';
 import { convoyPrisonAction, prisonState, recordConvoyCapture, settleConvoyCaptivity }
@@ -701,6 +703,21 @@ async function withConvoyTransaction(env, action) {
   }
 }
 
+export class RoyalConvoyRoom extends RoyalConvoyArena {
+  capture(event) {
+    return withConvoyTransaction(this.env, db => recordConvoyCapture(db, event));
+  }
+
+  award(raid) {
+    return withConvoyTransaction(this.env, db => awardRoyalConvoy(db, raid));
+  }
+}
+
+function worldConvoy(env) {
+  if (!env.ROYAL_CONVOY) throw httpError('قافلة المملكة غير متاحة حاليًا.', 503);
+  return env.ROYAL_CONVOY.get(env.ROYAL_CONVOY.idFromName('world'));
+}
+
 export class ConvoyDuelRoom extends ConvoyArena {
   recordCapture(event) {
     return withConvoyTransaction(this.env, db => recordConvoyCapture(db, event));
@@ -772,6 +789,23 @@ export default {
   if (request.method === 'GET' && new URL(request.url).pathname === '/palace/capabilities')
     return reply({palaceCapture: true, palaceDays: 3, towerDays: 1}, 200, origin);
   const path = new URL(request.url).pathname;
+  if (request.method === 'GET' && path === '/royal-convoy/announcement') {
+    try {
+      const result = await worldConvoy(env).fetch('https://royal.internal/announcement');
+      return reply(await result.json(), result.status, origin);
+    } catch (error) {
+      return reply({error: error.message}, error.status ?? 503, origin);
+    }
+  }
+  if (request.method === 'GET' && path === '/royal-convoy/play') {
+    try {
+      const target = new URL('https://royal.internal/play');
+      target.search = new URL(request.url).search;
+      return await worldConvoy(env).fetch(new Request(target, request));
+    } catch (error) {
+      return reply({error: error.message}, error.status ?? 503, origin);
+    }
+  }
   if (request.method === 'GET' && path === '/convoy-duel/play') {
     if (!env.CONVOY_DUELS) return reply({error: 'المبارزة غير متاحة حاليًا.'}, 503, origin);
     const from = new URL(request.url);
@@ -788,6 +822,61 @@ export default {
     const ban = await firestoreDocument(`accountBans/${encodeURIComponent(user.sub)}`, m[1]);
     if (ban) throw httpError("هذا الحساب موقوف من روقكسا.");
     const body=await request.json();
+    if (path.startsWith('/royal-convoy/')) {
+      const action = path.slice('/royal-convoy/'.length);
+      const room = worldConvoy(env);
+      const isOwner = user.roqksaOwner === true && Boolean(env.ROQKSA_OWNER_UID) &&
+        user.sub === env.ROQKSA_OWNER_UID;
+      if (['owner-state', 'settings', 'start'].includes(action)) {
+        if (!isOwner) throw httpError('إدارة القافلة للمالك فقط.', 403);
+        const result = await room.fetch('https://royal.internal/' + (action === 'start' ? 'start' : 'settings'),
+          action === 'owner-state' ? undefined : {method: 'POST', body: JSON.stringify(body)});
+        return reply(await result.json(), result.status, origin);
+      }
+      const db = await tribeStore(env);
+      const [membership, prison] = await Promise.all([
+        db.read('tribeMemberships/' + user.sub), db.read('convoyPrisonerLocks/' + user.sub),
+      ]);
+      const tribe = membership?.fields?.tribeId?.stringValue;
+      if (!tribe) throw httpError('انضم إلى قبيلة أولًا.', 403);
+      const [tribeDoc, city] = await Promise.all([
+        db.read('tribes/' + tribe), db.read('tribes/' + tribe + '/game/city'),
+      ]);
+      if (!city) throw httpError('يجب تأسيس القلعة أولًا.', 403);
+      const leader = tribeDoc?.fields?.leaderUid?.stringValue === user.sub;
+      const tribeName = tribeDoc?.fields?.name?.stringValue || 'القبيلة';
+      if (action === 'context') return reply({tribe, tribeName, leader}, 200, origin);
+      if (prison) throw httpError('ملكك في الأسر.', 409);
+      if (action === 'ticket') {
+        if (body.tribeId !== tribe) throw httpError('هذه الخريطة لقبيلة أخرى.', 403);
+        const spawn = Number.isFinite(body.x) && Number.isFinite(body.y) &&
+          body.x >= 0 && body.x <= 1000 && body.y >= 0 && body.y <= 1000
+          ? {x: body.x, y: body.y} : null;
+        const result = await room.fetch('https://royal.internal/ticket', {method: 'POST',
+          body: JSON.stringify({uid: user.sub, tribe, leader, name: tribeName, spawn})});
+        return reply(await result.json(), result.status, origin);
+      }
+      if (action === 'voice') {
+        const response = await room.fetch('https://royal.internal/participant', {
+          method: 'POST', body: JSON.stringify({uid: user.sub}),
+        });
+        const {raid, playing} = await response.json();
+        if (!playing || raid?.phase !== 'open' || raid.id !== body.raidId) {
+          throw httpError('الصوت متاح أثناء هجوم القافلة للمشاركين.', 403);
+        }
+        if (!env.AGORA_APP_ID || !env.AGORA_APP_CERTIFICATE) throw httpError('الصوت غير متاح حاليًا.', 503);
+        const uid = await uidFor(user.sub);
+        const channel = 'royal_' + raid.id.replaceAll('-', '');
+        if (body.channelName !== channel) throw httpError('قناة القافلة غير صالحة.', 400);
+        const role = body.role === 'speaker' ? 'speaker' : 'listener';
+        const rtc = role === 'speaker' ? RtcRole.PUBLISHER : RtcRole.SUBSCRIBER;
+        const ttl = 90;
+        const token = RtcTokenBuilder.buildTokenWithUid(env.AGORA_APP_ID, env.AGORA_APP_CERTIFICATE,
+          channel, uid, rtc, ttl, ttl);
+        return reply({appId: env.AGORA_APP_ID, channelName: channel, role, uid, token, expiresIn: ttl}, 200, origin);
+      }
+      throw httpError('إجراء القافلة غير متاح.', 404);
+    }
     if (path.startsWith('/king-armor/')) {
       const action = path.slice('/king-armor/'.length);
       const now = Date.now();
@@ -822,6 +911,11 @@ export default {
       return reply(state, 200, origin);
     }
     if (path === '/convoy-duel/ticket') {
+      if (env.ROYAL_CONVOY) {
+        const response = await worldConvoy(env).fetch('https://royal.internal/announcement');
+        const {raid} = await response.json();
+        if (raid?.phase === 'protected') throw httpError('الهجوم مقفول حتى تنتهي حماية القافلة.', 409);
+      }
       if (!env.CONVOY_DUELS) throw httpError('المبارزة غير متاحة حاليًا.', 503);
       const db = await tribeStore(env);
       const [membership, prisonLock] = await Promise.all([

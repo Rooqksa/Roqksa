@@ -7,6 +7,7 @@ import 'screens/auth_screen.dart';
 import 'services/app_palette_service.dart';
 import 'widgets/account_ban_gate.dart';
 import 'widgets/roqksa_palette.dart';
+import 'widgets/royal_convoy_bell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -41,6 +42,7 @@ class RoqksaApp extends StatefulWidget {
 }
 
 class _RoqksaAppState extends State<RoqksaApp> {
+  final _navigator = GlobalKey<NavigatorState>();
   late final _palette = Firebase.apps.isEmpty
       ? null
       : const AppPaletteService().watch();
@@ -67,6 +69,8 @@ class _RoqksaAppState extends State<RoqksaApp> {
       surface: panel,
     );
     return MaterialApp(
+      navigatorKey: _navigator,
+      builder: (context, child) => RoyalConvoyBell(navigator: _navigator, child: child!),
       debugShowCheckedModeBanner: false,
       title: 'همس الخليج',
       theme: ThemeData(
