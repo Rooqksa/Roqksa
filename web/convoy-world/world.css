@@ -37,3 +37,7 @@ button{font:inherit;cursor:pointer;touch-action:manipulation}
 #toast,#error{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 145px);transform:translateX(-50%);max-width:84%;text-align:center;background:#172119ef;border:1px solid var(--line);padding:9px 15px;border-radius:12px;color:#ffe7af;font-size:14px}
 #error{top:45%;bottom:auto}
 [hidden]{display:none!important}
+
+.vital{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 120px);width:132px;transform:translateX(-50%);color:#fceac7;background:#15190ed9;border:1px solid #bf9b615b;padding:5px 9px;border-radius:9px;text-align:center}
+.vital small{display:block;font-size:11px}
+.vital progress{display:block;width:100%;height:7px;margin-top:4px;accent-color:#a74d3d}

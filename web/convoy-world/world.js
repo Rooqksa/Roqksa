@@ -308,7 +308,7 @@ function rider(){
 const playerHorse=horse('#8b543a');
 scene.add(playerHorse.root);
 const playerRider=rider(); playerRider.root.position.set(0,1.48,-.02);scene.add(playerRider.root);
-const player={x:pathX(3)+.8,z:3,yaw:0,mounted:true,speed:0,stroke:0,walk:0,aimed:false};
+const player={x:pathX(3)+.8,z:3,yaw:0,mounted:true,speed:0,stroke:0,walk:0,aimed:false,health:100,lastHit:0};
 const parked={x:player.x,z:player.z,yaw:0};
 function horsePose(model, gait, speed, era){
   const step=Math.sin(gait);
@@ -425,6 +425,53 @@ function deer(x,z){
 }
 const animals=[deer(pathX(23)-7,23),deer(pathX(38)-11,38),deer(pathX(64)+9,64),
   deer(pathX(123)+7,123),deer(pathX(161)-9,161),deer(pathX(206)+12,206)];
+const enemies = [[-8.0,75],[-5.8,82.5]].map(([x,z],index)=>{
+  const figure=rider();
+  figure.root.position.set(x,height(x,z)+.16,z);
+  figure.root.scale.setScalar(1.01-index*.065);
+  figure.cape.material=simple(index?'#623529':'#592a22',{side:T.DoubleSide});
+  figure.saddleLegs.visible=false;figure.bow.visible=false;
+  const mark=sphere(red,figure.root,0,1.8,0,.15,.054,.057);mark.visible=false;
+  scene.add(figure.root);
+  return {figure,x,z,index,health:100,attack:0,dead:false,mark};
+});
+let activeClash=false;
+function fight(dt){
+  activeClash=false;
+  for(const enemy of enemies){
+    if(enemy.dead)continue;
+    const {figure}=enemy;
+    const dx=player.x-enemy.x,dz=player.z-enemy.z,dist=Math.hypot(dx,dz);
+    if(dist>11){enemy.mark.visible=false;continue;}
+    activeClash=true;enemy.mark.visible=true;
+    figure.root.rotation.y=Math.atan2(dx,dz);
+    if(dist>1.55){
+      const movement=Math.min(dist-1.46,dt*(1.55+enemy.index*.42));
+      enemy.x+=dx/dist*movement;enemy.z+=dz/dist*movement;
+      for(const leg of figure.footLegs)leg.root.rotation.x=Math.sin(elapsed*7)*leg.side*.42;
+    }else{
+      for(const leg of figure.footLegs)leg.root.rotation.x=.06*leg.side;
+      if(elapsed-enemy.attack>1.48){
+        enemy.attack=elapsed;
+        if(elapsed-player.lastHit>.53){
+          player.health=Math.max(0,player.health-13);
+          player.lastHit=elapsed;
+        }
+      }
+    }
+    const strikeTime=elapsed-enemy.attack;
+    figure.swordPivot.rotation.set(strikeTime<.38?-Math.sin(strikeTime*11)*1.4:1.6,.45,.31);
+    figure.root.position.set(enemy.x,height(enemy.x,enemy.z)+.16,enemy.z);
+  }
+  const visual=element('vital');
+  visual.hidden=!activeClash;
+  if(activeClash)element('health').value=player.health;
+  if(player.health===0){
+    Object.assign(player,{x:parked.x,z:parked.z,yaw:parked.yaw,mounted:true,health:100,speed:0});
+    element('mount').querySelector('span').textContent='نزول';
+    note('عاد الفارس إلى حصانه');
+  }
+}
 const routeMaterial=new T.LineDashedMaterial({color:'#ffe59a',dashSize:.65,gapSize:.45,transparent:true,opacity:.84});
 const guide=new T.Line(new T.BufferGeometry(),routeMaterial);
 guide.visible=false;scene.add(guide);
@@ -470,7 +517,20 @@ function hunt(){
   bolt.visible=true; player.aimed=false;element('reticle').hidden=true;element('shoot').setAttribute('aria-pressed','false');
 }
 function slash(){
+  if(player.stroke>.18)return;
   player.stroke=.65;
+  const enemy=enemies.filter(e=>!e.dead&&Math.hypot(e.x-player.x,e.z-player.z)<2.65)
+    .sort((a,b)=>Math.hypot(a.x-player.x,a.z-player.z)-Math.hypot(b.x-player.x,b.z-player.z))[0];
+  if(!enemy)return;
+  player.yaw=Math.atan2(enemy.x-player.x,enemy.z-player.z);
+  enemy.health-=34;
+  enemy.mark.scale.x=Math.max(.025,enemy.health*.0015);
+  if(enemy.health>0)return;
+  enemy.dead=true;
+  enemy.mark.visible=false;
+  enemy.figure.root.rotation.z=-Math.PI/2;
+  enemy.figure.root.position.y-=.12;
+  note('صدّ الفارس الهجوم');
 }
 element('mount').addEventListener('click',mount);
 element('shoot').addEventListener('click',hunt);
@@ -583,6 +643,7 @@ function renderFrame(dt,draw=true){
     a.root.position.set(a.x,height(a.x,a.z),a.z);
     for(const {leg,phase} of a.legs)leg.rotation.x=Math.sin(elapsed*(pace>1?8:2)+a.phase+phase)*(pace>1?.61:.14);
   }
+  fight(dt);
   if(arrow){
     arrow.elapsed+=dt;
     const p=range(arrow.elapsed/arrow.duration,0,1);
@@ -617,7 +678,7 @@ function animate(){
 if(manualRecording){
   window.captureStep=(seconds,draw=true)=>renderFrame(Math.min(.06,seconds),draw);
   window.captureState=()=>({x:player.x,z:player.z,heading:player.yaw,mounted:player.mounted,
-    following,aimed:player.aimed,hunted,caravanZ,nearest:targetDeer()?.d??null});
+    following,aimed:player.aimed,hunted,caravanZ,health:player.health,enemies:enemies.map(e=>e.health),nearest:targetDeer()?.d??null});
   renderFrame(0);
 }else{
   animate();
