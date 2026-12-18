@@ -6,8 +6,8 @@ import 'package:url_launcher/url_launcher.dart';
 
 Future<void> openConvoyWorld(BuildContext context) async {
   final uri = kIsWeb
-      ? Uri.base.resolve('convoy-world/')
-      : Uri.https('rooqksa.pages.dev', '/convoy-world/');
+      ? Uri.base.resolve('wadi-al-jamr/')
+      : Uri.https('rooqksa.pages.dev', '/wadi-al-jamr/');
   try {
     final opened = await launchUrl(
       uri,
