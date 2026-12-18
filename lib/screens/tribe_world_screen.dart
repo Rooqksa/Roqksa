@@ -29,9 +29,7 @@ import '../widgets/tribe_world_terrain.dart';
 import '../widgets/tribe_world_terrain_layer.dart';
 import 'alliance_challenge_screen.dart';
 import 'castle_skins_screen.dart';
-import 'convoy_duel_screen.dart';
-import 'convoy_prison_screen.dart';
-import 'king_armor_screen.dart';
+import 'convoy_actions.dart';
 import 'castle_market_packs_screen.dart';
 import 'tribe_city_sections.dart';
 import 'tribe_city_screen.dart';
@@ -1542,7 +1540,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
       child: Tooltip(
         message: 'قافلة الطريق',
         child: InkWell(
-          onTap: _convoyActions,
+          onTap: () => openConvoyActions(context, tribeId: widget.tribeId),
           child: Column(
             children: [
               Expanded(child: Image.asset(
@@ -1562,41 +1560,6 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
         ),
       ),
     );
-  }
-
-  Future<void> _convoyActions() async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      builder: (sheet) => SafeArea(child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ListTile(
-            title: const Text('اعتراض القافلة بالملك'),
-            onTap: () => Navigator.pop(sheet, 'duel'),
-          ),
-          ListTile(
-            title: const Text('نصب كمين لتحرير ملك من القبيلة أو الأصدقاء'),
-            onTap: () => Navigator.pop(sheet, 'ambush'),
-          ),
-          ListTile(
-            title: const Text('السجن والفدية'),
-            onTap: () => Navigator.pop(sheet, 'prison'),
-          ),
-          ListTile(
-            title: const Text('دروع الملك'),
-            onTap: () => Navigator.pop(sheet, 'armor'),
-          ),
-        ],
-      )),
-    );
-    if (!mounted || action == null) return;
-    await Navigator.of(context).push<void>(MaterialPageRoute(
-      builder: (_) => switch (action) {
-        'prison' => const ConvoyPrisonScreen(),
-        'armor' => const KingArmorScreen(),
-        _ => ConvoyDuelScreen(tribeId: widget.tribeId, ambush: action == 'ambush'),
-      },
-    ));
   }
 
   Widget _marketMarker(WorldCastle castle, TribeMarket market) {
