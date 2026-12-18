@@ -3139,3 +3139,83 @@ test('only a member can read their own agency state and clients cannot change ba
   await assertFails(updateDoc(doc(owner, 'coinAgencies', agencyId), { balance: 999 }));
   await assertFails(getDoc(doc(member, 'coinAgencies', agencyId, 'operations', 'test')));
 });
+
+test('profile posts are owner-writable and private unless explicitly shown', async () => {
+  const owner = testEnv.authenticatedContext('post-author').firestore();
+  const reader = testEnv.authenticatedContext('post-reader').firestore();
+  const path = 'profilePosts/post-author/entries';
+  const post = {text: 'منشوري الأول', public: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp()};
+  await assertSucceeds(setDoc(doc(owner, path, 'one'), post));
+  await assertFails(setDoc(doc(reader, path, 'other'), post));
+  await assertFails(getDoc(doc(reader, path, 'one')));
+  await assertFails(getDocs(query(collection(reader, path), limit(50))));
+  await assertSucceeds(updateDoc(doc(owner, path, 'one'), {public: true, updatedAt: serverTimestamp()}));
+  await assertSucceeds(getDocs(query(collection(reader, path), where('public', '==', true), limit(50))));
+  await assertFails(deleteDoc(doc(reader, path, 'one')));
+  await assertSucceeds(deleteDoc(doc(owner, path, 'one')));
+});
+
+test('mine plans can be configured by the owner with separate free and subscription flows', async () => {
+  const owner = testEnv.authenticatedContext('mine-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('mine-member').firestore();
+  const outside = testEnv.authenticatedContext('mine-outside').firestore();
+  const active = () => ({state: 'active', updatedAt: serverTimestamp()});
+  const pending = () => ({state: 'pending', updatedAt: serverTimestamp()});
+  const basic = 'mineSubscriptions/basic/members/mine-member';
+  const standard = 'mineSubscriptions/standard/members/mine-member';
+  await assertFails(setDoc(doc(member, 'appConfig/mineSubscription'), {basic: 'free'}));
+  await assertSucceeds(setDoc(doc(owner, 'appConfig/mineSubscription'), {basic: 'free', standard: 'subscription'}));
+  await assertSucceeds(setDoc(doc(member, basic), active()));
+  await assertFails(setDoc(doc(member, basic), active()));
+  await assertFails(setDoc(doc(member, standard), active()));
+  await assertSucceeds(setDoc(doc(member, standard), pending()));
+  await assertFails(getDoc(doc(outside, standard)));
+  await assertFails(updateDoc(doc(member, standard), active()));
+  await assertSucceeds(updateDoc(doc(owner, standard), active()));
+  assert.equal((await getDoc(doc(member, standard))).data().state, 'active');
+});
+
+test('short direct videos publish atomically and bytes are visible only to chat members', async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'friendships/video-a/friends/video-b'), {status: 'accepted'});
+    await setDoc(doc(db, 'friendships/video-b/friends/video-a'), {status: 'accepted'});
+  });
+  const a = testEnv.authenticatedContext('video-a').firestore();
+  const b = testEnv.authenticatedContext('video-b').firestore();
+  const outside = testEnv.authenticatedContext('video-outsider').firestore();
+  const path = 'directConversations/video-a~video-b';
+  const chat = doc(a, path);
+  await assertSucceeds(setDoc(chat, {memberIds: ['video-a', 'video-b']}));
+  const bytes = Bytes.fromUint8Array(new Uint8Array([1, 2, 3]));
+  function send(id, count, {part = true, type = 'video/mp4', parts = 1} = {}) {
+    const write = writeBatch(a);
+    const message = doc(a, path, 'messages', id);
+    write.set(message, {
+      senderId: 'video-a', text: 'مقطع فيديو', createdAt: serverTimestamp(), sequence: count,
+      video: {type, parts},
+    });
+    if (part && parts <= 12) {
+      for (let index = 0; index < parts; index++) {
+        write.set(doc(message, 'videoParts', String(index)), {bytes});
+      }
+    }
+    write.update(chat, {
+      lastMessage: 'مقطع فيديو', lastMessageAt: serverTimestamp(), lastMessageId: id,
+      'messageCounts.video-a': count,
+    });
+    return write.commit();
+  }
+  await assertFails(send('missing', 1, {part: false}));
+  await assertFails(send('wrong-format', 1, {type: 'image/jpeg'}));
+  await assertFails(send('too-many', 1, {parts: 13}));
+  await assertSucceeds(send('video', 1));
+  const payload = path + '/messages/video/videoParts/';
+  assert.deepEqual((await getDoc(doc(b, payload + '0'))).data().bytes.toUint8Array(), bytes.toUint8Array());
+  await assertFails(getDoc(doc(outside, payload + '0')));
+  await assertFails(setDoc(doc(a, payload + '1'), {bytes}));
+  await assertFails(updateDoc(doc(a, payload + '0'), {bytes}));
+  await assertSucceeds(send('maximum-parts', 2, {parts: 12}));
+  await assertSucceeds(getDoc(doc(b, path, 'messages', 'maximum-parts', 'videoParts', '11')));
+  assert.equal((await getDoc(doc(b, path))).data().messageCounts['video-a'], 2);
+});

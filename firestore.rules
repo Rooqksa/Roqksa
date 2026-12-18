@@ -768,6 +768,60 @@ service cloud.firestore {
             && canUploadAnimation()));
     }
 
+    match /appConfig/mineSubscription {
+      allow get: if signedIn();
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['basic', 'standard'])
+        && request.resource.data.get('basic', 'subscription') in ['free', 'subscription']
+        && request.resource.data.get('standard', 'subscription') in ['free', 'subscription'];
+    }
+
+    match /mineSubscriptions/{plan}/members/{uid} {
+      function validPlan() {
+        return plan in ['basic', 'standard'];
+      }
+      function freePlan() {
+        let config = /databases/$(database)/documents/appConfig/mineSubscription;
+        return exists(config) && get(config).data.get(plan, 'subscription') == 'free';
+      }
+      function validSubscription() {
+        return validPlan()
+          && request.resource.data.keys().hasOnly(['state', 'updatedAt'])
+          && request.resource.data.state in ['active', 'pending']
+          && request.resource.data.updatedAt == request.time;
+      }
+      allow get: if validPlan() && (isSelf(uid) || isAppOwner());
+      allow list: if validPlan() && isAppOwner() && request.query.limit <= 50;
+      allow create, update: if isSelf(uid) && validSubscription()
+        && (freePlan()
+          ? request.resource.data.state == 'active'
+            && (resource == null || resource.data.state == 'pending'
+              || resource.data.updatedAt + duration.value(30, 'd') <= request.time)
+          : request.resource.data.state == 'pending'
+            && (resource == null || (resource.data.state == 'active'
+              && resource.data.updatedAt + duration.value(30, 'd') <= request.time)));
+      allow update: if isAppOwner() && validSubscription()
+        && resource.data.state == 'pending' && request.resource.data.state == 'active';
+      allow delete: if validPlan() && isAppOwner() && resource.data.state == 'pending';
+    }
+
+    match /profilePosts/{uid}/entries/{postId} {
+      function validPost() {
+        let post = request.resource.data;
+        return post.keys().hasOnly(['text', 'public', 'createdAt', 'updatedAt'])
+          && post.text is string && post.text.size() > 0 && post.text.size() <= 2000
+          && post.public is bool
+          && post.updatedAt == request.time;
+      }
+      allow get: if signedIn() && (isSelf(uid) || resource.data.public == true);
+      allow list: if signedIn() && request.query.limit <= 50
+        && (isSelf(uid) || resource.data.public == true);
+      allow create: if isSelf(uid) && validPost() && request.resource.data.createdAt == request.time;
+      allow update: if isSelf(uid) && validPost()
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if isSelf(uid);
+    }
+
     match /appConfig/subscriptionTiers {
       function validTier(tier) {
         return tier.keys().hasOnly(['name', 'mode'])
@@ -1212,7 +1266,8 @@ service cloud.firestore {
           && request.auth.uid in get(/databases/$(database)/documents/directConversations/$(chatId)).data.memberIds;
         allow create: if signedIn() && request.auth.uid in members()
           && areAcceptedFriends(members().removeAll([request.auth.uid])[0])
-          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt', 'mentionUid', 'replyId', 'sequence'])
+          && request.resource.data.keys().hasOnly(['senderId', 'text', 'createdAt', 'mentionUid', 'replyId', 'sequence', 'video'])
+          && (!('video' in request.resource.data) || validVideo(request.resource.data))
           && request.resource.data.senderId == request.auth.uid
           && request.resource.data.createdAt == request.time
           && directMessageText(request.resource.data)
@@ -1227,6 +1282,34 @@ service cloud.firestore {
           && (!('replyId' in request.resource.data)
             || (request.resource.data.replyId is string
               && exists(/databases/$(database)/documents/directConversations/$(chatId)/messages/$(request.resource.data.replyId))));
+
+        function validVideo(message) {
+          return 'sequence' in message && message.text == 'مقطع فيديو'
+            && message.video is map && message.video.keys().hasOnly(['type', 'parts'])
+            && message.video.type in ['video/mp4', 'video/quicktime']
+            && message.video.parts is int && message.video.parts >= 1 && message.video.parts <= 12
+            && existsAfter(/databases/$(database)/documents/directConversations/$(chatId)/messages/$(messageId)/videoParts/0);
+        }
+
+        match /videoParts/{part} {
+          function parentMessage() {
+            return /databases/$(database)/documents/directConversations/$(chatId)/messages/$(messageId);
+          }
+          function validPart(message) {
+            return message.senderId == request.auth.uid && message.createdAt == request.time
+              && 'video' in message
+              && part.matches('^([0-9]|1[01])$') && int(part) < message.video.parts
+              && request.resource.data.keys().hasOnly(['bytes'])
+              && request.resource.data.bytes is bytes
+              && request.resource.data.bytes.size() > 0
+              && request.resource.data.bytes.size() <= 524288;
+          }
+
+          allow get: if signedIn()
+            && request.auth.uid in get(/databases/$(database)/documents/directConversations/$(chatId)).data.memberIds;
+          allow create: if signedIn() && request.auth.uid in members()
+            && !exists(parentMessage()) && validPart(getAfter(parentMessage()).data);
+        }
       }
     }
 
