@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../services/tribe_city_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/castle_reference_map.dart';
+import '../widgets/convoy_world_launcher.dart';
 import '../widgets/room_member_avatar.dart';
 import 'messages_screen.dart';
 import 'tribe_city_sections.dart';
@@ -483,7 +484,11 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
             'المهام',
             () => _openSection(CitySection.missions),
           ),
-          _castleNavItem(Icons.fort_outlined, 'القوافل', null),
+          _castleNavItem(
+            Icons.fort_outlined,
+            'القوافل',
+            () => openConvoyWorld(context),
+          ),
         ],
       ),
     ),

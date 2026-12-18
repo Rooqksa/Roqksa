@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import '../services/tribe_city_service.dart';
 import '../services/tribe_world_service.dart';
 import '../widgets/castle_store_pack.dart';
+import '../widgets/convoy_world_launcher.dart';
 import 'castle_skins_screen.dart';
 import 'castle_bag_screen.dart';
 import 'castle_market_packs_screen.dart';
@@ -140,9 +141,10 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
           CitySection.rankings => _worldData(_rankings),
           CitySection.events => Column(
             children: [
-              const ListTile(
-                leading: Icon(Icons.fort_outlined),
-                title: Text('قوافل المملكة'),
+              ListTile(
+                leading: const Icon(Icons.fort_outlined),
+                title: const Text('قوافل المملكة'),
+                onTap: () => openConvoyWorld(context),
               ),
               Expanded(child: _worldData(_events)),
             ],

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#161518">
+<title>وادي الجمر</title>
+<style>
+:root{font-family:system-ui,-apple-system,sans-serif;color:#f8edda;background:#14151a}
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+header{position:fixed;top:max(20px,env(safe-area-inset-top));right:max(24px,env(safe-area-inset-right));text-shadow:0 2px 15px #08080a;pointer-events:none}
+h1{font-family:Georgia,"Times New Roman",serif;margin:0;font-size:clamp(31px,5.3vw,62px);line-height:1.17}
+#loading{font-size:13px;color:#ffd6a0}
+.back{position:fixed;left:max(18px,env(safe-area-inset-left));top:max(18px,env(safe-area-inset-top));display:grid;place-items:center;text-decoration:none}
+nav{position:fixed;inset-inline:0;bottom:max(22px,env(safe-area-inset-bottom));display:flex;justify-content:space-between;padding-inline:max(16px,env(safe-area-inset-right));gap:8px;pointer-events:none}
+.group{display:flex;gap:6px;pointer-events:auto}
+button,.back{border-radius:10px;border:1px solid #e6a65d68;color:#ffe2b6;background:#222023da;min-height:44px;min-width:44px;padding:0 12px;font:600 12px system-ui;cursor:pointer;user-select:none;touch-action:none;white-space:nowrap}
+button:active,button[aria-pressed=true]{background:#683620}
+button:focus-visible,.back:focus-visible{outline:2px solid #ffcb8a}
+button:disabled{opacity:.48;cursor:default}
+@media (max-width:400px){button{padding-inline:9px}nav{padding-inline:9px}header{right:17px}}
+</style>
+<script src="./world.js" defer></script>
+</head>
+<body>
+<canvas id="land" aria-label="منظر وادي الجمر"></canvas>
+<header><h1>وادي الجمر</h1><p id="loading" role="status">جارٍ تحميل الوادي…</p></header>
+<a id="back" class="back" href="../" aria-label="الرجوع إلى همس الخليج">رجوع</a>
+<nav aria-label="التحكم بالكاميرا">
+<div class="group">
+<button id="forward" type="button" disabled>تقدّم</button>
+<button id="backward" type="button" disabled>تراجع</button>
+</div>
+<div class="group">
+<button id="reset" type="button" disabled>إعادة</button>
+<button id="tour" aria-pressed="false" type="button" disabled>جولة تلقائية</button>
+</div>
+</nav>
+</body>
+</html>
