@@ -21,11 +21,6 @@ button{font:inherit;cursor:pointer;touch-action:manipulation}
 .convoy svg{color:var(--gold);width:24px}
 .convoy small{margin-top:3px}
 .convoy strong{color:#ffe6af;min-width:39px;font-size:12px}
-.actions{position:absolute;bottom:calc(env(safe-area-inset-bottom) + 26px);right:17px;display:flex;align-items:end;gap:9px;direction:rtl}
-.actions button{width:54px;height:54px;border-radius:50%;background:#1b211be8;color:#f5d397;border:1px solid #efbf71a6;display:grid;place-content:center;justify-items:center;gap:2px;box-shadow:0 4px 12px #171a13a0}
-.actions button:active,.actions button[aria-pressed=true]{background:#7e5023}
-.actions button span{font-size:10px;color:#f8ebce}
-.actions #shoot{width:66px;height:66px;border:2px solid #ffc785;background:#754822f0}
 #stick{position:absolute;left:19px;bottom:calc(env(safe-area-inset-bottom) + 30px);width:100px;height:100px;border-radius:50%;border:1px solid #f9d48a93;background:#121c14a7;touch-action:none}
 #stick span{position:absolute;inset:12px;border-radius:50%;border:1px solid #eecb7f42}
 #stick i{position:absolute;left:31px;top:31px;width:36px;height:36px;border-radius:50%;background:#968058c9;border:1px solid #f9dfa7;pointer-events:none}
@@ -42,5 +37,29 @@ button{font:inherit;cursor:pointer;touch-action:manipulation}
 .vital small{display:block;font-size:11px}
 .vital progress{display:block;width:100%;height:7px;margin-top:4px;accent-color:#a74d3d}
 
-.duel-link{right:auto;left:16px;text-decoration:none;min-height:44px}
-@media(max-width:360px){.duel-link{left:9px;padding-inline:7px;gap:5px}.duel-link svg{width:18px}}
+#pace{position:absolute;left:17px;bottom:calc(env(safe-area-inset-bottom) + 137px);min-width:72px;padding:4px 9px;border-radius:9px;background:#15190ed9;border:1px solid var(--line);color:#fce7b9;text-align:center;font-size:12px}
+/* The action ring keeps weapons and riding controls within the right thumb's reach. */
+.actions{position:absolute;z-index:2;right:calc(12px + env(safe-area-inset-right));bottom:calc(14px + env(safe-area-inset-bottom));width:190px;height:184px;direction:ltr;pointer-events:none}
+.actions::before{content:"";position:absolute;right:8px;bottom:9px;width:129px;height:129px;border-radius:50%;border:1px solid #d9b37a75;background:radial-gradient(circle,#15251a50 32%,#15251a20 72%)}
+.actions button{position:absolute;width:48px;height:48px;border-radius:50%;background:linear-gradient(145deg,#26372cf2,#162019ed);color:#f8d99e;border:1px solid #edbf71a6;display:grid;place-content:center;justify-items:center;gap:2px;box-shadow:0 3px 10px #11190ba6;padding:0;pointer-events:auto}
+.actions button:active,.actions button[aria-pressed=true]{background:#754b29;border-color:#ffe6ad}
+.actions button svg{width:22px;height:22px}
+.actions button span{font-size:8px;color:#fff0d5;white-space:nowrap}
+.actions #shoot{right:37px;bottom:34px;width:72px;height:72px;background:linear-gradient(145deg,#543325,#9b6233);border:2px solid #edc184}
+.actions #shoot svg{width:31px;height:31px}
+.actions #shoot span{font-size:9px}
+.actions #mount{right:73px;top:0}
+.actions #sprint-btn{right:13px;top:10px}
+.actions #shield-btn{right:124px;top:53px}
+.actions #weapon{right:124px;bottom:15px}
+.actions #center-camera{right:131px;top:0;width:44px;height:44px}
+.actions #center-camera svg{width:19px;height:19px}
+.duel-link{right:auto;left:16px;text-decoration:none;min-height:38px}
+@media (max-width:360px){.duel-link{left:9px;padding-inline:7px;gap:5px}.duel-link svg{width:18px}}
+@media (max-height:480px){
+  .hud-top{top:calc(env(safe-area-inset-top) + 5px)}
+  .convoy{top:calc(env(safe-area-inset-top) + 59px)}
+  #toast{bottom:calc(env(safe-area-inset-bottom) + 35px)}
+  .vital{top:calc(env(safe-area-inset-top) + 105px);bottom:auto;left:15px;width:111px;transform:none}
+}
+@media (max-width:380px){.duel-link{top:calc(env(safe-area-inset-top) + 145px)}}
