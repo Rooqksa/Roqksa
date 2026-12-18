@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 const _plans = [('basic', 'منجم مبتدئ'), ('standard', 'منجم متوسط')];
