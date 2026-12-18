@@ -13,6 +13,7 @@ import '../widgets/app_palette_control.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
 import 'admin_permissions_screen.dart';
+import 'mine_subscription_screen.dart';
 import 'room_observation_screen.dart';
 import 'safety_reports_screen.dart';
 import 'create_room_dialog.dart';
@@ -579,6 +580,13 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
               ),
               const AppPaletteControl(),
               const HomeCampaignBannerControl(),
+              _page(
+                context,
+                Icons.construction_outlined,
+                'إدارة اشتراك المنجم',
+                const MineSubscriptionAdminScreen(),
+                subtitle: 'تحديد المجاني ومراجعة طلبات الاشتراك',
+              ),
               ListTile(
                 leading: const Icon(Icons.tune_rounded),
                 title: const Text('إدارة باقات الاشتراك'),

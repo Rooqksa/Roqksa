@@ -5,6 +5,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'profile_visitors_screen.dart';
+import 'profile_posts_screen.dart';
+import 'mine_subscription_screen.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
 import 'coin_store_screen.dart';
@@ -377,12 +379,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final tribe = _tribe;
     final palette = RoqksaPalette.of(context);
     final entries = <(IconData, String, VoidCallback)>[
-      (
-        Icons.article_outlined,
-        'منشوراتي',
-        () => _showInfo(
-            'منشوراتي', 'ستظهر منشوراتك هنا بعد تفعيل خدمة المنشورات.')
-      ),
+      (Icons.article_outlined, 'منشوراتي', () {
+        if (user == null) {
+          _showInfo('منشوراتي', 'سجّل الدخول لعرض منشوراتك.');
+          return;
+        }
+        Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => ProfilePostsScreen(uid: user.uid),
+        ));
+      }),
       (
         Icons.local_offer_outlined,
         'مركز العروض',
@@ -393,11 +398,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'المركز التجاري',
         _openMall
       ),
-      (
-        Icons.construction_outlined,
-        'استثمار المنجم',
-        () => _showInfo('استثمار المنجم', 'هذه الخدمة غير متاحة حالياً.')
-      ),
+      (Icons.construction_outlined, 'اشتراك المنجم', () {
+        if (user == null) {
+          _showInfo('اشتراك المنجم', 'سجّل الدخول لعرض باقات المنجم.');
+          return;
+        }
+        Navigator.of(context).push<void>(MaterialPageRoute(
+          builder: (_) => MineSubscriptionScreen(uid: user.uid),
+        ));
+      }),
       (Icons.person_add_alt_1_outlined, 'ادعُ الأصدقاء', _copyInvite),
       (Icons.auto_awesome_outlined, 'الزينة', _openDecorations),
       (Icons.monetization_on_outlined, 'متجر الكونزات', _openCoinStore),

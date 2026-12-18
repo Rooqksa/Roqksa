@@ -2,6 +2,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
 
 import '../services/direct_chat_service.dart';
@@ -13,6 +14,7 @@ import '../services/vip_service.dart';
 import '../widgets/room_tracking_panel.dart';
 import '../widgets/room_tracking_preferences.dart';
 import 'public_profile_screen.dart';
+import 'chat_video_screen.dart';
 
 export '../widgets/room_tracking_panel.dart' show JoinTrackedRoom;
 
@@ -106,6 +108,60 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('تعذر إرسال الرسالة. تحقق من اتصالك ومن استمرار الصداقة.')),
       );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _videoOptions() async {
+    final pick = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.video_library_outlined),
+          title: const Text('إرسال فيديو'),
+          subtitle: const Text('اختيار مقطع من الجهاز'),
+          onTap: () => Navigator.pop(context, true),
+        ),
+      ),
+    );
+    if (!mounted || pick != true || _sending) return;
+    setState(() => _sending = true);
+    try {
+      final file = await openFile(acceptedTypeGroups: [
+        XTypeGroup(
+          label: 'فيديو',
+          extensions: DirectChatService.videoTypes.keys.toList(),
+          mimeTypes: DirectChatService.videoTypes.values.toList(),
+          uniformTypeIdentifiers: const ['public.movie'],
+        ),
+      ]);
+      if (file == null || !mounted) return;
+      final type = DirectChatService.videoTypes[file.name.split('.').last.toLowerCase()];
+      final length = await file.length();
+      if (type == null || length <= 0 || length > DirectChatService.maxVideoBytes) {
+        throw const FormatException('اختر فيديو MP4 أو MOV بحجم ٦ ميغابايت أو أقل.');
+      }
+      final bytes = await file.readAsBytes();
+      if (!mounted) return;
+      final confirmed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => ChatVideoScreen(load: () async => bytes, type: type, preview: true),
+      ));
+      if (!mounted || confirmed != true) return;
+      await _service.sendVideo(_chat, _uid, type, bytes,
+        mentionUid: _mention ? widget.peer : null, replyId: _reply?.id);
+      if (mounted) {
+        setState(() {
+          _reply = null;
+          _mention = false;
+        });
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          error is FormatException ? error.message : 'تعذّر إرسال الفيديو. حاول مرة أخرى.',
+        )));
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -243,6 +299,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     final doc = docs[index];
                     final data = doc.data();
                     final mine = data['senderId'] == _uid;
+                    final videoType = (data['video'] as Map?)?['type'];
                     final reply = byId[data['replyId']]?['text'] as String?;
                     return Align(
                       alignment: mine ? AlignmentDirectional.centerStart : AlignmentDirectional.centerEnd,
@@ -265,7 +322,16 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                                 if (data['mentionUid'] != null)
                                   Text(mine ? '@${widget.name}' : '@أنت',
                                     style: TextStyle(color: Theme.of(context).colorScheme.primary)),
-                                Text(data['text'] as String? ?? ''),
+                                if (videoType is String)
+                                  TextButton.icon(
+                                    onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                                      builder: (_) => ChatVideoScreen(load: () => _service.loadVideo(doc), type: videoType),
+                                    )),
+                                    icon: const Icon(Icons.play_circle_outline),
+                                    label: const Text('تشغيل الفيديو'),
+                                  )
+                                else
+                                  Text(data['text'] as String? ?? ''),
                                 if (data['createdAt'] case final Timestamp sent)
                                   Text(TimeOfDay.fromDateTime(sent.toDate()).format(context),
                                     style: Theme.of(context).textTheme.labelSmall),
@@ -284,6 +350,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
               child: Padding(
                 padding: const EdgeInsets.all(8),
                 child: Column(children: [
+                  if (_sending) const LinearProgressIndicator(),
                   if (_reply != null)
                     ListTile(
                       dense: true,
@@ -294,6 +361,11 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                         () => setState(() => _reply = null), icon: const Icon(Icons.close)),
                     ),
                   Row(children: [
+                    IconButton(
+                      tooltip: 'خيارات الإرسال',
+                      icon: const Icon(Icons.add_circle_outline),
+                      onPressed: _sending ? null : _videoOptions,
+                    ),
                     IconButton(
                       tooltip: 'إشارة إلى ${widget.name}',
                       isSelected: _mention,

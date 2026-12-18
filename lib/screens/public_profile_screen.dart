@@ -19,6 +19,7 @@ import '../services/vip_service.dart';
 import '../widgets/vip_color.dart';
 import 'coin_agency_screen.dart';
 import 'direct_chat_screen.dart';
+import 'profile_posts_screen.dart';
 import 'safety_reports_screen.dart';
 import 'tribe_screen.dart';
 
@@ -100,6 +101,16 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
           backgroundColor: const Color(0xFF331012),
           centerTitle: true,
           actions: [
+            if (FirebaseAuth.instance.currentUser != null)
+              IconButton(
+                tooltip: 'المنشورات',
+                icon: const Icon(Icons.article_outlined),
+                onPressed: () => Navigator.of(context).push<void>(
+                  MaterialPageRoute(
+                    builder: (_) => ProfilePostsScreen(uid: widget.userId),
+                  ),
+                ),
+              ),
             FutureBuilder<IdTokenResult>(
               future: _token,
               builder: (context, snapshot) {
