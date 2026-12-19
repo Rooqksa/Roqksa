@@ -164,6 +164,7 @@ class _CoinAgencyScreenState extends State<CoinAgencyScreen> {
     textDirection: TextDirection.rtl,
     child: Theme(
       data: ThemeData(
+        fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
         colorScheme: const ColorScheme.dark(primary: _gold, surface: _panel),
         scaffoldBackgroundColor: _navy,
         appBarTheme: const AppBarTheme(backgroundColor: _navy, foregroundColor: _text),
