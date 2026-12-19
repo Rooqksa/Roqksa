@@ -3288,6 +3288,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           final vip = VipService.levelOf(profile);
           final perk = VipRoomVisuals.forLevel(vip, visuals[vip]);
           final frame = perk?.style(VipPerk.royalFrame);
+          final bubbleLevel = VipService.bubbleCatalogLevel(
+            perk?.style(VipPerk.chatBubble),
+          );
           final frameLevel = perk?.plan == null ? VipService.equippedFrameLevelOf(profile) : null;
           final vipColor = vip > 0 ? Color(0xFF000000 | vipColors[vip - 1]) : null;
           final badgeColor = perk == null ? vipColor : perk.badgeColor(perk.theme.first);
@@ -3350,7 +3353,13 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    if (vipColor != null && perk?.allows(VipPerk.chatBubble) != false)
+                    if (bubbleLevel != null)
+                      VipChatBubble.catalog(
+                        level: bubbleLevel,
+                        palette: vipColors,
+                        text: text,
+                      )
+                    else if (vipColor != null && perk?.allows(VipPerk.chatBubble) != false)
                       VipChatBubble(
                         level: vip,
                         color: perk?.colorFor(VipRoomEffect.bubble) ?? vipColor,

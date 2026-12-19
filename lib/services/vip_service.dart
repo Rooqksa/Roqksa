@@ -10,6 +10,17 @@ class VipService {
     0xC789EB, 0x408DFF,
   ];
 
+  static const _lastRgbColor = 0xFFFFFF;
+
+  // Catalog styles store the design level after the existing RGB color range.
+  static int bubbleCatalogStyle(int level) => _lastRgbColor + level;
+
+  static int? bubbleCatalogLevel(int? style) {
+    if (style == null) return null;
+    final level = style - _lastRgbColor;
+    return level >= 1 && level <= defaultColors.length ? level : null;
+  }
+
   static int _validLevel(Object? level) =>
       level is int && level >= 1 && level <= defaultColors.length ? level : 0;
 

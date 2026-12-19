@@ -507,6 +507,7 @@ class _RoomEffects extends StatefulWidget {
 
 class _RoomEffectsState extends State<_RoomEffects>
     with SingleTickerProviderStateMixin {
+  late final _palette = _vip.watchColors();
   late final _wave = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 1700),
@@ -526,6 +527,7 @@ class _RoomEffectsState extends State<_RoomEffects>
     final frameId = widget.plan.style(VipPerk.royalFrame);
     final waveId = widget.plan.style(VipPerk.soundWave);
     final bubbleRgb = widget.plan.style(VipPerk.chatBubble);
+    final bubbleLevel = VipService.bubbleCatalogLevel(bubbleRgb);
     const mic = CircleAvatar(
       backgroundColor: _background,
       radius: 28,
@@ -543,11 +545,20 @@ class _RoomEffectsState extends State<_RoomEffects>
         children: [
           if (bubble)
             Expanded(
-              child: VipChatBubble(
-                level: widget.level,
-                color: bubbleRgb == null ? _gold : Color(0xFF000000 | bubbleRgb),
-                text: 'أهلًا بك في مجلس همس الخليج',
-              ),
+              child: bubbleLevel == null
+                  ? VipChatBubble(
+                      level: widget.level,
+                      color: bubbleRgb == null ? _gold : Color(0xFF000000 | bubbleRgb),
+                      text: 'أهلًا بك في مجلس همس الخليج',
+                    )
+                  : StreamBuilder<List<int>>(
+                      stream: _palette,
+                      builder: (context, snapshot) => VipChatBubble.catalog(
+                        level: bubbleLevel,
+                        palette: snapshot.data ?? VipService.defaultColors,
+                        text: 'أهلًا بك في مجلس همس الخليج',
+                      ),
+                    ),
             ),
           if (bubble && (frame || wave)) const SizedBox(width: 10),
           if (frame || wave)

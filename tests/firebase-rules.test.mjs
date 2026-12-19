@@ -3299,6 +3299,20 @@ test('the owner configures a separate VIP perk selection for each level', async 
   assert.deepEqual((await getDoc(doc(member, path + '1'))).data().enabled, []);
 });
 
+test('VIP bubble plans accept catalog designs and existing RGB colors', async () => {
+  const owner = testEnv.authenticatedContext('vip-bubble-owner', {roqksaOwner: true}).firestore();
+  const plan = doc(owner, 'vipLevelPerks/3');
+  const select = (chatBubble) => setDoc(plan, {
+    active: true,
+    enabled: ['chatBubble'],
+    styles: {chatBubble},
+  });
+  await assertSucceeds(select(0xEAC574));
+  await assertSucceeds(select(0x1000000));
+  await assertSucceeds(select(0x1000010));
+  await assertFails(select(0x1000011));
+});
+
 test('active VIP styles, gifts and support use the member’s current official level', async () => {
   const uid = 'vip-automatic-member';
   const member = testEnv.authenticatedContext(uid).firestore();
