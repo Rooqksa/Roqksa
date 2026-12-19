@@ -140,167 +140,129 @@ class _MineSubscriptionScreenState extends State<MineSubscriptionScreen> {
             : free || price != null
             ? 'غير مفعّل'
             : 'بانتظار تحديد السعر';
-        return Scaffold(
-          backgroundColor: const Color(0xFF101514),
-          appBar: AppBar(
+        return Directionality(
+          textDirection: TextDirection.rtl,
+          child: Scaffold(
             backgroundColor: const Color(0xFF101514),
-            foregroundColor: Colors.white,
-            title: const Text('همس الخليج'),
-          ),
-          body: SafeArea(
-            bottom: false,
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-              children: [
-                _MineHero(accent: accent, wash: wash),
-                const SizedBox(height: 10),
-                Row(
-                  children: [
-                    for (final (id, label) in _plans) ...[
-                      if (id != _plans.first.$1) const SizedBox(width: 8),
-                      Expanded(child: _planButton(id, label, accent, wash)),
+            appBar: AppBar(
+              backgroundColor: const Color(0xFF101514),
+              foregroundColor: Colors.white,
+              title: const Text('همس الخليج'),
+            ),
+            body: SafeArea(
+              bottom: false,
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+                children: [
+                  _MineHero(accent: accent, wash: wash),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      for (final (id, label) in _plans) ...[
+                        if (id != _plans.first.$1) const SizedBox(width: 8),
+                        Expanded(child: _planButton(id, label, accent, wash)),
+                      ],
                     ],
-                  ],
-                ),
-                const SizedBox(height: 16),
-                if (config.hasError || membership.hasError)
-                  const Text(
-                    'تعذّر تحميل اشتراك المنجم.',
-                    style: TextStyle(color: Colors.white),
-                  )
-                else if (!ready)
-                  const LinearProgressIndicator()
-                else ...[
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF171E1A),
-                      border: Border.all(color: const Color(0xFF354139)),
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(17),
-                      child: Column(
+                  ),
+                  const SizedBox(height: 16),
+                  if (config.hasError || membership.hasError)
+                    const Text(
+                      'تعذّر تحميل اشتراك المنجم.',
+                      style: TextStyle(color: Colors.white),
+                    )
+                  else if (!ready)
+                    const LinearProgressIndicator(),
+                  _MineBalance(
+                    gold: gold,
+                    light: light,
+                    accent: accent,
+                    wash: wash,
+                  ),
+                  const SizedBox(height: 14),
+                  _MineBenefits(accent: accent),
+                ],
+              ),
+            ),
+            bottomNavigationBar: DecoratedBox(
+              decoration: const BoxDecoration(
+                color: Color(0xFF0D1310),
+                border: Border(top: BorderSide(color: Color(0xFF2A342E))),
+              ),
+              child: SafeArea(
+                top: false,
+                minimum: const EdgeInsets.fromLTRB(16, 10, 16, 8),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    FilledButton(
+                      onPressed:
+                          !ready ||
+                              _busy ||
+                              active ||
+                              pending ||
+                              (!free && price == null)
+                          ? null
+                          : () => _activate(free, price),
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        foregroundColor: ink,
+                        backgroundColor: accent,
+                        disabledForegroundColor: light,
+                        disabledBackgroundColor: wash,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                        ),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 9,
+                        ),
+                      ),
+                      child: Row(
                         children: [
-                          DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [wash, const Color(0xFF171E1A)],
-                              ),
-                            ),
-                            child: Padding(
-                              padding: const EdgeInsets.all(14),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    child: Text(
-                                      (pending || active) && quoted != null
-                                          ? 'سعر الطلب الشهري'
-                                          : 'سعر الاشتراك الشهري',
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontWeight: FontWeight.w800,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Flexible(
-                                    child: Text(
-                                      freeDisplay
-                                          ? 'مجاني'
-                                          : displayPrice == null
-                                          ? 'غير محدد'
-                                          : '${_priceText(displayPrice)} ر.س.',
-                                      textAlign: TextAlign.end,
-                                      style: TextStyle(
-                                        color: light,
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w900,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                          Expanded(
+                            child: Text(
+                              active
+                                  ? 'الاشتراك مفعّل'
+                                  : pending
+                                  ? 'تم إرسال الطلب'
+                                  : free
+                                  ? 'تفعيل مجاني'
+                                  : 'اشترك',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: _MineFact(
-                                  icon: Icons.calendar_month_outlined,
-                                  accent: accent,
-                                  label: 'المدة',
-                                  value: '٣٠ يومًا',
+                          if (!freeDisplay)
+                            Flexible(
+                              child: Text(
+                                displayPrice == null
+                                    ? 'السعر غير محدد'
+                                    : '${_priceText(displayPrice)} ر.س. / شهر',
+                                textAlign: TextAlign.end,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
                                 ),
                               ),
-                              Expanded(
-                                child: _MineFact(
-                                  icon: Icons.verified_outlined,
-                                  accent: accent,
-                                  label: 'الحالة',
-                                  value: status,
-                                ),
-                              ),
-                            ],
-                          ),
+                            ),
                         ],
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 18),
-                  const Text(
-                    'تفاصيل الباقة',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 17,
-                      fontWeight: FontWeight.w800,
+                    const SizedBox(height: 4),
+                    Text(
+                      ready && (pending || active)
+                          ? status
+                          : 'الأرصدة والمزايا أمثلة للعرض.',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFFB8C3B9),
+                        fontSize: 11,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  _MineFact(
-                    icon: freeDisplay
-                        ? Icons.bolt
-                        : Icons.assignment_turned_in_outlined,
-                    accent: accent,
-                    label: 'طريقة التفعيل',
-                    value: freeDisplay
-                        ? 'تفعيل مجاني مباشر'
-                        : 'تفعيل بعد موافقة المالك',
-                  ),
-                ],
-              ],
-            ),
-          ),
-          bottomNavigationBar: SafeArea(
-            top: false,
-            minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: FilledButton(
-              onPressed:
-                  !ready ||
-                      _busy ||
-                      active ||
-                      pending ||
-                      (!free && price == null)
-                  ? null
-                  : () => _activate(free, price),
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(54),
-                foregroundColor: ink,
-                backgroundColor: accent,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(14),
+                  ],
                 ),
-              ),
-              child: Text(
-                active
-                    ? 'الاشتراك مفعّل'
-                    : pending
-                    ? 'تم إرسال الطلب'
-                    : free
-                    ? 'تفعيل مجاني'
-                    : price == null
-                    ? 'السعر غير محدد'
-                    : 'طلب اشتراك',
-                style: const TextStyle(fontWeight: FontWeight.w800),
               ),
             ),
           ),
@@ -335,7 +297,8 @@ class _MineSubscriptionScreenState extends State<MineSubscriptionScreen> {
               size: 18,
             ),
             const SizedBox(width: 5),
-            Flexible(child: Text(label, textAlign: TextAlign.center)),
+            Expanded(child: Text(label, textAlign: TextAlign.start)),
+            if (selected) Icon(Icons.check, size: 15, color: accent),
           ],
         ),
       ),
@@ -391,6 +354,191 @@ class _MineHero extends StatelessWidget {
   );
 }
 
+class _MineBalance extends StatelessWidget {
+  const _MineBalance({
+    required this.gold,
+    required this.light,
+    required this.accent,
+    required this.wash,
+  });
+
+  final bool gold;
+  final Color light;
+  final Color accent;
+  final Color wash;
+
+  @override
+  Widget build(BuildContext context) {
+    final (total, instant, daily) = gold
+        ? ('5,800,000', '1,900,000', '130,000')
+        : ('630,000', '180,000', '15,000');
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: const Color(0xFF171E1A),
+        border: Border.all(color: const Color(0xFF354139)),
+        borderRadius: BorderRadius.circular(17),
+      ),
+      child: Column(
+        children: [
+          DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [wash, const Color(0xFF171E1A)],
+                begin: Alignment.centerRight,
+                end: Alignment.centerLeft,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'إجمالي الرصيد الشهري',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          'مثال لرصيد ٣٠ يومًا',
+                          style: TextStyle(
+                            color: Color(0xFFBCC9BE),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      total,
+                      textDirection: TextDirection.ltr,
+                      style: TextStyle(
+                        color: light,
+                        fontSize: 29,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          Row(
+            children: [
+              Expanded(
+                child: _MineFact(
+                  icon: Icons.bolt,
+                  accent: accent,
+                  label: 'فور التفعيل',
+                  value: instant,
+                ),
+              ),
+              const SizedBox(
+                height: 45,
+                child: VerticalDivider(width: 1, color: Color(0xFF354139)),
+              ),
+              Expanded(
+                child: _MineFact(
+                  icon: Icons.calendar_today_outlined,
+                  accent: accent,
+                  label: 'يوميًا',
+                  value: daily,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MineBenefits extends StatelessWidget {
+  const _MineBenefits({required this.accent});
+
+  final Color accent;
+
+  static const _items = [
+    (Icons.workspace_premium_outlined, 'شارة وإطار للملف'),
+    (Icons.visibility_outlined, 'معرفة زوّار ملفك'),
+    (Icons.videocam_outlined, 'قصص فيديو'),
+    (Icons.photo_library_outlined, 'صور في المحادثة'),
+    (Icons.account_circle_outlined, 'صورة رمزية متحركة'),
+    (Icons.play_circle_outline, 'قائمة مشاهدي القصص'),
+    (Icons.content_cut, 'صنع الملصقات'),
+  ];
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            'مزايا الباقة',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          Text(
+            'مقترحة للعرض',
+            style: TextStyle(color: Color(0xFFBCC9BE), fontSize: 11),
+          ),
+        ],
+      ),
+      const SizedBox(height: 7),
+      for (var i = 0; i < _items.length; i += 2)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Row(
+            children: [
+              Expanded(child: _tile(_items[i])),
+              const SizedBox(width: 6),
+              Expanded(
+                child: i + 1 < _items.length
+                    ? _tile(_items[i + 1])
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+    ],
+  );
+
+  Widget _tile((IconData, String) item) => Container(
+    constraints: const BoxConstraints(minHeight: 39),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+    decoration: BoxDecoration(
+      color: const Color(0xFF171E1A),
+      border: Border.all(color: const Color(0xFF2B3730)),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Row(
+      children: [
+        Icon(item.$1, color: accent, size: 16),
+        const SizedBox(width: 7),
+        Flexible(
+          child: Text(
+            item.$2,
+            style: const TextStyle(color: Colors.white, fontSize: 11.5),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
 class _MineFact extends StatelessWidget {
   const _MineFact({
     required this.icon,
@@ -416,15 +564,15 @@ class _MineFact extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                label,
-                style: const TextStyle(color: Color(0xFFBCC9BE), fontSize: 12),
-              ),
-              Text(
                 value,
                 style: const TextStyle(
                   color: Colors.white,
                   fontWeight: FontWeight.w700,
                 ),
+              ),
+              Text(
+                label,
+                style: const TextStyle(color: Color(0xFFBCC9BE), fontSize: 12),
               ),
             ],
           ),
