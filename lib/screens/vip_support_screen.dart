@@ -1,5 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+// Keep compatibility with the Flutter SDK versions used by mobile builds.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 class VipSupportScreen extends StatefulWidget {
