@@ -161,13 +161,13 @@ class _MallScreenState extends State<MallScreen> {
       return const LinearProgressIndicator();
     }
     final profile = snapshot.data;
-    final chargedLevel = VipService.chargedLevelOf(profile);
+    final chargedLevel = VipService.frameLevelOf(profile);
     if (chargedLevel == 0) {
       return const Card(
         child: ListTile(
           leading: Icon(Icons.lock_outline),
           title: Text('إطارات VIP'),
-          subtitle: Text('يفتح أول إطار عند الوصول إلى VIP 1 بالشحن المعتمد.'),
+          subtitle: Text('يتاح الإطار عند الحصول على مستوى VIP 1.'),
         ),
       );
     }

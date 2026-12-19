@@ -19,14 +19,26 @@ class VipService {
   static int chargedLevelOf(Map<String, dynamic>? profile) =>
       _validLevel(profile?['chargeVipLevel']);
 
+  static int? officialLevelOf(Map<String, dynamic>? profile) {
+    final level = profile?['officialVipLevel'];
+    return level is int && level >= 0 && level <= defaultColors.length
+        ? level
+        : null;
+  }
+
   static int levelOf(Map<String, dynamic>? profile) {
+    final official = officialLevelOf(profile);
+    if (official != null) return official;
     final manual = manualLevelOf(profile);
     final charged = chargedLevelOf(profile);
     return manual > charged ? manual : charged;
   }
 
+  static int frameLevelOf(Map<String, dynamic>? profile) =>
+      officialLevelOf(profile) ?? chargedLevelOf(profile);
+
   static int? equippedFrameLevelOf(Map<String, dynamic>? profile) {
-    final level = chargedLevelOf(profile);
+    final level = frameLevelOf(profile);
     return level > 0 && profile?['vipFrameEquipped'] != false ? level : null;
   }
 
@@ -67,6 +79,15 @@ class VipService {
 
   Future<void> setLevel(String uid, int level) =>
       _profile(uid).update({'vipLevel': level});
+
+  Future<void> setOfficialLevel(String uid, int? level) {
+    if (level != null && (level < 0 || level > defaultColors.length)) {
+      throw ArgumentError.value(level, 'level');
+    }
+    return _profile(uid).update({
+      'officialVipLevel': level ?? FieldValue.delete(),
+    });
+  }
 
   Future<void> setNameEffect(String uid, String effect) =>
       _profile(uid).update({'ownerNameEffect': effect});

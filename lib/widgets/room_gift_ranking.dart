@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../services/friends_service.dart';
 import '../services/room_gift_service.dart';
+import '../services/vip_service.dart';
 import 'room_member_avatar.dart';
 
 class RoomGiftRanking extends StatefulWidget {
@@ -154,7 +155,7 @@ class _RoomGiftRankingState extends State<RoomGiftRanking>
           final profile = snapshot.data;
           final name = profile?['displayName'] as String? ?? 'عضو همس الخليج';
           final photo = profile?['photoUrl'] as String?;
-          final vip = profile?['vipLevel'];
+          final vip = VipService.officialLevelOf(profile) ?? VipService.manualLevelOf(profile);
           return ListTile(
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(14),
@@ -182,7 +183,7 @@ class _RoomGiftRankingState extends State<RoomGiftRanking>
               ],
             ),
             title: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: vip is int && vip > 0
+            subtitle: vip > 0
                 ? Text('VIP $vip', style: const TextStyle(color: _gold))
                 : null,
             trailing: Text(

@@ -31,6 +31,7 @@ import 'castle_skins_screen.dart';
 import 'palace_screen.dart';
 import 'vip_avatar_frames_admin_screen.dart';
 import 'vip_screen.dart';
+import 'official_vip_admin_screen.dart';
 import 'vip_room_visuals_admin_screen.dart';
 import 'voice_wave_catalog_admin_screen.dart';
 import 'profile_photo_admin_screen.dart';
@@ -501,6 +502,13 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 onTap: () => Navigator.of(context).push<void>(
                   MaterialPageRoute(builder: (_) => const AdminPermissionsScreen()),
                 ),
+              ),
+              _page(
+                context,
+                Icons.military_tech_outlined,
+                'في آي بي رسمي',
+                const OfficialVipAdminScreen(),
+                subtitle: 'منح مستوى العضو ورفعه أو تنزيله',
               ),
               ListTile(
                 leading: const Icon(Icons.workspace_premium_outlined),

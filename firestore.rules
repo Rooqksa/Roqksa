@@ -177,11 +177,16 @@ service cloud.firestore {
       }
 
       function changesVipFrame(next, previous) {
-        let charged = previous.get('chargeVipLevel', 0);
+        let frameLevel = previous.get('officialVipLevel', previous.get('chargeVipLevel', 0));
         return next.diff(previous).affectedKeys().hasOnly(['vipFrameEquipped'])
           && next.vipFrameEquipped is bool
-          && (!next.vipFrameEquipped || (validVipLevel(charged) && charged > 0));
+          && (!next.vipFrameEquipped || (validVipLevel(frameLevel) && frameLevel > 0));
       }
+
+      allow update: if isAppOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['officialVipLevel'])
+        && (!('officialVipLevel' in request.resource.data)
+          || validVipLevel(request.resource.data.officialVipLevel));
 
       allow update: if isAppOwner()
         && changesVipLevel(request.resource.data, resource.data);
