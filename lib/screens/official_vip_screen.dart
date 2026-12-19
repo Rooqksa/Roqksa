@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/coin_store_service.dart';
 import '../services/vip_charging_service.dart';
 import '../services/vip_service.dart';
+import '../services/vip_level_perks.dart';
 import '../widgets/vip_avatar_frame.dart';
 import '../widgets/vip_chat_style.dart';
 import 'coin_store_screen.dart';
@@ -33,6 +34,8 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
   late final _config = _charging.watchConfig();
   late final _total = _charging.watchTotal(widget.uid);
   late final _mode = const CoinPurchaseSettings().watch();
+  final _perkStreams = <int, Stream<Set<VipPerk>>>{};
+  int? _selectedLevel;
 
   void _open(Widget page) =>
       Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
@@ -90,7 +93,7 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
           }
           final profile = snapshot.data;
           final level = VipService.levelOf(profile);
-          final previewLevel = level == 0 ? 1 : level;
+          final previewLevel = _selectedLevel ?? (level == 0 ? 1 : level);
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 9, 16, 20),
             children: [
@@ -155,13 +158,71 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
                 ),
               ),
               const SizedBox(height: 19),
-              const _SectionHeading(title: 'امتيازات VIP', subtitle: 'معاينة'),
+              _SectionHeading(
+                title: 'مزايا VIP $previewLevel',
+                subtitle: 'معاينة',
+              ),
               const SizedBox(height: 9),
-              _PrivilegeGrid(level: previewLevel),
-              const SizedBox(height: 17),
-              const _SectionHeading(title: 'معاينة التأثيرات في الغرفة'),
-              const SizedBox(height: 10),
-              _RoomEffects(level: previewLevel),
+              DropdownButtonFormField<int>(
+                key: ValueKey(previewLevel),
+                initialValue: previewLevel,
+                decoration: const InputDecoration(
+                  labelText: 'اختر المستوى للمعاينة',
+                ),
+                dropdownColor: _panel,
+                style: const TextStyle(color: _gold, fontSize: 15),
+                items: [
+                  for (var i = 1; i <= VipChargingConfig.levelCount; i++)
+                    DropdownMenuItem(value: i, child: Text('VIP $i')),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _selectedLevel = value);
+                },
+              ),
+              const SizedBox(height: 9),
+              StreamBuilder<Set<VipPerk>>(
+                key: ValueKey(previewLevel),
+                stream: _perkStreams.putIfAbsent(
+                  previewLevel,
+                  () => const VipLevelPerks().watch(previewLevel),
+                ),
+                builder: (context, state) {
+                  if (state.hasError) {
+                    return const Text(
+                      'تعذّر تحميل المزايا.',
+                      style: TextStyle(color: _subtle),
+                    );
+                  }
+                  final perks = state.data;
+                  if (perks == null)
+                    return const LinearProgressIndicator(color: _gold);
+                  if (perks.isEmpty) {
+                    return const Text(
+                      'لم تُحدّد مزايا لهذا المستوى بعد.',
+                      style: TextStyle(color: _subtle),
+                    );
+                  }
+                  final effects = perks.intersection({
+                    VipPerk.royalFrame,
+                    VipPerk.soundWave,
+                    VipPerk.chatBubble,
+                  });
+                  return Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _PrivilegeGrid(level: previewLevel, perks: perks),
+                      if (effects.isNotEmpty) ...[
+                        const SizedBox(height: 17),
+                        const _SectionHeading(
+                          title: 'معاينة التأثيرات في الغرفة',
+                        ),
+                        const SizedBox(height: 10),
+                        _RoomEffects(level: previewLevel, effects: effects),
+                      ],
+                    ],
+                  );
+                },
+              ),
             ],
           );
         },
@@ -347,9 +408,23 @@ class _SectionHeading extends StatelessWidget {
 }
 
 class _PrivilegeGrid extends StatelessWidget {
-  const _PrivilegeGrid({required this.level});
+  const _PrivilegeGrid({required this.level, required this.perks});
 
   final int level;
+
+  final Set<VipPerk> perks;
+
+  IconData _icon(VipPerk perk) => switch (perk) {
+    VipPerk.soundWave => Icons.graphic_eq,
+    VipPerk.royalFrame => Icons.account_circle_outlined,
+    VipPerk.rankBadge => Icons.workspace_premium_outlined,
+    VipPerk.specialId => Icons.badge_outlined,
+    VipPerk.entranceEffect => Icons.auto_awesome_outlined,
+    VipPerk.chatBubble => Icons.chat_bubble_outline,
+    VipPerk.vipSupport => Icons.support_agent,
+    VipPerk.roomImmunity => Icons.shield_outlined,
+    VipPerk.giftBox => Icons.card_giftcard,
+  };
 
   @override
   Widget build(BuildContext context) => GridView.count(
@@ -360,17 +435,7 @@ class _PrivilegeGrid extends StatelessWidget {
     childAspectRatio: 1.20,
     physics: const NeverScrollableScrollPhysics(),
     children: [
-      for (final (label, icon) in [
-        ('موجة الصوت', Icons.graphic_eq),
-        ('إطار ملكي', Icons.account_circle_outlined),
-        ('شعار VIP $level', Icons.workspace_premium_outlined),
-        ('معرف خاص', Icons.badge_outlined),
-        ('تأثير دخول', Icons.auto_awesome_outlined),
-        ('فقاعة الدردشة', Icons.chat_bubble_outline),
-        ('خدمة VIP', Icons.support_agent),
-        ('حصانة الغرف', Icons.shield_outlined),
-        ('صندوق هدايا', Icons.card_giftcard),
-      ])
+      for (final perk in VipPerk.values.where(perks.contains))
         DecoratedBox(
           decoration: BoxDecoration(
             color: _panel,
@@ -382,11 +447,13 @@ class _PrivilegeGrid extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(icon, color: _gold, size: 23),
+                Icon(_icon(perk), color: _gold, size: 23),
                 const SizedBox(height: 4),
                 Flexible(
                   child: Text(
-                    label,
+                    perk == VipPerk.rankBadge
+                        ? '${perk.label} $level'
+                        : perk.label,
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.white, fontSize: 11),
                   ),
@@ -400,9 +467,10 @@ class _PrivilegeGrid extends StatelessWidget {
 }
 
 class _RoomEffects extends StatefulWidget {
-  const _RoomEffects({required this.level});
+  const _RoomEffects({required this.level, required this.effects});
 
   final int level;
+  final Set<VipPerk> effects;
 
   @override
   State<_RoomEffects> createState() => _RoomEffectsState();
@@ -422,54 +490,68 @@ class _RoomEffectsState extends State<_RoomEffects>
   }
 
   @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.all(12),
-    decoration: BoxDecoration(
-      color: _panel,
-      border: Border.all(color: _edge),
-      borderRadius: BorderRadius.circular(16),
-    ),
-    child: Row(
-      children: [
-        Expanded(
-          child: VipChatBubble(
-            level: widget.level,
-            color: _gold,
-            text: 'أهلًا بك في مجلس همس الخليج',
-          ),
-        ),
-        const SizedBox(width: 10),
-        SizedBox.square(
-          dimension: 86,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              if (!MediaQuery.disableAnimationsOf(context))
-                AnimatedBuilder(
-                  animation: _wave,
-                  builder: (context, _) => Container(
-                    width: 58 + 28 * _wave.value,
-                    height: 58 + 28 * _wave.value,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: _gold.withValues(alpha: 1 - _wave.value),
-                      ),
-                    ),
-                  ),
-                ),
-              VipAvatarFrame(
+  Widget build(BuildContext context) {
+    final frame = widget.effects.contains(VipPerk.royalFrame);
+    final wave = widget.effects.contains(VipPerk.soundWave);
+    final bubble = widget.effects.contains(VipPerk.chatBubble);
+    const mic = CircleAvatar(
+      backgroundColor: _background,
+      radius: 28,
+      child: Icon(Icons.mic, color: _gold, size: 25),
+    );
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: _panel,
+        border: Border.all(color: _edge),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          if (bubble)
+            Expanded(
+              child: VipChatBubble(
                 level: widget.level,
-                size: 70,
-                portrait: const ColoredBox(
-                  color: _background,
-                  child: Icon(Icons.mic, color: _gold, size: 25),
-                ),
+                color: _gold,
+                text: 'أهلًا بك في مجلس همس الخليج',
               ),
-            ],
-          ),
-        ),
-      ],
-    ),
-  );
+            ),
+          if (bubble && (frame || wave)) const SizedBox(width: 10),
+          if (frame || wave)
+            SizedBox.square(
+              dimension: 86,
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  if (wave)
+                    AnimatedBuilder(
+                      animation: _wave,
+                      builder: (context, _) {
+                        final progress = MediaQuery.disableAnimationsOf(context)
+                            ? .6
+                            : _wave.value;
+                        return Container(
+                          width: 58 + 28 * progress,
+                          height: 58 + 28 * progress,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: _gold.withValues(alpha: 1 - progress),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  if (frame)
+                    VipAvatarFrame(level: widget.level, size: 70, portrait: mic)
+                  else
+                    mic,
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }

@@ -3279,3 +3279,22 @@ test('only the owner sets official VIP and can remove the override without chang
   assert.equal(profile.chargeVipLevel, 10);
   assert.equal(profile.officialVipLevel, undefined);
 });
+
+test('the owner configures a separate VIP perk selection for each level', async () => {
+  const owner = testEnv.authenticatedContext('vip-perks-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('vip-perks-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const path = 'vipLevelPerks/';
+  await assertSucceeds(setDoc(doc(owner, path + '1'), {enabled: ['rankBadge']}));
+  await assertSucceeds(setDoc(doc(owner, path + '17'), {enabled: ['royalFrame', 'soundWave']}));
+  await assertFails(setDoc(doc(owner, path + '18'), {enabled: []}));
+  await assertFails(setDoc(doc(owner, path + '2'), {enabled: ['unknown']}));
+  await assertFails(setDoc(doc(owner, path + '2'), {enabled: ['rankBadge', 'rankBadge']}));
+  await assertFails(setDoc(doc(owner, path + '2'), {enabled: ['rankBadge'], strength: 17}));
+  await assertFails(setDoc(doc(member, path + '1'), {enabled: []}));
+  await assertFails(getDoc(doc(guest, path + '1')));
+  assert.deepEqual((await assertSucceeds(getDoc(doc(member, path + '1')))).data().enabled, ['rankBadge']);
+  assert.deepEqual((await assertSucceeds(getDoc(doc(member, path + '17')))).data().enabled, ['royalFrame', 'soundWave']);
+  await assertSucceeds(setDoc(doc(owner, path + '1'), {enabled: []}));
+  assert.deepEqual((await getDoc(doc(member, path + '1'))).data().enabled, []);
+});
