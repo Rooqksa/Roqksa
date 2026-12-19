@@ -3167,24 +3167,43 @@ test('profile posts are owner-writable and private unless explicitly shown', asy
   await assertSucceeds(deleteDoc(doc(owner, path, 'one')));
 });
 
-test('mine plans can be configured by the owner with separate free and subscription flows', async () => {
+test('mine prices are owner-managed and locked to the accepted request', async () => {
   const owner = testEnv.authenticatedContext('mine-owner', {roqksaOwner: true}).firestore();
   const member = testEnv.authenticatedContext('mine-member').firestore();
   const outside = testEnv.authenticatedContext('mine-outside').firestore();
   const active = () => ({state: 'active', updatedAt: serverTimestamp()});
-  const pending = () => ({state: 'pending', updatedAt: serverTimestamp()});
+  const pending = (amount) => ({
+    state: 'pending', updatedAt: serverTimestamp(),
+    ...(amount == null ? {} : {requestedPriceHalalas: amount}),
+  });
+  const config = 'appConfig/mineSubscription';
   const basic = 'mineSubscriptions/basic/members/mine-member';
   const standard = 'mineSubscriptions/standard/members/mine-member';
-  await assertFails(setDoc(doc(member, 'appConfig/mineSubscription'), {basic: 'free'}));
-  await assertSucceeds(setDoc(doc(owner, 'appConfig/mineSubscription'), {basic: 'free', standard: 'subscription'}));
+  const legacy = 'mineSubscriptions/standard/members/legacy-mine';
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), legacy), {state: 'pending', updatedAt: Timestamp.now()});
+  });
+  await assertFails(setDoc(doc(member, config), {basic: 'free', standardPriceHalalas: 1999}));
+  await assertFails(setDoc(doc(owner, config), {standardPriceHalalas: -1}));
+  await assertFails(setDoc(doc(owner, config), {standardPriceHalalas: 1.5}));
+  await assertFails(setDoc(doc(owner, config), {standardPriceHalalas: 10000001}));
+  await assertSucceeds(setDoc(doc(owner, config), {basic: 'free', standard: 'subscription'}));
   await assertSucceeds(setDoc(doc(member, basic), active()));
   await assertFails(setDoc(doc(member, basic), active()));
+  await assertFails(setDoc(doc(member, standard), pending()));
+  await assertSucceeds(updateDoc(doc(owner, config), {standardPriceHalalas: 1999}));
   await assertFails(setDoc(doc(member, standard), active()));
-  await assertSucceeds(setDoc(doc(member, standard), pending()));
+  await assertFails(setDoc(doc(member, standard), pending(1)));
+  await assertSucceeds(setDoc(doc(member, standard), pending(1999)));
   await assertFails(getDoc(doc(outside, standard)));
   await assertFails(updateDoc(doc(member, standard), active()));
+  await assertSucceeds(updateDoc(doc(owner, config), {standardPriceHalalas: 2999}));
+  await assertFails(updateDoc(doc(owner, standard), {...active(), requestedPriceHalalas: 2999}));
   await assertSucceeds(updateDoc(doc(owner, standard), active()));
-  assert.equal((await getDoc(doc(member, standard))).data().state, 'active');
+  await assertSucceeds(updateDoc(doc(owner, legacy), active()));
+  const activated = (await getDoc(doc(member, standard))).data();
+  assert.equal(activated.state, 'active');
+  assert.equal(activated.requestedPriceHalalas, 1999);
 });
 
 test('short direct videos publish atomically and bytes are visible only to chat members', async () => {
