@@ -408,7 +408,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ));
       }),
       (Icons.person_add_alt_1_outlined, 'ادعُ الأصدقاء', _copyInvite),
-      (Icons.workspace_premium_outlined, 'VIP همس الخليج', _openVip),
       (Icons.auto_awesome_outlined, 'الزينة', _openDecorations),
       (Icons.monetization_on_outlined, 'متجر الكونزات', _openCoinStore),
       (
