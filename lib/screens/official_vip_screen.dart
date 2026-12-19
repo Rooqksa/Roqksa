@@ -10,6 +10,9 @@ import '../widgets/vip_avatar_frame.dart';
 import '../widgets/vip_chat_style.dart';
 import 'coin_store_screen.dart';
 import 'coin_top_up_screen.dart';
+import 'vip_support_screen.dart';
+import '../widgets/voice_wave_art.dart';
+import '../services/voice_wave_catalog.dart';
 
 const _background = Color(0xFF0D111A);
 const _panel = Color(0xFF191F30);
@@ -34,7 +37,7 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
   late final _config = _charging.watchConfig();
   late final _total = _charging.watchTotal(widget.uid);
   late final _mode = const CoinPurchaseSettings().watch();
-  final _perkStreams = <int, Stream<Set<VipPerk>>>{};
+  final _perkStreams = <int, Stream<VipPerkPlan>>{};
   int? _selectedLevel;
 
   void _open(Widget page) =>
@@ -158,6 +161,22 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
                 ),
               ),
               const SizedBox(height: 19),
+              if (level > 0)
+                StreamBuilder<VipPerkPlan>(
+                  key: ValueKey(('support', level)),
+                  stream: _perkStreams.putIfAbsent(level, () => const VipLevelPerks().watch(level)),
+                  builder: (context, snapshot) {
+                    final plan = snapshot.data;
+                    if (plan?.active != true || !plan!.enabled.contains(VipPerk.vipSupport)) {
+                      return const SizedBox.shrink();
+                    }
+                    return OutlinedButton.icon(
+                      onPressed: () => _open(const VipSupportScreen()),
+                      icon: const Icon(Icons.support_agent),
+                      label: const Text('دعم VIP'),
+                    );
+                  },
+                ),
               _SectionHeading(
                 title: 'مزايا VIP $previewLevel',
                 subtitle: 'معاينة',
@@ -180,7 +199,7 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
                 },
               ),
               const SizedBox(height: 9),
-              StreamBuilder<Set<VipPerk>>(
+              StreamBuilder<VipPerkPlan>(
                 key: ValueKey(previewLevel),
                 stream: _perkStreams.putIfAbsent(
                   previewLevel,
@@ -193,9 +212,10 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
                       style: TextStyle(color: _subtle),
                     );
                   }
-                  final perks = state.data;
-                  if (perks == null)
+                  final plan = state.data;
+                  if (plan == null)
                     return const LinearProgressIndicator(color: _gold);
+                  final perks = plan.enabled;
                   if (perks.isEmpty) {
                     return const Text(
                       'لم تُحدّد مزايا لهذا المستوى بعد.',
@@ -211,13 +231,21 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       _PrivilegeGrid(level: previewLevel, perks: perks),
+                      if (plan.giftWaves.isNotEmpty)
+                        ListTile(
+                          leading: const Icon(Icons.card_giftcard, color: _gold),
+                          title: Text(plan.giftWaves.map(VoiceWaveListing.labelFor).join(' • ')),
+                          subtitle: const Text('هدية دائمة مرة واحدة عند الحصول على المستوى'),
+                        ),
+                      if (plan.style(VipPerk.entranceEffect) case final effect?)
+                        VipEntranceEffect(style: effect, child: const Text('معاينة الدخول إلى الغرفة')),
                       if (effects.isNotEmpty) ...[
                         const SizedBox(height: 17),
                         const _SectionHeading(
                           title: 'معاينة التأثيرات في الغرفة',
                         ),
                         const SizedBox(height: 10),
-                        _RoomEffects(level: previewLevel, effects: effects),
+                        _RoomEffects(level: previewLevel, effects: effects, plan: plan),
                       ],
                     ],
                   );
@@ -467,10 +495,11 @@ class _PrivilegeGrid extends StatelessWidget {
 }
 
 class _RoomEffects extends StatefulWidget {
-  const _RoomEffects({required this.level, required this.effects});
+  const _RoomEffects({required this.level, required this.effects, required this.plan});
 
   final int level;
   final Set<VipPerk> effects;
+  final VipPerkPlan plan;
 
   @override
   State<_RoomEffects> createState() => _RoomEffectsState();
@@ -494,6 +523,9 @@ class _RoomEffectsState extends State<_RoomEffects>
     final frame = widget.effects.contains(VipPerk.royalFrame);
     final wave = widget.effects.contains(VipPerk.soundWave);
     final bubble = widget.effects.contains(VipPerk.chatBubble);
+    final frameId = widget.plan.style(VipPerk.royalFrame);
+    final waveId = widget.plan.style(VipPerk.soundWave);
+    final bubbleRgb = widget.plan.style(VipPerk.chatBubble);
     const mic = CircleAvatar(
       backgroundColor: _background,
       radius: 28,
@@ -513,7 +545,7 @@ class _RoomEffectsState extends State<_RoomEffects>
             Expanded(
               child: VipChatBubble(
                 level: widget.level,
-                color: _gold,
+                color: bubbleRgb == null ? _gold : Color(0xFF000000 | bubbleRgb),
                 text: 'أهلًا بك في مجلس همس الخليج',
               ),
             ),
@@ -524,7 +556,9 @@ class _RoomEffectsState extends State<_RoomEffects>
               child: Stack(
                 alignment: Alignment.center,
                 children: [
-                  if (wave)
+                  if (wave && waveId != null)
+                    VoiceWaveArt(id: waveId, size: 86, animate: !MediaQuery.disableAnimationsOf(context))
+                  else if (wave)
                     AnimatedBuilder(
                       animation: _wave,
                       builder: (context, _) {
@@ -543,7 +577,9 @@ class _RoomEffectsState extends State<_RoomEffects>
                         );
                       },
                     ),
-                  if (frame)
+                  if (frame && frameId != null)
+                    VipAvatarFramePreview(frame: frameId, size: 70, portrait: mic)
+                  else if (frame)
                     VipAvatarFrame(level: widget.level, size: 70, portrait: mic)
                   else
                     mic,

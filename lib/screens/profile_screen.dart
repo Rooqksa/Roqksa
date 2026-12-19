@@ -15,6 +15,7 @@ import 'my_decorations_screen.dart';
 import 'profile_photo_screen.dart';
 import 'official_vip_screen.dart';
 import '../services/vip_service.dart';
+import '../services/vip_level_perks.dart';
 import '../services/account_options_service.dart';
 import '../widgets/vip_color.dart';
 import 'mic_subscription_screen.dart';
@@ -51,6 +52,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   String memberId = '';
   bool _loadingMemberId = true;
   String? _photoUrl;
+  late final _vipPlans = _currentUser == null ? null : const VipLevelPerks().watchAll();
   late final _vipProfile = switch (_currentUser?.uid) {
     final String uid => const VipService().watchProfile(uid),
     _ => null,
@@ -445,20 +447,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             final profile = snapshot.data;
                             final vip = VipService.levelOf(profile);
                             final nameAppearance = MemberName.appearanceOf(profile);
-                            return vip > 0
-                                ? VipColor(
-                                    level: vip,
-                                    builder: (color) =>
-                                        _accountCard(
-                                          context,
-                                          user,
-                                          vip,
-                                          frameLevel: VipService.equippedFrameLevelOf(profile),
-                                          vipBadgeColor: color,
-                                          nameAppearance: nameAppearance,
-                                        ),
-                                  )
-                                : _accountCard(context, user, vip, nameAppearance: nameAppearance);
+                            if (vip == 0) {
+                              return _accountCard(context, user, vip, nameAppearance: nameAppearance);
+                            }
+                            return StreamBuilder<Map<int, VipPerkPlan>>(
+                              stream: _vipPlans,
+                              builder: (context, plans) {
+                                final plan = plans.data?[vip];
+                                final active = plan?.active == true ? plan : null;
+                                final rankRgb = active?.style(VipPerk.rankBadge);
+                                final idRgb = active?.style(VipPerk.specialId);
+                                return VipColor(
+                                  level: vip,
+                                  builder: (color) => _accountCard(
+                                    context, user, vip,
+                                    frameLevel: active == null
+                                        ? VipService.equippedFrameLevelOf(profile) : null,
+                                    frameDesign: active?.style(VipPerk.royalFrame),
+                                    vipBadgeColor: active == null
+                                        ? color : rankRgb == null ? null : Color(0xFF000000 | rankRgb),
+                                    vipIdColor: idRgb == null ? null : Color(0xFF000000 | idRgb),
+                                    nameAppearance: nameAppearance,
+                                  ),
+                                );
+                              },
+                            );
                           },
                         ),
                         if (user != null) ...[
@@ -561,7 +574,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _accountCard(BuildContext context, User? user, int vip,
-      {int? frameLevel, Color? vipBadgeColor, Object? nameAppearance}) {
+      {int? frameLevel, int? frameDesign, Color? vipBadgeColor, Color? vipIdColor, Object? nameAppearance}) {
     final palette = RoqksaPalette.of(context);
     final Widget regularId;
     if (memberId.isNotEmpty) {
@@ -593,6 +606,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       photo: _photoUrl,
       photoUid: user?.uid,
       vipFrameLevel: frameLevel,
+      vipFrameDesign: frameDesign,
       details: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -609,7 +623,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         const SizedBox(height: 4),
         if (user != null)
-          PremiumIdLabel(key: ValueKey(user.uid), uid: user.uid, fallback: regularId)
+          PremiumIdLabel(key: ValueKey(user.uid), uid: user.uid, fallback: regularId, vipColor: vipIdColor)
         else
           regularId,
         const SizedBox(height: 8),

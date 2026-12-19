@@ -6,6 +6,7 @@ import '../services/friends_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/burgundy_theme.dart';
 import 'vip_level_perks_admin_screen.dart';
+import 'vip_support_screen.dart';
 
 class OfficialVipAdminScreen extends StatefulWidget {
   const OfficialVipAdminScreen({super.key});
@@ -117,7 +118,7 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.checklist),
               title: const Text('مزايا مستويات VIP'),
-              subtitle: const Text('تحديد ما يظهر لكل مستوى من ١ إلى ١٧'),
+              subtitle: const Text('تحديد مزايا كل مستوى من ١ إلى ١٧'),
               trailing: const Icon(Icons.chevron_left),
               onTap: _busy
                   ? null
@@ -126,6 +127,14 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
                         builder: (_) => const VipLevelPerksAdminScreen(),
                       ),
                     ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.support_agent),
+              title: const Text('طلبات دعم VIP'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: () => Navigator.of(context).push<void>(
+                MaterialPageRoute(builder: (_) => const VipSupportScreen(owner: true)),
+              ),
             ),
             const Divider(),
             TextField(

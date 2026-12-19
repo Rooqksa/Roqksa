@@ -26,6 +26,8 @@ class ProfileIdentity extends StatelessWidget {
     this.vip,
     this.level,
     this.vipFrameLevel,
+    this.vipFrameDesign,
+    this.vipIdColor,
     this.vipBadgeColor,
     this.nameColor,
     this.royalCover = false,
@@ -38,7 +40,8 @@ class ProfileIdentity extends StatelessWidget {
   final String? id, photo, role;
   final String? photoUid;
   final int? vip, level;
-  final int? vipFrameLevel;
+  final int? vipFrameLevel, vipFrameDesign;
+  final Color? vipIdColor;
   final Color? vipBadgeColor;
   final Object? nameColor;
   final bool royalCover;
@@ -83,7 +86,10 @@ class ProfileIdentity extends StatelessWidget {
       child: SizedBox.square(dimension: size, child: portrait),
     );
     final frameLevel = vipFrameLevel;
-    final avatar = frameLevel == null
+    final frame = vipFrameDesign;
+    final avatar = frame != null
+        ? VipAvatarFramePreview(frame: frame, size: size + 6, portrait: portrait)
+        : frameLevel == null
         ? DecoratedBox(
             decoration: BoxDecoration(
               border: Border.all(
@@ -155,7 +161,7 @@ class ProfileIdentity extends StatelessWidget {
           ),
         ),
         if (photoUid case final uid?)
-          PremiumIdLabel(key: ValueKey(uid), uid: uid, fallback: regularId)
+          PremiumIdLabel(key: ValueKey(uid), uid: uid, fallback: regularId, vipColor: vipIdColor)
         else
           regularId,
         if (role != null && !royalCover)

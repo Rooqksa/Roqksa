@@ -106,3 +106,52 @@ class VipChatBubble extends StatelessWidget {
     );
   }
 }
+
+class VipEntranceEffect extends StatelessWidget {
+  const VipEntranceEffect({super.key, required this.style, required this.child});
+
+  final int style;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, color) = switch (style) {
+      2 => (Icons.workspace_premium, const Color(0xFFFFD480)),
+      3 => (Icons.diamond_outlined, const Color(0xFFA6DFFF)),
+      _ => (Icons.auto_awesome, const Color(0xFFFFEBAC)),
+    };
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: 1),
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 650),
+        curve: Curves.easeOutCubic,
+        builder: (context, value, content) => Transform.scale(
+          alignment: AlignmentDirectional.centerStart.resolve(Directionality.of(context)),
+          scale: .9 + value * .1,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .11),
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: color.withValues(alpha: .48)),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, color: color, size: 18),
+                  const SizedBox(width: 5),
+                  Flexible(child: content!),
+                ],
+              ),
+            ),
+          ),
+        ),
+        child: child,
+      ),
+    );
+  }
+}

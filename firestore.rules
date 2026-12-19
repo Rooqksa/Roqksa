@@ -337,20 +337,96 @@ service cloud.firestore {
         && request.resource.data.rgb >= 0 && request.resource.data.rgb <= 16777215;
     }
 
+    function validVipLevel(value) {
+      return value is int && value >= 1 && value <= 17 ? value : 0;
+    }
+
+    function vipLevelOf(uid) {
+      let path = /databases/$(database)/documents/publicProfiles/$(uid);
+      let profile = exists(path) ? get(path).data : {};
+      let official = profile.get('officialVipLevel', null);
+      let manual = validVipLevel(profile.get('vipLevel', 0));
+      let charged = validVipLevel(profile.get('chargeVipLevel', 0));
+      return official is int && official >= 0 && official <= 17
+        ? official : (manual > charged ? manual : charged);
+    }
+
+    function vipPlan(level) {
+      let path = /databases/$(database)/documents/vipLevelPerks/$(string(level));
+      return exists(path) ? get(path).data : {};
+    }
+
+    function vipPerkEnabled(plan, perk) {
+      return plan.get('active', false) == true && perk in plan.get('enabled', []);
+    }
+
+    function vipRoomImmunity(uid) {
+      let level = vipLevelOf(uid);
+      return level >= 10 && vipPerkEnabled(vipPlan(level), 'roomImmunity');
+    }
+
+    function validVipGift(pack) {
+      return pack is int && pack >= 201201 && pack <= 255255
+        && pack % 1000 >= 201 && pack % 1000 <= 255
+        && (pack - pack % 1000) / 1000 != pack % 1000;
+    }
+
+    function vipGiftContains(pack, waveId) {
+      return waveId == string(int((pack - pack % 1000) / 1000))
+        || waveId == string(pack % 1000);
+    }
+
     match /vipLevelPerks/{level} {
       function validCatalog(data) {
-        return data.keys().hasOnly(['enabled'])
+        return data.keys().hasOnly(['enabled', 'active', 'styles'])
           && data.enabled is list
           && data.enabled.size() == data.enabled.toSet().size()
           && data.enabled.hasOnly([
             'soundWave', 'royalFrame', 'rankBadge', 'specialId', 'entranceEffect',
             'chatBubble', 'vipSupport', 'roomImmunity', 'giftBox'
-          ]);
+          ])
+          && ((!('active' in data) && !('styles' in data))
+            || (data.active == true && validStyles(data.enabled, data.styles)));
+      }
+      function validStyle(enabled, styles, key, low, high) {
+        return (key in enabled) == (key in styles)
+          && (!(key in styles) || (styles[key] is int
+            && styles[key] >= low && styles[key] <= high));
+      }
+      function validStyles(enabled, styles) {
+        return styles is map
+          && styles.keys().hasOnly([
+            'soundWave', 'royalFrame', 'rankBadge', 'specialId', 'entranceEffect', 'chatBubble', 'giftBox'
+          ])
+          && validStyle(enabled, styles, 'soundWave', 201, 255)
+          && validStyle(enabled, styles, 'royalFrame', 1, 17)
+          && validStyle(enabled, styles, 'rankBadge', 0, 16777215)
+          && validStyle(enabled, styles, 'specialId', 0, 16777215)
+          && validStyle(enabled, styles, 'entranceEffect', 1, 3)
+          && validStyle(enabled, styles, 'chatBubble', 0, 16777215)
+          && ('giftBox' in enabled) == ('giftBox' in styles)
+          && (!('giftBox' in enabled) || validVipGift(styles.giftBox))
+          && (!('roomImmunity' in enabled) || int(level) >= 10);
       }
       allow get: if signedIn() && level.matches('^([1-9]|1[0-7])$');
+      allow list: if signedIn();
       allow create, update: if isAppOwner()
         && level.matches('^([1-9]|1[0-7])$')
         && validCatalog(request.resource.data);
+    }
+
+    match /vipSupportRequests/{id} {
+      allow get, list: if isAppOwner() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn()
+        && vipPerkEnabled(vipPlan(vipLevelOf(request.auth.uid)), 'vipSupport')
+        && request.resource.data.keys().hasOnly(['uid', 'body', 'state', 'createdAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.body is string
+        && request.resource.data.body.size() >= 1 && request.resource.data.body.size() <= 1000
+        && request.resource.data.state == 'open' && request.resource.data.createdAt == request.time;
+      allow update: if isAppOwner() && resource.data.state == 'open'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['state', 'closedAt'])
+        && request.resource.data.state == 'closed' && request.resource.data.closedAt == request.time;
     }
 
     match /vipRoomVisuals/{level} {
@@ -677,8 +753,41 @@ service cloud.firestore {
         && validWaveListing(request.resource.data);
     }
 
-    match /voiceWavePurchases/{uid}/waves/{waveId} {
+    match /vipGiftBoxes/{uid}/levels/{level} {
+      function validGiftClaim() {
+        let data = request.resource.data;
+        let actual = vipLevelOf(uid);
+        let plan = vipPlan(actual);
+        return actual > 0 && level == string(actual)
+          && vipPerkEnabled(plan, 'giftBox')
+          && data.keys().hasOnly(['pack', 'createdAt'])
+          && validVipGift(data.pack) && data.pack == plan.styles.giftBox
+          && data.createdAt == request.time;
+      }
+      function receivedWave(waveId) {
+        let path = /databases/$(database)/documents/voiceWavePurchases/$(uid)/waves/$(waveId);
+        return existsAfter(path) && getAfter(path).data.get('expiresAt', request.time) == null;
+      }
+
       allow get, list: if isSelf(uid);
+      allow create: if isSelf(uid) && validGiftClaim()
+        && receivedWave(string(int((request.resource.data.pack - request.resource.data.pack % 1000) / 1000)))
+        && receivedWave(string(request.resource.data.pack % 1000));
+    }
+
+    match /voiceWavePurchases/{uid}/waves/{waveId} {
+      function newVipGift() {
+        let data = request.resource.data;
+        let path = /databases/$(database)/documents/vipGiftBoxes/$(uid)/levels/$(data.giftLevel);
+        return data.keys().hasOnly(['giftLevel', 'expiresAt', 'purchasedAt'])
+          && data.giftLevel is string && data.giftLevel.matches('^([1-9]|1[0-7])$')
+          && data.expiresAt == null && data.purchasedAt == request.time
+          && !exists(path) && existsAfter(path)
+          && vipGiftContains(getAfter(path).data.pack, waveId);
+      }
+
+      allow get, list: if isSelf(uid);
+      allow create, update: if isSelf(uid) && newVipGift();
     }
 
     match /equippedVoiceWaves/{uid} {
@@ -1655,7 +1764,9 @@ service cloud.firestore {
           && request.resource.data.muted is bool
           && request.resource.data.kicked is bool
           && request.resource.data.updatedAt == request.time
-          && ((mayManage(uid) && (roomRank(request.auth.uid) == 3
+          && ((mayManage(uid) && (!request.resource.data.kicked
+                || controls(uid).get('kicked', false) || !vipRoomImmunity(uid))
+              && (roomRank(request.auth.uid) == 3
               || request.resource.data.role == controls(uid).get('role', 'member')))
             || staffCanChangeControl(uid))
           && (!request.resource.data.kicked
@@ -2334,7 +2445,7 @@ service cloud.firestore {
             || !('lockedSeats' in get(/databases/$(database)/documents/rooms/$(roomId)).data)
             || !(request.resource.data.seatIndex in get(/databases/$(database)/documents/rooms/$(roomId)).data.lockedSeats)
           );
-        allow delete: if signedIn() && (mayManage(participantUid)
+        allow delete: if signedIn() && ((mayManage(participantUid) && !vipRoomImmunity(participantUid))
           || (canReadRoom(roomId) && request.auth.uid == participantUid
             && resource.data.uid == request.auth.uid)
           || staffEnforcesControl(participantUid, 'kicked', 'kick'));

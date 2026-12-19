@@ -1,10 +1,14 @@
 // ignore_for_file: deprecated_member_use
+
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import '../services/vip_service.dart';
+import '../services/vip_level_perks.dart';
 import '../services/room_service.dart';
 import '../services/agora_voice_service.dart';
 import '../services/member_presence_service.dart';
@@ -83,12 +87,52 @@ class _HomeScreenState extends State<HomeScreen> {
   ];
 
   MemberPresenceService? _presence;
+  StreamSubscription<Map<String, dynamic>?>? _giftProfile;
+  StreamSubscription<Map<int, VipPerkPlan>>? _giftPlans;
+  final _claimedLevels = <int>{};
+  final _claimingLevels = <int>{};
+  Map<int, VipPerkPlan> _plans = const {};
+  int _giftLevel = 0;
+
+  Future<void> _claimVipGift(String uid) async {
+    final level = _giftLevel;
+    final plan = _plans[level];
+    if (plan == null || !plan.active || plan.giftWaves.isEmpty ||
+        _claimedLevels.contains(level) || !_claimingLevels.add(level)) {
+      return;
+    }
+    try {
+      await const VipLevelPerks().claimGift(uid, level, plan);
+      _claimedLevels.add(level);
+    } catch (_) {
+      // A stale plan or offline transaction can be retried on the next snapshot.
+    } finally {
+      _claimingLevels.remove(level);
+      if (mounted && level != _giftLevel) unawaited(_claimVipGift(uid));
+    }
+  }
 
   @override
   void initState() {
     super.initState();
     final uid = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser?.uid;
-    if (uid != null) _presence = MemberPresenceService(uid);
+    if (uid != null) {
+      _presence = MemberPresenceService(uid);
+      _giftProfile = const VipService().watchProfile(uid).listen(
+        (profile) {
+          _giftLevel = VipService.levelOf(profile);
+          unawaited(_claimVipGift(uid));
+        },
+        onError: (Object _) {},
+      );
+      _giftPlans = const VipLevelPerks().watchAll().listen(
+        (plans) {
+          _plans = plans;
+          unawaited(_claimVipGift(uid));
+        },
+        onError: (Object _) {},
+      );
+    }
   }
 
   @override
@@ -96,6 +140,8 @@ class _HomeScreenState extends State<HomeScreen> {
     _miniRoomOffset.dispose();
     _roomStyle.dispose();
     _presence?.dispose();
+    unawaited(_giftProfile?.cancel());
+    unawaited(_giftPlans?.cancel());
     super.dispose();
   }
 
