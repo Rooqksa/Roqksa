@@ -337,6 +337,22 @@ service cloud.firestore {
         && request.resource.data.rgb >= 0 && request.resource.data.rgb <= 16777215;
     }
 
+    match /vipLevelPerks/{level} {
+      function validCatalog(data) {
+        return data.keys().hasOnly(['enabled'])
+          && data.enabled is list
+          && data.enabled.size() == data.enabled.toSet().size()
+          && data.enabled.hasOnly([
+            'soundWave', 'royalFrame', 'rankBadge', 'specialId', 'entranceEffect',
+            'chatBubble', 'vipSupport', 'roomImmunity', 'giftBox'
+          ]);
+      }
+      allow get: if signedIn() && level.matches('^([1-9]|1[0-7])$');
+      allow create, update: if isAppOwner()
+        && level.matches('^([1-9]|1[0-7])$')
+        && validCatalog(request.resource.data);
+    }
+
     match /vipRoomVisuals/{level} {
       function validRgb(data, key) {
         return !(key in data) || (data[key] is int

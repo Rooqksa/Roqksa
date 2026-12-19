@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/friends_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/burgundy_theme.dart';
+import 'vip_level_perks_admin_screen.dart';
 
 class OfficialVipAdminScreen extends StatefulWidget {
   const OfficialVipAdminScreen({super.key});
@@ -112,6 +113,21 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
         body: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              leading: const Icon(Icons.checklist),
+              title: const Text('مزايا مستويات VIP'),
+              subtitle: const Text('تحديد ما يظهر لكل مستوى من ١ إلى ١٧'),
+              trailing: const Icon(Icons.chevron_left),
+              onTap: _busy
+                  ? null
+                  : () => Navigator.of(context).push<void>(
+                      MaterialPageRoute(
+                        builder: (_) => const VipLevelPerksAdminScreen(),
+                      ),
+                    ),
+            ),
+            const Divider(),
             TextField(
               controller: _memberId,
               enabled: !_busy,
