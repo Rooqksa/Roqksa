@@ -17,6 +17,7 @@ import {
   getDocs,
   increment,
   limit,
+  orderBy,
   query,
   setDoc,
   serverTimestamp,
@@ -3144,13 +3145,24 @@ test('profile posts are owner-writable and private unless explicitly shown', asy
   const owner = testEnv.authenticatedContext('post-author').firestore();
   const reader = testEnv.authenticatedContext('post-reader').firestore();
   const path = 'profilePosts/post-author/entries';
-  const post = {text: 'منشوري الأول', public: false, createdAt: serverTimestamp(), updatedAt: serverTimestamp()};
+  const post = {text: 'منشوري الأول', public: false, publicAt: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp()};
   await assertSucceeds(setDoc(doc(owner, path, 'one'), post));
   await assertFails(setDoc(doc(reader, path, 'other'), post));
   await assertFails(getDoc(doc(reader, path, 'one')));
   await assertFails(getDocs(query(collection(reader, path), limit(50))));
-  await assertSucceeds(updateDoc(doc(owner, path, 'one'), {public: true, updatedAt: serverTimestamp()}));
-  await assertSucceeds(getDocs(query(collection(reader, path), where('public', '==', true), limit(50))));
+  const publicFeed = query(collection(reader, path),
+    where('publicAt', '>', Timestamp.fromMillis(0)), orderBy('publicAt', 'desc'), limit(50));
+  assert.equal((await assertSucceeds(getDocs(publicFeed))).size, 0);
+  await assertFails(updateDoc(doc(owner, path, 'one'), {publicAt: serverTimestamp(), updatedAt: serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(owner, path, 'one'), {
+    public: true, publicAt: serverTimestamp(), updatedAt: serverTimestamp(),
+  }));
+  assert.equal((await assertSucceeds(getDocs(publicFeed))).size, 1);
+  await assertSucceeds(updateDoc(doc(owner, path, 'one'), {text: 'تعديل المنشور', updatedAt: serverTimestamp()}));
+  await assertSucceeds(updateDoc(doc(owner, path, 'one'), {
+    public: false, publicAt: null, updatedAt: serverTimestamp(),
+  }));
+  assert.equal((await assertSucceeds(getDocs(publicFeed))).size, 0);
   await assertFails(deleteDoc(doc(reader, path, 'one')));
   await assertSucceeds(deleteDoc(doc(owner, path, 'one')));
 });

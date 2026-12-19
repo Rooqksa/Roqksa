@@ -808,17 +808,21 @@ service cloud.firestore {
     match /profilePosts/{uid}/entries/{postId} {
       function validPost() {
         let post = request.resource.data;
-        return post.keys().hasOnly(['text', 'public', 'createdAt', 'updatedAt'])
+        return post.keys().hasOnly(['text', 'public', 'publicAt', 'createdAt', 'updatedAt'])
           && post.text is string && post.text.size() > 0 && post.text.size() <= 2000
           && post.public is bool
+          && (post.public ? post.publicAt is timestamp : post.publicAt == null)
           && post.updatedAt == request.time;
       }
       allow get: if signedIn() && (isSelf(uid) || resource.data.public == true);
       allow list: if signedIn() && request.query.limit <= 50
-        && (isSelf(uid) || resource.data.public == true);
-      allow create: if isSelf(uid) && validPost() && request.resource.data.createdAt == request.time;
+        && (isSelf(uid) || resource.data.publicAt > timestamp.date(1970, 1, 1));
+      allow create: if isSelf(uid) && validPost() && request.resource.data.createdAt == request.time
+        && (!request.resource.data.public || request.resource.data.publicAt == request.time);
       allow update: if isSelf(uid) && validPost()
-        && request.resource.data.createdAt == resource.data.createdAt;
+        && request.resource.data.createdAt == resource.data.createdAt
+        && (!request.resource.data.public || request.resource.data.publicAt == request.time
+          || request.resource.data.publicAt == resource.data.get('publicAt', null));
       allow delete: if isSelf(uid);
     }
 
