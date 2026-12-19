@@ -403,7 +403,8 @@ service cloud.firestore {
           && validStyle(enabled, styles, 'rankBadge', 0, 16777215)
           && validStyle(enabled, styles, 'specialId', 0, 16777215)
           && validStyle(enabled, styles, 'entranceEffect', 1, 3)
-          && validStyle(enabled, styles, 'chatBubble', 0, 16777215)
+          // RGB colors followed by the 17 catalog designs.
+          && validStyle(enabled, styles, 'chatBubble', 0, 16777232)
           && ('giftBox' in enabled) == ('giftBox' in styles)
           && (!('giftBox' in enabled) || validVipGift(styles.giftBox))
           && (!('roomImmunity' in enabled) || int(level) >= 10);

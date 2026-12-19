@@ -11,6 +11,7 @@ import '../widgets/friend_presence.dart';
 import '../widgets/member_name.dart';
 import '../widgets/vip_color.dart';
 import '../services/vip_service.dart';
+import '../widgets/vip_chat_style.dart';
 import '../services/vip_level_perks.dart';
 import '../widgets/room_tracking_panel.dart';
 import '../widgets/room_tracking_preferences.dart';
@@ -43,6 +44,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   final _tracking = RoomTrackingService();
   late final _settings = _tracking.profile(_uid).snapshots();
   late final _vipPlans = const VipLevelPerks().watchAll();
+  late final _vipPalette = const VipService().watchColors();
   late final _myProfile = const VipService().watchProfile(_uid);
   late final _peerVipProfile = _peerProfile.map((doc) => doc.data());
   late final _peerProfile = FirebaseFirestore.instance
@@ -328,6 +330,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                         },
                         child: _VipMessageCard(
                           plans: _vipPlans,
+                          palette: _vipPalette,
                           profile: mine ? _myProfile : _peerVipProfile,
                           mine: mine,
                           child: Padding(
@@ -428,10 +431,15 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
 
 class _VipMessageCard extends StatelessWidget {
   const _VipMessageCard({
-    required this.plans, required this.profile, required this.mine, required this.child,
+    required this.plans,
+    required this.palette,
+    required this.profile,
+    required this.mine,
+    required this.child,
   });
 
   final Stream<Map<int, VipPerkPlan>> plans;
+  final Stream<List<int>> palette;
   final Stream<Map<String, dynamic>?> profile;
   final bool mine;
   final Widget child;
@@ -443,6 +451,20 @@ class _VipMessageCard extends StatelessWidget {
       stream: plans,
       builder: (context, settings) {
         final rgb = VipPerkPlan.automaticStyle(settings.data ?? const {}, member.data, VipPerk.chatBubble);
+        final bubbleLevel = VipService.bubbleCatalogLevel(rgb);
+        if (bubbleLevel != null) {
+          return StreamBuilder<List<int>>(
+            stream: palette,
+            builder: (context, snapshot) => Padding(
+              padding: const EdgeInsets.all(4),
+              child: VipChatBubble.catalog(
+                level: bubbleLevel,
+                palette: snapshot.data ?? VipService.defaultColors,
+                messageContent: child,
+              ),
+            ),
+          );
+        }
         final colors = Theme.of(context).colorScheme;
         final tint = rgb == null ? null : Color(0xFF000000 | rgb);
         return Card(

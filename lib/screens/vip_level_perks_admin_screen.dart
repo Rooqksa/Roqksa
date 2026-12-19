@@ -4,8 +4,10 @@ import 'package:flutter/material.dart';
 
 import '../services/vip_charging_service.dart';
 import '../services/vip_level_perks.dart';
+import '../services/vip_service.dart';
 import '../services/voice_wave_catalog.dart';
 import '../widgets/vip_avatar_frame.dart';
+import '../widgets/vip_chat_style.dart';
 import '../widgets/voice_wave_art.dart';
 import '../widgets/burgundy_theme.dart';
 
@@ -21,6 +23,7 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
   static const _service = VipLevelPerks();
   final _drafts = <int, VipPerkPlan>{};
   final _streams = <int, Stream<VipPerkPlan>>{};
+  late final _palette = const VipService().watchColors();
   int _level = 1;
   bool _saving = false;
 
@@ -66,13 +69,21 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
       for (var i = 1; i <= VipChargingConfig.levelCount; i++) i: 'إطار $i',
     },
     VipPerk.soundWave => _waves,
-    VipPerk.chatBubble || VipPerk.specialId || VipPerk.rankBadge => _colors,
+    VipPerk.chatBubble => {
+      for (var i = 1; i <= VipChargingConfig.levelCount; i++)
+        VipService.bubbleCatalogStyle(i): 'فقاعة VIP $i',
+    },
+    VipPerk.specialId || VipPerk.rankBadge => _colors,
     VipPerk.entranceEffect => _entrances,
     _ => const {},
   };
 
   int _defaultStyle(VipPerk perk) =>
-      perk == VipPerk.royalFrame ? _level : _options(perk).keys.first;
+      switch (perk) {
+        VipPerk.royalFrame => _level,
+        VipPerk.chatBubble => VipService.bubbleCatalogStyle(_level),
+        _ => _options(perk).keys.first,
+      };
 
   void _change(VipPerkPlan plan, VipPerk perk, {bool? checked, int? style}) {
     final enabled = plan.enabled.where(_available).toSet();
@@ -124,6 +135,9 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
     final options = _options(perk);
     final value = plan.style(perk);
     final available = _available(perk);
+    final bubbleLevel = perk == VipPerk.chatBubble
+        ? VipService.bubbleCatalogLevel(value)
+        : null;
     final gift = perk == VipPerk.giftBox && plan.enabled.contains(perk);
     final pack = value ?? 201202;
     final first = pack ~/ 1000;
@@ -179,12 +193,18 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
               Expanded(
                 child: DropdownButtonFormField<int>(
                   key: ValueKey((_level, perk, value)),
-                  initialValue: options.containsKey(value) ? value : null,
+                  initialValue: perk == VipPerk.chatBubble || options.containsKey(value)
+                      ? value
+                      : null,
                   decoration: InputDecoration(
                     labelText: 'اختيار ${perk.label}',
                   ),
                   isExpanded: true,
                   items: [
+                    if (perk == VipPerk.chatBubble &&
+                        value != null &&
+                        bubbleLevel == null)
+                      DropdownMenuItem(value: value, child: const Text('اللون المحفوظ')),
                     for (final option in options.entries)
                       DropdownMenuItem(
                         value: option.key,
@@ -196,6 +216,18 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
                       : (style) => _change(plan, perk, style: style),
                 ),
               ),
+              if (bubbleLevel != null)
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 8),
+                  child: StreamBuilder<List<int>>(
+                    stream: _palette,
+                    builder: (context, snapshot) => VipChatBubble.catalog(
+                      level: bubbleLevel,
+                      palette: snapshot.data ?? VipService.defaultColors,
+                      text: 'مرحبًا',
+                    ),
+                  ),
+                ),
               if (value != null && perk == VipPerk.royalFrame)
                 VipAvatarFramePreview(frame: value, size: 55),
               if (value != null && perk == VipPerk.soundWave)

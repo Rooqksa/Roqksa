@@ -268,9 +268,9 @@ class _MallScreenState extends State<MallScreen> {
                 'VIP ${index + 1}',
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: VipChatBubble(
+                  child: VipChatBubble.catalog(
                     level: index + 1,
-                    color: Color(0xFF000000 | colors[index]),
+                    palette: colors,
                     text: 'مرحبًا',
                   ),
                 ),

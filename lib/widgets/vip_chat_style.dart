@@ -44,12 +44,26 @@ class VipChatBubble extends StatelessWidget {
     required this.color,
     required this.text,
     this.backgroundColors,
+    this.messageContent,
   });
+
+  factory VipChatBubble.catalog({
+    required int level,
+    required List<int> palette,
+    String text = '',
+    Widget? messageContent,
+  }) => VipChatBubble(
+    level: level,
+    color: Color(0xFF000000 | palette[level - 1]),
+    text: text,
+    messageContent: messageContent,
+  );
 
   final int level;
   final Color color;
   final String text;
   final List<Color>? backgroundColors;
+  final Widget? messageContent;
 
   @override
   Widget build(BuildContext context) {
@@ -92,7 +106,7 @@ class VipChatBubble extends StatelessWidget {
               )
             : null,
         padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-        child: Text(
+        child: messageContent ?? Text(
           text,
           textDirection: TextDirection.rtl,
           style: const TextStyle(
