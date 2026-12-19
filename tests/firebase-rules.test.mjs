@@ -3298,3 +3298,86 @@ test('the owner configures a separate VIP perk selection for each level', async 
   await assertSucceeds(setDoc(doc(owner, path + '1'), {enabled: []}));
   assert.deepEqual((await getDoc(doc(member, path + '1'))).data().enabled, []);
 });
+
+test('active VIP styles, gifts and support use the member’s current official level', async () => {
+  const uid = 'vip-automatic-member';
+  const member = testEnv.authenticatedContext(uid).firestore();
+  const other = testEnv.authenticatedContext('vip-automatic-other').firestore();
+  const owner = testEnv.authenticatedContext('vip-automatic-owner', {roqksaOwner: true}).firestore();
+  const perks = {
+    active: true,
+    enabled: ['royalFrame', 'vipSupport', 'roomImmunity', 'giftBox'],
+    styles: {royalFrame: 14, giftBox: 205206},
+  };
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'publicProfiles', uid), {
+      officialVipLevel: 10, vipLevel: 17,
+    });
+  });
+  await assertSucceeds(setDoc(doc(owner, 'vipLevelPerks/10'), perks));
+  await assertFails(setDoc(doc(owner, 'vipLevelPerks/9'), perks));
+  await assertFails(setDoc(doc(owner, 'vipLevelPerks/10'), {...perks, styles: {royalFrame: 18, giftBox: 205205}}));
+  await assertFails(setDoc(doc(other, 'vipLevelPerks/10'), perks));
+  await assertSucceeds(getDocs(collection(member, 'vipLevelPerks')));
+  const ticket = 'vipSupportRequests/automatic-test';
+  await assertSucceeds(setDoc(doc(member, ticket), {
+    uid, state: 'open', body: 'طلب مساعدة', createdAt: serverTimestamp(),
+  }));
+  await assertFails(getDoc(doc(other, ticket)));
+  await assertSucceeds(getDocs(query(collection(member, 'vipSupportRequests'), where('uid', '==', uid))));
+  await assertSucceeds(updateDoc(doc(owner, ticket), {state: 'closed', closedAt: serverTimestamp()}));
+
+  function gift(level, pack, waves) {
+    const batch = writeBatch(member);
+    batch.set(doc(member, 'vipGiftBoxes', uid, 'levels', level), {pack, createdAt: serverTimestamp()});
+    for (const id of waves) {
+      batch.set(doc(member, 'voiceWavePurchases', uid, 'waves', id), {
+        giftLevel: level, expiresAt: null, purchasedAt: serverTimestamp(),
+      });
+    }
+    return batch.commit();
+  }
+  await assertFails(gift('17', 205206, ['205', '206']));
+  await assertFails(gift('10', 205206, ['205', '207']));
+  await assertSucceeds(gift('10', 205206, ['205', '206']));
+  await assertFails(gift('10', 205206, ['205', '206']));
+  await assertFails(setDoc(doc(member, 'voiceWavePurchases', uid, 'waves', '207'), {
+    giftLevel: '10', expiresAt: null, purchasedAt: serverTimestamp(),
+  }));
+  await assertSucceeds(updateDoc(doc(owner, 'publicProfiles', uid), {officialVipLevel: 9}));
+  await assertFails(setDoc(doc(member, 'vipSupportRequests/after-vip-downgrade'), {
+    uid, state: 'open', body: 'طلب مساعدة', createdAt: serverTimestamp(),
+  }));
+  assert.equal((await getDoc(doc(member, 'voiceWavePurchases', uid, 'waves', '205'))).data().expiresAt, null);
+});
+
+test('room hosts and moderators cannot kick protected VIP 10+ members until the level changes', async () => {
+  const uid = 'vip-immune-guest';
+  const host = testEnv.authenticatedContext('vip-immune-host').firestore();
+  const mod = testEnv.authenticatedContext('vip-immune-mod').firestore();
+  const owner = testEnv.authenticatedContext('vip-immune-owner', {roqksaOwner: true}).firestore();
+  const room = 'rooms/vip-immunity';
+  const memberPath = room + '/participants/' + uid;
+  const controlPath = room + '/moderation/' + uid;
+  const control = (role, muted = false, kicked = false) => ({role, muted, kicked, updatedAt: serverTimestamp()});
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const seed = context.firestore();
+    await setDoc(doc(seed, room), {hostId: 'vip-immune-host', visibility: 'public', active: true});
+    await setDoc(doc(seed, memberPath), {uid, displayName: 'Member'});
+    await setDoc(doc(seed, 'publicProfiles', uid), {officialVipLevel: 11, chargeVipLevel: 17});
+    await setDoc(doc(seed, 'vipLevelPerks/11'), {enabled: ['roomImmunity'], active: true, styles: {}});
+    await setDoc(doc(seed, room + '/moderation/vip-immune-mod'), control('moderator'));
+  });
+  function kick(db) {
+    const batch = writeBatch(db);
+    batch.set(doc(db, controlPath), control('member', false, true));
+    batch.delete(doc(db, memberPath));
+    return batch.commit();
+  }
+  await assertFails(deleteDoc(doc(host, memberPath)));
+  await assertFails(kick(host));
+  await assertFails(kick(mod));
+  await assertSucceeds(setDoc(doc(mod, controlPath), control('member', true)));
+  await assertSucceeds(updateDoc(doc(owner, 'publicProfiles', uid), {officialVipLevel: 9}));
+  await assertSucceeds(kick(mod));
+});

@@ -16,6 +16,7 @@ import '../widgets/room_tracking_panel.dart';
 import '../widgets/room_tribe_badge.dart';
 import '../widgets/royal_public_profile.dart';
 import '../services/vip_service.dart';
+import '../services/vip_level_perks.dart';
 import '../widgets/vip_color.dart';
 import 'coin_agency_screen.dart';
 import 'direct_chat_screen.dart';
@@ -50,6 +51,8 @@ class PublicProfileScreen extends StatefulWidget {
 class _PublicProfileScreenState extends State<PublicProfileScreen> {
   late final Stream<DocumentSnapshot<Map<String, dynamic>>> _profile;
   final _appearances = const RoomAppearanceService();
+  late final _vipPlans = FirebaseAuth.instance.currentUser == null
+      ? null : const VipLevelPerks().watchAll();
   late final _visible = _appearances.visibility();
   late final _design = _appearances.watchProfileAppearance(widget.userId);
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _friendship;
@@ -194,7 +197,11 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                       ? appearance.data ?? officialProfileAppearance
                       : officialProfileAppearance;
                   final reference = design == officialProfileAppearance;
-                  Widget identity([Color? vipColor]) => ProfileIdentity(
+                  Widget identity([Color? vipColor, VipPerkPlan? plan]) {
+                    final active = plan?.active == true ? plan : null;
+                    final rankRgb = active?.style(VipPerk.rankBadge);
+                    final idRgb = active?.style(VipPerk.specialId);
+                    return ProfileIdentity(
                     design: design,
                     name: name,
                     nameColor: MemberName.appearanceOf(data),
@@ -202,10 +209,12 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     photo: photo,
                     photoUid: widget.userId,
                     role: widget.roomRole,
-                    vip: vip == 0 ? null : vip,
+                    vip: vip == 0 || (active != null && rankRgb == null) ? null : vip,
                     level: level is int && level >= 0 ? level : null,
-                    vipBadgeColor: vipColor,
-                    vipFrameLevel: VipService.equippedFrameLevelOf(data),
+                    vipBadgeColor: rankRgb == null ? vipColor : Color(0xFF000000 | rankRgb),
+                    vipFrameLevel: active == null ? VipService.equippedFrameLevelOf(data) : null,
+                    vipFrameDesign: active?.style(VipPerk.royalFrame),
+                    vipIdColor: idRgb == null ? null : Color(0xFF000000 | idRgb),
                     royalCover: reference,
                     room: reference && widget.roomName != null
                         ? OutlinedButton.icon(
@@ -241,6 +250,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                           )
                         : null,
                   );
+                  }
 
                   Widget badges() => ProfileBadges(
                     key: ValueKey(('badges', widget.userId)),
@@ -294,8 +304,17 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                         18,
                       ),
                       children: [
-                        if (vip > 0 && !reference)
-                          VipColor(level: vip, builder: identity)
+                        if (vip > 0)
+                          StreamBuilder<Map<int, VipPerkPlan>>(
+                            stream: _vipPlans,
+                            builder: (context, plans) {
+                              final plan = plans.data?[vip];
+                              return reference ? identity(null, plan) : VipColor(
+                                level: vip,
+                                builder: (color) => identity(color, plan),
+                              );
+                            },
+                          )
                         else
                           identity(),
                         if (data?['staffTitle'] case final String title

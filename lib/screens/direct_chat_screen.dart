@@ -11,6 +11,7 @@ import '../widgets/friend_presence.dart';
 import '../widgets/member_name.dart';
 import '../widgets/vip_color.dart';
 import '../services/vip_service.dart';
+import '../services/vip_level_perks.dart';
 import '../widgets/room_tracking_panel.dart';
 import '../widgets/room_tracking_preferences.dart';
 import 'public_profile_screen.dart';
@@ -41,6 +42,9 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
   late final _uid = FirebaseAuth.instance.currentUser!.uid;
   final _tracking = RoomTrackingService();
   late final _settings = _tracking.profile(_uid).snapshots();
+  late final _vipPlans = const VipLevelPerks().watchAll();
+  late final _myProfile = const VipService().watchProfile(_uid);
+  late final _peerVipProfile = _peerProfile.map((doc) => doc.data());
   late final _peerProfile = FirebaseFirestore.instance
       .collection('publicProfiles').doc(widget.peer).snapshots();
   bool _changingPrivacy = false;
@@ -254,13 +258,27 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
-                      if (vip > 0) ...[
-                        const SizedBox(width: 6),
-                        VipColor(
-                          level: vip,
-                          builder: (color) => VipRankBadge(level: vip, color: color),
+                      if (vip > 0)
+                        StreamBuilder<Map<int, VipPerkPlan>>(
+                          stream: _vipPlans,
+                          builder: (context, plans) {
+                            final plan = plans.data?[vip];
+                            final rgb = plan?.style(VipPerk.rankBadge);
+                            if (plan?.active == true && rgb == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return Padding(
+                              padding: const EdgeInsetsDirectional.only(start: 6),
+                              child: VipColor(
+                                level: vip,
+                                builder: (color) => VipRankBadge(
+                                  level: vip,
+                                  color: rgb == null ? color : Color(0xFF000000 | rgb),
+                                ),
+                              ),
+                            );
+                          },
                         ),
-                      ],
                     ],
                   );
                 },
@@ -308,8 +326,10 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                           setState(() => _reply = doc);
                           _focus.requestFocus();
                         },
-                        child: Card(
-                          color: mine ? Theme.of(context).colorScheme.primaryContainer : null,
+                        child: _VipMessageCard(
+                          plans: _vipPlans,
+                          profile: mine ? _myProfile : _peerVipProfile,
+                          mine: mine,
                           child: Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                             child: Column(
@@ -401,6 +421,41 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           ]);
         },
       ),
+    ),
+  );
+}
+
+
+class _VipMessageCard extends StatelessWidget {
+  const _VipMessageCard({
+    required this.plans, required this.profile, required this.mine, required this.child,
+  });
+
+  final Stream<Map<int, VipPerkPlan>> plans;
+  final Stream<Map<String, dynamic>?> profile;
+  final bool mine;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Map<String, dynamic>?>(
+    stream: profile,
+    builder: (context, member) => StreamBuilder<Map<int, VipPerkPlan>>(
+      stream: plans,
+      builder: (context, settings) {
+        final rgb = VipPerkPlan.automaticStyle(settings.data ?? const {}, member.data, VipPerk.chatBubble);
+        final colors = Theme.of(context).colorScheme;
+        final tint = rgb == null ? null : Color(0xFF000000 | rgb);
+        return Card(
+          color: tint == null
+              ? mine ? colors.primaryContainer : null
+              : Color.alphaBlend(tint.withValues(alpha: .25), colors.surface),
+          shape: tint == null ? null : RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: BorderSide(color: tint.withValues(alpha: .62)),
+          ),
+          child: child,
+        );
+      },
     ),
   );
 }

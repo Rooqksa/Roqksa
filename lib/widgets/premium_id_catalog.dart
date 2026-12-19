@@ -266,10 +266,12 @@ class PremiumIdLabel extends StatefulWidget {
     required this.uid,
     required this.fallback,
     this.aliasStream,
+    this.vipColor,
   });
 
   final String uid;
   final Widget fallback;
+  final Color? vipColor;
   final Stream<PremiumIdAlias?>? aliasStream;
 
   @override
@@ -297,12 +299,24 @@ class _PremiumIdLabelState extends State<PremiumIdLabel> {
     stream: _alias,
     builder: (context, snapshot) {
       final alias = snapshot.data;
-      if (alias != null) return PremiumIdBadge(alias: alias);
-      if (snapshot.connectionState == ConnectionState.waiting ||
-          snapshot.hasError) {
+      if (alias == null && (snapshot.connectionState == ConnectionState.waiting ||
+          snapshot.hasError)) {
         return const SizedBox.shrink();
       }
-      return widget.fallback;
+      final color = widget.vipColor;
+      final id = alias == null ? widget.fallback : PremiumIdBadge(alias: alias);
+      if (color == null) return id;
+      return DecoratedBox(
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: .14),
+          border: Border.all(color: color.withValues(alpha: .65)),
+          borderRadius: BorderRadius.circular(7),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: id,
+        ),
+      );
     },
   );
 }

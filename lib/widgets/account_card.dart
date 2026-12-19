@@ -16,12 +16,13 @@ class AccountCard extends StatelessWidget {
     this.photo,
     this.photoUid,
     this.vipFrameLevel,
+    this.vipFrameDesign,
   });
 
   final Widget details;
   final String? photo;
   final String? photoUid;
-  final int? vipFrameLevel;
+  final int? vipFrameLevel, vipFrameDesign;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +56,9 @@ class AccountCard extends StatelessWidget {
             return Row(
               textDirection: TextDirection.rtl,
               children: [
-                if (vipFrameLevel case final level?)
+                if (vipFrameDesign case final design?)
+                  VipAvatarFramePreview(frame: design, size: avatarSize, portrait: portrait)
+                else if (vipFrameLevel case final level?)
                   VipAvatarFrame(
                     level: level,
                     size: avatarSize,

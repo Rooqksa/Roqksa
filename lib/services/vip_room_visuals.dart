@@ -2,6 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'vip_level_perks.dart';
+
 enum VipRoomEffect {
   frame('لون إطار المايك'),
   wave('لون موجة الصوت'),
@@ -12,11 +14,34 @@ enum VipRoomEffect {
 }
 
 class VipRoomVisuals {
-  const VipRoomVisuals._(this.level, this.theme, this._overrides);
+  const VipRoomVisuals._(this.level, this.theme, this._overrides, this.plan);
 
   final int level;
   final List<Color> theme;
   final Map<String, dynamic>? _overrides;
+  final VipPerkPlan? plan;
+
+  bool allows(VipPerk perk) => plan?.enabled.contains(perk) ?? true;
+  int? style(VipPerk perk) => plan?.style(perk);
+  int? frameFor(int? legacy) =>
+      plan == null ? legacy : style(VipPerk.royalFrame);
+  Color? badgeColor(Color? fallback) {
+    if (!allows(VipPerk.rankBadge)) return null;
+    final rgb = style(VipPerk.rankBadge);
+    return rgb == null ? fallback : Color(0xFF000000 | rgb);
+  }
+
+  static Map<int, Map<String, dynamic>> withPlans(
+    Map<int, Map<String, dynamic>> legacy,
+    Map<int, VipPerkPlan> plans,
+  ) => {
+    ...legacy,
+    for (final entry in plans.entries)
+      if (entry.value.active) entry.key: {
+        ...?legacy[entry.key],
+        'plan': entry.value,
+      },
+  };
 
   static const _themes = <int, List<Color>>{
     6: [Color(0xFF00E5FF), Color(0xFF0091EA)],
@@ -39,12 +64,15 @@ class VipRoomVisuals {
     int level, [
     Map<String, dynamic>? overrides,
   ]) {
-    final theme = _themes[level];
-    return theme == null ? null : VipRoomVisuals._(level, theme, overrides);
+    final plan = overrides?['plan'] as VipPerkPlan?;
+    final theme = _themes[level] ?? (plan != null ? _themes[10] : null);
+    return theme == null ? null : VipRoomVisuals._(level, theme, overrides, plan);
   }
 
   Color? _custom(VipRoomEffect effect) {
-    final rgb = _overrides?[effect.name];
+    final rgb = plan == null
+        ? _overrides?[effect.name]
+        : effect == VipRoomEffect.bubble ? style(VipPerk.chatBubble) : null;
     return rgb is int && rgb >= 0 && rgb <= 0xFFFFFF
         ? Color(0xFF000000 | rgb)
         : null;
