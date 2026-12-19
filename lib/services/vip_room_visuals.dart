@@ -37,10 +37,8 @@ class VipRoomVisuals {
   ) => {
     ...legacy,
     for (final entry in plans.entries)
-      if (entry.value.active) entry.key: {
-        ...?legacy[entry.key],
-        'plan': entry.value,
-      },
+      if (entry.value.active)
+        entry.key: {...?legacy[entry.key], 'plan': entry.value},
   };
 
   static const _themes = <int, List<Color>>{
@@ -66,13 +64,18 @@ class VipRoomVisuals {
   ]) {
     final plan = overrides?['plan'] as VipPerkPlan?;
     final theme = _themes[level] ?? (plan != null ? _themes[10] : null);
-    return theme == null ? null : VipRoomVisuals._(level, theme, overrides, plan);
+    return theme == null
+        ? null
+        : VipRoomVisuals._(level, theme, overrides, plan);
   }
 
   Color? _custom(VipRoomEffect effect) {
+    final legacy = _overrides?[effect.name];
     final rgb = plan == null
-        ? _overrides?[effect.name]
-        : effect == VipRoomEffect.bubble ? style(VipPerk.chatBubble) : null;
+        ? legacy
+        : effect == VipRoomEffect.bubble
+        ? style(VipPerk.chatBubble)
+        : null;
     return rgb is int && rgb >= 0 && rgb <= 0xFFFFFF
         ? Color(0xFF000000 | rgb)
         : null;
