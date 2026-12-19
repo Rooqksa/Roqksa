@@ -19,15 +19,418 @@ Map<String, dynamic> _state(String state) => {
   'updatedAt': FieldValue.serverTimestamp(),
 };
 
-class MineSubscriptionScreen extends StatelessWidget {
+String _priceKey(String plan) => '${plan}PriceHalalas';
+
+String _priceText(int amount) =>
+    '${amount ~/ 100}.${(amount % 100).toString().padLeft(2, '0')}';
+
+int? _parsePrice(String text) {
+  const eastern = '٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹';
+  final normalized = text
+      .trim()
+      .split('')
+      .map((char) {
+        final digit = eastern.indexOf(char);
+        return digit >= 0 ? '${digit % 10}' : char;
+      })
+      .join()
+      .replaceAll('٫', '.')
+      .replaceAll(',', '.');
+  final match = RegExp(r'^([0-9]{1,6})(?:\.([0-9]{1,2}))?$')
+      .firstMatch(normalized);
+  if (match == null) return null;
+  final whole = int.parse(match.group(1)!);
+  final fraction = int.parse((match.group(2) ?? '').padRight(2, '0'));
+  final amount = whole * 100 + fraction;
+  return amount > 0 && amount <= 10000000 ? amount : null;
+}
+
+class MineSubscriptionScreen extends StatefulWidget {
   const MineSubscriptionScreen({super.key, required this.uid});
 
   final String uid;
 
   @override
-  Widget build(BuildContext context) => _MineTabs(
-    title: 'اشتراك المنجم',
-    panel: (plan) => _MinePlan(key: ValueKey(plan), plan: plan, uid: uid),
+  State<MineSubscriptionScreen> createState() => _MineSubscriptionScreenState();
+}
+
+class _MineSubscriptionScreenState extends State<MineSubscriptionScreen> {
+  late final _config = _settings.snapshots();
+  late final _memberships = {
+    for (final (id, _) in _plans) id: _members(id).doc(widget.uid).snapshots(),
+  };
+  String _plan = _plans.first.$1;
+  bool _busy = false;
+
+  Future<void> _activate(bool free, int? price) async {
+    final plan = _plan;
+    if (_busy || (!free && price == null)) return;
+    if (!free) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('تأكيد طلب اشتراك المنجم'),
+          content: Text(
+            'السعر الشهري ${_priceText(price!)} ر.س. يُراجع المالك طلبك قبل التفعيل.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('إرسال الطلب'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true || _busy || _plan != plan) return;
+    }
+    setState(() => _busy = true);
+    try {
+      await _members(plan).doc(widget.uid).set({
+        ..._state(free ? 'active' : 'pending'),
+        if (!free) 'requestedPriceHalalas': price,
+      });
+    } catch (_) {
+      if (mounted) _mineError(context);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder(
+    stream: _config,
+    builder: (context, config) => StreamBuilder(
+      key: ValueKey(_plan),
+      stream: _memberships[_plan],
+      builder: (context, membership) {
+        final settings = config.data?.data();
+        final free = settings?[_plan] == 'free';
+        final price = settings?[_priceKey(_plan)] as int?;
+        final current = membership.data?.data();
+        final end = (current?['updatedAt'] as Timestamp?)?.toDate().add(
+          _period,
+        );
+        final active =
+            current?['state'] == 'active' &&
+            (end?.isAfter(DateTime.now()) ?? true);
+        final pending = current?['state'] == 'pending' && !free;
+        final quoted = current?['requestedPriceHalalas'] as int?;
+        final displayPrice = pending || active ? quoted : price;
+        final freeDisplay = (pending || active) ? quoted == null && free : free;
+        final ready =
+            config.hasData &&
+            membership.hasData &&
+            !config.hasError &&
+            !membership.hasError;
+        final gold = _plan == 'standard';
+        final accent = gold ? const Color(0xFFEBC785) : const Color(0xFFA4E3C2);
+        final light = gold ? const Color(0xFFF9E9BF) : const Color(0xFFCBEEDB);
+        final wash = gold ? const Color(0xFF412E1D) : const Color(0xFF163727);
+        final ink = gold ? const Color(0xFF251908) : const Color(0xFF111D17);
+        final status = active
+            ? (end == null
+                  ? 'مفعّل'
+                  : 'مفعّل حتى ${MaterialLocalizations.of(context).formatShortDate(end)}')
+            : pending
+            ? 'بانتظار الموافقة'
+            : free || price != null
+            ? 'غير مفعّل'
+            : 'بانتظار تحديد السعر';
+        return Scaffold(
+          backgroundColor: const Color(0xFF101514),
+          appBar: AppBar(
+            backgroundColor: const Color(0xFF101514),
+            foregroundColor: Colors.white,
+            title: const Text('همس الخليج'),
+          ),
+          body: SafeArea(
+            bottom: false,
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+              children: [
+                _MineHero(accent: accent, wash: wash),
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    for (final (id, label) in _plans) ...[
+                      if (id != _plans.first.$1) const SizedBox(width: 8),
+                      Expanded(child: _planButton(id, label, accent, wash)),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 16),
+                if (config.hasError || membership.hasError)
+                  const Text(
+                    'تعذّر تحميل اشتراك المنجم.',
+                    style: TextStyle(color: Colors.white),
+                  )
+                else if (!ready)
+                  const LinearProgressIndicator()
+                else ...[
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF171E1A),
+                      border: Border.all(color: const Color(0xFF354139)),
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(17),
+                      child: Column(
+                        children: [
+                          DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [wash, const Color(0xFF171E1A)],
+                              ),
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(14),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      (pending || active) && quoted != null
+                                          ? 'سعر الطلب الشهري'
+                                          : 'سعر الاشتراك الشهري',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w800,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Flexible(
+                                    child: Text(
+                                      freeDisplay
+                                          ? 'مجاني'
+                                          : displayPrice == null
+                                          ? 'غير محدد'
+                                          : '${_priceText(displayPrice)} ر.س.',
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                        color: light,
+                                        fontSize: 20,
+                                        fontWeight: FontWeight.w900,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _MineFact(
+                                  icon: Icons.calendar_month_outlined,
+                                  accent: accent,
+                                  label: 'المدة',
+                                  value: '٣٠ يومًا',
+                                ),
+                              ),
+                              Expanded(
+                                child: _MineFact(
+                                  icon: Icons.verified_outlined,
+                                  accent: accent,
+                                  label: 'الحالة',
+                                  value: status,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'تفاصيل الباقة',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  _MineFact(
+                    icon: freeDisplay
+                        ? Icons.bolt
+                        : Icons.assignment_turned_in_outlined,
+                    accent: accent,
+                    label: 'طريقة التفعيل',
+                    value: freeDisplay
+                        ? 'تفعيل مجاني مباشر'
+                        : 'تفعيل بعد موافقة المالك',
+                  ),
+                ],
+              ],
+            ),
+          ),
+          bottomNavigationBar: SafeArea(
+            top: false,
+            minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: FilledButton(
+              onPressed:
+                  !ready ||
+                      _busy ||
+                      active ||
+                      pending ||
+                      (!free && price == null)
+                  ? null
+                  : () => _activate(free, price),
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(54),
+                foregroundColor: ink,
+                backgroundColor: accent,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+              child: Text(
+                active
+                    ? 'الاشتراك مفعّل'
+                    : pending
+                    ? 'تم إرسال الطلب'
+                    : free
+                    ? 'تفعيل مجاني'
+                    : price == null
+                    ? 'السعر غير محدد'
+                    : 'طلب اشتراك',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        );
+      },
+    ),
+  );
+
+  Widget _planButton(String id, String label, Color accent, Color wash) {
+    final selected = _plan == id;
+    return Semantics(
+      selected: selected,
+      child: OutlinedButton(
+        onPressed: _busy ? null : () => setState(() => _plan = id),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(52),
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
+          foregroundColor: selected ? accent : Colors.white,
+          backgroundColor: selected ? wash : const Color(0xFF181D1B),
+          side: BorderSide(color: selected ? accent : const Color(0xFF3B433F)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(
+              id == 'basic'
+                  ? Icons.diamond_outlined
+                  : Icons.workspace_premium_outlined,
+              size: 18,
+            ),
+            const SizedBox(width: 5),
+            Flexible(child: Text(label, textAlign: TextAlign.center)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MineHero extends StatelessWidget {
+  const _MineHero({required this.accent, required this.wash});
+
+  final Color accent;
+  final Color wash;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    constraints: const BoxConstraints(minHeight: 158),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      border: Border.all(color: accent.withValues(alpha: .42)),
+      borderRadius: const BorderRadius.vertical(
+        top: Radius.circular(24),
+        bottom: Radius.circular(12),
+      ),
+      gradient: RadialGradient(
+        center: const Alignment(-.66, .36),
+        radius: 1.15,
+        colors: [accent.withValues(alpha: .26), wash, const Color(0xFF101713)],
+      ),
+    ),
+    child: Row(
+      children: [
+        const Expanded(
+          flex: 6,
+          child: Text(
+            'اشتراك المنجم',
+            style: TextStyle(
+              color: Color(0xFFFBF6EB),
+              fontSize: 28,
+              height: 1.2,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+        Expanded(
+          flex: 4,
+          child: Image.asset(
+            'assets/tribes/royal-quarry.webp',
+            fit: BoxFit.contain,
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _MineFact extends StatelessWidget {
+  const _MineFact({
+    required this.icon,
+    required this.accent,
+    required this.label,
+    required this.value,
+  });
+
+  final IconData icon;
+  final Color accent;
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 12),
+    child: Row(
+      children: [
+        Icon(icon, size: 20, color: accent),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                style: const TextStyle(color: Color(0xFFBCC9BE), fontSize: 12),
+              ),
+              Text(
+                value,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    ),
   );
 }
 
@@ -62,121 +465,6 @@ class _MineTabs extends StatelessWidget {
   );
 }
 
-class _MinePlan extends StatefulWidget {
-  const _MinePlan({super.key, required this.plan, required this.uid});
-
-  final String plan;
-  final String uid;
-
-  @override
-  State<_MinePlan> createState() => _MinePlanState();
-}
-
-class _MinePlanState extends State<_MinePlan> {
-  late final _config = _settings.snapshots();
-  late final _member = _members(widget.plan).doc(widget.uid);
-  late final _subscription = _member.snapshots();
-  bool _busy = false;
-
-  Future<void> _activate(bool free) async {
-    setState(() => _busy = true);
-    try {
-      await _member.set(_state(free ? 'active' : 'pending'));
-    } catch (_) {
-      if (mounted) _mineError(context);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => StreamBuilder(
-    stream: _config,
-    builder: (context, config) => StreamBuilder(
-      stream: _subscription,
-      builder: (context, subscription) {
-        if (config.hasError || subscription.hasError) {
-          return const Center(child: Text('تعذّر تحميل اشتراك المنجم.'));
-        }
-        if (!config.hasData || !subscription.hasData) {
-          return const Center(child: CircularProgressIndicator());
-        }
-        final free = config.data?.data()?[widget.plan] == 'free';
-        final current = subscription.data?.data();
-        final date = (current?['updatedAt'] as Timestamp?)?.toDate();
-        final end = date?.add(_period);
-        final active =
-            current?['state'] == 'active' &&
-            (end?.isAfter(DateTime.now()) ?? true);
-        final pending = current?['state'] == 'pending' && !free;
-        final accent = widget.plan == 'basic'
-            ? const Color(0xFF52CF91)
-            : const Color(0xFF85AEFF);
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: Image.asset(
-                'assets/tribes/royal-quarry.webp',
-                height: 200,
-                width: double.infinity,
-                fit: BoxFit.cover,
-              ),
-            ),
-            const SizedBox(height: 14),
-            Card(
-              child: Column(
-                children: [
-                  ListTile(
-                    leading: Icon(Icons.construction, color: accent),
-                    title: Text(
-                      _plans.firstWhere((entry) => entry.$1 == widget.plan).$2,
-                    ),
-                    subtitle: Text(
-                      free ? 'تفعيل مجاني' : 'اشتراك بموافقة الإدارة',
-                    ),
-                  ),
-                  const Divider(height: 1),
-                  const ListTile(
-                    leading: Icon(Icons.calendar_month_outlined),
-                    title: Text('مدة الاشتراك'),
-                    subtitle: Text('٣٠ يومًا من تاريخ التفعيل'),
-                  ),
-                  ListTile(
-                    leading: const Icon(Icons.verified_outlined),
-                    title: const Text('حالة الاشتراك'),
-                    subtitle: Text(
-                      active && end != null
-                          ? 'مفعّل حتى ${MaterialLocalizations.of(context).formatShortDate(end)}'
-                          : active
-                          ? 'مفعّل'
-                          : pending
-                          ? 'طلبك بانتظار الموافقة'
-                          : 'غير مفعّل',
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _busy || active || pending
-                  ? null
-                  : () => _activate(free),
-              style: FilledButton.styleFrom(
-                backgroundColor: accent,
-                foregroundColor: const Color(0xFF121612),
-              ),
-              child: Text(free ? 'تفعيل مجاني' : 'طلب اشتراك'),
-            ),
-          ],
-        );
-      },
-    ),
-  );
-}
-
 class _MineAdminPlan extends StatefulWidget {
   const _MineAdminPlan({super.key, required this.plan});
 
@@ -205,6 +493,76 @@ class _MineAdminPlanState extends State<_MineAdminPlan> {
     }
   }
 
+  Future<void> _editSettings(bool free, int? price) async {
+    var selectedFree = free;
+    var input = price == null ? '' : _priceText(price);
+    final form = GlobalKey<FormState>();
+    final settings = await showDialog<(bool, int?)>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, refresh) => AlertDialog(
+          title: const Text('إعداد الباقة'),
+          content: Form(
+            key: form,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: true, label: Text('مجاني')),
+                    ButtonSegment(value: false, label: Text('اشتراك')),
+                  ],
+                  selected: {selectedFree},
+                  onSelectionChanged: (values) =>
+                      refresh(() => selectedFree = values.single),
+                ),
+                if (!selectedFree) ...[
+                  const SizedBox(height: 12),
+                  TextFormField(
+                    initialValue: input,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'السعر الشهري بالريال السعودي',
+                      hintText: '19.99',
+                    ),
+                    onChanged: (value) => input = value,
+                    validator: (value) => _parsePrice(value ?? '') == null
+                        ? 'أدخل سعرًا من ٠٫٠١ إلى ١٠٠٬٠٠٠ ر.س.'
+                        : null,
+                  ),
+                ],
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('إلغاء'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (!form.currentState!.validate()) return;
+                Navigator.pop(context, (selectedFree, _parsePrice(input)));
+              },
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || settings == null) return;
+    final (isFree, amount) = settings;
+    await _write(
+      () => _settings.set({
+        widget.plan: isFree ? 'free' : 'subscription',
+        if (amount != null) _priceKey(widget.plan): amount,
+      }, SetOptions(merge: true)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) => ListView(
     padding: const EdgeInsets.all(16),
@@ -214,20 +572,23 @@ class _MineAdminPlanState extends State<_MineAdminPlan> {
         builder: (context, snapshot) {
           if (snapshot.hasError) return const Text('تعذّر تحميل إعداد الباقة.');
           if (!snapshot.hasData) return const LinearProgressIndicator();
-          final free = snapshot.data?.data()?[widget.plan] == 'free';
-          return SegmentedButton<bool>(
-            segments: const [
-              ButtonSegment(value: true, label: Text('مجاني')),
-              ButtonSegment(value: false, label: Text('اشتراك')),
-            ],
-            selected: {free},
-            onSelectionChanged: _saving
-                ? null
-                : (values) => _write(
-                    () => _settings.set({
-                      widget.plan: values.single ? 'free' : 'subscription',
-                    }, SetOptions(merge: true)),
-                  ),
+          final data = snapshot.data?.data();
+          final free = data?[widget.plan] == 'free';
+          final price = data?[_priceKey(widget.plan)] as int?;
+          return Card(
+            child: ListTile(
+              leading: const Icon(Icons.tune),
+              title: Text(free ? 'مجاني' : 'اشتراك'),
+              subtitle: Text(
+                free
+                    ? 'تفعيل مباشر'
+                    : price == null
+                    ? 'السعر غير محدد'
+                    : '${_priceText(price)} ر.س. شهريًا',
+              ),
+              trailing: const Icon(Icons.edit_outlined),
+              onTap: _saving ? null : () => _editSettings(free, price),
+            ),
           );
         },
       ),
@@ -256,7 +617,15 @@ class _MineAdminPlanState extends State<_MineAdminPlan> {
                       profile.data?.data()?['displayName'] as String? ?? 'عضو',
                     ),
                   ),
-                  subtitle: SelectableText(request.id),
+                  subtitle: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SelectableText(request.id),
+                      if (request.data()['requestedPriceHalalas']
+                          case final int amount)
+                        Text('${_priceText(amount)} ر.س. عند الطلب'),
+                    ],
+                  ),
                   trailing: Wrap(
                     children: [
                       IconButton(
@@ -264,7 +633,8 @@ class _MineAdminPlanState extends State<_MineAdminPlan> {
                         onPressed: _saving
                             ? null
                             : () => _write(
-                                () => request.reference.set(_state('active')),
+                                () =>
+                                    request.reference.update(_state('active')),
                               ),
                         icon: const Icon(Icons.check),
                       ),
