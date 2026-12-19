@@ -70,6 +70,7 @@ class _RoqksaAppState extends State<RoqksaApp> {
       debugShowCheckedModeBanner: false,
       title: 'همس الخليج',
       theme: ThemeData(
+        fontFamily: 'Tajawal',
         brightness: Brightness.dark,
         scaffoldBackgroundColor: background,
         colorScheme: scheme,
