@@ -102,7 +102,8 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
           return const Center(child: CircularProgressIndicator());
         }
         final profile = snapshot.data;
-        final level = VipService.chargedLevelOf(profile);
+        final level = VipService.frameLevelOf(profile);
+        final earned = VipService.chargedLevelOf(profile);
         final equipped = VipService.equippedFrameLevelOf(profile) != null;
         return ListView(
           padding: const EdgeInsets.all(16),
@@ -110,7 +111,7 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
             StreamBuilder<CoinPurchaseMode>(
               stream: _purchaseMode,
               builder: (context, mode) => switch (mode.data) {
-                CoinPurchaseMode.paid => _chargingProgress(level),
+                CoinPurchaseMode.paid => _chargingProgress(earned),
                 CoinPurchaseMode.free => const ListTile(
                   title: Text('تقدّم VIP متوقف مؤقتًا'),
                   subtitle: Text('يُحتسب التقدّم عند تفعيل الشحن المدفوع.'),
@@ -121,7 +122,7 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
             if (level == 0)
               const Padding(
                 padding: EdgeInsets.all(20),
-                child: Text('يفتح أول إطار عند الوصول إلى VIP 1 بالشحن المعتمد.'),
+                child: Text('يتاح الإطار عند الحصول على مستوى VIP 1.'),
               )
             else
               VipColor(

@@ -13,7 +13,7 @@ import 'coin_store_screen.dart';
 import 'mall_screen.dart';
 import 'my_decorations_screen.dart';
 import 'profile_photo_screen.dart';
-import 'vip_screen.dart';
+import 'official_vip_screen.dart';
 import '../services/vip_service.dart';
 import '../services/account_options_service.dart';
 import '../widgets/vip_color.dart';
@@ -276,11 +276,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _openVip() {
     final user = _currentUser;
     if (user == null) {
-      _showInfo('الزينة', 'سجّل الدخول لعرض زينة حسابك.');
+      _showInfo('VIP همس الخليج', 'سجّل الدخول لعرض مستوى VIP.');
       return;
     }
     Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => VipDecorationsScreen(uid: user.uid)),
+      MaterialPageRoute(builder: (_) => OfficialVipScreen(uid: user.uid)),
     );
   }
 
@@ -408,6 +408,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ));
       }),
       (Icons.person_add_alt_1_outlined, 'ادعُ الأصدقاء', _copyInvite),
+      (Icons.workspace_premium_outlined, 'VIP همس الخليج', _openVip),
       (Icons.auto_awesome_outlined, 'الزينة', _openDecorations),
       (Icons.monetization_on_outlined, 'متجر الكونزات', _openCoinStore),
       (

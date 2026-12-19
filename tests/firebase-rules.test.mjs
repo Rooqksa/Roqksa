@@ -3250,3 +3250,32 @@ test('short direct videos publish atomically and bytes are visible only to chat 
   await assertSucceeds(getDoc(doc(b, path, 'messages', 'maximum-parts', 'videoParts', '11')));
   assert.equal((await getDoc(doc(b, path))).data().messageCounts['video-a'], 2);
 });
+
+test('only the owner sets official VIP and can remove the override without changing earned VIP', async () => {
+  const uid = 'official-vip-member';
+  const owner = testEnv.authenticatedContext('official-vip-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext(uid).firestore();
+  const other = testEnv.authenticatedContext('official-vip-other').firestore();
+  const path = 'publicProfiles/' + uid;
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), path), {uid, displayName: 'عضو', vipLevel: 6, chargeVipLevel: 10});
+  });
+
+  await assertFails(updateDoc(doc(member, path), {officialVipLevel: 17}));
+  await assertFails(updateDoc(doc(other, path), {officialVipLevel: 17}));
+  await assertFails(updateDoc(doc(owner, path), {officialVipLevel: 18}));
+  await assertFails(updateDoc(doc(owner, path), {officialVipLevel: '9'}));
+  await assertFails(updateDoc(doc(owner, path), {officialVipLevel: 3, chargeVipLevel: 2}));
+  await assertSucceeds(updateDoc(doc(owner, path), {officialVipLevel: 13}));
+  await assertSucceeds(updateDoc(doc(owner, path), {officialVipLevel: 3}));
+  await assertSucceeds(updateDoc(doc(member, path), {vipFrameEquipped: true}));
+  await assertSucceeds(updateDoc(doc(owner, path), {officialVipLevel: 0}));
+  await assertSucceeds(updateDoc(doc(member, path), {vipFrameEquipped: false}));
+  await assertFails(updateDoc(doc(member, path), {vipFrameEquipped: true}));
+  await assertSucceeds(updateDoc(doc(owner, path), {officialVipLevel: deleteField()}));
+
+  const profile = (await getDoc(doc(member, path))).data();
+  assert.equal(profile.vipLevel, 6);
+  assert.equal(profile.chargeVipLevel, 10);
+  assert.equal(profile.officialVipLevel, undefined);
+});
