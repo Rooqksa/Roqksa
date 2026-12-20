@@ -4,7 +4,6 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../games/room_game_round.dart';
-import 'billiards_screen.dart';
 import 'candy_battle_screen.dart';
 import 'jackaroo_online_screen.dart';
 import 'local_carrom_screen.dart';
@@ -26,8 +25,6 @@ class _GameScreenState extends State<GameScreen> {
   @override
   Widget build(BuildContext context) => widget.gameIndex == 0
       ? const LocalCarromScreen()
-      : widget.gameIndex == BilliardsScreen.gameIndex
-      ? const BilliardsScreen()
       : widget.gameIndex == 3
       ? const JackarooOnlineScreen()
       : widget.gameIndex == 4
