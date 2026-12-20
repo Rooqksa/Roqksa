@@ -6,7 +6,7 @@ import 'package:roqksa/widgets/profile_identity.dart';
 import 'package:roqksa/widgets/royal_public_profile.dart';
 
 void main() {
-  testWidgets('royal cover, member data and actions fit a narrow phone', (
+  testWidgets('pearl cover, member data and actions fit a narrow phone', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 640);
@@ -73,7 +73,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byKey(const ValueKey('royal-profile-header')), findsOneWidget);
-    expect(find.text('ID 47180324'), findsOneWidget);
+    expect(find.text('المعرّف: 47180324'), findsOneWidget);
     expect(find.text('VIP 10'), findsOneWidget);
     expect(find.text('مالك الروم'), findsOneWidget);
     final badges = tester.getCenter(find.text('الشارات والألقاب'));
