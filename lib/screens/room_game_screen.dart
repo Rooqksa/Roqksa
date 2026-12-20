@@ -991,6 +991,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   List<Widget> _matchPool(RoomGameData data, RoomEightBall game) {
     final players = RoomGameService.players(data);
     final uid = widget.service.uid;
+    final seat = uid == null ? -1 : players.indexOf(uid);
     final seconds = _remaining;
     final enabled =
         !_busy &&
@@ -1002,7 +1003,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     final status = game.finished
         ? (game.winner == null
               ? 'انتهت المباراة بالتعادل'
-              : game.winner == players.indexOf(uid)
+              : game.winner == seat
               ? 'فزت بالمباراة'
               : 'انتهت المباراة')
         : game.moving
@@ -1029,6 +1030,11 @@ class _RoomGameScreenState extends State<RoomGameScreen>
       ),
       const SizedBox(height: 8),
       Text(status, textAlign: TextAlign.center),
+      if (seat >= 0 && !game.finished)
+        Text(
+          seat == 0 ? 'كراتك السادة ‎(1–7)' : 'كراتك المخططة ‎(9–15)',
+          textAlign: TextAlign.center,
+        ),
       if (!game.finished) ...[
         if (seconds != null)
           Text('$seconds ثانية', textAlign: TextAlign.center),
