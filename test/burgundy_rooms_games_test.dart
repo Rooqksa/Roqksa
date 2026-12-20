@@ -6,7 +6,7 @@ import 'package:roqksa/screens/bubbles_screen.dart';
 import 'package:roqksa/screens/features_screen.dart';
 import 'package:roqksa/screens/game_screen.dart';
 import 'package:roqksa/screens/home_screen.dart';
-import 'package:roqksa/screens/room_game_screen.dart';
+import 'package:roqksa/screens/local_carrom_screen.dart';
 import 'package:roqksa/widgets/styled_room_card.dart';
 
 void main() {
@@ -44,7 +44,7 @@ void main() {
     expect(opened, isTrue);
   });
 
-  testWidgets('Discover opens the real local Carrom board and advances play', (
+  testWidgets('Discover opens the replacement Carrom screen', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(360, 780);
@@ -65,18 +65,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(LocalCarromScreen), findsOneWidget);
-    expect(find.byKey(const ValueKey('local-carrom-board')), findsOneWidget);
-    expect(find.textContaining('دور اللاعب 1'), findsOneWidget);
-    await tester.ensureVisible(find.text('اضرب القرص'));
-    await tester.tap(find.text('اضرب القرص'));
-    await tester.pump();
-    expect(find.text('الضربة جارية'), findsOneWidget);
-    await tester.pumpAndSettle();
-    expect(find.textContaining('دور اللاعب 2'), findsOneWidget);
-    await tester.ensureVisible(find.text('٤ لاعبين'));
-    await tester.tap(find.text('٤ لاعبين'));
-    await tester.pumpAndSettle();
-    expect(find.text('اللاعب 4'), findsOneWidget);
+    expect(find.text('العب الكيرم في المتصفح'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

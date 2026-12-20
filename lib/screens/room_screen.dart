@@ -67,6 +67,7 @@ import 'safety_reports_screen.dart';
 import 'room_appearance_screen.dart';
 import 'public_profile_screen.dart';
 import 'game_screen.dart';
+import 'local_carrom_screen.dart';
 import 'last_chair_admin_screen.dart';
 import 'last_chair_screen.dart';
 import 'mic_subscription_screen.dart';
@@ -4051,6 +4052,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 for (var i = 0; i < (_hasSharedChat ? games.length : games.length - 1); i++)
                   _toolTile(_hasSharedChat && games[i] == RoomGame.jackaroo
                       ? 'جاكارو أونلاين' : games[i].title, icons[i], actions[i % actions.length].color, () {
+                    if (games[i] == RoomGame.carrom) {
+                      run(() => _openCarrom());
+                      return;
+                    }
                     if (_hasSharedChat) {
                       run(() => unawaited(_openRoomGame(games[i])));
                       return;
@@ -4072,6 +4077,18 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       );
     },
   );
+
+  void _openCarrom() {
+    unawaited(Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => LocalCarromScreen(
+          openRoomMatch: _hasSharedChat
+              ? () => unawaited(_openRoomGame(RoomGame.carrom))
+              : null,
+        ),
+      ),
+    ));
+  }
 
   Future<void> _openRoomGame(RoomGame game, {bool watchOnly = false}) async {
     await _joinRoomPresence();

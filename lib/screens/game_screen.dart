@@ -6,7 +6,7 @@ import 'package:flutter/material.dart';
 import '../games/room_game_round.dart';
 import 'candy_battle_screen.dart';
 import 'jackaroo_online_screen.dart';
-import 'room_game_screen.dart';
+import 'local_carrom_screen.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, required this.gameName, required this.gameIndex});
