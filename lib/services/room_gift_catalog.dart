@@ -41,6 +41,8 @@ class RoomGiftDesign {
     this.posterAsset,
     this.tribal = false,
     this.videoDuration = const Duration(seconds: 22),
+    this.videoAspectRatio = 480 / 316,
+    this.hasVideoAudio = true,
   });
   final int id;
   final String name;
@@ -51,6 +53,8 @@ class RoomGiftDesign {
   final String? posterAsset;
   final bool tribal;
   final Duration videoDuration;
+  final double videoAspectRatio;
+  final bool hasVideoAudio;
 
   Duration get duration =>
       videoAsset != null ? videoDuration : Duration(seconds: id <= 2 ? 20 : 5);
@@ -161,6 +165,29 @@ class RoomGiftDesign {
       posterAsset: 'assets/room-gifts/heritage-line.webp',
       tribal: true,
       videoDuration: Duration(milliseconds: 4500),
+    ),
+    RoomGiftDesign(
+      48,
+      'التنين الأحمر الناري',
+      '🐉',
+      GiftEffect.dragon,
+      illustrated: false,
+      videoAsset: 'assets/room-gifts/fiery-red-dragon.mp4',
+      posterAsset: 'assets/room-gifts/fiery-red-dragon.webp',
+      videoDuration: Duration(milliseconds: 6467),
+      videoAspectRatio: 9 / 16,
+    ),
+    RoomGiftDesign(
+      49,
+      'الشفاه الوردية',
+      '💋',
+      GiftEffect.kiss,
+      illustrated: false,
+      videoAsset: 'assets/room-gifts/glossy-pink-lips.mp4',
+      posterAsset: 'assets/room-gifts/glossy-pink-lips.webp',
+      videoDuration: Duration(milliseconds: 3300),
+      videoAspectRatio: 9 / 16,
+      hasVideoAudio: false,
     ),
   ];
 }

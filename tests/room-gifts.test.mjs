@@ -34,14 +34,34 @@ function setup() {
   return {records, db};
 }
 
-test('room catalog includes 47 gifts and only the owner configures prices', async () => {
-  assert.equal(roomGiftSymbols.length, 47);
+test('room catalog includes 49 gifts and only the owner configures prices', async () => {
+  assert.equal(roomGiftSymbols.length, 49);
   assert.equal(roomGiftSymbols[42], '🥁');
   const {db} = setup();
   await assert.rejects(handleRoomGift('configure', 'alice', {id: 3, price: 40}, db, false, now), {status: 403});
   await assert.rejects(handleRoomGift('send', 'alice', input, db, false, now), {status: 409});
   await handleRoomGift('configure', 'owner', {id: 3, price: 40}, db, true, now);
   await assert.rejects(handleRoomGift('send', 'alice', {...input, price: 5}, db, false, now), {status: 409});
+});
+
+test('the two animated gifts use separately configured owner prices', async () => {
+  const {db, records} = setup();
+  const dragon = {...input, id: 48, price: 40};
+  const lips = {...input, id: 49, price: 15, requestId: 'ABCDEFGHIJKLMNOPQRST'};
+  await assert.rejects(handleRoomGift('send', 'alice', dragon, db, false, now), {status: 409});
+  await assert.rejects(handleRoomGift('configure', 'alice', {id: 48, price: 40}, db, false, now), {status: 403});
+  await handleRoomGift('configure', 'owner', {id: 48, price: 40}, db, true, now);
+  await handleRoomGift('configure', 'owner', {id: 49, price: 15}, db, true, now);
+  await assert.rejects(handleRoomGift('send', 'alice', {...lips, price: 40}, db, false, now), {status: 409});
+  await handleRoomGift('send', 'alice', dragon, db, false, now);
+  await handleRoomGift('send', 'alice', lips, db, false, now);
+  const firstReceipt = records.get('receivedProfileGifts/bob/gifts/' + eventId);
+  const secondReceipt = records.get('receivedProfileGifts/bob/gifts/alice_' + lips.requestId);
+  assert.equal(firstReceipt.fields.design.integerValue, '48');
+  assert.equal(firstReceipt.fields.gift.stringValue, '🐉');
+  assert.equal(secondReceipt.fields.design.integerValue, '49');
+  assert.equal(secondReceipt.fields.gift.stringValue, '💋');
+  assert.equal(records.get('wallets/alice').fields.spaceCoinDelta.integerValue, '-55');
 });
 
 test('purchase writes one event and profile receipt and debits only once on retry', async () => {

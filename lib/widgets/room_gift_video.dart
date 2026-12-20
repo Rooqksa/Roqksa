@@ -30,7 +30,6 @@ class RoomGiftVideo extends StatefulWidget {
 }
 
 class _RoomGiftVideoState extends State<RoomGiftVideo> {
-  static const _aspectRatio = 480 / 316;
   static const _headerHeight = 38.0;
   static const _frameInsets = 10.0;
 
@@ -78,7 +77,9 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
     }
   }
 
-  Future<void> _setVolume() => _player.setVolume(widget.sound ? .65 : 0);
+  bool get _allowSound => widget.sound && widget.design.hasVideoAudio;
+
+  Future<void> _setVolume() => _player.setVolume(_allowSound ? .65 : 0);
 
   void _toggleWebSound() {
     setState(() => _webSound.value = !_webSound.value);
@@ -107,9 +108,10 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
+      final aspectRatio = widget.design.videoAspectRatio;
       final width = math.min(
         math.min(bounds.maxWidth * .84, 420.0),
-        (bounds.maxHeight - _headerHeight - _frameInsets - 8) * _aspectRatio +
+        (bounds.maxHeight - _headerHeight - _frameInsets - 8) * aspectRatio +
             _frameInsets,
       );
       if (width < 70) return const SizedBox.shrink();
@@ -134,7 +136,7 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
                     children: [
                       Padding(
                         padding: EdgeInsets.symmetric(
-                          horizontal: kIsWeb && widget.sound ? 32 : 5,
+                          horizontal: kIsWeb && _allowSound ? 32 : 5,
                         ),
                         child: Text(
                           widget.design.name,
@@ -148,13 +150,13 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
                           ),
                         ),
                       ),
-                      if (kIsWeb && widget.sound && _playing)
+                      if (kIsWeb && _allowSound && _playing)
                         Positioned(
                           left: 0,
                           child: IconButton(
                             tooltip: _webSound.value
-                                ? 'كتم الشيلة'
-                                : 'تشغيل الشيلة',
+                                ? 'كتم صوت الهدية'
+                                : 'تشغيل صوت الهدية',
                             icon: Icon(
                               _webSound.value
                                   ? Icons.volume_up
@@ -174,7 +176,7 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
                   ),
                 ),
                 AspectRatio(
-                  aspectRatio: _aspectRatio,
+                  aspectRatio: aspectRatio,
                   child: IgnorePointer(
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(12),
@@ -186,7 +188,7 @@ class _RoomGiftVideoState extends State<RoomGiftVideo> {
                                   .replaceFirst('.mp4', '.m4a'),
                               poster: widget.design.posterAsset!,
                               duration: widget.design.duration,
-                              allowSound: widget.sound,
+                              allowSound: _allowSound,
                               soundEnabled: _webSound,
                               onPlaying: _markPlaying,
                               onEnded: widget.onEnded,
