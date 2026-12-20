@@ -10,6 +10,7 @@ import '../services/room_appearance_service.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
 import '../widgets/profile_identity.dart';
+import '../widgets/pearl_profile_details.dart';
 import '../widgets/member_name.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/room_tracking_panel.dart';
@@ -52,7 +53,8 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   late final Stream<DocumentSnapshot<Map<String, dynamic>>> _profile;
   final _appearances = const RoomAppearanceService();
   late final _vipPlans = FirebaseAuth.instance.currentUser == null
-      ? null : const VipLevelPerks().watchAll();
+      ? null
+      : const VipLevelPerks().watchAll();
   late final _visible = _appearances.visibility();
   late final _design = _appearances.watchProfileAppearance(widget.userId);
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _friendship;
@@ -101,7 +103,9 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
       data: BurgundyTheme.of(context),
       child: Scaffold(
         appBar: AppBar(
-          backgroundColor: const Color(0xFF331012),
+          backgroundColor: pearlProfileBackground,
+          foregroundColor: pearlProfileInk,
+          toolbarHeight: 44,
           centerTitle: true,
           actions: [
             if (FirebaseAuth.instance.currentUser != null)
@@ -124,10 +128,12 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                   tooltip: 'وكالة شحن العضو',
                   icon: const Icon(Icons.account_balance_wallet_outlined),
                   onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(builder: (_) => CoinAgencyAdminScreen(
-                      initialUid: widget.userId,
-                      initialName: widget.fallbackName,
-                    )),
+                    MaterialPageRoute(
+                      builder: (_) => CoinAgencyAdminScreen(
+                        initialUid: widget.userId,
+                        initialName: widget.fallbackName,
+                      ),
+                    ),
                   ),
                 );
               },
@@ -145,29 +151,9 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                 ),
               ),
           ],
-          title: const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.graphic_eq_rounded,
-                    color: royalProfileGold,
-                    size: 19,
-                  ),
-                  SizedBox(width: 5),
-                  Text(
-                    'همس الخليج',
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 18),
-                  ),
-                ],
-              ),
-              Text(
-                'الملف الشخصي',
-                style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
-              ),
-            ],
+          title: const Text(
+            'الملف التعريفي',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
           ),
         ),
         body: StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -202,62 +188,52 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     final rankRgb = active?.style(VipPerk.rankBadge);
                     final idRgb = active?.style(VipPerk.specialId);
                     return ProfileIdentity(
-                    design: design,
-                    name: name,
-                    nameColor: MemberName.appearanceOf(data),
-                    id: id,
-                    photo: photo,
-                    photoUid: widget.userId,
-                    role: widget.roomRole,
-                    vip: vip == 0 || (active != null && rankRgb == null) ? null : vip,
-                    level: level is int && level >= 0 ? level : null,
-                    vipBadgeColor: rankRgb == null ? vipColor : Color(0xFF000000 | rankRgb),
-                    vipFrameLevel: active == null ? VipService.equippedFrameLevelOf(data) : null,
-                    vipFrameDesign: active?.style(VipPerk.royalFrame),
-                    vipIdColor: idRgb == null ? null : Color(0xFF000000 | idRgb),
-                    royalCover: reference,
-                    room: reference && widget.roomName != null
-                        ? OutlinedButton.icon(
-                            icon: const Icon(Icons.mic_rounded, size: 15),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: royalProfileGold,
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                              ),
-                              side: const BorderSide(color: royalProfileGold),
-                            ),
-                            onPressed: () => Navigator.maybePop(context),
-                            label: Text(
-                              widget.roomName!,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          )
-                        : null,
-                    tribe: reference && viewer != null
-                        ? RoomTribeBadge(
-                            key: ValueKey(widget.userId),
-                            uid: widget.userId,
-                            onOpenTribe: (id) =>
-                                Navigator.of(context).push<void>(
-                                  MaterialPageRoute(
-                                    builder: (_) => TribeScreen(
-                                      id: id,
-                                      onJoinRoom: widget.onJoinRoom,
+                      design: design,
+                      name: name,
+                      nameColor: MemberName.appearanceOf(data),
+                      id: id,
+                      photo: photo,
+                      photoUid: widget.userId,
+                      role: widget.roomRole,
+                      vip: vip == 0 || (active != null && rankRgb == null)
+                          ? null
+                          : vip,
+                      level: level is int && level >= 0 ? level : null,
+                      vipBadgeColor: rankRgb == null
+                          ? vipColor
+                          : Color(0xFF000000 | rankRgb),
+                      vipFrameLevel: active == null
+                          ? VipService.equippedFrameLevelOf(data)
+                          : null,
+                      vipFrameDesign: active?.style(VipPerk.royalFrame),
+                      vipIdColor: idRgb == null
+                          ? null
+                          : Color(0xFF000000 | idRgb),
+                      royalCover: reference,
+                      tribe: reference && viewer != null
+                          ? RoomTribeBadge(
+                              key: ValueKey(widget.userId),
+                              uid: widget.userId,
+                              onOpenTribe: (id) =>
+                                  Navigator.of(context).push<void>(
+                                    MaterialPageRoute(
+                                      builder: (_) => TribeScreen(
+                                        id: id,
+                                        onJoinRoom: widget.onJoinRoom,
+                                      ),
                                     ),
                                   ),
-                                ),
-                          )
-                        : null,
-                  );
+                            )
+                          : null,
+                    );
                   }
 
                   Widget badges() => ProfileBadges(
                     key: ValueKey(('badges', widget.userId)),
                     uid: widget.userId,
                     showEmpty: true,
-                    reference: reference,
-                    compact: reference,
+                    reference: false,
+                    compact: false,
                     action:
                         viewer != null &&
                             viewer.uid != widget.userId &&
@@ -267,7 +243,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                             viewer: viewer,
                             recipientUid: widget.userId,
                             recipientName: name,
-                            reference: reference,
+                            reference: false,
                           )
                         : null,
                   );
@@ -275,9 +251,199 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     key: ValueKey(('gifts', widget.userId)),
                     uid: widget.userId,
                     gallery: true,
-                    reference: reference,
-                    compact: reference,
+                    pearl: reference,
                   );
+
+                  Widget identityWithPerks() => vip == 0
+                      ? identity()
+                      : StreamBuilder<Map<int, VipPerkPlan>>(
+                          stream: _vipPlans,
+                          builder: (context, plans) {
+                            final plan = plans.data?[vip];
+                            return reference
+                                ? identity(null, plan)
+                                : VipColor(
+                                    level: vip,
+                                    builder: (color) => identity(color, plan),
+                                  );
+                          },
+                        );
+
+                  Widget? tracking() => uid == null || uid == widget.userId
+                      ? null
+                      : RoomTrackingPanel(
+                          uid: uid,
+                          peer: widget.userId,
+                          peerName: name,
+                          onJoinRoom: widget.onJoinRoom,
+                          showLegacy: false,
+                        );
+
+                  if (reference) {
+                    final color = ColorScheme.fromSeed(
+                      seedColor: const Color(0xFF63877A),
+                      surface: pearlProfileBackground,
+                    );
+                    return Theme(
+                      data: ThemeData(
+                        colorScheme: color,
+                        textTheme: Theme.of(context).textTheme.apply(
+                          bodyColor: pearlProfileInk,
+                          displayColor: pearlProfileInk,
+                        ),
+                      ),
+                      child: ColoredBox(
+                        color: pearlProfileBackground,
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 430),
+                            child: ListView(
+                              padding: const EdgeInsets.only(bottom: 20),
+                              children: [
+                                identityWithPerks(),
+                                if (snapshot.connectionState ==
+                                    ConnectionState.waiting)
+                                  const LinearProgressIndicator(),
+                                if (snapshot.hasError)
+                                  const Text(
+                                    'تعذّر تحميل بعض بيانات الملف.',
+                                    textAlign: TextAlign.center,
+                                  ),
+                                if (data?['staffTitle'] case final String title
+                                    when title.isNotEmpty)
+                                  Center(
+                                    child: Chip(
+                                      avatar: const Icon(
+                                        Icons.verified_user_outlined,
+                                        size: 16,
+                                      ),
+                                      label: Text(title),
+                                    ),
+                                  ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                  ),
+                                  child: PearlProfileDetails(
+                                    level: level is int && level >= 0
+                                        ? level
+                                        : null,
+                                    about: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 4,
+                                        vertical: 6,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.graphic_eq_rounded,
+                                            color: pearlProfileLavender,
+                                            size: 18,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              [
+                                                bio.isEmpty
+                                                    ? 'لا توجد نبذة بعد.'
+                                                    : bio,
+                                                if (country != null &&
+                                                    country.isNotEmpty)
+                                                  country,
+                                              ].join('\n'),
+                                              style: const TextStyle(
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    posts: TextButton(
+                                      onPressed: viewer == null
+                                          ? null
+                                          : () => Navigator.of(context)
+                                                .push<void>(
+                                                  MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        ProfilePostsScreen(
+                                                          uid: widget.userId,
+                                                        ),
+                                                  ),
+                                                ),
+                                      child: const Text('عرض المنشورات'),
+                                    ),
+                                    relationship:
+                                        StreamBuilder<
+                                          DocumentSnapshot<Map<String, dynamic>>
+                                        >(
+                                          stream: _friendship,
+                                          builder: (context, relationship) =>
+                                              Text(
+                                                relationship.data
+                                                            ?.data()?['status'] ==
+                                                        'accepted'
+                                                    ? 'صديق'
+                                                    : _sent
+                                                    ? 'طلب مرسل'
+                                                    : 'لا توجد علاقة معك',
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                  fontSize: 10,
+                                                ),
+                                              ),
+                                        ),
+                                    achievements: viewer == null
+                                        ? const SizedBox.shrink()
+                                        : ProfileBadges(
+                                            uid: widget.userId,
+                                            pearlRail: true,
+                                          ),
+                                    onOpenAchievements: viewer == null
+                                        ? null
+                                        : () => showModalBottomSheet<void>(
+                                            context: context,
+                                            isScrollControlled: true,
+                                            builder: (sheet) => SafeArea(
+                                              child: ConstrainedBox(
+                                                constraints: BoxConstraints(
+                                                  maxHeight:
+                                                      MediaQuery.sizeOf(sheet)
+                                                          .height *
+                                                      .72,
+                                                ),
+                                                child: SingleChildScrollView(
+                                                  padding: const EdgeInsets.all(
+                                                    12,
+                                                  ),
+                                                  child: Theme(
+                                                    data: ThemeData(
+                                                      colorScheme: color,
+                                                    ),
+                                                    child: badges(),
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                          ),
+                                    room: widget.roomName,
+                                    onOpenRoom: widget.roomName == null
+                                        ? null
+                                        : () => Navigator.maybePop(context),
+                                    roomTools: tracking(),
+                                    gifts: viewer != null
+                                        ? gifts()
+                                        : const SizedBox.shrink(),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    );
+                  }
 
                   return DecoratedBox(
                     decoration: BoxDecoration(
@@ -297,26 +463,9 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                       ),
                     ),
                     child: ListView(
-                      padding: EdgeInsets.fromLTRB(
-                        reference ? 10 : 12,
-                        8,
-                        reference ? 10 : 12,
-                        18,
-                      ),
+                      padding: EdgeInsets.fromLTRB(12, 8, 12, 18),
                       children: [
-                        if (vip > 0)
-                          StreamBuilder<Map<int, VipPerkPlan>>(
-                            stream: _vipPlans,
-                            builder: (context, plans) {
-                              final plan = plans.data?[vip];
-                              return reference ? identity(null, plan) : VipColor(
-                                level: vip,
-                                builder: (color) => identity(color, plan),
-                              );
-                            },
-                          )
-                        else
-                          identity(),
+                        identityWithPerks(),
                         if (data?['staffTitle'] case final String title
                             when title.isNotEmpty)
                           Align(
@@ -336,33 +485,9 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                             padding: EdgeInsets.only(top: 10),
                             child: Text('تعذر تحميل بعض بيانات الملف.'),
                           ),
-                        if (uid != null && uid != widget.userId)
-                          RoomTrackingPanel(
-                            uid: uid,
-                            peer: widget.userId,
-                            peerName: name,
-                            onJoinRoom: widget.onJoinRoom,
-                            showLegacy: false,
-                          ),
-                        if (viewer != null)
-                          if (reference)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 8),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Expanded(child: badges()),
-                                  const SizedBox(width: 7),
-                                  Expanded(child: gifts()),
-                                ],
-                              ),
-                            )
-                          else ...[
-                            badges(),
-                            gifts(),
-                          ],
-                        if (widget.roomName case final String room
-                            when !reference)
+                        if (tracking() case final panel?) panel,
+                        if (viewer != null) ...[badges(), gifts()],
+                        if (widget.roomName case final String room)
                           Card(
                             margin: const EdgeInsets.only(top: 12),
                             child: ListTile(
@@ -374,47 +499,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                               subtitle: Text(room),
                             ),
                           ),
-                        if (reference)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 10),
-                            child: RoyalProfileTabs(
-                              key: ValueKey(widget.userId),
-                              about: Card(
-                                margin: EdgeInsets.zero,
-                                color: const Color(0xFF521F24),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(11),
-                                  side: const BorderSide(
-                                    color: Color(0xFFAE7852),
-                                  ),
-                                ),
-                                child: ListTile(
-                                  dense: true,
-                                  leading: const Icon(
-                                    Icons.article_outlined,
-                                    color: royalProfileGold,
-                                  ),
-                                  title: const Text('نبذة'),
-                                  subtitle: Text(
-                                    [
-                                      bio.isEmpty ? 'لا توجد نبذة بعد.' : bio,
-                                      if (country != null && country.isNotEmpty)
-                                        country,
-                                    ].join('\n'),
-                                  ),
-                                ),
-                              ),
-                              posts: const Card(
-                                margin: EdgeInsets.zero,
-                                child: ListTile(
-                                  leading: Icon(Icons.article_outlined),
-                                  title: Text('لا توجد منشورات متاحة للعرض.'),
-                                ),
-                              ),
-                            ),
-                          ),
-                        if (!reference &&
-                            (bio.isNotEmpty || (country?.isNotEmpty ?? false)))
+                        if (bio.isNotEmpty || (country?.isNotEmpty ?? false))
                           Card(
                             margin: const EdgeInsets.only(top: 12),
                             child: ListTile(
@@ -461,7 +546,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                     }
                     final contact = TextButton.icon(
                       style: TextButton.styleFrom(
-                        foregroundColor: const Color(0xFF391B11),
+                        foregroundColor: const Color(0xFF254A40),
                         disabledForegroundColor: const Color(0xFF765736),
                         textStyle: const TextStyle(fontWeight: FontWeight.w800),
                         padding: const EdgeInsets.symmetric(horizontal: 6),

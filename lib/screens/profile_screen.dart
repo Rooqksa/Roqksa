@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'profile_visitors_screen.dart';
 import 'profile_posts_screen.dart';
+import 'public_profile_screen.dart';
 import 'mine_subscription_screen.dart';
 import 'direct_chat_screen.dart';
 import 'friends_screen.dart';
@@ -381,6 +382,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final tribe = _tribe;
     final palette = RoqksaPalette.of(context);
     final entries = <(IconData, String, VoidCallback)>[
+      if (user != null)
+        (Icons.badge_outlined, 'عرض ملفي التعريفي', () {
+          Navigator.of(context).push<void>(MaterialPageRoute(
+            builder: (_) => PublicProfileScreen(
+              userId: user.uid,
+              fallbackName: user.displayName,
+              fallbackPhoto: user.photoURL,
+              onJoinRoom: widget.onJoinRoom,
+            ),
+          ));
+        }),
       (Icons.article_outlined, 'منشوراتي', () {
         if (user == null) {
           _showInfo('منشوراتي', 'سجّل الدخول لعرض منشوراتك.');

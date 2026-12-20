@@ -35,6 +35,7 @@ class ProfileBadges extends StatefulWidget {
     this.showEmpty = false,
     this.reference = false,
     this.compact = false,
+    this.pearlRail = false,
     this.action,
   });
 
@@ -42,6 +43,7 @@ class ProfileBadges extends StatefulWidget {
   final bool showEmpty;
   final bool reference;
   final bool compact;
+  final bool pearlRail;
   final Widget? action;
 
   @override
@@ -58,6 +60,25 @@ class _ProfileBadgesState extends State<ProfileBadges> {
     stream: _awards,
     builder: (context, snapshot) {
       final awards = snapshot.data?.docs;
+      if (widget.pearlRail) {
+        return Column(
+          children: [
+            for (final award in (awards ?? []).take(3))
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                margin: const EdgeInsets.only(top: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF4EBF7),
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: const Color(0xFFDCC8E4)),
+                ),
+                child: _BadgeLabel(data: award.data(), compact: true),
+              ),
+          ],
+        );
+      }
       if (!widget.showEmpty && (awards == null || awards.isEmpty)) {
         return const SizedBox.shrink();
       }

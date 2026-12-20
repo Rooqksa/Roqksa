@@ -16,6 +16,7 @@ class ReceivedProfileGifts extends StatefulWidget {
     this.gallery = false,
     this.reference = false,
     this.compact = false,
+    this.pearl = false,
     this.onSend,
   });
 
@@ -23,6 +24,7 @@ class ReceivedProfileGifts extends StatefulWidget {
   final bool gallery;
   final bool reference;
   final bool compact;
+  final bool pearl;
   final VoidCallback? onSend;
 
   @override
@@ -121,14 +123,14 @@ class _ReceivedProfileGiftsState extends State<ReceivedProfileGifts> {
                       const Text('لا توجد هدايا مستلمة حتى الآن.')
                     else if (widget.gallery)
                       GridView.count(
-                        crossAxisCount: 3,
+                        crossAxisCount: widget.pearl ? 4 : 3,
                         crossAxisSpacing: 6,
                         mainAxisSpacing: 6,
                         childAspectRatio: 0.88,
                         physics: const NeverScrollableScrollPhysics(),
                         shrinkWrap: true,
                         children: [
-                          for (final gift in gifts.take(3))
+                          for (final gift in gifts.take(widget.pearl ? 4 : 3))
                             _GiftPreview(
                               symbol: gift.data()['gift'] as String,
                               designId: gift.data()['design'] as int?,
