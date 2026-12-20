@@ -305,7 +305,7 @@ void main() {
       } else if (game.$2 == 3) {
         expect(find.text('جاكارو أونلاين · الشائع'), findsOneWidget);
       } else if (game.$2 == 7) {
-        expect(find.textContaining('نسخة Polymatic'), findsOneWidget);
+        expect(find.textContaining('نسخة Polymatic'), findsNothing);
       } else {
         expect(find.text('نسخة تجريبية محلية'), findsOneWidget,
             reason: 'The local-play notice should appear in ${game.$1}.');
