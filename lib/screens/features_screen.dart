@@ -343,9 +343,9 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
           : Stack(
               fit: StackFit.expand,
               children: [
-                const Ink(
+                Ink(
                   color: Color(0xFF25563F),
-                  child: Center(
+                  child: const Center(
                     child: Icon(Icons.adjust_rounded, size: 56, color: gold),
                   ),
                 ),
