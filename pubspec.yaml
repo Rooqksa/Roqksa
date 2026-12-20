@@ -45,6 +45,7 @@ flutter:
         - asset: assets/fonts/Tajawal-Black.ttf
           weight: 900
   assets:
+    - assets/royal-vip/
     - assets/fonts/OFL-Tajawal.txt
     - assets/rooms/evening-valley.webp
     - assets/room-gifts/
