@@ -66,7 +66,6 @@ import '../services/jackaroo_online_service.dart';
 import 'safety_reports_screen.dart';
 import 'room_appearance_screen.dart';
 import 'public_profile_screen.dart';
-import 'billiards_screen.dart';
 import 'game_screen.dart';
 import 'local_carrom_screen.dart';
 import 'last_chair_admin_screen.dart';
@@ -4071,16 +4070,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       }
                     });
                   }),
-                _toolTile(
-                  BilliardsScreen.name,
-                  Icons.adjust_rounded,
-                  const Color(0xFF347458),
-                  () => run(() {
-                    unawaited(Navigator.of(this.context).push<void>(
-                      MaterialPageRoute(builder: (_) => const BilliardsScreen()),
-                    ));
-                  }),
-                ),
               ]),
             ],
           ),

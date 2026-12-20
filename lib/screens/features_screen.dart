@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/roqksa_palette.dart';
 import 'bubbles_screen.dart';
-import 'billiards_screen.dart';
 import 'game_screen.dart';
 import 'farm_wheel_screen.dart';
 import 'space_wheel_screen.dart';
@@ -62,7 +61,6 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
     (name: 'جاكارو مجنونة', art: 'jackaroo-crazy', index: 2),
     (name: 'تحدي المليون', art: 'million', index: 5),
     (name: 'فقاعات', art: 'bubbles', index: null),
-    (name: BilliardsScreen.name, art: null, index: BilliardsScreen.gameIndex),
   ];
 
   Color vipColor(int n) {
@@ -305,53 +303,39 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
         borderRadius: BorderRadius.circular(17),
         side: const BorderSide(color: gold),
       );
-      final card = InkWell(
-        onTap: () => _openGame(game.name, game.index),
-        child: Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.all(7),
-            child: DecoratedBox(
-              decoration: const ShapeDecoration(
-                color: Color(0xF4540F19),
-                shape: StadiumBorder(side: BorderSide(color: gold)),
-              ),
+      return Material(
+        color: surface,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: Ink.image(
+          image: AssetImage('assets/games/${game.art}.webp'),
+          fit: BoxFit.cover,
+          child: InkWell(
+            onTap: () => _openGame(game.name, game.index),
+            child: Align(
+              alignment: Alignment.bottomCenter,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
-                child: Text(
-                  game.name,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(color: BurgundyTheme.ink, fontWeight: FontWeight.w800),
+                padding: const EdgeInsets.all(7),
+                child: DecoratedBox(
+                  decoration: const ShapeDecoration(
+                    color: Color(0xF4540F19),
+                    shape: StadiumBorder(side: BorderSide(color: gold)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+                    child: Text(
+                      game.name,
+                      textAlign: TextAlign.center,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: BurgundyTheme.ink, fontWeight: FontWeight.w800),
+                    ),
+                  ),
                 ),
               ),
             ),
           ),
         ),
-      );
-      return Material(
-        color: surface,
-        shape: shape,
-        clipBehavior: Clip.antiAlias,
-        child: game.art != null
-          ? Ink.image(
-              image: AssetImage('assets/games/${game.art}.webp'),
-              fit: BoxFit.cover,
-              child: card,
-            )
-          : Stack(
-              fit: StackFit.expand,
-              children: [
-                Ink(
-                  color: Color(0xFF25563F),
-                  child: const Center(
-                    child: Icon(Icons.adjust_rounded, size: 56, color: gold),
-                  ),
-                ),
-                card,
-              ],
-            ),
       );
     },
   );
