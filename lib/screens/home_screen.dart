@@ -27,6 +27,7 @@ import 'moments_screen.dart';
 import 'popular_rooms.dart';
 import 'jackaroo_online_screen.dart';
 import 'features_screen.dart';
+import 'billiards_screen.dart';
 import 'game_screen.dart';
 import 'castle_overview_screen.dart';
 
@@ -397,6 +398,7 @@ class _HomeScreenState extends State<HomeScreen> {
       (name: 'جاكارو عادية', subtitle: 'أونلاين · ٤ لاعبين', icon: Icons.style_rounded, color: Color(0xFF7EABFF), index: 3, artwork: 'assets/games/jackaroo-discover.webp'),
       (name: 'كاندي', subtitle: 'اجمع الحلوى', icon: Icons.emoji_food_beverage_rounded, color: Color(0xFFB58BFF), index: 4, artwork: null),
       (name: 'من سيربح المليون؟', subtitle: 'اختبر معلوماتك', icon: Icons.emoji_events_rounded, color: Color(0xFFFFD166), index: 5, artwork: null),
+      (name: BilliardsScreen.name, subtitle: 'تحدي 8 كرات', icon: Icons.adjust_rounded, color: Color(0xFF70D39C), index: BilliardsScreen.gameIndex, artwork: null),
     ];
 
     return GridView.builder(
