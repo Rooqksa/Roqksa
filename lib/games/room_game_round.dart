@@ -5,7 +5,8 @@ enum RoomGame {
   jackaroo('جاكارو عادية'),
   candy('كاندي'),
   quiz('من سيربح المليون؟'),
-  bubbles('فقاعات');
+  bubbles('فقاعات'),
+  eightBall('بلياردو 8 كرات');
 
   const RoomGame(this.title);
   final String title;

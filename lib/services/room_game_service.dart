@@ -73,6 +73,7 @@ class RoomGameService {
         count < 2 ||
         count > 4 ||
         (isCandyBattle(data) && count == 3) ||
+        (game == RoomGame.eightBall && count != 2) ||
         occupied > count ||
         target(data) == count)
       return null;
@@ -80,7 +81,10 @@ class RoomGameService {
   });
 
   Future<void> seat(String id, String slot) => _change(id, (data, actor) {
-    if (data['phase'] != 'lobby' || !slots.contains(slot)) return null;
+    if (data['phase'] != 'lobby' ||
+        !slots.contains(slot) ||
+        (game == RoomGame.eightBall && !slots.take(2).contains(slot)))
+      return null;
     final seats = Map<String, dynamic>.from(data['seats'] as Map);
     if (seats[slot] != '') return null;
     for (final key in slots) {

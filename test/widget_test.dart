@@ -281,7 +281,7 @@ void main() {
 
 
 
-  testWidgets('all six game shortcuts open their expected controls', (tester) async {
+  testWidgets('game shortcuts open their expected controls', (tester) async {
     const games = [
       ('كيرم', 0, 'العب الكيرم في المتصفح'),
       ('لودو', 1, 'ارمِ النرد'),
@@ -289,6 +289,7 @@ void main() {
       ('جاكارو عادية', 3, 'سجّل الدخول للعب جاكارو.'),
       ('كاندي', 4, 'تدريب ضد الكمبيوتر'),
       ('من سيربح المليون؟', 5, 'السؤال 1 من 5'),
+      ('بلياردو 8 كرات', 7, 'العب البلياردو في المتصفح'),
     ];
 
     for (final game in games) {
@@ -303,6 +304,8 @@ void main() {
         expect(find.text('مباراة الروم'), findsNothing);
       } else if (game.$2 == 3) {
         expect(find.text('جاكارو أونلاين · الشائع'), findsOneWidget);
+      } else if (game.$2 == 7) {
+        expect(find.textContaining('نسخة Polymatic'), findsOneWidget);
       } else {
         expect(find.text('نسخة تجريبية محلية'), findsOneWidget,
             reason: 'The local-play notice should appear in ${game.$1}.');
