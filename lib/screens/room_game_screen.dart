@@ -8,11 +8,13 @@ import 'package:flutter/material.dart';
 
 import '../games/candy_battle.dart';
 import '../games/room_carrom_game.dart';
+import '../games/room_eight_ball.dart';
 import '../games/room_game_round.dart';
 import '../services/room_game_service.dart';
 import '../widgets/candy_battle_board.dart';
 import '../widgets/carrom_striker_control.dart';
 import '../widgets/royal_carrom_design.dart';
+import '../widgets/room_eight_ball_board.dart';
 
 class RoomGameScreen extends StatefulWidget {
   const RoomGameScreen({
@@ -40,6 +42,10 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   final _profiles = <String, Future<RoomGameData?>>{};
   RoomGameData? _data;
   RoomCarromGame? _game;
+  RoomEightBall? _pool;
+  List<Map> _poolShots = const [];
+  Offset _poolAim = const Offset(1, 0);
+  double _poolPower = .75;
   RoomGameRound? _round;
   CandyBattle? _candyBattle;
   Future<List<String>>? _candyNames;
@@ -151,7 +157,23 @@ class _RoomGameScreenState extends State<RoomGameScreen>
         _candyBattle = null;
         _candyNames = null;
       }
-      _round = playable && _kind != RoomGame.carrom && !candy
+      final pool = playable && _kind == RoomGame.eightBall;
+      if (pool) {
+        _poolShots = (next!['shots'] as List).cast<Map>();
+        if (_pool == null || _data?['id'] != next['id']) {
+          _ticker.stop();
+          final game = RoomEightBall();
+          for (final action in _poolShots) {
+            game.replay(action);
+          }
+          _pool = game;
+          _poolAim = const Offset(1, 0);
+        }
+      } else {
+        _pool = null;
+        _poolShots = const [];
+      }
+      _round = playable && _kind != RoomGame.carrom && !candy && !pool
           ? RoomGameRound(
               _kind,
               next!['id'] as String,
@@ -179,7 +201,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
           }
         }
       } else {
-        _stopAnimation();
+        if (_kind != RoomGame.eightBall || !pool) _stopAnimation();
         _game = null;
         _shots = const [];
       }
@@ -190,6 +212,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     } else {
       _nextShot();
     }
+    _nextPoolShot();
     _registerView();
   }
 
@@ -240,7 +263,35 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     }
   }
 
+  void _nextPoolShot() {
+    final pool = _pool;
+    if (pool == null || pool.moving || pool.finished) return;
+    while (!pool.finished && !pool.moving && pool.index < _poolShots.length) {
+      pool.start(_poolShots[pool.index]);
+    }
+    if (pool.moving) {
+      _frame = Duration.zero;
+      _carry = 0;
+      _ticker.start();
+    }
+  }
+
   void _animate(Duration elapsed) {
+    if (_pool case final pool?) {
+      _carry += math.min((elapsed - _frame).inMicroseconds / 1000000, .05);
+      _frame = elapsed;
+      while (pool.moving && _carry >= RoomEightBall.stepTime) {
+        pool.step();
+        _carry -= RoomEightBall.stepTime;
+      }
+      if (!pool.moving) {
+        _ticker.stop();
+        _nextPoolShot();
+        setState(() {});
+      }
+      _boardRepaint.value++;
+      return;
+    }
     final game = _game!;
     _carry += math.min((elapsed - _frame).inMicroseconds / 1000000, .05);
     _frame = elapsed;
@@ -326,6 +377,27 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     }
     final round = _round;
     final table = _data;
+    final pool = _pool;
+    if (pool != null &&
+        table != null &&
+        !pool.finished &&
+        !pool.moving &&
+        _remaining == 0 &&
+        RoomGameService.available(table) &&
+        RoomGameService.players(table).contains(widget.service.uid) &&
+        !_busy &&
+        (_lastSkip == null ||
+            DateTime.now().difference(_lastSkip!).inSeconds >= 3)) {
+      _lastSkip = DateTime.now();
+      unawaited(
+        _act(
+          () => widget.service.play(table['id'] as String, pool.index, const {
+            'pass': 1,
+          }, pass: true),
+          silent: true,
+        ),
+      );
+    }
     if (round != null &&
         table != null &&
         !round.finished &&
@@ -478,6 +550,8 @@ class _RoomGameScreenState extends State<RoomGameScreen>
                       ..._lobby(data)
                     else if (_game case final game?)
                       ..._match(data, game)
+                    else if (_pool case final pool?)
+                      ..._matchPool(data, pool)
                     else if (_candyBattle case final battle?)
                       ..._matchCandy(data, battle)
                     else if (_round case final round?)
@@ -533,7 +607,9 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     final seats = data['seats'] as Map;
     final id = data['id'] as String;
     final target = RoomGameService.target(data);
-    final free = RoomGameService.slots.where((slot) => seats[slot] == '');
+    final pool = _kind == RoomGame.eightBall;
+    final slots = pool ? RoomGameService.slots.take(2) : RoomGameService.slots;
+    final free = slots.where((slot) => seats[slot] == '');
     void join(String slot) {
       setState(() => _spectating = false);
       unawaited(_act(() => widget.service.seat(id, slot)));
@@ -552,7 +628,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
       style: const TextStyle(color: _gold, fontSize: 18),
     );
     final seatTiles = [
-      for (final (index, slot) in RoomGameService.slots.indexed)
+      for (final (index, slot) in slots.indexed)
         if (royal)
           _royalPlayer(
             index,
@@ -595,7 +671,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
         style: TextStyle(color: _gold),
       ),
       if (!royal) ...[
-        if (owner)
+        if (owner && !pool)
           Wrap(
             alignment: WrapAlignment.center,
             crossAxisAlignment: WrapCrossAlignment.center,
@@ -911,6 +987,93 @@ class _RoomGameScreenState extends State<RoomGameScreen>
       ],
     ],
   );
+
+  List<Widget> _matchPool(RoomGameData data, RoomEightBall game) {
+    final players = RoomGameService.players(data);
+    final uid = widget.service.uid;
+    final seat = uid == null ? -1 : players.indexOf(uid);
+    final seconds = _remaining;
+    final enabled =
+        !_busy &&
+        !game.finished &&
+        !game.moving &&
+        game.index == _poolShots.length &&
+        players[game.turn] == uid &&
+        (seconds ?? 0) > 0;
+    final status = game.finished
+        ? (game.winner == null
+              ? 'انتهت المباراة بالتعادل'
+              : game.winner == seat
+              ? 'فزت بالمباراة'
+              : 'انتهت المباراة')
+        : game.moving
+        ? 'الكرات تتحرك…'
+        : enabled
+        ? 'دورك · المس الطاولة لتحديد الاتجاه'
+        : 'بانتظار تسديدة اللاعب الآخر';
+    return [
+      _playerRow([
+        for (final (seat, player) in players.indexed)
+          _player(
+            player,
+            score: 7 - game.remaining(seat),
+            active: !game.finished && game.turn == seat,
+            winner: game.winner == seat,
+          ),
+      ]),
+      const SizedBox(height: 12),
+      RoomEightBallBoard(
+        game: game,
+        aim: _poolAim,
+        repaint: _boardRepaint,
+        onAim: enabled ? (aim) => setState(() => _poolAim = aim) : null,
+      ),
+      const SizedBox(height: 8),
+      Text(status, textAlign: TextAlign.center),
+      if (seat >= 0 && !game.finished)
+        Text(
+          seat == 0 ? 'كراتك السادة ‎(1–7)' : 'كراتك المخططة ‎(9–15)',
+          textAlign: TextAlign.center,
+        ),
+      if (!game.finished) ...[
+        if (seconds != null)
+          Text('$seconds ثانية', textAlign: TextAlign.center),
+        Slider(
+          value: _poolPower,
+          min: .12,
+          onChanged: enabled
+              ? (power) => setState(() => _poolPower = power)
+              : null,
+          semanticFormatterCallback: (value) =>
+              'قوة التسديدة ${(value * 100).round()}',
+        ),
+        FilledButton(
+          onPressed: !enabled
+              ? null
+              : () {
+                  final force = _poolAim * (_poolPower * 1000);
+                  unawaited(
+                    _act(
+                      () => widget.service.play(
+                        data['id'] as String,
+                        game.index,
+                        {'dx': force.dx.round(), 'dy': force.dy.round()},
+                      ),
+                    ),
+                  );
+                },
+          child: const Text('سدّد'),
+        ),
+      ],
+      if (players.contains(uid))
+        TextButton(
+          onPressed: _busy
+              ? null
+              : () => _act(() => widget.service.close(data['id'] as String)),
+          child: Text(game.finished ? 'إغلاق الطاولة' : 'إنهاء المباراة'),
+        ),
+    ];
+  }
 
   List<Widget> _match(RoomGameData data, RoomCarromGame game) {
     final players = RoomGameService.players(data);

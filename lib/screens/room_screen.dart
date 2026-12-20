@@ -4008,7 +4008,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         (name: 'مؤثرات الصوت', icon: Icons.graphic_eq_rounded, color: const Color(0xFF426C77), action: _showVoiceEffects),
       ];
       const games = RoomGame.values;
-      const icons = [Icons.album_outlined, Icons.casino, Icons.bolt, Icons.style, Icons.icecream_outlined, Icons.emoji_events_outlined, Icons.bubble_chart_outlined];
+      const icons = [Icons.album_outlined, Icons.casino, Icons.bolt, Icons.style, Icons.icecream_outlined, Icons.emoji_events_outlined, Icons.bubble_chart_outlined, Icons.adjust_rounded];
       return Directionality(
         textDirection: TextDirection.rtl,
         child: SafeArea(child: ConstrainedBox(
@@ -4049,7 +4049,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         : _toolTile('الكرسي الأخير', Icons.chair_alt_outlined,
                             const Color(0xFF6D2238), () => run(_openLastChair)),
                   ),
-                for (var i = 0; i < (_hasSharedChat ? games.length : games.length - 1); i++)
+                for (var i = 0; i < games.length; i++)
+                  if (_hasSharedChat || (games[i] != RoomGame.bubbles && games[i] != RoomGame.eightBall))
                   _toolTile(_hasSharedChat && games[i] == RoomGame.jackaroo
                       ? 'جاكارو أونلاين' : games[i].title, icons[i], actions[i % actions.length].color, () {
                     if (games[i] == RoomGame.carrom) {

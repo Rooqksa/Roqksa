@@ -2075,6 +2075,22 @@ test('room games allow spectators and automatically start at the selected player
     await assertFails(getDoc(match(outsider, game)));
   }
   await assertFails(setDoc(match(alice, 'unknown'), lobby));
+  const pool = (db, values) => changeGame(db, 'eightBall', values);
+  await assertFails(setDoc(match(outsider, 'eightBall'), lobby));
+  await assertSucceeds(setDoc(match(alice, 'eightBall'), lobby));
+  await assertFails(pool(alice, {target: 4}));
+  await assertFails(pool(alice, {'seats.s2': 'carromA'}));
+  await assertFails(pool(outsider, {'seats.s0': 'outsider'}));
+  await assertSucceeds(pool(alice, {'seats.s0': 'carromA'}));
+  await assertSucceeds(pool(bob, {'seats.s1': 'carromB', phase: 'playing'}));
+  const breakShot = {dx: 800, dy: 0};
+  await assertFails(pool(bob, {shots: [breakShot]}));
+  await assertFails(pool(chris, {shots: [breakShot]}));
+  await assertFails(pool(outsider, {shots: [breakShot]}));
+  await assertFails(pool(alice, {shots: [{dx: 1001, dy: 0}]}));
+  await assertSucceeds(pool(alice, {shots: [breakShot]}));
+  await assertSucceeds(pool(bob, {shots: [breakShot, {dx: -510, dy: 155}]}));
+
   await assertSucceeds(changeGame(alice, 'candy', {'seats.s0': 'carromA'}));
   await assertSucceeds(changeGame(bob, 'candy', {'seats.s2': 'carromB', phase: 'playing'}));
   await assertFails(changeGame(chris, 'candy', {shots: [{choice: 0}]}));

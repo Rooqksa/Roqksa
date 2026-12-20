@@ -2063,7 +2063,7 @@ service cloud.firestore {
         function validGame() {
           return (gameCollection == 'carrom' && gameId == 'live')
             || (gameCollection == 'roomGames'
-              && gameId in ['ludo', 'jackarooWild', 'jackaroo', 'candy', 'quiz', 'bubbles']);
+              && gameId in ['ludo', 'jackarooWild', 'jackaroo', 'candy', 'quiz', 'bubbles', 'eightBall']);
         }
 
         function members(seats) {
@@ -2100,7 +2100,9 @@ service cloud.firestore {
         function phaseMatchesSeats(next) {
           let count = members(next.seats).size();
           let target = chosenTarget(next);
-          return count <= target && next.phase == (count == target ? 'playing' : 'lobby')
+          return count <= target
+            && (gameId != 'eightBall' || (target == 2 && next.seats.s2 == '' && next.seats.s3 == ''))
+            && next.phase == (count == target ? 'playing' : 'lobby')
             && (isCandyBattle(next) && next.phase == 'playing'
                 ? next.get('battleStartedAt', null) == request.time
                 : !('battleStartedAt' in next));
@@ -2165,7 +2167,12 @@ service cloud.firestore {
               ? (shot.keys().hasOnly(['answer']) && shot.answer is int && shot.answer >= 0 && shot.answer < 4)
               : (gameId in ['candy', 'bubbles']
                 ? (shot.keys().hasOnly(['choice']) && shot.choice is int && shot.choice >= 0 && shot.choice < 6)
-                : shot == {'play': 1}));
+                : (gameId == 'eightBall'
+                  ? (shot.keys().hasOnly(['dx', 'dy'])
+                      && shot.dx is int && shot.dx >= -1000 && shot.dx <= 1000
+                      && shot.dy is int && shot.dy >= -1000 && shot.dy <= 1000
+                      && (shot.dx != 0 || shot.dy != 0))
+                  : shot == {'play': 1})));
         }
 
         function sendsShot(next, old) {
