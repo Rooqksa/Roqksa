@@ -54,6 +54,8 @@ class _RoomGameScreenState extends State<RoomGameScreen>
   double _carry = 0;
   int _strikerX = 160;
   Offset? _pull;
+  Offset? _carromAim;
+  double _carromPower = 55;
   bool _loading = true;
   bool _busy = false;
   bool _failed = false;
@@ -210,6 +212,8 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     _ticker.stop();
     _replayingCarrom = false;
     _pull = null;
+    _carromAim = null;
+    _carromPower = 55;
     _strikerX = 160;
   }
 
@@ -226,6 +230,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
         game.start(_shots[game.nextShot]);
       }
       _pull = null;
+      _carromAim = null;
       _strikerX = 160;
     });
     if (game.moving) {
@@ -425,13 +430,13 @@ class _RoomGameScreenState extends State<RoomGameScreen>
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        backgroundColor: royal ? royalCarromBackground : _wine,
+        backgroundColor: royal ? const Color(0xFF192023) : _wine,
         appBar: AppBar(
           title: royal ? null : Text(_kind.title),
           toolbarHeight: royal ? 42 : null,
           centerTitle: true,
           foregroundColor: royal ? royalCarromGold : _gold,
-          backgroundColor: royal ? royalCarromBackground : _wine,
+          backgroundColor: royal ? const Color(0xFF192023) : _wine,
         ),
         body: SafeArea(
           child: Center(
@@ -923,8 +928,13 @@ class _RoomGameScreenState extends State<RoomGameScreen>
         remaining != null &&
         remaining > 0 &&
         game.nextShot == _shots.length;
+    final defaultAim = Offset(
+      RoomCarromGame.size / 2 - _strikerX,
+      RoomCarromGame.size / 2 - RoomCarromGame.baseline,
+    );
+    final buttonAim = _carromAim ?? defaultAim;
     void shoot(Offset aim) {
-      if (_remaining == 0) return;
+      if (!enabled || _remaining == 0 || aim.dy > -5) return;
       unawaited(
         _act(
           () => widget.service.shoot(
@@ -964,12 +974,12 @@ class _RoomGameScreenState extends State<RoomGameScreen>
         aspectRatio: 1,
         child: LayoutBuilder(
           builder: (context, bounds) {
-            final scale = bounds.maxWidth / RoomCarromGame.size;
+            final scale = bounds.maxWidth / _CarromBoard.artSize;
             final strikerPoint = game.viewStriker(
               _strikerX.toDouble(),
               viewerSeat: viewerSeat,
             );
-            final striker = Offset(strikerPoint.x, strikerPoint.y) * scale;
+            final striker = _CarromBoard.artPoint(strikerPoint) * scale;
             final touchSize = math.max(48.0, 64 * scale);
             return Stack(
               fit: StackFit.expand,
@@ -979,10 +989,20 @@ class _RoomGameScreenState extends State<RoomGameScreen>
                     game: game,
                     strikerX: _strikerX,
                     viewerSeat: viewerSeat,
-                    aim: enabled ? _pull : null,
+                    aim: enabled ? (_pull ?? buttonAim) : null,
                     repaint: _boardRepaint,
                   ),
                 ),
+                if (enabled)
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTapUp: (event) {
+                      final direction = event.localPosition - striker;
+                      if (direction.dy < 0) {
+                        setState(() => _carromAim = direction);
+                      }
+                    },
+                  ),
                 if (enabled)
                   Positioned.fromRect(
                     rect: Rect.fromCenter(
@@ -991,7 +1011,7 @@ class _RoomGameScreenState extends State<RoomGameScreen>
                       height: touchSize,
                     ),
                     child: CarromStrikerControl(
-                      boardScale: 1 / scale,
+                      boardScale: 1 / (scale * _CarromBoard.artScale),
                       onAim: (aim) => setState(() => _pull = aim),
                       onRelease: shoot,
                     ),
@@ -1034,29 +1054,69 @@ class _RoomGameScreenState extends State<RoomGameScreen>
           ),
         ),
       if (!finished) ...[
-        Slider(
-          value: _strikerX.toDouble(),
-          min: RoomCarromGame.minX.toDouble(),
-          max: RoomCarromGame.maxX.toDouble(),
-          activeColor: _pink,
-          semanticFormatterCallback: (value) => 'موضع القرص ${value.round()}',
-          onChanged: !enabled || _pull != null
-              ? null
-              : (value) => setState(() => _strikerX = value.round()),
-        ),
-        FilledButton.icon(
-          onPressed: !enabled || _pull != null
-              ? null
-              : () {
-                  const center = RoomCarromGame.size / 2;
-                  final aim = Offset(
-                    center - _strikerX,
-                    center - RoomCarromGame.baseline,
-                  );
-                  shoot(aim / aim.distance * 72);
-                },
-          icon: const Icon(Icons.sports_esports_outlined),
-          label: const Text('اضرب نحو الوسط'),
+        Row(
+          children: [
+            Expanded(
+              child: Column(
+                children: [
+                  const Text('موضع القرص'),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Slider(
+                      value: _strikerX.toDouble(),
+                      min: RoomCarromGame.minX.toDouble(),
+                      max: RoomCarromGame.maxX.toDouble(),
+                      activeColor: royalCarromGold,
+                      semanticFormatterCallback: (value) =>
+                          'موضع القرص ${value.round()}',
+                      onChanged: !enabled || _pull != null
+                          ? null
+                          : (value) => setState(() {
+                              _strikerX = value.round();
+                              _carromAim = null;
+                            }),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: Column(
+                children: [
+                  const Text('قوة التسديدة'),
+                  Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: Slider(
+                      value: _carromPower,
+                      min: 10,
+                      max: 100,
+                      activeColor: royalCarromGold,
+                      semanticFormatterCallback: (value) =>
+                          'قوة التسديدة ${value.round()}',
+                      onChanged: !enabled || _pull != null
+                          ? null
+                          : (value) => setState(() => _carromPower = value),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            FilledButton(
+              style: FilledButton.styleFrom(
+                backgroundColor: const Color(0xFFF3CB7D),
+                foregroundColor: const Color(0xFF282018),
+              ),
+              onPressed: !enabled || _pull != null
+                  ? null
+                  : () {
+                      final strength =
+                          RoomCarromGame.maxPull * _carromPower / 100;
+                      final aim = buttonAim / buttonAim.distance * strength;
+                      shoot(Offset(aim.dx, math.min(-5, aim.dy)));
+                    },
+              child: const Text('سدّد'),
+            ),
+          ],
         ),
         if (enabled && _pull != null)
           LinearProgressIndicator(
@@ -1098,7 +1158,7 @@ class _CarromSurface extends StatelessWidget {
       children: [
         const RepaintBoundary(
           child: Image(
-            image: AssetImage('assets/games/royal-carrom-board.webp'),
+            image: AssetImage('assets/games/carrom-mobile-board.webp'),
             fit: BoxFit.fill,
             excludeFromSemantics: true,
           ),
@@ -1123,122 +1183,76 @@ class _CarromBoard extends CustomPainter {
   final int viewerSeat;
   final Offset? aim;
 
+  static const artSize = 640.0;
+  // Align the existing room physics pockets (19 and 301) with the artwork
+  // pockets (59 and 581) while keeping the same coordinates for all clients.
+  static const artScale = (581.0 - 59.0) / (301.0 - 19.0);
+
+  static Offset artPoint(CarromPoint point) =>
+      Offset(59 + (point.x - 19) * artScale, 59 + (point.y - 19) * artScale);
+
   @override
   void paint(Canvas canvas, Size size) {
-    const width = RoomCarromGame.size;
     canvas.save();
-    canvas.scale(size.width / width, size.height / width);
-    final field = RRect.fromRectAndRadius(
-      const Rect.fromLTWH(10, 10, width - 20, width - 20),
-      const Radius.circular(10),
-    );
-    final line = Paint()
-      ..color = const Color(0xFF572120)
-      ..strokeWidth = 1.1
-      ..style = PaintingStyle.stroke;
-    const lineStart = 49.0;
-    const center = width / 2;
-    const baseline = RoomCarromGame.baseline;
-    canvas.save();
-    canvas.translate(center, center);
-    for (var side = 0; side < 4; side++) {
-      final y = baseline - center;
-      canvas.drawLine(
-        Offset(lineStart - center, y),
-        Offset(center - lineStart, y),
-        line,
-      );
-      for (final x in [lineStart - center, center - lineStart]) {
-        canvas.drawCircle(Offset(x, y), 4.5, line);
-      }
-      canvas.drawArc(
-        Rect.fromCircle(center: Offset(0, y), radius: 21),
-        math.pi,
-        math.pi,
-        false,
-        line,
-      );
-      canvas.rotate(math.pi / 2);
-    }
-    canvas.restore();
+    canvas.scale(size.width / artSize, size.height / artSize);
 
-    for (final pocket in RoomCarromGame.pockets) {
-      final point = Offset(pocket.x, pocket.y);
-      const radius = 13.0;
-      final rim = Paint()..color = const Color(0xFFFFCC71);
-      final shade = Paint()
-        ..shader = const RadialGradient(
-          colors: [Color(0xFF31221B), Color(0xFF080505)],
-        ).createShader(Rect.fromCircle(center: point, radius: radius));
-      canvas.drawCircle(point, radius + 1.1, rim);
-      canvas.drawCircle(point, radius, shade);
-    }
-    for (final piece in game.pieces.where((piece) => !piece.pocketed)) {
-      final pointOnBoard = piece.kind == CarromPieceKind.striker && !game.moving
-          ? game.viewStriker(strikerX.toDouble(), viewerSeat: viewerSeat)
-          : game.viewPoint(piece.position, viewerSeat: viewerSeat);
-      final point = Offset(pointOnBoard.x, pointOnBoard.y);
-      final (highlight, color, edge) = switch (piece.kind) {
-        CarromPieceKind.ivory => (
-          const Color(0xFFFFF0CD),
-          const Color(0xFFE2BB7B),
-          const Color(0xFFFBE1AE),
-        ),
-        CarromPieceKind.charcoal => (
-          const Color(0xFF555058),
-          const Color(0xFF17151A),
-          const Color(0xFF49424C),
-        ),
-        CarromPieceKind.queen => (
-          const Color(0xFFF63652),
-          const Color(0xFF810F26),
-          royalCarromGold,
-        ),
-        CarromPieceKind.striker => (
-          const Color(0xFFFFE184),
-          const Color(0xFFC98109),
-          const Color(0xFFFFF1D1),
-        ),
-      };
-      final radius = piece.kind.radius;
-      canvas.drawCircle(
-        point + const Offset(0, 1.7),
-        radius + .45,
-        Paint()..color = const Color(0x88341818),
+    if (aim case final direction? when direction.distance > 1) {
+      final start = artPoint(
+        game.viewStriker(strikerX.toDouble(), viewerSeat: viewerSeat),
       );
-      canvas.drawCircle(point, radius, Paint()..color = edge);
-      canvas.drawCircle(
-        point,
-        radius - 1,
-        Paint()
-          ..shader = RadialGradient(
-            center: const Alignment(-.36, -.45),
-            colors: [highlight, color],
-          ).createShader(Rect.fromCircle(center: point, radius: radius)),
-      );
-      canvas.drawCircle(
-        point,
-        radius * .65,
-        Paint()
-          ..color = edge.withValues(alpha: .72)
-          ..strokeWidth = .8
-          ..style = PaintingStyle.stroke,
-      );
-      if (aim case final direction?
-          when piece.kind == CarromPieceKind.striker) {
-        if (direction.distance < 5) continue;
-        canvas.save();
-        canvas.clipRRect(field);
-        final unit = direction / direction.distance;
-        for (var distance = 17.0; distance <= 124; distance += 7) {
-          canvas.drawCircle(
-            point + unit * distance,
-            1.6,
-            Paint()..color = const Color(0xFF7F2A44),
-          );
-        }
-        canvas.restore();
+      final unit = direction / direction.distance;
+      final line = Paint()
+        ..color = const Color(0xFF683B25)
+        ..strokeWidth = 2;
+      for (var distance = 0.0; distance < 120; distance += 11) {
+        canvas.drawLine(
+          start + unit * distance,
+          start + unit * (distance + 5),
+          line,
+        );
       }
+    }
+
+    for (final piece in game.pieces.where((piece) => !piece.pocketed)) {
+      final kind = piece.kind;
+      final (point, radius) = kind == CarromPieceKind.striker
+          ? (
+              game.moving
+                  ? game.viewPoint(piece.position, viewerSeat: viewerSeat)
+                  : game.viewStriker(
+                      strikerX.toDouble(),
+                      viewerSeat: viewerSeat,
+                    ),
+              14.0,
+            )
+          : (game.viewPoint(piece.position, viewerSeat: viewerSeat), 11.0);
+      final center = artPoint(point);
+      final fill = switch (kind) {
+        CarromPieceKind.ivory => const Color(0xFFF1DFAC),
+        CarromPieceKind.charcoal => const Color(0xFF292C27),
+        CarromPieceKind.queen => const Color(0xFFA92F36),
+        CarromPieceKind.striker => const Color(0xFFF9D188),
+      };
+      final dark = kind == CarromPieceKind.charcoal;
+      canvas.drawCircle(
+        center + const Offset(1.5, 3),
+        radius + 1.5,
+        Paint()..color = const Color(0x60352214),
+      );
+      canvas.drawCircle(center, radius, Paint()..color = fill);
+      final ring = Paint()
+        ..color = const Color(0xFF322619)
+        ..strokeWidth = 1.4
+        ..style = PaintingStyle.stroke;
+      canvas.drawCircle(center, radius, ring);
+      ring
+        ..color = dark ? const Color(0xFF938368) : const Color(0xFF906339)
+        ..strokeWidth = 1.1;
+      canvas.drawCircle(center, radius - 3, ring);
+      ring
+        ..color = dark ? const Color(0xFF595648) : const Color(0x7AFFF0B1)
+        ..strokeWidth = .8;
+      canvas.drawCircle(center, radius - 5, ring);
     }
     canvas.restore();
   }
