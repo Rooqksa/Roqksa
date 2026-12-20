@@ -283,7 +283,7 @@ void main() {
 
   testWidgets('all six game shortcuts open their expected controls', (tester) async {
     const games = [
-      ('كيرم', 0, 'اضرب القرص'),
+      ('كيرم', 0, 'العب الكيرم في المتصفح'),
       ('لودو', 1, 'ارمِ النرد'),
       ('جاكارو مجنونة', 2, 'ارمِ النرد'),
       ('جاكارو عادية', 3, 'سجّل الدخول للعب جاكارو.'),
@@ -300,7 +300,7 @@ void main() {
       if (game.$2 == 4) {
         expect(find.byKey(const ValueKey('candy-grid')), findsOneWidget);
       } else if (game.$2 == 0) {
-        expect(find.text('لعب محلي على نفس الجهاز'), findsOneWidget);
+        expect(find.text('مباراة الروم'), findsNothing);
       } else if (game.$2 == 3) {
         expect(find.text('جاكارو أونلاين · الشائع'), findsOneWidget);
       } else {
