@@ -361,6 +361,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the sixteen-seat room lays out four RTL rows and its listeners and chat', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(const MaterialApp(
+      home: RoomScreen(roomName: 'باريس نجد', initialSeatCount: 16),
+    ));
+    await tester.pumpAndSettle();
+
+    final grid = find.byKey(const ValueKey('room-sixteen-seat-grid'));
+    final seats = find.descendant(of: grid, matching: find.byTooltip('مقعد فارغ'));
+    expect(seats, findsNWidgets(16));
+    final first = tester.getRect(seats.at(0));
+    final second = tester.getRect(seats.at(1));
+    final nextRow = tester.getRect(seats.at(4));
+    expect(first.left - second.right, closeTo(6, .1));
+    expect(first.top, second.top);
+    expect(nextRow.left, first.left);
+    expect(nextRow.top - first.bottom, closeTo(12, .1));
+    expect(tester.getSize(find.byKey(const ValueKey('room-grid-portrait-0'))),
+        const Size.square(58));
+
+    final listeners = tester.getRect(find.byKey(const ValueKey('room-sixteen-listeners')));
+    final chat = tester.getRect(find.byKey(const ValueKey('room-sixteen-chat')));
+    expect(listeners.top, tester.getRect(seats.last).bottom);
+    expect(listeners.height, 36);
+    expect(chat.top, greaterThanOrEqualTo(listeners.bottom));
+    expect(chat.height, inInclusiveRange(144, 844 * .38));
+    expect(find.text('باريس نجد'), findsOneWidget);
+
+    tester.view.physicalSize = const Size(320, 568);
+    await tester.pumpAndSettle();
+    expect(seats, findsNWidgets(16));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('room header and controls fit a narrow phone', (tester) async {
     tester.view.physicalSize = const Size(320, 568);
     tester.view.devicePixelRatio = 1;

@@ -1379,6 +1379,26 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   phone ? 405.0 : (circular ? 430.0 : 475.0),
                   viewport.maxHeight * seatFraction,
                 );
+                final chat = Stack(fit: StackFit.expand, children: [
+                  _chatArea(visuals),
+                  if (_roomGifts != null && !_kicked && !typing &&
+                      viewport.maxHeight >= 330 && !participants.hasError)
+                    Positioned(
+                      left: 16,
+                      bottom: 36,
+                      child: _floatingGiftMember(participants.data),
+                    ),
+                  if (liveGifts != null)
+                    LiveRoomGift(
+                      events: liveGifts,
+                      tribal: true,
+                      sound: _giftSound,
+                      typing: typing,
+                    ),
+                ]);
+                final grid16 = !typing && viewport.maxHeight >= 330 &&
+                    seatLayout == _sixteenSeatLayout &&
+                    (_roomData?['seatCount'] as int? ?? widget.initialSeatCount ?? 16) >= 16;
                 return Column(children: [
                   if (viewport.maxHeight >= 175) _roomHeader(compact: phone),
                   if (!typing && viewport.maxHeight >= 330 && _roomData?['visibility'] == 'public')
@@ -1389,32 +1409,25 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         style: TextStyle(color: Colors.white, fontSize: 11,
                           shadows: [Shadow(color: Colors.black, blurRadius: 8)])),
                     ),
-                  if (!typing && viewport.maxHeight >= 220)
-                    SizedBox(
-                      height: seatHeight,
-                      child: _seatsArea(participants, compact: phone, visuals: visuals),
+                  if (grid16)
+                    Expanded(
+                      child: _sixteenSeatBody(
+                        participants,
+                        visuals: visuals,
+                        chat: chat,
+                        chatLimit: MediaQuery.sizeOf(context).height * .38,
+                      ),
                     )
-                  else if (typing && viewport.maxHeight >= 225)
-                    _typingSeats(participants.data, visuals),
-                  Expanded(
-                    child: Stack(fit: StackFit.expand, children: [
-                      _chatArea(visuals),
-                      if (_roomGifts != null && !_kicked && !typing &&
-                          viewport.maxHeight >= 330 && !participants.hasError)
-                        Positioned(
-                          left: 16,
-                          bottom: 36,
-                          child: _floatingGiftMember(participants.data),
-                        ),
-                      if (liveGifts != null)
-                        LiveRoomGift(
-                          events: liveGifts,
-                          tribal: true,
-                          sound: _giftSound,
-                          typing: typing,
-                        ),
-                    ]),
-                  ),
+                  else ...[
+                    if (!typing && viewport.maxHeight >= 220)
+                      SizedBox(
+                        height: seatHeight,
+                        child: _seatsArea(participants, compact: phone, visuals: visuals),
+                      )
+                    else if (typing && viewport.maxHeight >= 225)
+                      _typingSeats(participants.data, visuals),
+                    Expanded(child: chat),
+                  ],
                   _roomControls(),
                 ]);
               },
@@ -1631,6 +1644,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     '24',
   ];
   static const _seatCounts = [12, 10, 8, 20, 16, 14, 20, 10, 24];
+  static const _sixteenSeatLayout = 4;
 
   void _showSeatLayouts() {
     showDialog<void>(
@@ -1800,6 +1814,108 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       ),
     ),
   );
+
+  Widget _sixteenSeatBody(
+    AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot, {
+    required Map<int, Map<String, dynamic>> visuals,
+    required Widget chat,
+    required double chatLimit,
+  }) {
+    final members = _activeRoomMembers(snapshot.data);
+    final seatMembers = List<Map<String, dynamic>?>.filled(16, null);
+    for (final member in members) {
+      final seat = member['displaySeatIndex'] ?? member['seatIndex'];
+      if (seat is int && seat >= 0 && seat < 16) seatMembers[seat] ??= member;
+    }
+    final seatColumns = <String, double>{
+      for (var i = 0; i < seatMembers.length; i++)
+        if (seatMembers[i]?['uid'] case final String uid) uid: (3 - i % 4).toDouble(),
+    };
+
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 430),
+        child: LayoutBuilder(builder: (context, area) {
+          const columnGap = 6.0;
+          const rowGap = 12.0;
+          const padding = EdgeInsets.fromLTRB(10, 4, 10, 0);
+          const listenersHeight = 36.0;
+          final labelHeight = _seatLabelSpace(context, 2);
+          final slotWidth = math.max(0.0, (area.maxWidth - padding.horizontal - 3 * columnGap) / 4);
+          final available = math.max(0.0, area.maxHeight - listenersHeight);
+          final chatFloor = math.min(144.0, available * .30);
+          final rowHeight = math.min(
+            math.min(78.0, slotWidth) + labelHeight,
+            math.max(0.0, (available - chatFloor - padding.vertical - 3 * rowGap) / 4),
+          );
+          return Column(children: [
+            Padding(
+              padding: padding,
+              child: Column(
+                key: const ValueKey('room-sixteen-seat-grid'),
+                children: [
+                  for (var row = 0; row < 4; row++) ...[
+                    if (row > 0) const SizedBox(height: rowGap),
+                    SizedBox(
+                      height: rowHeight,
+                      child: Row(
+                        textDirection: TextDirection.rtl,
+                        children: [
+                          for (var column = 0; column < 4; column++) ...[
+                            if (column > 0) const SizedBox(width: columnGap),
+                            Expanded(
+                              child: _seat(
+                                4 * row + column,
+                                seatMembers[4 * row + column],
+                                seatColumns: seatColumns,
+                                visuals: visuals,
+                                compact: true,
+                                sixteenGrid: true,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            SizedBox(
+              key: const ValueKey('room-sixteen-listeners'),
+              height: listenersHeight,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  textDirection: TextDirection.ltr,
+                  children: [
+                    Expanded(
+                      child: snapshot.hasError
+                          ? const Text('تعذر تحديث قائمة أعضاء الغرفة',
+                              style: TextStyle(color: Colors.white70, fontSize: 10))
+                          : _membersBar(members),
+                    ),
+                    _seatLayoutControl(),
+                    _roomButton(Icons.list_rounded, 'معلومات الغرفة', _showRoomDetails),
+                  ],
+                ),
+              ),
+            ),
+            Expanded(
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                child: ConstrainedBox(
+                  key: const ValueKey('room-sixteen-chat'),
+                  constraints: BoxConstraints(maxHeight: chatLimit),
+                  child: chat,
+                ),
+              ),
+            ),
+          ]);
+        }),
+      ),
+    );
+  }
 
   Widget _seatsArea(
     AsyncSnapshot<QuerySnapshot<Map<String, dynamic>>> snapshot, {
@@ -2801,16 +2917,20 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     if (changed) setState(() {});
   }
 
+  double _seatLabelSpace(BuildContext context, double gap) =>
+      math.max(17.0, MediaQuery.textScalerOf(context).scale(12) + gap);
+
   Widget _seat(
     int index,
     Map<String, dynamic>? member, {
     required Map<String, double> seatColumns,
     required Map<int, Map<String, dynamic>> visuals,
     bool compact = false,
+    bool sixteenGrid = false,
   }) {
     final uid = member?['uid'];
     if (uid is! String || Firebase.apps.isEmpty) {
-      return _seatContents(index, member, seatColumns: seatColumns, compact: compact);
+      return _seatContents(index, member, seatColumns: seatColumns, compact: compact, sixteenGrid: sixteenGrid);
     }
     return StreamBuilder<Map<String, dynamic>?>(
       key: ValueKey(uid),
@@ -2824,6 +2944,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           vipLevel: level,
           vip: VipRoomVisuals.forLevel(level, visuals[level]),
           compact: compact,
+          sixteenGrid: sixteenGrid,
         );
       },
     );
@@ -2836,6 +2957,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     int vipLevel = 0,
     VipRoomVisuals? vip,
     required bool compact,
+    required bool sixteenGrid,
   }) {
     final occupied = member != null;
     final primarySeat = compact && index < 2 &&
@@ -2867,11 +2989,11 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           name, photoUrl, seatLocked,
         ),
         child: LayoutBuilder(builder: (context, box) {
-          final labelGap = math.min(3.0, box.maxHeight);
-          final labelSpace = math.max(17.0, MediaQuery.textScalerOf(context).scale(12) + labelGap);
+          final labelGap = math.min(sixteenGrid ? 2.0 : 3.0, box.maxHeight);
+          final labelSpace = _seatLabelSpace(context, labelGap);
           final frame = math.min(box.maxWidth, box.maxHeight - labelSpace)
-              .clamp(0.0, micFrameDiameter).toDouble();
-          final d = frame * micPortraitDiameter / micFrameDiameter;
+              .clamp(0.0, sixteenGrid ? 78.0 : micFrameDiameter).toDouble();
+          final d = frame * (sixteenGrid ? 58 / 78 : micPortraitDiameter / micFrameDiameter);
           final reactionSize = d * (reaction?.sticker.isDoubleKiss == true ? 1.34 : 1.2);
           final hasPhoto = photoUrl.startsWith('https://') || photoUrl.startsWith('http://');
           return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -2889,6 +3011,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     vip: vip,
                     portrait: (waveActive) => compact && !occupied
                         ? SizedBox.square(
+                            key: sixteenGrid ? ValueKey('room-grid-portrait-$index') : null,
                             dimension: d,
                             child: CustomPaint(
                               painter: _EmptyRoomSeatBorder(primary: primarySeat),

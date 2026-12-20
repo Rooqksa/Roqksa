@@ -12,7 +12,7 @@ Future<({String id, String name, int seatCount})?> showCreateRoomDialog(
   var category = 'عام';
   var isPrivate = false;
   var micMode = 'approval';
-  var seatCount = 12;
+  var seatCount = 16;
   var saving = false;
 
   final navigator = Navigator.of(context, rootNavigator: true);
