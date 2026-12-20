@@ -31,24 +31,41 @@ Image _art(String name, {BoxFit fit = BoxFit.fill}) => Image.asset(
     );
 
 class OfficialVipScreen extends StatefulWidget {
-  const OfficialVipScreen({super.key, required this.uid});
+  const OfficialVipScreen({super.key, required this.uid})
+      : _profileStream = null,
+        _perkStream = null,
+        _modeStream = null;
+
+  @visibleForTesting
+  const OfficialVipScreen.withStreams({
+    super.key,
+    required this.uid,
+    required Stream<Map<String, dynamic>?> profile,
+    required Stream<Map<int, VipPerkPlan>> perks,
+    required Stream<CoinPurchaseMode> purchaseMode,
+  })  : _profileStream = profile,
+        _perkStream = perks,
+        _modeStream = purchaseMode;
 
   final String uid;
+  final Stream<Map<String, dynamic>?>? _profileStream;
+  final Stream<Map<int, VipPerkPlan>>? _perkStream;
+  final Stream<CoinPurchaseMode>? _modeStream;
 
   @override
   State<OfficialVipScreen> createState() => _OfficialVipScreenState();
 }
 
 class _OfficialVipScreenState extends State<OfficialVipScreen> {
-  late final _profile = _vip.watchProfile(widget.uid);
+  late final _profile = widget._profileStream ?? _vip.watchProfile(widget.uid);
   late final _config = _charging.watchConfig();
   late final _total = _charging.watchTotal(widget.uid);
-  late final _mode = const CoinPurchaseSettings().watch();
-  final _perkStreams = <int, Stream<VipPerkPlan>>{};
+  late final _mode = widget._modeStream ?? const CoinPurchaseSettings().watch();
+  // Keep one listener across level changes so support and preview share the
+  // latest catalog snapshot, even when they show the same level.
+  late final _perkCatalog =
+      widget._perkStream ?? const VipLevelPerks().watchAll();
   int? _selectedLevel;
-
-  Stream<VipPerkPlan> _perks(int level) =>
-      _perkStreams.putIfAbsent(level, () => const VipLevelPerks().watch(level));
 
   void _open(Widget page) =>
       Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
@@ -104,104 +121,89 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
                           final level = VipService.levelOf(snapshot.data);
                           final previewLevel =
                               _selectedLevel ?? (level == 0 ? 1 : level);
-                          return ListView(
-                            padding: const EdgeInsets.fromLTRB(18, 0, 18, 12),
-                            children: [
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                          return StreamBuilder<Map<int, VipPerkPlan>>(
+                            stream: _perkCatalog,
+                            builder: (context, catalog) {
+                              final currentPlan = catalog.data?[level];
+                              return ListView(
+                                padding:
+                                    const EdgeInsets.fromLTRB(18, 0, 18, 12),
                                 children: [
-                                  TextButton.icon(
-                                    onPressed: _rules,
-                                    style: TextButton.styleFrom(
-                                      foregroundColor: _gold,
-                                    ),
-                                    icon: const Icon(
-                                      Icons.description_outlined,
-                                      size: 17,
-                                    ),
-                                    label: const Text('قواعد VIP'),
-                                  ),
-                                  if (level > 0)
-                                    StreamBuilder<VipPerkPlan>(
-                                      key: ValueKey(('support', level)),
-                                      stream: _perks(level),
-                                      builder: (context, snapshot) {
-                                        final plan = snapshot.data;
-                                        if (plan == null ||
-                                            !plan.active ||
-                                            !plan.enabled.contains(
-                                              VipPerk.vipSupport,
-                                            )) {
-                                          return const SizedBox.shrink();
-                                        }
-                                        return TextButton(
+                                  Row(
+                                    mainAxisAlignment:
+                                        MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      TextButton.icon(
+                                        onPressed: _rules,
+                                        style: TextButton.styleFrom(
+                                          foregroundColor: _gold,
+                                        ),
+                                        icon: const Icon(
+                                          Icons.description_outlined,
+                                          size: 17,
+                                        ),
+                                        label: const Text('قواعد VIP'),
+                                      ),
+                                      if (currentPlan?.active == true &&
+                                          currentPlan!.enabled
+                                              .contains(VipPerk.vipSupport))
+                                        TextButton(
                                           onPressed: () =>
                                               _open(const VipSupportScreen()),
                                           style: TextButton.styleFrom(
-                                            foregroundColor: _gold,
-                                          ),
+                                              foregroundColor: _gold),
                                           child: const Text('دعم VIP'),
-                                        );
-                                      },
+                                        ),
+                                    ],
+                                  ),
+                                  _RoyalLevelCard(
+                                    level: level,
+                                    onCharge: _charge,
+                                    progress: _progress(
+                                      VipService.chargedLevelOf(snapshot.data),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 13),
+                                  _SectionHeading(
+                                    title: 'امتيازات VIP $previewLevel',
+                                    menu: PopupMenuButton<int>(
+                                      initialValue: previewLevel,
+                                      tooltip: 'اختر المستوى للمعاينة',
+                                      color: _panel,
+                                      iconColor: _gold,
+                                      icon: const Icon(Icons.expand_more,
+                                          size: 17),
+                                      style: IconButton.styleFrom(
+                                        padding: EdgeInsets.zero,
+                                        minimumSize: const Size(44, 44),
+                                      ),
+                                      onSelected: (level) => setState(
+                                          () => _selectedLevel = level),
+                                      itemBuilder: (_) => [
+                                        for (var i = 1;
+                                            i <= VipChargingConfig.levelCount;
+                                            i++)
+                                          PopupMenuItem(
+                                            value: i,
+                                            child: Text('VIP $i', style: _text),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  if (catalog.hasError)
+                                    const Text('تعذّر تحميل المزايا.',
+                                        style: TextStyle(color: _subtle))
+                                  else if (!catalog.hasData)
+                                    const LinearProgressIndicator(color: _gold)
+                                  else
+                                    _RoyalPrivileges(
+                                      level: previewLevel,
+                                      plan: catalog.data![previewLevel] ??
+                                          const VipPerkPlan(),
                                     ),
                                 ],
-                              ),
-                              _RoyalLevelCard(
-                                level: level,
-                                onCharge: _charge,
-                                progress: _progress(
-                                  VipService.chargedLevelOf(snapshot.data),
-                                ),
-                              ),
-                              const SizedBox(height: 13),
-                              _SectionHeading(
-                                title: 'امتيازات VIP $previewLevel',
-                                menu: PopupMenuButton<int>(
-                                  initialValue: previewLevel,
-                                  tooltip: 'اختر المستوى للمعاينة',
-                                  color: _panel,
-                                  iconColor: _gold,
-                                  icon: const Icon(Icons.expand_more, size: 17),
-                                  style: IconButton.styleFrom(
-                                    padding: EdgeInsets.zero,
-                                    minimumSize: const Size(44, 44),
-                                  ),
-                                  onSelected: (level) =>
-                                      setState(() => _selectedLevel = level),
-                                  itemBuilder: (_) => [
-                                    for (var i = 1;
-                                        i <= VipChargingConfig.levelCount;
-                                        i++)
-                                      PopupMenuItem(
-                                        value: i,
-                                        child: Text('VIP $i', style: _text),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              StreamBuilder<VipPerkPlan>(
-                                key: ValueKey(previewLevel),
-                                stream: _perks(previewLevel),
-                                builder: (context, snapshot) {
-                                  if (snapshot.hasError) {
-                                    return const Text(
-                                      'تعذّر تحميل المزايا.',
-                                      style: TextStyle(color: _subtle),
-                                    );
-                                  }
-                                  final plan = snapshot.data;
-                                  if (plan == null)
-                                    return const LinearProgressIndicator(
-                                      color: _gold,
-                                    );
-                                  return _RoyalPrivileges(
-                                    level: previewLevel,
-                                    plan: plan,
-                                  );
-                                },
-                              ),
-                            ],
+                              );
+                            },
                           );
                         },
                       ),
@@ -321,22 +323,27 @@ class _RoyalLevelCard extends StatelessWidget {
                   child: _art(level == 10 ? 'hero' : 'hero-custom')),
               if (level != 10)
                 Positioned.fill(
-                  child: Align(
-                    alignment: const Alignment(-.658, .135),
+                  child: FractionallySizedBox(
+                    alignment: const Alignment(-.725, .213),
+                    widthFactor: .104,
+                    heightFactor: .154,
                     child: ExcludeSemantics(
-                      child: Text(
-                        level > 0 ? '$level' : '—',
-                        style: _text.copyWith(
-                          fontSize: width * .082,
-                          fontWeight: FontWeight.w900,
-                          height: 1,
-                          shadows: const [
-                            Shadow(
-                              color: Color(0xFF090A12),
-                              blurRadius: 4,
-                              offset: Offset(1, 2),
-                            ),
-                          ],
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          level > 0 ? '$level' : '—',
+                          style: _text.copyWith(
+                            fontSize: width * .074,
+                            fontWeight: FontWeight.w900,
+                            height: 1,
+                            shadows: const [
+                              Shadow(
+                                color: Color(0xFF090A12),
+                                blurRadius: 4,
+                                offset: Offset(1, 2),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
