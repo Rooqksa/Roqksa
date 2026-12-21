@@ -1,4 +1,6 @@
 // ignore_for_file: deprecated_member_use
+import 'dart:ui' show ImageFilter;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,19 +12,61 @@ class PremiumIdCatalog extends StatefulWidget {
     super.key,
     this.owner = false,
     this.hasAlias = false,
+    this.allowOwnerPurchase = false,
   });
 
   final bool owner;
   final bool hasAlias;
+  final bool allowOwnerPurchase;
 
   @override
   State<PremiumIdCatalog> createState() => _PremiumIdCatalogState();
+}
+
+enum _IdCategory {
+  all('الكل'),
+  repeated('متكررة'),
+  paired('ثنائية'),
+  consecutive('متتابعة');
+
+  const _IdCategory(this.label);
+  final String label;
+
+  bool matches(String value) {
+    if (this == all) return true;
+    if (!RegExp(r'^[0-9]+$').hasMatch(value)) return false;
+    final digits = value.codeUnits;
+    switch (this) {
+      case all:
+        return true;
+      case repeated:
+        return digits.length > 1 && digits.toSet().length < digits.length;
+      case paired:
+        return digits.toSet().length == 2;
+      case consecutive:
+        if (digits.length < 2) return false;
+        final step = digits[1] - digits[0];
+        return step.abs() == 1 &&
+            List.generate(
+              digits.length - 1,
+              (i) => digits[i + 1] - digits[i],
+            ).every((difference) => difference == step);
+    }
+  }
 }
 
 class _PremiumIdCatalogState extends State<PremiumIdCatalog> {
   final _service = const PremiumIdStore();
   late final _listings = _service.watchListings();
   bool _busy = false;
+  String _query = '';
+  _IdCategory _category = _IdCategory.all;
+
+  String _normalize(String value) =>
+      value.trim().toLowerCase().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (match) {
+        final code = match[0]!.codeUnitAt(0);
+        return (code - (code >= 0x6f0 ? 0x6f0 : 0x660)).toString();
+      });
 
   Future<void> _apply(Future<void> Function() action, String message) async {
     if (!mounted || _busy) return;
@@ -48,12 +92,16 @@ class _PremiumIdCatalogState extends State<PremiumIdCatalog> {
     }
   }
 
-  Future<void> _edit([PremiumIdListing? current]) async {
+  Future<void> _edit([
+    PremiumIdListing? current,
+    bool priceOnly = false,
+  ]) async {
+    if (_busy || !widget.owner) return;
     final listing = await showDialog<PremiumIdListing>(
       context: context,
-      builder: (_) => _ListingEditor(current: current),
+      builder: (_) => _ListingEditor(current: current, priceOnly: priceOnly),
     );
-    if (listing == null) return;
+    if (!mounted || !widget.owner || listing == null) return;
     await _apply(() => _service.list(listing), 'تم حفظ عرض الآيدي في المتجر.');
   }
 
@@ -84,81 +132,308 @@ class _PremiumIdCatalogState extends State<PremiumIdCatalog> {
     }
   }
 
+  Widget _ownerMenu(PremiumIdListing listing) => PopupMenuButton<String>(
+        enabled: !_busy,
+        tooltip: 'إدارة عرض الآيدي',
+        color: const Color(0xFF2A2227),
+        iconColor: const Color(0xFFF9E3B1),
+        onSelected: (action) {
+          if (!widget.owner) return;
+          switch (action) {
+            case 'price':
+              _edit(listing, true);
+            case 'edit':
+              _edit(listing);
+            case 'unlist':
+              _apply(
+                () => _service.unlist(listing.displayId),
+                'تمت إزالة الآيدي من المتجر.',
+              );
+          }
+        },
+        itemBuilder: (_) => const [
+          PopupMenuItem(value: 'price', child: Text('تحديد السعر')),
+          PopupMenuItem(value: 'edit', child: Text('تعديل السعر واللون')),
+          PopupMenuItem(value: 'unlist', child: Text('إزالة من المتجر')),
+        ],
+      );
+
   @override
   Widget build(BuildContext context) => StreamBuilder<List<PremiumIdListing>>(
-    stream: _listings,
-    builder: (context, snapshot) => Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (widget.owner)
-          FilledButton.icon(
-            onPressed: _busy ? null : _edit,
-            icon: const Icon(Icons.add),
-            label: const Text('عرض آيدي في المتجر'),
-          )
-        else if (widget.hasAlias)
-          const ListTile(title: Text('حسابك لديه آيدي مميز بالفعل.')),
-        if (snapshot.hasError)
-          const ListTile(title: Text('تعذّر تحميل عروض الآيديات.'))
-        else if (!snapshot.hasData)
-          const LinearProgressIndicator()
-        else if (snapshot.data!.isEmpty)
-          const ListTile(title: Text('لا توجد آيديات مميزة معروضة حاليًا.'))
-        else
-          for (final listing in snapshot.data!)
-            Card(
-              child: ListTile(
-                leading: const Icon(Icons.badge_outlined),
-                title: PremiumIdInk(
-                  id: listing.displayId,
-                  style: listing.style,
-                  animate: false,
+        stream: _listings,
+        builder: (context, snapshot) {
+          final listings = snapshot.data ?? const <PremiumIdListing>[];
+          final filtered = listings.where((listing) {
+            final id = _normalize(listing.displayId);
+            return id.contains(_query) && _category.matches(id);
+          }).toList();
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (widget.owner)
+                FilledButton.icon(
+                  onPressed: _busy ? null : () => _edit(),
+                  icon: const Icon(Icons.add),
+                  label: const Text('عرض آيدي في المتجر'),
+                )
+              else if (widget.hasAlias)
+                const ListTile(title: Text('حسابك لديه آيدي مميز بالفعل.')),
+              if (_busy) const LinearProgressIndicator(),
+              const SizedBox(height: 8),
+              TextField(
+                textInputAction: TextInputAction.search,
+                onChanged: (value) =>
+                    setState(() => _query = _normalize(value)),
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.search),
+                  hintText: 'ابحث عن آيدي مميز',
                 ),
-                subtitle: Text(
-                  listing.price == 0 ? 'مجاني' : '${listing.price} كونز',
-                ),
-                trailing: widget.owner
-                    ? PopupMenuButton<String>(
-                        enabled: !_busy,
-                        tooltip: 'إدارة عرض الآيدي',
-                        onSelected: (action) {
-                          if (action == 'edit') {
-                            _edit(listing);
-                          } else {
-                            _apply(
-                              () => _service.unlist(listing.displayId),
-                              'تمت إزالة الآيدي من المتجر.',
-                            );
-                          }
-                        },
-                        itemBuilder: (_) => const [
-                          PopupMenuItem(
-                            value: 'edit',
-                            child: Text('تعديل السعر واللون'),
-                          ),
-                          PopupMenuItem(
-                            value: 'unlist',
-                            child: Text('إزالة من المتجر'),
-                          ),
-                        ],
-                      )
-                    : FilledButton(
-                        onPressed: _busy || widget.hasAlias
-                            ? null
-                            : () => _purchase(listing),
-                        child: Text(listing.price == 0 ? 'تفعيل' : 'شراء'),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final category in _IdCategory.values)
+                      Padding(
+                        padding: const EdgeInsetsDirectional.only(end: 6),
+                        child: ChoiceChip(
+                          label: Text(category.label),
+                          selected: _category == category,
+                          onSelected: (_) =>
+                              setState(() => _category = category),
+                        ),
                       ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (snapshot.hasError)
+                const ListTile(title: Text('تعذّر تحميل عروض الآيديات.'))
+              else if (!snapshot.hasData)
+                const LinearProgressIndicator()
+              else if (listings.isEmpty)
+                const ListTile(
+                    title: Text('لا توجد آيديات مميزة معروضة حاليًا.'))
+              else if (filtered.isEmpty)
+                const ListTile(title: Text('لا توجد آيديات مطابقة للبحث.'))
+              else
+                LayoutBuilder(
+                  builder: (context, constraints) {
+                    const gap = 10.0;
+                    final width = constraints.maxWidth >= 290
+                        ? (constraints.maxWidth - gap) / 2
+                        : constraints.maxWidth;
+                    final canPurchase = !_busy &&
+                        !widget.hasAlias &&
+                        (!widget.owner || widget.allowOwnerPurchase);
+                    return BackdropGroup(
+                      child: Wrap(
+                        spacing: gap,
+                        runSpacing: gap,
+                        children: [
+                          for (final listing in filtered)
+                            SizedBox(
+                              key: ValueKey(listing.displayId),
+                              width: width,
+                              child: _GlassIdCard(
+                                listing: listing,
+                                menu: widget.owner ? _ownerMenu(listing) : null,
+                                onEditPrice: widget.owner && !_busy
+                                    ? () => _edit(listing, true)
+                                    : null,
+                                onPurchase: canPurchase
+                                    ? () => _purchase(listing)
+                                    : null,
+                              ),
+                            ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+            ],
+          );
+        },
+      );
+}
+
+class _GlassIdCard extends StatelessWidget {
+  const _GlassIdCard({
+    required this.listing,
+    this.menu,
+    this.onEditPrice,
+    this.onPurchase,
+  });
+
+  static const _gold = Color(0xFFFFD68B);
+  static const _ivory = Color(0xFFFFF4DE);
+  final PremiumIdListing listing;
+  final Widget? menu;
+  final VoidCallback? onEditPrice;
+  final VoidCallback? onPurchase;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(14);
+    final price = listing.price == 0 ? 'مجاني' : '${listing.price} كونز';
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter.grouped(
+        filter: ImageFilter.blur(sigmaX: 9, sigmaY: 9),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [Color(0xBC161218), Color(0xE2050508), Color(0xBE211A20)],
+            ),
+            border: Border.all(color: const Color(0x70EFD7A7)),
+            borderRadius: radius,
+          ),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: onPurchase,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
+                child: Column(
+                  children: [
+                    Row(
+                      textDirection: TextDirection.rtl,
+                      children: [
+                        const DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: Color(0xFF7D1437),
+                            borderRadius: BorderRadius.all(Radius.circular(7)),
+                          ),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: 7,
+                              vertical: 6,
+                            ),
+                            child: Text(
+                              'ID',
+                              textDirection: TextDirection.ltr,
+                              style: TextStyle(
+                                color: _ivory,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 7),
+                        Expanded(
+                          child: Semantics(
+                            label: listing.displayId,
+                            excludeSemantics: true,
+                            child: FittedBox(
+                              alignment: Alignment.centerRight,
+                              fit: BoxFit.scaleDown,
+                              child: PremiumIdInk(
+                                id: listing.displayId,
+                                style: listing.style == 'ember'
+                                    ? 'pearl'
+                                    : listing.style,
+                                size: 25,
+                                animate: false,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    const SizedBox(
+                      height: 1,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Color(0x398D6329),
+                              Color(0xFFE6B75F),
+                              Color(0x398D6329),
+                            ],
+                          ),
+                        ),
+                        child: SizedBox.expand(),
+                      ),
+                    ),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: InkWell(
+                            onTap: onEditPrice,
+                            child: Tooltip(
+                              message:
+                                  onEditPrice == null ? price : 'تحديد السعر',
+                              child: ConstrainedBox(
+                                constraints: const BoxConstraints(
+                                  minHeight: 44,
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.monetization_on,
+                                      color: _gold,
+                                      size: 17,
+                                    ),
+                                    const SizedBox(width: 5),
+                                    Expanded(
+                                      child: FittedBox(
+                                        alignment: AlignmentDirectional
+                                            .centerStart
+                                            .resolve(
+                                          Directionality.of(context),
+                                        ),
+                                        fit: BoxFit.scaleDown,
+                                        child: Text(price,
+                                            maxLines: 1,
+                                            style: const TextStyle(
+                                                color: _gold,
+                                                fontSize: 13,
+                                                fontWeight: FontWeight.w700)),
+                                      ),
+                                    ),
+                                    if (onEditPrice != null)
+                                      const Icon(
+                                        Icons.edit_outlined,
+                                        color: _gold,
+                                        size: 14,
+                                      ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        if (menu != null)
+                          SizedBox(width: 40, child: menu)
+                        else if (onPurchase != null)
+                          const Icon(
+                            Icons.arrow_back_ios_new,
+                            color: _ivory,
+                            size: 12,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
-      ],
-    ),
-  );
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 class _ListingEditor extends StatefulWidget {
-  const _ListingEditor({this.current});
+  const _ListingEditor({this.current, this.priceOnly = false});
 
   final PremiumIdListing? current;
+  final bool priceOnly;
 
   @override
   State<_ListingEditor> createState() => _ListingEditorState();
@@ -184,11 +459,11 @@ class _ListingEditorState extends State<_ListingEditor> {
   );
 
   int? get _coins => int.tryParse(
-    _price.text.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (digit) {
-      final code = digit[0]!.codeUnitAt(0);
-      return (code - (code >= 0x6f0 ? 0x6f0 : 0x660)).toString();
-    }),
-  );
+        _price.text.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (digit) {
+          final code = digit[0]!.codeUnitAt(0);
+          return (code - (code >= 0x6f0 ? 0x6f0 : 0x660)).toString();
+        }),
+      );
 
   @override
   void dispose() {
@@ -199,65 +474,72 @@ class _ListingEditorState extends State<_ListingEditor> {
 
   @override
   Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.current == null ? 'عرض آيدي مميز' : 'تعديل عرض الآيدي'),
-    content: Form(
-      key: _form,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextFormField(
-              controller: _id,
-              readOnly: widget.current != null,
-              maxLength: 24,
-              decoration: const InputDecoration(labelText: 'الآيدي المميز'),
-              validator: (value) => value == null || value.trim().isEmpty
-                  ? 'اكتب الآيدي أولًا.'
-                  : null,
-            ),
-            OutlinedButton.icon(
-              onPressed: _chooseColor,
-              icon: const Icon(Icons.palette_outlined),
-              label: Text(premiumIdColorName(_style)),
-            ),
-            TextFormField(
-              controller: _price,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(
-                labelText: 'السعر بالكونز · صفر للمجاني',
-              ),
-              validator: (_) {
-                final price = _coins;
-                return price == null ||
-                        price < 0 ||
-                        price > PremiumIdStore.maxPrice
-                    ? 'أدخل سعرًا صحيحًا.'
-                    : null;
-              },
-            ),
-          ],
+        title: Text(
+          widget.priceOnly
+              ? 'تحديد السعر'
+              : widget.current == null
+                  ? 'عرض آيدي مميز'
+                  : 'تعديل عرض الآيدي',
         ),
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('إلغاء'),
-      ),
-      FilledButton(
-        onPressed: () {
-          if (_form.currentState?.validate() == true) {
-            Navigator.pop(context, (
-              displayId: _id.text.trim(),
-              price: _coins!,
-              style: _style,
-            ));
-          }
-        },
-        child: const Text('حفظ العرض'),
-      ),
-    ],
-  );
+        content: Form(
+          key: _form,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextFormField(
+                  controller: _id,
+                  readOnly: widget.current != null,
+                  maxLength: 24,
+                  decoration: const InputDecoration(labelText: 'الآيدي المميز'),
+                  validator: (value) => value == null || value.trim().isEmpty
+                      ? 'اكتب الآيدي أولًا.'
+                      : null,
+                ),
+                if (!widget.priceOnly)
+                  OutlinedButton.icon(
+                    onPressed: _chooseColor,
+                    icon: const Icon(Icons.palette_outlined),
+                    label: Text(premiumIdColorName(_style)),
+                  ),
+                TextFormField(
+                  controller: _price,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'السعر بالكونز · صفر للمجاني',
+                  ),
+                  validator: (_) {
+                    final price = _coins;
+                    return price == null ||
+                            price < 0 ||
+                            price > PremiumIdStore.maxPrice
+                        ? 'أدخل سعرًا صحيحًا.'
+                        : null;
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (_form.currentState?.validate() == true) {
+                Navigator.pop(context, (
+                  displayId: _id.text.trim(),
+                  price: _coins!,
+                  style: _style,
+                ));
+              }
+            },
+            child: const Text('حفظ العرض'),
+          ),
+        ],
+      );
 }
 
 class PremiumIdLabel extends StatefulWidget {
@@ -295,30 +577,32 @@ class _PremiumIdLabelState extends State<PremiumIdLabel> {
 
   @override
   Widget build(BuildContext context) => StreamBuilder<PremiumIdAlias?>(
-    key: ValueKey(widget.uid),
-    stream: _alias,
-    builder: (context, snapshot) {
-      final alias = snapshot.data;
-      if (alias == null && (snapshot.connectionState == ConnectionState.waiting ||
-          snapshot.hasError)) {
-        return const SizedBox.shrink();
-      }
-      final color = widget.vipColor;
-      final id = alias == null ? widget.fallback : PremiumIdBadge(alias: alias);
-      if (color == null) return id;
-      return DecoratedBox(
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: .14),
-          border: Border.all(color: color.withValues(alpha: .65)),
-          borderRadius: BorderRadius.circular(7),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6),
-          child: id,
-        ),
+        key: ValueKey(widget.uid),
+        stream: _alias,
+        builder: (context, snapshot) {
+          final alias = snapshot.data;
+          if (alias == null &&
+              (snapshot.connectionState == ConnectionState.waiting ||
+                  snapshot.hasError)) {
+            return const SizedBox.shrink();
+          }
+          final color = widget.vipColor;
+          final id =
+              alias == null ? widget.fallback : PremiumIdBadge(alias: alias);
+          if (color == null) return id;
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: .14),
+              border: Border.all(color: color.withValues(alpha: .65)),
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: id,
+            ),
+          );
+        },
       );
-    },
-  );
 }
 
 class PremiumIdBadge extends StatelessWidget {
@@ -328,43 +612,46 @@ class PremiumIdBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Tooltip(
-    message: 'نسخ الآيدي المميز',
-    child: InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: () => Clipboard.setData(ClipboardData(text: alias.displayId)),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(
-          textDirection: TextDirection.rtl,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: premiumIdColors(alias.style).first
-                    .withValues(alpha: .18),
-                borderRadius: BorderRadius.circular(9),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                child: PremiumIdInk(
-                  id: 'ID',
-                  style: alias.style,
-                  size: 10,
-                  animate: false,
+        message: 'نسخ الآيدي المميز',
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: () => Clipboard.setData(ClipboardData(text: alias.displayId)),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Row(
+              textDirection: TextDirection.rtl,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: premiumIdColors(alias.style)
+                        .first
+                        .withValues(alpha: .18),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Padding(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                    child: PremiumIdInk(
+                      id: 'ID',
+                      style: alias.style,
+                      size: 10,
+                      animate: false,
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: PremiumIdInk(id: alias.displayId, style: alias.style),
+                ),
+                const SizedBox(width: 5),
+                const Icon(Icons.copy_outlined,
+                    size: 13, color: Colors.white54),
+              ],
             ),
-            const SizedBox(width: 5),
-            Flexible(
-              child: PremiumIdInk(id: alias.displayId, style: alias.style),
-            ),
-            const SizedBox(width: 5),
-            const Icon(Icons.copy_outlined, size: 13, color: Colors.white54),
-          ],
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }
 
 class OwnerPremiumIdColor extends StatefulWidget {
@@ -404,16 +691,16 @@ class _OwnerPremiumIdColorState extends State<OwnerPremiumIdColor> {
 
   @override
   Widget build(BuildContext context) => StreamBuilder<PremiumIdAlias?>(
-    stream: _alias,
-    builder: (context, snapshot) {
-      final alias = snapshot.data;
-      if (alias == null) return const SizedBox.shrink();
-      return ListTile(
-        leading: const Icon(Icons.palette_outlined),
-        title: const Text('تغيير لون الآيدي المفعّل'),
-        subtitle: PremiumIdInk(id: alias.displayId, style: alias.style),
-        onTap: _busy ? null : () => _edit(alias),
+        stream: _alias,
+        builder: (context, snapshot) {
+          final alias = snapshot.data;
+          if (alias == null) return const SizedBox.shrink();
+          return ListTile(
+            leading: const Icon(Icons.palette_outlined),
+            title: const Text('تغيير لون الآيدي المفعّل'),
+            subtitle: PremiumIdInk(id: alias.displayId, style: alias.style),
+            onTap: _busy ? null : () => _edit(alias),
+          );
+        },
       );
-    },
-  );
 }

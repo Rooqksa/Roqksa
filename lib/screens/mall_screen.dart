@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -57,6 +58,14 @@ class _MallScreenState extends State<MallScreen> {
   late final _colors = const VipService().watchColors();
   late final _waveListings = const VoiceWaveCatalog().watch();
   late final _alias = const PremiumIdStore().watchAlias(widget.uid);
+  late final _ownerAccess = FirebaseAuth.instance.idTokenChanges().asyncMap(
+    (user) async {
+      if (user == null || user.uid != widget.uid) return false;
+      final claims = await user.getIdTokenResult();
+      return FirebaseAuth.instance.currentUser?.uid == user.uid &&
+          claims.claims?['roqksaOwner'] == true;
+    },
+  );
 
   Future<void> _copyId(String value) async {
     await Clipboard.setData(ClipboardData(text: value));
@@ -407,7 +416,14 @@ class _MallScreenState extends State<MallScreen> {
               ),
             ),
           const SizedBox(height: 12),
-          PremiumIdCatalog(hasAlias: alias != null),
+          StreamBuilder<bool>(
+            stream: _ownerAccess,
+            builder: (context, ownership) => PremiumIdCatalog(
+              hasAlias: alias != null,
+              owner: !ownership.hasError && ownership.data == true,
+              allowOwnerPurchase: true,
+            ),
+          ),
         ],
       );
     },
