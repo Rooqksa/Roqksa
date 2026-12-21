@@ -155,7 +155,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final result = await showDialog<_ProfileEditResult>(
       context: context,
       builder: (dialogContext) => Theme(
-        data: BurgundyTheme.of(dialogContext),
+        data: BurgundyTheme.of(dialogContext, palette: RoqksaPalette.of(context)),
         child: _ProfileEditDialog(
           initialName: displayName,
           initialBio: bio,
@@ -224,7 +224,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     showDialog<void>(
       context: context,
       builder: (dialogContext) => Theme(
-        data: BurgundyTheme.of(dialogContext),
+        data: BurgundyTheme.of(dialogContext, palette: RoqksaPalette.of(context)),
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: AlertDialog(
