@@ -18,7 +18,6 @@ import 'room_observation_screen.dart';
 import 'safety_reports_screen.dart';
 import 'create_room_dialog.dart';
 import 'alliance_challenge_screen.dart';
-import 'farm_wheel_screen.dart';
 import 'last_chair_admin_screen.dart';
 import 'coin_store_screen.dart';
 import 'coin_gifts_screen.dart';
@@ -667,14 +666,6 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
                   MaterialPageRoute(builder: (_) => const LastChairAdminScreen()),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.casino_outlined),
-                title: const Text('إدارة عجلة المزرعة'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const FarmWheelAdminScreen()),
                 ),
               ),
             ],
