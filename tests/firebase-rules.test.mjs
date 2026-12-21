@@ -3551,3 +3551,27 @@ test('page colors are public to read and only the app owner can change them', as
   await assertFails(updateDoc(doc(member, path), {'pages.ProfileScreen.chrome': 0}));
   await assertSucceeds(setDoc(doc(owner, path), {global: {}, pages: {}}));
 });
+
+test('only the owner configures the discover campaign image and rewards', async () => {
+  const path = 'appConfig/homeBanner';
+  const owner = testEnv.authenticatedContext(
+    'campaign-owner', {roqksaOwner: true},
+  ).firestore();
+  const member = testEnv.authenticatedContext('campaign-viewer').firestore();
+  const legacy = {enabled: true, imageUrl: 'https://example.com/old-banner.png'};
+  const campaign = {
+    enabled: true, imageUrl: '', imageBytes: Bytes.fromUint8Array(new Uint8Array([1, 2])),
+    title: 'عرض الهدايا', description: 'تفاصيل العرض',
+    supportCoins: 100, frames: 1, coins: 250, boxes: 2,
+  };
+  await assertSucceeds(setDoc(doc(owner, path), legacy));
+  await assertFails(setDoc(doc(member, path), campaign));
+  await assertFails(setDoc(doc(owner, path), {...campaign, boxes: -1}));
+  const {imageBytes, ...withoutImage} = campaign;
+  await assertFails(setDoc(doc(owner, path), withoutImage));
+  await assertSucceeds(setDoc(doc(owner, path), campaign));
+  const saved = await assertSucceeds(getDoc(doc(member, path)));
+  assert.equal(saved.data().supportCoins, 100);
+  assert.equal(saved.data().boxes, 2);
+  assert.deepEqual(saved.data().imageBytes.toUint8Array(), imageBytes.toUint8Array());
+});

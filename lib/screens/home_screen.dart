@@ -390,8 +390,7 @@ class _HomeScreenState extends State<HomeScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(15, 8, 15, 26),
       children: [
-        _buildWelcomeBanner(),
-        const HomeCampaignBanner(),
+        HomeCampaignBanner(fallback: _buildWelcomeBanner()),
         const SizedBox(height: 20),
         _buildSectionTitle('العب مع أصدقائك', 'كل الألعاب', onTap: () {
           setState(() => selectedTab = 4);

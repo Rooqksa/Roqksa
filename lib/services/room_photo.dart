@@ -9,6 +9,9 @@ const maxAnimatedRoomPhotoBytes = 256 * 1024;
 Future<Uint8List?> pickRoomPhoto({
   bool preserveAnimation = false,
   bool requireAnimation = false,
+  int targetSide = 112,
+  int maxOutputBytes = 64 * 1024,
+  int? maxInputBytes,
 }) async {
   final file = await openFile(acceptedTypeGroups: const [
     XTypeGroup(
@@ -18,10 +21,15 @@ Future<Uint8List?> pickRoomPhoto({
     ),
   ]);
   if (file == null) return null;
+  if (maxInputBytes != null && await file.length() > maxInputBytes) {
+    throw const FormatException('حجم الصورة أكبر من الحد المسموح.');
+  }
   return prepareRoomPhoto(
     await file.readAsBytes(),
     preserveAnimation: preserveAnimation,
     requireAnimation: requireAnimation,
+    targetSide: targetSide,
+    maxOutputBytes: maxOutputBytes,
   );
 }
 
@@ -29,6 +37,8 @@ Future<Uint8List> prepareRoomPhoto(
   Uint8List bytes, {
   bool preserveAnimation = false,
   bool requireAnimation = false,
+  int targetSide = 112,
+  int maxOutputBytes = 64 * 1024,
 }) async {
   var originalSide = 0;
   final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
@@ -36,7 +46,7 @@ Future<Uint8List> prepareRoomPhoto(
     buffer,
     getTargetSize: (width, height) {
       originalSide = math.max(width, height);
-      final scale = math.min(1.0, 112 / originalSide);
+      final scale = math.min(1.0, targetSide / originalSide);
       return ui.TargetImageSize(
         width: math.max(1, (width * scale).round()),
         height: math.max(1, (height * scale).round()),
@@ -59,7 +69,7 @@ Future<Uint8List> prepareRoomPhoto(
     final frame = await codec.getNextFrame();
     try {
       final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null || data.lengthInBytes > 64 * 1024) {
+      if (data == null || data.lengthInBytes > maxOutputBytes) {
         throw StateError('تعذّر تجهيز الصورة.');
       }
       return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
