@@ -1,3 +1,5 @@
+// ignore_for_file: deprecated_member_use
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -84,7 +86,8 @@ class _SpaceWheelAdminScreenState extends State<SpaceWheelAdminScreen> {
                 selected: {_autoConfirm},
                 onSelectionChanged: _busy
                     ? null
-                    : (selection) => setState(() => _autoConfirm = selection.single),
+                    : (selection) =>
+                          setState(() => _autoConfirm = selection.single),
               ),
               const SizedBox(height: 16),
               TextFormField(
@@ -96,10 +99,13 @@ class _SpaceWheelAdminScreenState extends State<SpaceWheelAdminScreen> {
                     const arabic = '٠١٢٣٤٥٦٧٨٩';
                     const persian = '۰۱۲۳۴۵۶۷۸۹';
                     return newValue.copyWith(
-                      text: newValue.text.replaceAllMapped(RegExp('[٠-٩۰-۹]'), (match) {
+                      text: newValue.text.replaceAllMapped(RegExp('[٠-٩۰-۹]'), (
+                        match,
+                      ) {
                         final digit = match[0]!;
                         final index = arabic.indexOf(digit);
-                        return (index < 0 ? persian.indexOf(digit) : index).toString();
+                        return (index < 0 ? persian.indexOf(digit) : index)
+                            .toString();
                       }),
                     );
                   }),
@@ -112,7 +118,9 @@ class _SpaceWheelAdminScreenState extends State<SpaceWheelAdminScreen> {
                 validator: (value) {
                   if (value == _loadedReserve) return null;
                   final amount = int.tryParse(value ?? '');
-                  return amount == null || amount < 0 || amount > 9007199254740991
+                  return amount == null ||
+                          amount < 0 ||
+                          amount > 9007199254740991
                       ? 'أدخل مبلغًا صحيحًا من صفر إلى 9007199254740991.'
                       : null;
                 },
