@@ -170,6 +170,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
     final closes = data['closesAt'];
     final winner = data['winner'];
     final history = data['history'];
+    final autoConfirm = data['autoConfirm'] == true;
     if (id is! int ||
         now is! int ||
         opens is! int ||
@@ -191,7 +192,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       ..start();
     setState(() {
       _online = true;
-      _autoConfirm = data['autoConfirm'] == true;
+      _autoConfirm = autoConfirm;
       _roundId = id;
       _serverTime = now;
       _opensAt = opens;
