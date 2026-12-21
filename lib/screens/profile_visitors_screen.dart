@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -191,7 +192,7 @@ class _VisitorCardState extends State<_VisitorCard> {
           child: InkWell(
             borderRadius: BorderRadius.circular(15),
             onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
+              ThemedPageRoute(page: 'PublicProfileScreen',
                 builder: (_) => PublicProfileScreen(
                   userId: widget.visitorId,
                   fallbackName: name,

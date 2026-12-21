@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -246,7 +247,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
   void _openAlliance([WorldCastle? target]) {
     Navigator.push<void>(
       context,
-      MaterialPageRoute(
+      ThemedPageRoute(page: 'AllianceChallengeScreen',
         builder: (_) => AllianceChallengeScreen(
           targetId: target?.id,
           targetName: target?.name,
@@ -291,7 +292,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
               TextButton(onPressed: () => Navigator.pop(dialog), child: const Text('إلغاء')),
               if (remaining == 0)
                 FilledButton(
-                  onPressed: () => Navigator.of(dialog).push<void>(MaterialPageRoute(
+                  onPressed: () => Navigator.of(dialog).push<void>(ThemedPageRoute(page: 'CastleMarketPacksScreen',
                     builder: (_) => CastleMarketPacksScreen.market(
                       tribeId: widget.tribeId,
                       secondary: false,
@@ -678,7 +679,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                 primaryLabel: home ? 'دخول القلعة' : null,
                 onPrimary: home ? () => Navigator.push<void>(
                   context,
-                  MaterialPageRoute(
+                  ThemedPageRoute(page: 'TribeCityScreen',
                     builder: (_) => TribeCityScreen(
                       tribeId: castle.tribeId,
                       tribeName: castle.name,
@@ -713,7 +714,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                 OutlinedButton.icon(
                   onPressed: () => Navigator.push<void>(
                     context,
-                    MaterialPageRoute(
+                    ThemedPageRoute(page: 'CastleSkinsScreen',
                       builder: (_) => CastleSkinsScreen(
                         mode: CastleSkinsMode.inventory,
                         tribeId: castle.id,
@@ -733,7 +734,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
                     OutlinedButton.icon(
                       onPressed: () => Navigator.push<void>(
                         context,
-                        MaterialPageRoute(
+                        ThemedPageRoute(page: 'TribeScreen',
                           builder: (_) => TribeScreen(id: castle.tribeId),
                         ),
                       ),
@@ -1320,7 +1321,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
 
   void _openCitySection(CitySection section) => Navigator.push<void>(
     context,
-    MaterialPageRoute(
+    ThemedPageRoute(page: 'TribeCitySectionScreen',
       builder: (sectionContext) => TribeCitySectionScreen(
         tribeId: widget.tribeId,
         isLeader: widget.canCommand,
@@ -1397,7 +1398,7 @@ class _TribeWorldScreenState extends State<TribeWorldScreen>
 
   void _openMarket(WorldCastle castle) {
     Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      ThemedPageRoute(page: 'TribeMarketScreen',
         builder: (_) => TribeMarketScreen(
           castle: castle,
           buyerTribe: widget.tribeId,

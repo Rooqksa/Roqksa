@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../services/friends_service.dart';
@@ -123,7 +124,7 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
                   title: const Text('أطقم VIP 18 و19'),
                   subtitle: const Text('الذهبي الناري والثلجي'),
                   onTap: () =>
-                      Navigator.of(context).push<void>(MaterialPageRoute(
+                      Navigator.of(context).push<void>(ThemedPageRoute(page: 'VipKitStudioScreen',
                     builder: (_) => const VipKitStudioScreen(),
                   )),
                 ),
@@ -132,7 +133,7 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
                   title: const Text('رفع دخوليات VIP'),
                   subtitle: const Text('SVGA للمستويات ١ إلى ١٩'),
                   onTap: () =>
-                      Navigator.of(context).push<void>(MaterialPageRoute(
+                      Navigator.of(context).push<void>(ThemedPageRoute(page: 'VipEntranceClipsAdminScreen',
                     builder: (_) => const VipEntranceClipsAdminScreen(),
                   )),
                 ),
@@ -145,7 +146,7 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
                   onTap: _busy
                       ? null
                       : () => Navigator.of(context).push<void>(
-                            MaterialPageRoute(
+                            ThemedPageRoute(page: 'VipLevelPerksAdminScreen',
                               builder: (_) => const VipLevelPerksAdminScreen(),
                             ),
                           ),
@@ -155,7 +156,7 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
                   title: const Text('طلبات دعم VIP'),
                   trailing: const Icon(Icons.chevron_left),
                   onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
+                    ThemedPageRoute(page: 'VipSupportScreen',
                         builder: (_) => const VipSupportScreen(owner: true)),
                   ),
                 ),

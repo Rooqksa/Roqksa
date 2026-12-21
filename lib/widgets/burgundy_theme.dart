@@ -18,9 +18,9 @@ abstract final class BurgundyTheme {
     side: BorderSide(color: line),
   );
 
-  static ThemeData of(BuildContext context) {
+  static ThemeData of(BuildContext context, {RoqksaPalette? palette}) {
     final base = Theme.of(context);
-    final palette = RoqksaPalette.of(context);
+    palette ??= RoqksaPalette.of(context);
     final background = palette.background;
     final panel = palette.panel;
     final field = palette.field;
@@ -54,10 +54,21 @@ abstract final class BurgundyTheme {
         style: IconButton.styleFrom(foregroundColor: rose),
       ),
       appBarTheme: AppBarTheme(
-        backgroundColor: background,
+        backgroundColor: palette.chrome,
         foregroundColor: ink,
         surfaceTintColor: Colors.transparent,
         elevation: 0,
+      ),
+      navigationBarTheme: base.navigationBarTheme.copyWith(
+        backgroundColor: palette.chrome,
+        indicatorColor: palette.selected,
+        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          color: states.contains(WidgetState.selected) ? rose : ink,
+        )),
+        labelTextStyle: WidgetStatePropertyAll(TextStyle(color: ink)),
+      ),
+      bottomNavigationBarTheme: base.bottomNavigationBarTheme.copyWith(
+        backgroundColor: palette.chrome, selectedItemColor: rose, unselectedItemColor: ink,
       ),
       tabBarTheme: TabBarThemeData(
         labelColor: rose,

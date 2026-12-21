@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
@@ -223,7 +224,7 @@ class _InboxState extends State<_Inbox> {
       data: BurgundyTheme.of(context),
       child: DecoratedBox(
         decoration: BoxDecoration(
-          color: design == _InboxDesign.free ? RoqksaPalette.of(context).background : design.background,
+          color: design == _InboxDesign.premium ? design.background : RoqksaPalette.of(context).background,
           image: design == _InboxDesign.free && RoqksaPalette.of(context) == RoqksaPalette.burgundy
               ? const DecorationImage(
                   image: AssetImage('assets/profile/burgundy-satin.webp'),
@@ -235,9 +236,9 @@ class _InboxState extends State<_Inbox> {
           gradient: RadialGradient(
             center: Alignment.topLeft,
             radius: 1.1,
-            colors: design == _InboxDesign.free
-              ? [RoqksaPalette.of(context).panel, RoqksaPalette.of(context).background]
-              : [design.surface, design.background],
+            colors: design == _InboxDesign.premium
+              ? [design.surface, design.background]
+              : [RoqksaPalette.of(context).background, RoqksaPalette.of(context).chrome],
           ),
         ),
         child: Column(
@@ -265,7 +266,7 @@ class _InboxState extends State<_Inbox> {
                     icon: const Icon(Icons.person_add_alt_1_outlined, size: 19),
                     label: const Text('إضافة شخص'),
                     onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
+                      ThemedPageRoute(page: 'FriendsScreen',
                         builder: (_) => FriendsScreen(
                           onJoinRoom: widget.onJoinRoom,
                           startAtAddFriend: true,
@@ -285,7 +286,7 @@ class _InboxState extends State<_Inbox> {
                   hintText: 'ابحث في الرسائل',
                   hintStyle: const TextStyle(color: _muted),
                   filled: true,
-                  fillColor: design.surface,
+                  fillColor: design == _InboxDesign.premium ? design.surface : RoqksaPalette.of(context).panel,
                   border: _searchBorder(design.outline),
                   enabledBorder: _searchBorder(design.outline),
                   focusedBorder: _searchBorder(_accent),
@@ -470,7 +471,7 @@ class _InboxState extends State<_Inbox> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(
+          ThemedPageRoute(page: 'DirectChatScreen',
             builder: (_) => DirectChatScreen(
               peer: uid,
               name: name,
@@ -588,7 +589,7 @@ class _InboxState extends State<_Inbox> {
             ),
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
+              ThemedPageRoute(page: 'MessageNoticesScreen',
                 builder: (_) => MessageNoticesScreen(
                   kind: kind,
                   onJoinRoom: widget.onJoinInvitedRoom,

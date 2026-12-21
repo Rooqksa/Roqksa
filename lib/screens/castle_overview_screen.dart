@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -121,7 +122,7 @@ class _CastleDashboardState extends State<_CastleDashboard> {
 
   Future<void> _openTribe() async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => TribeScreen(id: widget.tribe.id)),
+      ThemedPageRoute(page: 'TribeScreen',builder: (_) => TribeScreen(id: widget.tribe.id)),
     );
     if (mounted) widget.onTribeClosed();
   }
@@ -138,7 +139,7 @@ class _CastleDashboardState extends State<_CastleDashboard> {
         final loading = setup.connectionState == ConnectionState.waiting;
         void openCity({bool secondary = false}) {
           Navigator.of(context).push<void>(
-            MaterialPageRoute(
+            ThemedPageRoute(page: 'TribeCityScreen',
               builder: (_) => TribeCityScreen(
                 tribeId: widget.tribe.id,
                 isLeader: widget.isLeader,

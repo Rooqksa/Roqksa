@@ -2,9 +2,11 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 import 'screens/auth_screen.dart';
-import 'services/app_palette_service.dart';
+import 'services/page_colors_service.dart';
+import 'widgets/page_colors.dart';
 import 'widgets/account_ban_gate.dart';
 import 'widgets/roqksa_palette.dart';
 
@@ -41,21 +43,38 @@ class RoqksaApp extends StatefulWidget {
 }
 
 class _RoqksaAppState extends State<RoqksaApp> {
-  late final _palette = Firebase.apps.isEmpty
+  late final _colors = Firebase.apps.isEmpty ? null : PageColors.watch();
+  late final _owner = Firebase.apps.isEmpty
       ? null
-      : const AppPaletteService().watch();
+      : FirebaseAuth.instance.idTokenChanges().asyncMap((user) async {
+          if (user == null) return null;
+          try {
+            final token = await user.getIdTokenResult();
+            return token.claims?['roqksaOwner'] == true ? user.uid : null;
+          } catch (_) {
+            return null;
+          }
+        });
 
   @override
-  Widget build(BuildContext context) => StreamBuilder<RoqksaPalette>(
-    stream: _palette,
-    builder: (context, snapshot) {
-      final palette = snapshot.data ?? RoqksaPalette.burgundy;
-      return RoqksaPaletteScope(
-        palette: palette,
-        child: AccountBanGate(child: _buildApp(palette)),
+  Widget build(BuildContext context) => StreamBuilder<PageColors>(
+        stream: _colors,
+        builder: (context, snapshot) {
+          final settings = snapshot.data ?? const PageColors();
+          final palette = settings.palette();
+          return StreamBuilder<String?>(
+            stream: _owner,
+            builder: (context, owner) => PageColorsScope(
+              settings: settings,
+              ownerUid: owner.data,
+              child: RoqksaPaletteScope(
+                palette: palette,
+                child: AccountBanGate(child: _buildApp(palette)),
+              ),
+            ),
+          );
+        },
       );
-    },
-  );
 
   Widget _buildApp(RoqksaPalette palette) {
     final aqua = palette.accent;
@@ -65,6 +84,8 @@ class _RoqksaAppState extends State<RoqksaApp> {
       seedColor: aqua,
       brightness: Brightness.dark,
       surface: panel,
+      primary: aqua,
+      onSurface: palette.ink,
     );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -76,13 +97,13 @@ class _RoqksaAppState extends State<RoqksaApp> {
         colorScheme: scheme,
         useMaterial3: true,
         appBarTheme: AppBarTheme(
-          backgroundColor: background,
-          foregroundColor: Colors.white,
+          backgroundColor: palette.chrome,
+          foregroundColor: palette.ink,
           elevation: 0,
           centerTitle: false,
         ),
         navigationBarTheme: NavigationBarThemeData(
-          backgroundColor: panel,
+          backgroundColor: palette.chrome,
           indicatorColor: aqua.withValues(alpha: .22),
           labelTextStyle: WidgetStateProperty.resolveWith(
             (states) => TextStyle(
@@ -90,16 +111,14 @@ class _RoqksaAppState extends State<RoqksaApp> {
               fontWeight: states.contains(WidgetState.selected)
                   ? FontWeight.w800
                   : FontWeight.w500,
-              color: states.contains(WidgetState.selected)
-                  ? aqua
-                  : Colors.white60,
+              color:
+                  states.contains(WidgetState.selected) ? aqua : Colors.white60,
             ),
           ),
           iconTheme: WidgetStateProperty.resolveWith(
             (states) => IconThemeData(
-              color: states.contains(WidgetState.selected)
-                  ? aqua
-                  : Colors.white60,
+              color:
+                  states.contains(WidgetState.selected) ? aqua : Colors.white60,
             ),
           ),
         ),
@@ -133,7 +152,7 @@ class _RoqksaAppState extends State<RoqksaApp> {
           ),
         ),
       ),
-      home: const AuthScreen(),
+      home: const PageColorsFrame(page: 'SignIn', child: AuthScreen()),
     );
   }
 }

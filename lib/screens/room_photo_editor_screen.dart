@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -12,7 +13,7 @@ Future<void> openRoomPhotoEditor(
   required Map<String, dynamic> data,
   required String title,
 }) => Navigator.of(context, rootNavigator: true).push<void>(
-  MaterialPageRoute(
+  ThemedPageRoute(page: 'RoomPhotoEditorScreen',
     fullscreenDialog: true,
     builder: (_) => RoomPhotoEditorScreen(
       room: data,

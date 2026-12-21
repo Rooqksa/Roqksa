@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -140,7 +141,7 @@ class _FriendHistoryState extends State<_FriendHistory> {
           foregroundImage: photo != null && photo.isNotEmpty ? NetworkImage(photo) : null,
           child: const Icon(Icons.person_outline),
         ),
-        onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+        onTap: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'PublicProfileScreen',
           builder: (_) => PublicProfileScreen(userId: event.uid),
         )),
         title: Text(title),

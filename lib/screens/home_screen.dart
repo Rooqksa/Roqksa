@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
@@ -165,7 +166,17 @@ class _HomeScreenState extends State<HomeScreen> {
               pages: [
                 MaterialPage<void>(
                   key: const ValueKey('home'),
-                  child: Builder(builder: _buildHome),
+                  child: PageColorsFrame(
+                    page: switch (selectedTab) {
+                      1 => 'Rooms',
+                      2 => 'MessagesScreen',
+                      3 => 'ProfileScreen',
+                      4 => 'FeaturesScreen',
+                      _castleTab => 'CastleOverviewScreen',
+                      _ => 'Discover',
+                    },
+                    child: Builder(builder: _buildHome),
+                  ),
                 ),
               ],
               onDidRemovePage: (_) {},
@@ -178,7 +189,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 excluding: !_roomExpanded,
                 child: TickerMode(
                   enabled: _roomExpanded,
-                  child: RoomScreen(
+                  child: PageColorsFrame(
+                    page: 'RoomScreen',
+                    child: RoomScreen(
                     voiceService: _activeRoomVoice,
                     onJoinTrackedRoom: _joinTrackedRoom,
                     roomName: room.name,
@@ -193,6 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       setState(() => selectedTab = 2);
                     },
                     onCardChanged: _updateActiveRoomCard,
+                    ),
                   ),
                 ),
               ),
@@ -205,15 +219,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildHome(BuildContext context) {
     final isRooms = selectedTab == 1;
-    final palette = isRooms ? RoqksaPalette.burgundy : RoqksaPalette.of(context);
+    final palette = RoqksaPalette.of(context);
     final isAccount = selectedTab == 3;
     final burgundy = isRooms || selectedTab == 4;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: selectedTab == _castleTab || isAccount ? null : AppBar(
-          backgroundColor: isRooms ? BurgundyRoomsDesign.header : palette.background,
-          foregroundColor: isRooms ? BurgundyRoomsDesign.ink : palette.ink,
+          backgroundColor: palette.chrome,
+          foregroundColor: palette.ink,
           surfaceTintColor: isRooms ? Colors.transparent : null,
           toolbarHeight: isRooms ? 74 : 48,
           titleSpacing: 12,
@@ -222,10 +236,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ? Stack(
                   fit: StackFit.expand,
                   children: [
-                    const DecoratedBox(
+                    DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
-                          colors: [BurgundyRoomsDesign.background, BurgundyRoomsDesign.header],
+                          colors: [palette.background, palette.chrome],
                           begin: Alignment.bottomLeft,
                           end: Alignment.topRight,
                         ),
@@ -255,10 +269,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 )
               : null,
           title: isRooms
-              ? const Column(
+              ? Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.graphic_eq_rounded, color: BurgundyRoomsDesign.peach, size: 24),
+                    Icon(Icons.graphic_eq_rounded, color: palette.accent, size: 24),
                     Text('همس الخليج', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900)),
                   ],
                 )
@@ -301,9 +315,9 @@ class _HomeScreenState extends State<HomeScreen> {
         body: Container(
           decoration: BoxDecoration(gradient: LinearGradient(
             begin: Alignment.topRight, end: Alignment.bottomLeft,
-            colors: [palette.panel, palette.background],
+            colors: [Color.lerp(palette.background, palette.chrome, .55)!, palette.background],
           )),
-          child: SafeArea(top: false, child: _buildSelectedPage()),
+          child: SafeArea(top: false, child: _buildSelectedPage(context)),
         ),
         floatingActionButtonLocation: burgundy ? FloatingActionButtonLocation.endFloat : FloatingActionButtonLocation.centerFloat,
         floatingActionButton: isAccount || MediaQuery.viewInsetsOf(context).bottom > 0
@@ -337,9 +351,9 @@ class _HomeScreenState extends State<HomeScreen> {
         bottomNavigationBar: ClipRect(child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: NavigationBar(
-          backgroundColor: palette.panel.withValues(alpha: .94),
+          backgroundColor: palette.chrome,
           height: _navigationHeight,
-          labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 10)),
+          labelTextStyle: WidgetStatePropertyAll(TextStyle(fontSize: 10, color: palette.ink)),
           indicatorColor: palette.selected,
           selectedIndex: selectedTab == _castleTab ? _lastStandardTab : selectedTab,
           onDestinationSelected: (value) => setState(() => selectedTab = value),
@@ -355,10 +369,10 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildSelectedPage() {
+  Widget _buildSelectedPage(BuildContext context) {
     switch (selectedTab) {
       case 1:
-        return _buildRoomsPage();
+        return _buildRoomsPage(context);
       case 2:
         return MessagesScreen(onJoinRoom: _joinTrackedRoom, onJoinInvitedRoom: _joinInvitedRoom);
       case 3:
@@ -419,7 +433,7 @@ class _HomeScreenState extends State<HomeScreen> {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: () => Navigator.of(context).push(
-              MaterialPageRoute(
+              ThemedPageRoute(page: 'GameScreen',
                 builder: (_) => GameScreen(gameName: game.name, gameIndex: game.index),
               ),
             ),
@@ -488,20 +502,21 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildRoomsPage() {
+  Widget _buildRoomsPage(BuildContext context) {
+    final palette = RoqksaPalette.of(context);
     final user = Firebase.apps.isEmpty ? null : FirebaseAuth.instance.currentUser;
     if (user == null) {
-      return const ColoredBox(
-        color: BurgundyRoomsDesign.background,
+      return ColoredBox(
+        color: palette.background,
         child: Center(child: Text('سجّل الدخول لعرض غرفك.')),
       );
     }
     final service = RoomService();
     final ownedRooms = service.watchOwnedRooms(user.uid);
     return DecoratedBox(
-      decoration: const BoxDecoration(
+      decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [BurgundyRoomsDesign.header, BurgundyRoomsDesign.background],
+          colors: [palette.background, palette.background],
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
         ),
@@ -515,25 +530,25 @@ class _HomeScreenState extends State<HomeScreen> {
               padding: const EdgeInsets.fromLTRB(16, 1, 16, 4),
               child: Row(
                 children: [
-                  const Text(
+                  Text(
                     'غرفتي',
                     style: TextStyle(
-                      color: BurgundyRoomsDesign.ink,
+                      color: palette.ink,
                       fontSize: 25,
                       fontWeight: FontWeight.w900,
                     ),
                   ),
                   const SizedBox(width: 12),
-                  const Expanded(child: Divider(color: BurgundyRoomsDesign.line)),
+                  Expanded(child: Divider(color: palette.line)),
                   IconButton(
                     tooltip: 'إنشاء غرفة',
-                    color: BurgundyRoomsDesign.gold,
+                    color: palette.accent,
                     icon: const Icon(Icons.add_circle_outline_rounded),
                     onPressed: _showCreateRoomInfo,
                   ),
                   PopupMenuButton<bool>(
                     tooltip: 'قوائم الغرف',
-                    icon: const Icon(Icons.more_horiz, color: BurgundyRoomsDesign.ink),
+                    icon: Icon(Icons.more_horiz, color: palette.ink),
                     onSelected: (popular) => _openRoomCollection(popular, ownedRooms),
                     itemBuilder: (_) => const [
                       PopupMenuItem(value: true, child: Text('الشائع')),
@@ -550,14 +565,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 indicatorSize: TabBarIndicatorSize.tab,
                 indicatorPadding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
                 indicator: BoxDecoration(
-                  color: BurgundyRoomsDesign.selection,
+                  color: palette.selected,
                   borderRadius: BorderRadius.circular(30),
-                  border: Border.all(color: BurgundyRoomsDesign.peach.withValues(alpha: .42)),
+                  border: Border.all(color: palette.accent.withValues(alpha: .42)),
                 ),
-                labelColor: BurgundyRoomsDesign.ink,
-                unselectedLabelColor: BurgundyRoomsDesign.peach,
+                labelColor: palette.ink,
+                unselectedLabelColor: palette.accent,
                 labelStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800),
-                dividerColor: BurgundyRoomsDesign.line,
+                dividerColor: palette.line,
                 tabs: const [
                   Tab(height: 42, text: 'أتابع'),
                   Tab(height: 42, text: 'انضممت'),
@@ -619,14 +634,12 @@ class _HomeScreenState extends State<HomeScreen> {
     Stream<QuerySnapshot<Map<String, dynamic>>> ownedRooms,
   ) {
     Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      ThemedPageRoute(page: popular ? 'PopularRooms' : 'OwnedRooms',
         builder: (context) => Directionality(
           textDirection: TextDirection.rtl,
           child: Scaffold(
-            backgroundColor: BurgundyRoomsDesign.background,
             appBar: AppBar(
               title: Text(popular ? 'الشائع' : 'كل غرفي'),
-              backgroundColor: BurgundyRoomsDesign.header,
             ),
             body: popular
                 ? Column(
@@ -642,7 +655,7 @@ class _HomeScreenState extends State<HomeScreen> {
                               subtitle: const Text('طاولة عامة · ٤ لاعبين · فريقان'),
                               trailing: const Icon(Icons.chevron_left),
                               onTap: () => Navigator.of(context).push<void>(
-                                MaterialPageRoute(builder: (_) => JackarooOnlineScreen(wild: wild)),
+                                ThemedPageRoute(page: 'JackarooOnlineScreen',builder: (_) => JackarooOnlineScreen(wild: wild)),
                               ),
                             ),
                           ),
@@ -978,10 +991,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _activeRoomCard = null;
   });
 
-  Future<void> _browseFromRoom(Widget page) async {
+  Future<void> _browseFromRoom(String pageId, Widget page) async {
     _minimizeRoom();
-    await _browseNavigator.currentState?.push<void>(MaterialPageRoute(
-      builder: (_) => page,
+    await _browseNavigator.currentState?.push<void>(ThemedPageRoute(
+      page: pageId, builder: (_) => page,
     ));
   }
 
@@ -1130,7 +1143,7 @@ class _HomeScreenState extends State<HomeScreen> {
           isLabelVisible: requests.data?.isNotEmpty ?? false,
           child: const Icon(Icons.notifications_none_rounded),
         ),
-        onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+        onPressed: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'RoomTrackingNoticesScreen',
           builder: (_) => RoomTrackingNoticesScreen(uid: uid),
         )),
       ),

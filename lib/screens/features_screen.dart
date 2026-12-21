@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:flutter/material.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/roqksa_palette.dart';
@@ -129,7 +130,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
                     subtitle: const Text('ملاهي الفضاء'),
                     trailing: const Icon(Icons.chevron_left),
                     onTap: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute<void>(
+                      ThemedPageRoute<void>(page: 'SpaceWheelScreen',
                         builder: (_) => const SpaceWheelScreen(),
                       ),
                     ),
@@ -269,7 +270,8 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
 
   void _openGame(String name, int? index) {
     Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      ThemedPageRoute(
+        page: index == null ? 'BubblesScreen' : 'GameScreen',
         builder: (_) => index == null
             ? const BubblesScreen()
             : GameScreen(gameName: name, gameIndex: index),

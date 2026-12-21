@@ -3531,3 +3531,23 @@ test('room hosts and moderators cannot kick protected VIP 10+ members until the 
   await assertSucceeds(updateDoc(doc(owner, 'publicProfiles', uid), {officialVipLevel: 9}));
   await assertSucceeds(kick(mod));
 });
+
+test('page colors are public to read and only the app owner can change them', async () => {
+  const path = 'appConfig/pageColors';
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const member = testEnv.authenticatedContext('page-colors-member').firestore();
+  const owner = testEnv.authenticatedContext(
+    'page-colors-owner', {roqksaOwner: true},
+  ).firestore();
+  const theme = {
+    global: {background: 0x0d1424, panel: 0x1b1c23, chrome: 0x0a0f1f},
+    pages: {ProfileScreen: {chrome: 0x111111}},
+  };
+  await assertFails(setDoc(doc(guest, path), theme));
+  await assertFails(setDoc(doc(member, path), theme));
+  await assertSucceeds(setDoc(doc(owner, path), theme));
+  const saved = await assertSucceeds(getDoc(doc(guest, path)));
+  assert.deepEqual(saved.data(), theme);
+  await assertFails(updateDoc(doc(member, path), {'pages.ProfileScreen.chrome': 0}));
+  await assertSucceeds(setDoc(doc(owner, path), {global: {}, pages: {}}));
+});

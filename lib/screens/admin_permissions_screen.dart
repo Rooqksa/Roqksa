@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -242,7 +243,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
           leading: const Icon(Icons.account_balance_wallet_outlined),
           title: const Text('وكالة شحن العضو'),
           onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => CoinAgencyAdminScreen(
+            ThemedPageRoute(page: 'CoinAgencyAdminScreen',builder: (_) => CoinAgencyAdminScreen(
               initialUid: member['uid'] as String,
               initialName: member['displayName']?.toString(),
             )),
@@ -467,7 +468,7 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
           ListTile(
             title: const Text('طلبات شحن الكونزات'),
             trailing: const Icon(Icons.chevron_left),
-            onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+            onTap: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'CoinTopUpScreen',
               builder: (_) => CoinTopUpScreen(
                 staffReview: true,
                 canApprove: approveTopUp,
@@ -483,17 +484,17 @@ class _AdminPermissionsScreenState extends State<AdminPermissionsScreen> {
   Widget _reportQueue() => ListTile(
     leading: const Icon(Icons.flag_outlined),
     title: const Text('مراجعة البلاغات'),
-    onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => const SafetyReportsScreen())),
+    onTap: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'SafetyReportsScreen',builder: (_) => const SafetyReportsScreen())),
   );
 
   Widget _observeRooms({required bool owner}) => ListTile(
     leading: const Icon(Icons.visibility_outlined),
     title: const Text('مراقبة الرومات العامة'),
-    onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => RoomObservationScreen(owner: owner))),
+    onTap: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'RoomObservationScreen',builder: (_) => RoomObservationScreen(owner: owner))),
   );
 
   void _openMessageAudit({String? initialId}) => Navigator.of(context).push<void>(
-    MaterialPageRoute(
+    ThemedPageRoute(page: 'UserChatAuditScreen',
       builder: (_) => UserChatAuditScreen(
         initialUserId: initialId,
         buildBanControl: (uid) => uid == _actor?.uid

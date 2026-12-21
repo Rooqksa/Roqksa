@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import '../widgets/page_colors.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -163,7 +164,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           initialAge: age,
           initialGender: gender,
           onEditPhoto: account == null ? null : () => Navigator.of(dialogContext).push<void>(
-            MaterialPageRoute(
+            ThemedPageRoute(page: 'ProfilePhotoScreen',
               builder: (_) => ProfilePhotoScreen(uid: account.uid, photoUrl: _photoUrl),
             ),
           ),
@@ -206,7 +207,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      ThemedPageRoute(page: 'AccountSettingsScreen',
         builder: (_) => AccountSettingsScreen(
           current: RememberedAccount.fromUser(
             user,
@@ -247,7 +248,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const CoinStoreScreen()),
+      ThemedPageRoute(page: 'CoinStoreScreen',builder: (_) => const CoinStoreScreen()),
     );
   }
 
@@ -257,7 +258,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     Navigator.of(context).push(
-      MaterialPageRoute(
+      ThemedPageRoute(page: 'ProfileVisitorsScreen',
         builder: (_) => ProfileVisitorsScreen(onJoinRoom: widget.onJoinRoom),
       ),
     );
@@ -270,7 +271,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      ThemedPageRoute(page: 'MallScreen',
         builder: (_) => MallScreen(uid: user.uid, memberId: memberId),
       ),
     );
@@ -283,7 +284,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => OfficialVipScreen(uid: user.uid)),
+      ThemedPageRoute(page: 'OfficialVipScreen',builder: (_) => OfficialVipScreen(uid: user.uid)),
     );
   }
 
@@ -294,7 +295,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return;
     }
     Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      ThemedPageRoute(page: 'MyDecorationsScreen',
         builder: (_) => MyDecorationsScreen(uid: user.uid, memberId: memberId),
       ),
     );
@@ -384,7 +385,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final entries = <(IconData, String, VoidCallback)>[
       if (user != null)
         (Icons.badge_outlined, 'عرض ملفي التعريفي', () {
-          Navigator.of(context).push<void>(MaterialPageRoute(
+          Navigator.of(context).push<void>(ThemedPageRoute(page: 'PublicProfileScreen',
             builder: (_) => PublicProfileScreen(
               userId: user.uid,
               fallbackName: user.displayName,
@@ -398,7 +399,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _showInfo('منشوراتي', 'سجّل الدخول لعرض منشوراتك.');
           return;
         }
-        Navigator.of(context).push<void>(MaterialPageRoute(
+        Navigator.of(context).push<void>(ThemedPageRoute(page: 'ProfilePostsScreen',
           builder: (_) => ProfilePostsScreen(uid: user.uid),
         ));
       }),
@@ -417,7 +418,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _showInfo('اشتراك المنجم', 'سجّل الدخول لعرض باقات المنجم.');
           return;
         }
-        Navigator.of(context).push<void>(MaterialPageRoute(
+        Navigator.of(context).push<void>(ThemedPageRoute(page: 'MineSubscriptionScreen',
           builder: (_) => MineSubscriptionScreen(uid: user.uid),
         ));
       }),
@@ -497,7 +498,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               name: tribe.name,
                               trailing: OwnerBadgeButton(key: ValueKey(user.uid), viewer: user),
                               onTap: () => Navigator.of(context).push<void>(
-                                MaterialPageRoute(builder: (_) => TribeScreen(id: tribe.id, onJoinRoom: widget.onJoinRoom)),
+                                ThemedPageRoute(page: 'TribeScreen',builder: (_) => TribeScreen(id: tribe.id, onJoinRoom: widget.onJoinRoom)),
                               ),
                             ),
                           ProfileBadges(key: ValueKey(user.uid), uid: user.uid),
@@ -537,7 +538,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               return;
                             }
                             Navigator.of(context).push<void>(
-                              MaterialPageRoute(builder: (_) => CoinStoreScreen(walletUid: user.uid)),
+                              ThemedPageRoute(page: 'CoinStoreScreen',builder: (_) => CoinStoreScreen(walletUid: user.uid)),
                             );
                           },
                         ),
@@ -553,7 +554,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           icon: Icons.people_alt_outlined,
                           label: 'الأصدقاء',
                           onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
+                            ThemedPageRoute(page: 'FriendsScreen',
                                 builder: (_) => FriendsScreen(
                                     onJoinRoom: widget.onJoinRoom)),
                           ),
@@ -699,12 +700,17 @@ class _AccountMasthead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = RoqksaPalette.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-      child: Text(
-        'حسابي',
-        textAlign: TextAlign.center,
-        style: TextStyle(color: palette.ink, fontSize: 25, fontWeight: FontWeight.w800),
+    return ColoredBox(
+      color: palette.chrome,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+        child: Text(
+          'حسابي',
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: palette.ink, fontSize: 25, fontWeight: FontWeight.w800,
+          ),
+        ),
       ),
     );
   }

@@ -1,4 +1,5 @@
 // ignore_for_file: deprecated_member_use
+import '../widgets/page_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -45,7 +46,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
       await FirebaseAuth.instance.signOut();
       if (!navigator.mounted) return;
       navigator.pushAndRemoveUntil(
-        MaterialPageRoute(builder: (_) => const AuthScreen()),
+        ThemedPageRoute(page: 'AuthScreen',builder: (_) => const AuthScreen()),
         (_) => false,
       );
     } on FirebaseAuthException {
@@ -124,7 +125,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               ? null
               : () => Navigator.push<void>(
                   context,
-                  MaterialPageRoute(
+                  ThemedPageRoute(page: 'AccountSwitchScreen',
                     builder: (_) =>
                         AccountSwitchScreen(current: widget.current),
                   ),

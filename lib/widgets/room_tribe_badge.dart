@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'page_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../screens/tribe_screen.dart';
@@ -47,7 +48,7 @@ class _RoomTribeBadgeState extends State<RoomTribeBadge> {
               await open(tribe.id);
             } else {
               await Navigator.of(context).push(
-                MaterialPageRoute<void>(
+                ThemedPageRoute<void>(page: 'TribeScreen',
                   builder: (_) => TribeScreen(id: tribe.id),
                 ),
               );

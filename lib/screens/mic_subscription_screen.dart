@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -10,7 +11,6 @@ import '../services/mic_style_service.dart';
 import '../services/room_appearance_service.dart';
 import '../widgets/room_reaction_picker.dart';
 import '../widgets/home_campaign_banner.dart';
-import '../widgets/app_palette_control.dart';
 import 'space_wheel_admin_screen.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
@@ -267,7 +267,7 @@ class _SubscriptionOptionsScreenState extends State<SubscriptionOptionsScreen> {
       subtitle: Text(subtitle),
       trailing: const Icon(Icons.chevron_left_rounded),
       onTap: () => Navigator.of(context).push<void>(
-        MaterialPageRoute(builder: builder),
+        ThemedPageRoute(page: 'SubscriptionOptions:$title', builder: builder),
       ),
     ),
   );
@@ -441,7 +441,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 subtitle: const Text('إظهار وإخفاء كل موجة وتحديد سعرها بالكونز'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
+                  ThemedPageRoute(page: 'VoiceWaveCatalogAdminScreen',
                     builder: (_) => const VoiceWaveCatalogAdminScreen(),
                   ),
                 ),
@@ -464,7 +464,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 title: const Text('أسعار هدايا الرومات'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const RoomGiftPricesScreen()),
+                  ThemedPageRoute(page: 'RoomGiftPricesScreen',builder: (_) => const RoomGiftPricesScreen()),
                 ),
               ),
               ListTile(
@@ -472,7 +472,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 title: const Text('إدارة متجر الكونزات'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const CoinStoreAdminScreen()),
+                  ThemedPageRoute(page: 'CoinStoreAdminScreen',builder: (_) => const CoinStoreAdminScreen()),
                 ),
               ),
               ListTile(
@@ -480,7 +480,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 title: const Text('إهداء الكونزات'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const CoinGiftsScreen()),
+                  ThemedPageRoute(page: 'CoinGiftsScreen',builder: (_) => const CoinGiftsScreen()),
                 ),
               ),
               _page(
@@ -500,7 +500,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 title: const Text('طلبات شحن الكونزات'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const CoinTopUpScreen()),
+                  ThemedPageRoute(page: 'CoinTopUpScreen',builder: (_) => const CoinTopUpScreen()),
                 ),
               ),
             ],
@@ -515,7 +515,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 subtitle: const Text('تعيين الرتب وتفويض VIP وسجل الإجراءات'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const AdminPermissionsScreen()),
+                  ThemedPageRoute(page: 'AdminPermissionsScreen',builder: (_) => const AdminPermissionsScreen()),
                 ),
               ),
               _page(
@@ -537,7 +537,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 title: const Text('إدارة VIP'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const VipAdminScreen()),
+                  ThemedPageRoute(page: 'VipAdminScreen',builder: (_) => const VipAdminScreen()),
                 ),
               ),
               ListTile(
@@ -546,7 +546,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 subtitle: const Text('اختيار لون اسمك ومنح الألوان للأعضاء'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const VipAdminScreen(nameColorsOnly: true)),
+                  ThemedPageRoute(page: 'VipAdminScreen',builder: (_) => const VipAdminScreen(nameColorsOnly: true)),
                 ),
               ),
               ListTile(
@@ -555,7 +555,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 subtitle: const Text('ألوان الإطار وموجة الصوت وفقاعة الدردشة لكل مستوى'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const VipRoomVisualsAdminScreen()),
+                  ThemedPageRoute(page: 'VipRoomVisualsAdminScreen',builder: (_) => const VipRoomVisualsAdminScreen()),
                 ),
               ),
               ListTile(
@@ -564,7 +564,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 subtitle: const Text('اختيار الإطار الذي يظهر تلقائيًا لكل مستوى'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
+                  ThemedPageRoute(page: 'VipAvatarFramesAdminScreen',
                     builder: (_) => const VipAvatarFramesAdminScreen(),
                   ),
                 ),
@@ -575,7 +575,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 subtitle: const Text('الصور المتحركة وسعر الاشتراك'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const ProfilePhotoAdminScreen()),
+                  ThemedPageRoute(page: 'ProfilePhotoAdminScreen',builder: (_) => const ProfilePhotoAdminScreen()),
                 ),
               ),
             ],
@@ -608,7 +608,6 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                       : _setAccountOptionsVisible,
                 ),
               ),
-              const AppPaletteControl(),
               const HomeCampaignBannerControl(),
               _page(
                 context,
@@ -622,7 +621,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 title: const Text('إدارة باقات الاشتراك'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
+                  ThemedPageRoute(page: 'SubscriptionTiersAdminScreen',
                     builder: (_) => const SubscriptionTiersAdminScreen(),
                   ),
                 ),
@@ -640,14 +639,14 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 subtitle: const Text('شروط الإيجار ومنح الموارد للأسواق المستأجرة'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const TribeMarketAdminScreen()),
+                  ThemedPageRoute(page: 'TribeMarketAdminScreen',builder: (_) => const TribeMarketAdminScreen()),
                 ),
               ),
               ListTile(
                 leading: const Icon(Icons.inventory_2_outlined),
                 title: const Text('إدارة باقات القلعة'),
                 trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                onTap: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'CastleMarketPacksScreen',
                   builder: (_) => const CastleMarketPacksScreen.admin(),
                 )),
               ),
@@ -657,7 +656,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 subtitle: const Text('إظهار وإخفاء الزينات وتحديد أسعارها بالكونز'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
+                  ThemedPageRoute(page: 'CastleSkinsScreen',
                     builder: (_) =>
                         const CastleSkinsScreen(mode: CastleSkinsMode.admin),
                   ),
@@ -667,14 +666,14 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 leading: const Icon(Icons.castle_outlined),
                 title: const Text('تحكم في القصر'),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const PalaceAdminScreen(gifts: false)),
+                  ThemedPageRoute(page: 'PalaceAdminScreen',builder: (_) => const PalaceAdminScreen(gifts: false)),
                 ),
               ),
               ListTile(
                 leading: const Icon(Icons.card_giftcard),
                 title: const Text('هدايا القصر'),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const PalaceAdminScreen(gifts: true)),
+                  ThemedPageRoute(page: 'PalaceAdminScreen',builder: (_) => const PalaceAdminScreen(gifts: true)),
                 ),
               ),
             ],
@@ -688,7 +687,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 title: const Text('إدارة الكرسي الأخير'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(builder: (_) => const LastChairAdminScreen()),
+                  ThemedPageRoute(page: 'LastChairAdminScreen',builder: (_) => const LastChairAdminScreen()),
                 ),
               ),
             ],
@@ -721,7 +720,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
     subtitle: subtitle == null ? null : Text(subtitle),
     trailing: const Icon(Icons.chevron_left),
     onTap: () => Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => screen),
+      ThemedPageRoute(page: 'OwnerTools:$title', builder: (_) => screen),
     ),
   );
 }
@@ -747,7 +746,7 @@ class _SubscriptionMenuState extends State<SubscriptionMenu> {
         title: const Text('الاشتراك'),
         trailing: const Icon(Icons.chevron_left),
         onTap: () => Navigator.of(context).push(
-          MaterialPageRoute(
+          ThemedPageRoute(page: 'SubscriptionOptionsScreen',
             builder: (_) => SubscriptionOptionsScreen(uid: widget.uid),
           ),
         ),
@@ -762,7 +761,7 @@ class _SubscriptionMenuState extends State<SubscriptionMenu> {
                 title: const Text('لوحة التحكم'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute(
+                  ThemedPageRoute(page: 'SubscriptionControl',
                     builder: (_) => const SubscriptionControl(),
                   ),
                 ),
@@ -776,7 +775,7 @@ class _SubscriptionMenuState extends State<SubscriptionMenu> {
                         subtitle: Text(role.data!.title),
                         trailing: const Icon(Icons.chevron_left),
                         onTap: () => Navigator.of(context).push<void>(
-                          MaterialPageRoute(builder: (_) => const AdminPermissionsScreen()),
+                          ThemedPageRoute(page: 'AdminPermissionsScreen',builder: (_) => const AdminPermissionsScreen()),
                         ),
                       )
                     : const SizedBox.shrink(),
