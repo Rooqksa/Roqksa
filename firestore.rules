@@ -434,12 +434,37 @@ service cloud.firestore {
     }
 
     match /vipEntranceClips/{level} {
-      allow read: if signedIn() && level in ['18', '19'];
-      allow create, update: if isAppOwner() && level in ['18', '19']
-        && request.resource.data.keys().hasOnly(['id'])
+      function validVipClipLevel() {
+        return level in ['18', '19'];
+      }
+
+      allow read: if signedIn() && validVipClipLevel();
+      allow create, update: if isAppOwner() && validVipClipLevel()
+        && request.resource.data.keys().hasOnly(['id', 'parts'])
         && request.resource.data.id is string
-        && request.resource.data.id.matches('^[A-Za-z0-9]{20}$');
-      allow delete: if isAppOwner() && level in ['18', '19'];
+        && request.resource.data.id.matches('^[A-Za-z0-9]{20}$')
+        && request.resource.data.parts is int
+        && request.resource.data.parts >= 1 && request.resource.data.parts <= 12;
+      allow delete: if isAppOwner() && validVipClipLevel();
+
+      match /uploads/{uploadId}/parts/{part} {
+        function manifestPath() {
+          return /databases/$(database)/documents/vipEntranceClips/$(level);
+        }
+        function validPart(manifest) {
+          return manifest.id == uploadId && part.matches('^([0-9]|1[01])$')
+            && int(part) < manifest.parts;
+        }
+
+        allow get: if signedIn() && validVipClipLevel()
+          && exists(manifestPath()) && validPart(get(manifestPath()).data);
+        allow create: if isAppOwner() && validVipClipLevel()
+          && existsAfter(manifestPath()) && validPart(getAfter(manifestPath()).data)
+          && request.resource.data.keys().hasOnly(['bytes'])
+          && request.resource.data.bytes is bytes
+          && request.resource.data.bytes.size() > 0
+          && request.resource.data.bytes.size() <= 524288;
+      }
     }
 
     match /vipRoomVisuals/{level} {

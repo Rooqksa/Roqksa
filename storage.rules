@@ -15,15 +15,6 @@ service firebase.storage {
         && request.resource.contentType.matches('image/.*|video/.*');
     }
 
-    match /vip-entrance/{level}/{fileName} {
-      allow get: if signedIn() && level in ['18', '19'];
-      allow create: if signedIn() && 'roqksaOwner' in request.auth.token && request.auth.token.roqksaOwner == true
-        && level in ['18', '19']
-        && fileName.matches('^[A-Za-z0-9]{20}[.]mp4$')
-        && request.resource.contentType == 'video/mp4'
-        && request.resource.size < 24 * 1024 * 1024;
-    }
-
     match /private-media/{conversationId}/{fileName} {
       // Private conversation media remains closed until membership-aware
       // authorization is implemented and tested.

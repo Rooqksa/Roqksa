@@ -31,13 +31,13 @@ class _VipEntranceClipsAdminScreenState
       } else {
         final file = await ImagePicker().pickVideo(source: ImageSource.gallery);
         if (file == null || !mounted) return;
-        if (await file.length() >= VipEntranceClips.maxBytes)
+        if (await file.length() > VipEntranceClips.maxBytes)
           throw const FormatException();
         await _service.save(kit.level, await file.readAsBytes());
         message = 'حُفظ مقطع الدخول لـ VIP ${kit.level}.';
       }
     } on FormatException {
-      message = 'اختر مقطع MP4 أقل من ٢٤ ميغابايت.';
+      message = 'اختر مقطع MP4 بحجم ٦ ميغابايت أو أقل.';
     } catch (_) {
       message = 'تعذّر تحديث مقطع الدخول.';
     } finally {

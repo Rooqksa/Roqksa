@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
 import '../services/vip_entrance_clips.dart';
+import '../services/moment_media_native.dart'
+    if (dart.library.js_interop) '../services/moment_media_web.dart';
 import '../vip_kit/vip_kit_collection.dart';
 
 class RoyalVipArrival {
@@ -50,6 +52,7 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
       if (status == AnimationStatus.completed) _stop();
     });
   VideoPlayerController? _video;
+  MomentVideo? _downloadedVideo;
   String? _shownId;
   bool _active = false;
   bool _showVideo = false;
@@ -102,15 +105,24 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
     try {
       final factory = arrival.createVideo;
       if (factory == null && !arrival.allowRemote) return;
-      final Uri? uri = factory == null
+      final bytes = factory == null
           ? await const VipEntranceClips().playback(arrival.collection.level)
           : null;
-      if (!_isCurrent(generation) || (uri == null && factory == null)) return;
-      final video = _video = factory?.call() ??
-          VideoPlayerController.networkUrl(
-            uri!,
-            videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
-          );
+      if (!_isCurrent(generation) || (bytes == null && factory == null)) return;
+      VideoPlayerController video;
+      if (factory != null) {
+        video = factory();
+      } else {
+        final opened =
+            await openMomentVideo(bytes!, 'video/mp4', mixWithOthers: true);
+        if (!_isCurrent(generation)) {
+          await opened.dispose();
+          return;
+        }
+        _downloadedVideo = opened;
+        video = opened.player;
+      }
+      _video = video;
       await video.initialize();
       if (!_isCurrent(generation)) return;
       await video.setLooping(false);
@@ -135,17 +147,23 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
     }
   }
 
-  void _releaseVideo() {
-    final video = _video;
-    _video = null;
-    if (video != null) unawaited(video.dispose().catchError((Object _) {}));
-  }
-
   void _stop() {
     ++_generation;
     _active = false;
     _clock.stop();
     _releaseVideo();
+  }
+
+  void _releaseVideo() {
+    final video = _video;
+    final downloaded = _downloadedVideo;
+    _video = null;
+    _downloadedVideo = null;
+    if (downloaded != null) {
+      unawaited(downloaded.dispose().catchError((Object _) {}));
+    } else if (video != null) {
+      unawaited(video.dispose().catchError((Object _) {}));
+    }
   }
 
   @override

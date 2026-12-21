@@ -8,9 +8,13 @@ import 'dart:typed_data';
 
 import 'package:video_player/video_player.dart';
 
-Future<MomentVideo> openMomentVideo(Uint8List bytes, String type) async {
+Future<MomentVideo> openMomentVideo(Uint8List bytes, String type,
+    {bool mixWithOthers = false}) async {
   final url = html.Url.createObjectUrlFromBlob(html.Blob([bytes], type));
-  return MomentVideo(VideoPlayerController.networkUrl(Uri.parse(url)), url);
+  return MomentVideo(
+      VideoPlayerController.networkUrl(Uri.parse(url),
+          videoPlayerOptions: VideoPlayerOptions(mixWithOthers: mixWithOthers)),
+      url);
 }
 
 class MomentVideo {

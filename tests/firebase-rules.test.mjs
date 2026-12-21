@@ -3328,26 +3328,31 @@ test('the owner configures a separate VIP perk selection for each level', async 
   assert.deepEqual((await getDoc(doc(member, path + '1'))).data().enabled, []);
 });
 
-test('only the owner sets VIP 18 and 19 entrance clips', async () => {
-  const owner = testEnv.authenticatedContext('royal-clip-owner', {roqksaOwner: true});
-  const member = testEnv.authenticatedContext('royal-clip-member');
-  const guest = testEnv.unauthenticatedContext();
+test('VIP 18 and 19 clip manifests and segments are atomic and owner-controlled', async () => {
+  const owner = testEnv.authenticatedContext('royal-clip-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('royal-clip-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
   const id = 'GoldClipAssetId00018';
-  const path = 'vip-entrance/18/' + id + '.mp4';
-  const bytes = Uint8Array.of(0, 0, 0, 24, 102, 116, 121, 112);
-  const opts = {contentType: 'video/mp4'};
-  await assertFails(uploadBytes(ref(member.storage(), path), bytes, opts));
-  await assertFails(uploadBytes(ref(owner.storage(), 'vip-entrance/17/' + id + '.mp4'), bytes, opts));
-  await assertFails(uploadBytes(ref(owner.storage(), path), bytes, {contentType: 'image/png'}));
-  await assertSucceeds(uploadBytes(ref(owner.storage(), path), bytes, opts));
-  await assertSucceeds(getBytes(ref(member.storage(), path)));
-  await assertFails(getBytes(ref(guest.storage(), path)));
-  await assertFails(setDoc(doc(member.firestore(), 'vipEntranceClips/18'), {id}));
-  await assertFails(setDoc(doc(owner.firestore(), 'vipEntranceClips/18'), {id: '../../clip'}));
-  await assertSucceeds(setDoc(doc(owner.firestore(), 'vipEntranceClips/18'), {id}));
-  await assertSucceeds(getDoc(doc(member.firestore(), 'vipEntranceClips/18')));
-  await assertFails(getDoc(doc(guest.firestore(), 'vipEntranceClips/18')));
-  await assertSucceeds(deleteDoc(doc(owner.firestore(), 'vipEntranceClips/18')));
+  const prefix = 'vipEntranceClips/18';
+  const part = prefix + '/uploads/' + id + '/parts/0';
+  const bytes = Bytes.fromUint8Array(Uint8Array.of(0, 0, 0, 24, 102, 116, 121, 112));
+  await assertFails(setDoc(doc(member, prefix), {id, parts: 1}));
+  await assertFails(setDoc(doc(owner, prefix), {id: '../../clip', parts: 1}));
+  await assertFails(setDoc(doc(owner, prefix), {id, parts: 13}));
+  await assertFails(setDoc(doc(owner, part), {bytes}));
+  const batch = writeBatch(owner);
+  batch.set(doc(owner, prefix), {id, parts: 1});
+  batch.set(doc(owner, part), {bytes});
+  await assertSucceeds(batch.commit());
+  await assertSucceeds(getDoc(doc(member, prefix)));
+  assert.deepEqual((await assertSucceeds(getDoc(doc(member, part)))).data().bytes.toUint8Array(), bytes.toUint8Array());
+  await assertFails(getDoc(doc(guest, part)));
+  await assertFails(getDocs(collection(member, prefix + '/uploads/' + id + '/parts')));
+  await assertFails(setDoc(doc(member, part), {bytes}));
+  await assertFails(setDoc(doc(owner, part), {bytes}));
+  await assertFails(setDoc(doc(owner, prefix + '/uploads/' + id + '/parts/1'), {bytes}));
+  await assertSucceeds(deleteDoc(doc(owner, prefix)));
+  await assertFails(getDoc(doc(member, part)));
 });
 
 test('VIP bubble plans accept catalog designs and existing RGB colors', async () => {
