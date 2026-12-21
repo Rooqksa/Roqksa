@@ -23,6 +23,7 @@ export default {
     }
     const origin = request.headers.get('Origin');
     if (origin && origin !== 'https://rooqksa.github.io' &&
+        origin !== 'https://rooqksa.pages.dev' &&
         !/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
       return new Response(null, { status: 403 });
     }
