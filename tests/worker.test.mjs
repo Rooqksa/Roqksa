@@ -2,6 +2,23 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync, sign } from 'node:crypto';
 import worker, { authorizeRoom } from '../cloudflare/worker.js';
+import spaceWheel from '../cloudflare/space-wheel.js';
+
+test('space wheel forwards upgrades from the official Pages origin', async () => {
+  let forwarded = 0;
+  const env = { SPACE_WHEEL: { getByName(name) {
+    assert.equal(name, 'global');
+    return { fetch() { forwarded++; return new Response(null, { status: 204 }); } };
+  } } };
+  const request = (origin) => new Request('https://wheel.example/rounds', {
+    headers: { Origin: origin, Upgrade: 'websocket' },
+  });
+  assert.equal((await spaceWheel.fetch(request('https://rooqksa.pages.dev'), env)).status, 204);
+  assert.equal((await spaceWheel.fetch(request('https://rooqksa.github.io'), env)).status, 204);
+  assert.equal((await spaceWheel.fetch(request('https://unrelated.example'), env)).status, 403);
+  assert.equal(forwarded, 2);
+});
+
 
 const room = (micMode = 'open', hostId = 'alice', seatCount = 12) => ({
   fields: {
