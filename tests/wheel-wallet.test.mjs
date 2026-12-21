@@ -83,3 +83,77 @@ test('leaderboard returns the three actual winning stakes even before winners op
     ],
   });
 });
+
+test('the cow has weight 8, and payouts over the limit are excluded', async () => {
+  const { cabinWeights, drawSpaceWheel } = await import('../cloudflare/space-wheel-draw.js');
+  assert.equal(cabinWeights[2], 8);
+  const empty = new Array(8).fill(0n);
+  assert.equal(drawSpaceWheel(empty, 0n, weight => {
+    assert.equal(weight, 110);
+    return 24;
+  }).winner, 2);
+  assert.equal(drawSpaceWheel(empty, 0n, () => 31).winner, 2);
+  assert.equal(drawSpaceWheel(empty, 0n, () => 32).winner, 3);
+  const bets = [100n, 0n, 0n, 0n, 0n, 0n, 0n, 0n];
+  assert.deepEqual(drawSpaceWheel(bets, 0n, () => 0), { winner: 1, reserve: 100n });
+  assert.deepEqual(drawSpaceWheel(bets, 39150n, () => 0), { winner: 0, reserve: 35250n });
+  assert.deepEqual(drawSpaceWheel(new Array(8).fill(100n), 0n, () => 0), { winner: 1, reserve: 300n });
+  assert.deepEqual(drawSpaceWheel([100n, 100n, 100n, 100n, 100n, 100n, 100n, 10000n], 0n, () => 1),
+    { winner: 0, reserve: 6700n });
+  assert.deepEqual(drawSpaceWheel([21n, 168n, 56n, 168n, 34n, 168n, 84n, 120n], 0n, () => {
+    assert.fail('a round over the limit must choose the lowest payout directly');
+  }), { winner: 0, reserve: -21n });
+});
+
+test('round close seals the exact totals including a concurrently confirmed selection', async () => {
+  const { poolStakeWrite, sealSpaceWheelPool } = await import('../cloudflare/space-wheel-pool.js');
+  let doc;
+  let competingWrite;
+  const db = {
+    read: async () => doc,
+    write: (_path, previous, fields) => ({ previous, fields }),
+    async commit([{ previous, fields }]) {
+      if (competingWrite) {
+        const staged = competingWrite;
+        competingWrite = undefined;
+        await this.commit([staged]);
+      }
+      if (previous !== doc) throw Object.assign(new Error('conflict'), { status: 409 });
+      doc = { fields: { ...doc?.fields, ...fields } };
+    },
+  };
+  const round = { id: 2, closesAt: 500 };
+  await db.commit([await poolStakeWrite(db, round, [['2', 10]])]);
+  competingWrite = await poolStakeWrite(db, round, [['2', 15], ['7', 6]]);
+  assert.deepEqual(await sealSpaceWheelPool(db, 2, 500, () => 500), ['0', '0', '25', '0', '0', '0', '0', '6']);
+  assert.deepEqual(await sealSpaceWheelPool(db, 2, 500, () => 510), ['0', '0', '25', '0', '0', '0', '0', '6']);
+  await assert.rejects(poolStakeWrite(db, round, [['2', 10]]), { status: 409 });
+});
+
+test('concurrent round completion draws once and carries the reserve forward', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { SpaceWheel } = await import('../cloudflare/space-wheel.js');
+  const sqlite = new DatabaseSync(':memory:');
+  const sql = { exec: (query, ...args) => ({ toArray: () => sqlite.prepare(query).all(...args) }) };
+  const storage = { sql: { exec(query, ...args) {
+    const statement = sqlite.prepare(query);
+    if (statement.columns().length) return { toArray: () => statement.all(...args) };
+    statement.run(...args);
+    return { toArray: () => [] };
+  } }, transactionSync: fn => fn() };
+  let calls = 0;
+  const wheel = new SpaceWheel({ storage }, { SPACE_WHEEL_POOL: { async seal(id, until) {
+    calls++;
+    assert.equal(id, 1);
+    assert.equal(until, 13000);
+    return ['100', '0', '0', '0', '0', '0', '0', '0'];
+  } } });
+  await wheel.advance(0);
+  const results = await Promise.all([wheel.advance(13000), wheel.advance(13001)]);
+  assert.equal(calls, 1);
+  assert.equal(results[0].id, 2);
+  assert.equal(results[1].winner, results[0].winner);
+  assert.notEqual(results[0].winner, 0);
+  assert.equal(sql.exec('SELECT balance FROM wheel_reserve').toArray()[0].balance, '100');
+  sqlite.close();
+});

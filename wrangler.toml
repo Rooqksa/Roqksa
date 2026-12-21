@@ -1,5 +1,5 @@
 name = "roqksa-agora"
-main = "cloudflare/worker.js"
+main = "cloudflare/worker-entry.js"
 compatibility_date = "2026-11-28"
 compatibility_flags = ["nodejs_compat"]
 keep_vars = true

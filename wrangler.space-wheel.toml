@@ -11,3 +11,8 @@ class_name = "SpaceWheel"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["SpaceWheel"]
+
+[[services]]
+binding = "SPACE_WHEEL_POOL"
+service = "roqksa-agora"
+entrypoint = "SpaceWheelPool"

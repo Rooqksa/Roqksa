@@ -784,6 +784,32 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
           title: const Text('عجلة همس الخليج'),
           backgroundColor: const Color(0xFF210E3C),
           foregroundColor: Colors.white,
+          actions: [
+            if (_shared)
+              IconButton(
+                tooltip: 'طريقة السحب',
+                icon: const Icon(Icons.info_outline),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('طريقة السحب'),
+                    content: const Text(
+                      'يحسب الخادم الجوائز المحتملة من اختيارات الجولة المثبّتة. '
+                      'حد الصرف هو 85% من إجمالي الجولة زائد 10% من الاحتياطي المتاح. '
+                      'يُجرى سحب موزون بين الكبائن ضمن الحد. '
+                      'إذا تجاوزت كل الكبائن الحد، تُختار الأقل تكلفة. '
+                      'وزن البقرة 8 عند دخولها السحب.',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(),
+                        child: const Text('إغلاق'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
         body: SafeArea(
           child: Stack(

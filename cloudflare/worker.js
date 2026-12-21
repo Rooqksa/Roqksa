@@ -12,6 +12,7 @@ import { resolveTribeBattle } from './tribe-battles.js';
 import { handleCastleSkin } from './castle-skins.js';
 import { handlePalace, palaceSiteDue, palaceSites, settlePalaceSite } from './palace.js';
 import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
+import { sealSpaceWheelPool } from './space-wheel-pool.js';
 import { handleCoinGift } from './coin-gifts.js';
 import { handleCoinAgency } from './coin-agency.js';
 import { activateProfilePhotoSubscription } from './profile-photo-subscription.js';
@@ -539,10 +540,23 @@ async function changeFriendship(actor, body, env, remove=false) {
   return remove?{success:true}:{status:body.accept?"accepted":"rejected"};
 }
 async function uidFor(uid) { const h=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(uid)); return (new DataView(h).getUint32(0,false)&0x7fffffff)||1; }
-async function tribeStore(env, transactional = false) {
+const wheelPoolTokens = new WeakMap();
+
+function wheelPoolToken(env) {
+  const cached = wheelPoolTokens.get(env);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  const entry = { value: firestoreAccessToken(env), expires: Date.now() + 3000000 };
+  wheelPoolTokens.set(env, entry);
+  entry.value.catch(() => {
+    if (wheelPoolTokens.get(env) === entry) wheelPoolTokens.delete(env);
+  });
+  return entry.value;
+}
+
+async function tribeStore(env, transactional = false, pool = false) {
   const prefix = `projects/${PROJECT_ID}/databases/(default)/documents`;
   const root = 'https://firestore.googleapis.com/v1/' + prefix;
-  const headers = {authorization: 'Bearer ' + await firestoreAccessToken(env), 'content-type': 'application/json'};
+  const headers = {authorization: 'Bearer ' + await (pool ? wheelPoolToken(env) : firestoreAccessToken(env)), 'content-type': 'application/json'};
   let transaction;
   if (transactional) {
     const response = await fetch(root + ':beginTransaction', {
@@ -694,6 +708,10 @@ async function tribeStore(env, transactional = false) {
     },
   };
 }
+export async function sealWheelPool(env, id, closesAt) {
+  return sealSpaceWheelPool(await tribeStore(env, false, true), id, closesAt);
+}
+
 async function withConvoyTransaction(env, action) {
   const db = await tribeStore(env, true);
   try {
