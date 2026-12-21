@@ -25,6 +25,7 @@ String _wheelCompact(int value) {
 class _RoundReport {
   const _RoundReport(
     this.winner, {
+    this.name,
     this.bet,
     this.won,
     this.leaders,
@@ -32,6 +33,7 @@ class _RoundReport {
   });
 
   final int winner;
+  final String? name;
   final int? bet;
   final int? won;
   final List<({String name, String photo, int won})>? leaders;
@@ -330,6 +332,13 @@ class _WheelResultPanel extends StatelessWidget {
                     Expanded(
                       child: Column(
                         children: [
+                          if (report.name case final name?)
+                            Text(
+                              name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.white),
+                            ),
                           _amount('رهانك', report.bet),
                           const SizedBox(height: 5),
                           _amount('فوزك', report.won),

@@ -4,6 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -50,6 +51,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
 
   final _random = Random();
   static const _wallet = WheelWalletService();
+  bool _autoConfirm = false;
   bool _walletReady = false;
   bool _walletBusy = false;
   int _walletRound = 0;
@@ -189,6 +191,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       ..start();
     setState(() {
       _online = true;
+      _autoConfirm = data['autoConfirm'] == true;
       _roundId = id;
       _serverTime = now;
       _opensAt = opens;
@@ -348,6 +351,8 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       setState(() {
         _report = _RoundReport(
           data['winner'] as int,
+          name: data['name'] as String? ??
+              FirebaseAuth.instance.currentUser?.displayName ?? 'عضو',
           bet: data['bet'] as int?,
           won: data['won'] as int,
           leaders: leaders,
@@ -524,6 +529,9 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       _highlight = null;
       _status = picks.isEmpty ? 'اختر كابينتك' : '${picks.length} من 4';
     });
+    if (_shared && _autoConfirm && picks.isNotEmpty) {
+      unawaited(_syncWallet(confirm: true));
+    }
     return true;
   }
 
@@ -537,7 +545,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
     _stopHold();
     final amount = _stake;
     final round = _roundId;
-    if (!_addStake(index, amount)) return;
+    if (!_addStake(index, amount) || _autoConfirm) return;
     _holdTimer = Timer.periodic(const Duration(milliseconds: 300), (_) {
       if (round != _roundId || !_addStake(index, amount)) _stopHold();
     });
@@ -905,7 +913,8 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
                             children: _tiers.map(_coinButton).toList(),
                           ),
                         ),
-                        if (_shared)
+                        if (_shared &&
+                            (!_autoConfirm || _walletRound == _roundId || _walletError != null))
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 14),
                             child: FilledButton(

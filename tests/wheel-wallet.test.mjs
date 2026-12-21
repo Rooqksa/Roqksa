@@ -57,7 +57,7 @@ test('full free wallet balance can be split, debited once, and settled once', as
     assert.equal(receipt.settledRound, 9);
   }
   assert.deepEqual(await wallet.call('result', { id: 9 }), {
-    id: 9, winner: 2, bet: 1000000, won: 4500000,
+    id: 9, winner: 2, name: null, bet: 1000000, won: 4500000,
     leaders: [{ name: 'عضو', photo: '', won: 4500000 }],
   });
 });
@@ -75,7 +75,7 @@ test('leaderboard returns the three actual winning stakes even before winners op
     wheel.call('pick', { id: 9, picks: selections }, uid)));
   wheel.close();
   assert.deepEqual(await wheel.call('result', { id: 9 }, 'loser'), {
-    id: 9, winner: 2, bet: 500, won: 0,
+    id: 9, winner: 2, name: 'loser', bet: 500, won: 0,
     leaders: [
       { name: 'first', photo: '', won: 900 },
       { name: 'second', photo: '', won: 750 },
@@ -148,12 +148,18 @@ test('concurrent round completion draws once and carries the reserve forward', a
     assert.equal(until, 13000);
     return ['100', '0', '0', '0', '0', '0', '0', '0'];
   } } });
+  assert.deepEqual(wheel.settings(), { autoConfirm: false, reserve: '0' });
+  assert.deepEqual(wheel.settings({ autoConfirm: true, reserve: '50' }),
+    { autoConfirm: true, reserve: '50' });
   await wheel.advance(0);
   const results = await Promise.all([wheel.advance(13000), wheel.advance(13001)]);
   assert.equal(calls, 1);
   assert.equal(results[0].id, 2);
   assert.equal(results[1].winner, results[0].winner);
   assert.notEqual(results[0].winner, 0);
-  assert.equal(sql.exec('SELECT balance FROM wheel_reserve').toArray()[0].balance, '100');
+  assert.equal(sql.exec('SELECT balance FROM wheel_reserve').toArray()[0].balance, '150');
+  assert.deepEqual(wheel.settings({ autoConfirm: false }), { autoConfirm: false, reserve: '150' });
+  assert.deepEqual(wheel.settings({ autoConfirm: false, reserve: '0' }),
+    { autoConfirm: false, reserve: '0' });
   sqlite.close();
 });

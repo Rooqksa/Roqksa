@@ -39,13 +39,15 @@ export async function handleWheelWallet(action, uid, input, db, round, clock = D
       db.read('wallets/' + encodeURIComponent(uid)),
     ]);
     const profilePaths = leaders.map(doc => 'publicProfiles/' + doc.name.split('/').at(-1));
-    const profiles = profilePaths.length ? await db.readMany(profilePaths) : new Map();
+    const playerPath = 'publicProfiles/' + encodeURIComponent(uid);
+    const profiles = await db.readMany([...new Set([playerPath, ...profilePaths])]);
     const payout = amount => Math.min(max, amount * multipliers[result.winner]);
     const oldPending = number(wallet, 'spaceRoundId') === result.id;
     const oldSettled = number(wallet, 'spaceSettledRound') === result.id;
     return {
       id: result.id,
       winner: result.winner,
+      name: profiles.get(playerPath)?.fields?.displayName?.stringValue?.trim().slice(0, 64) || null,
       bet: entry ? number(entry, 'bet') : oldPending ? number(wallet, 'spaceReserved') : oldSettled ? null : 0,
       won: entry ? payout(number(entry, field)) : oldPending
         ? payout(JSON.parse(wallet.fields.spacePicks?.stringValue ?? '{}')[result.winner] ?? 0)
