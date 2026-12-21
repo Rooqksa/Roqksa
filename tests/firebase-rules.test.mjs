@@ -2179,7 +2179,10 @@ test('VIP grants and colors are owner-controlled and a manual grant does not unl
   await assertFails(updateDoc(profile(member), {vipFrameEquipped: true}));
 
   await assertFails(setDoc(color(member, 3), {rgb: 0xffddaa}));
-  await assertFails(setDoc(color(owner, 18), {rgb: 0}));
+  await assertFails(setDoc(color(owner, 20), {rgb: 0}));
+  await assertFails(setDoc(color(member, 18), {rgb: 0}));
+  await assertSucceeds(setDoc(color(owner, 18), {rgb: 0xFFB84C}));
+  await assertSucceeds(setDoc(color(owner, 19), {rgb: 0x87DFFF}));
   await assertFails(setDoc(color(owner, 3), {rgb: 0x1000000}));
   await assertSucceeds(setDoc(color(owner, 3), {rgb: 0xffddaa}));
   assert.equal((await assertSucceeds(getDoc(color(member, 3)))).data().rgb, 0xffddaa);
