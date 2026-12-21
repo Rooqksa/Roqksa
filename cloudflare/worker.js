@@ -17,6 +17,7 @@ import { handleCoinGift } from './coin-gifts.js';
 import { handleCoinAgency } from './coin-agency.js';
 import { activateProfilePhotoSubscription } from './profile-photo-subscription.js';
 import { handleVoiceWave } from './voice-wave-store.js';
+import { purchaseChatFrame } from './chat-frame-store.js';
 import { handleMessageAudit } from './message-audit.js';
 import { handlePremiumIdStore, normalizePremiumId, normalizePremiumStyle } from './premium-id-store.js';
 export { normalizePremiumId } from './premium-id-store.js';
@@ -982,6 +983,14 @@ export default {
       const store = await tribeStore(env, true);
       try {
         return reply(await handlePremiumIdStore(action, user.sub, body, store, isOwner), 200, origin);
+      } finally {
+        await store.rollback().catch(() => {});
+      }
+    }
+    if (path === '/chat-frames/purchase') {
+      const store = await tribeStore(env, true);
+      try {
+        return reply(await purchaseChatFrame(user.sub, body, store), 200, origin);
       } finally {
         await store.rollback().catch(() => {});
       }

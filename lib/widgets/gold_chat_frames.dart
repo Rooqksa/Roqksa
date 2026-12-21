@@ -2,6 +2,7 @@
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../services/chat_frame_catalog.dart';
 import '../services/friends_service.dart';
@@ -68,6 +69,7 @@ class _GoldChatFramePickerState extends State<GoldChatFramePicker> {
   final _service = const ChatFrameCatalog();
   late final _listings = _service.watchListings();
   late final _gifts = _service.watchGifts(widget.uid);
+  late final _purchases = _service.watchPurchases(widget.uid);
   late final _equipped = _service.watchEquipped(widget.uid);
   bool _busy = false;
 
@@ -89,6 +91,53 @@ class _GoldChatFramePickerState extends State<GoldChatFramePicker> {
     }
   }
 
+  Future<void> _buy(int id, int price) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (price > 0) {
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (dialog) => AlertDialog(
+            title: Text('شراء إطار $id'),
+            content: Text('هل تريد شراء الإطار مقابل $price كونز؟'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialog, false),
+                child: const Text('إلغاء'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(dialog, true),
+                child: const Text('شراء'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted || confirmed != true) return;
+      }
+      await _service.purchase(widget.uid, id, price);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('أضيف الإطار إلى مقتنياتك. تقدر تفعّله الآن.'),
+        ),
+      );
+    } catch (error) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error is FormatException
+                  ? error.message
+                  : 'تعذّر إكمال الشراء. حاول مرة أخرى.',
+            ),
+          ),
+        );
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     if (Firebase.apps.isEmpty) return const SizedBox.shrink();
@@ -97,77 +146,112 @@ class _GoldChatFramePickerState extends State<GoldChatFramePicker> {
       builder: (context, listings) => StreamBuilder(
         stream: _gifts,
         builder: (context, gifts) => StreamBuilder(
-          stream: _equipped,
-          builder: (context, equipped) {
-            final owned = gifts.data ?? const <int>{};
-            final cards =
-                <({int id, String source, bool allowed, String label})>[];
-            for (var id = 1; id <= ChatFrameCatalog.count; id++) {
-              final listing = listings.data?[id];
-              if (owned.contains(id)) {
-                cards.add((
-                  id: id,
-                  source: 'gift',
-                  allowed: true,
-                  label: 'هدية خاصة',
-                ));
-              } else if (listing?.visible == true &&
-                  listing!.placement ==
-                      (widget.vipLevel == null
-                          ? ChatFramePlacement.store
-                          : ChatFramePlacement.vip)) {
-                final vip = widget.vipLevel;
-                cards.add((
-                  id: id,
-                  source: listing.placement.name,
-                  allowed: vip == null || vip >= listing.level,
-                  label: vip == null
-                      ? 'متاح مجانًا'
-                      : 'VIP ${listing.level} فأعلى',
-                ));
+          stream: _purchases,
+          builder: (context, purchases) => StreamBuilder(
+            stream: _equipped,
+            builder: (context, equipped) {
+              final owned = gifts.data ?? const <int>{};
+              final purchased = purchases.data ?? const <int>{};
+              final cards =
+                  <
+                    ({
+                      int id,
+                      String source,
+                      bool allowed,
+                      String label,
+                      int? price,
+                    })
+                  >[];
+              for (var id = 1; id <= ChatFrameCatalog.count; id++) {
+                final listing = listings.data?[id];
+                if (owned.contains(id)) {
+                  cards.add((
+                    id: id,
+                    source: 'gift',
+                    allowed: true,
+                    label: 'هدية خاصة',
+                    price: null,
+                  ));
+                } else if (purchased.contains(id)) {
+                  cards.add((
+                    id: id,
+                    source: 'purchase',
+                    allowed: true,
+                    label: 'ضمن مقتنياتك',
+                    price: null,
+                  ));
+                } else if (listing?.visible == true &&
+                    listing!.placement ==
+                        (widget.vipLevel == null
+                            ? ChatFramePlacement.store
+                            : ChatFramePlacement.vip)) {
+                  final vip = widget.vipLevel;
+                  cards.add((
+                    id: id,
+                    source: listing.placement.name,
+                    allowed: vip == null || vip >= listing.level,
+                    label: vip == null
+                        ? (listing.price == 0
+                              ? 'مجاني'
+                              : '${listing.price} كونز')
+                        : 'VIP ${listing.level} فأعلى',
+                    price: vip == null ? listing.price : null,
+                  ));
+                }
               }
-            }
-            if (cards.isEmpty && equipped.data == null)
-              return const SizedBox.shrink();
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const ListTile(title: Text('إطارات الرسائل الذهبية')),
-                for (final card in cards)
-                  Card(
-                    child: Column(
-                      children: [
-                        GoldChatFrame(id: card.id, text: 'مرحبًا'),
-                        ListTile(
-                          title: Text('إطار ${card.id}'),
-                          subtitle: Text(card.label),
-                          trailing: TextButton(
-                            onPressed:
-                                _busy ||
-                                    !card.allowed ||
-                                    (equipped.data?.id == card.id &&
-                                        equipped.data?.source == card.source)
-                                ? null
-                                : () => _select(card.id, card.source),
-                            child: Text(
-                              equipped.data?.id == card.id &&
-                                      equipped.data?.source == card.source
-                                  ? 'مفعّل'
-                                  : 'تفعيل',
+              if (cards.isEmpty && equipped.data == null)
+                return const SizedBox.shrink();
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const ListTile(title: Text('إطارات الرسائل الذهبية')),
+                  for (final card in cards)
+                    Card(
+                      child: Column(
+                        children: [
+                          GoldChatFrame(id: card.id, text: 'مرحبًا'),
+                          ListTile(
+                            title: Text('إطار ${card.id}'),
+                            subtitle: Text(card.label),
+                            trailing: TextButton(
+                              onPressed:
+                                  _busy ||
+                                      !card.allowed ||
+                                      (equipped.data?.id == card.id &&
+                                          equipped.data?.source == card.source)
+                                  ? null
+                                  : () {
+                                      final price = card.price;
+                                      if (price == null) {
+                                        _select(card.id, card.source);
+                                      } else {
+                                        _buy(card.id, price);
+                                      }
+                                    },
+                              child: Text(
+                                equipped.data?.id == card.id &&
+                                        equipped.data?.source == card.source
+                                    ? 'مفعّل'
+                                    : card.price == null
+                                    ? 'تفعيل'
+                                    : card.price == 0
+                                    ? 'اقتناء'
+                                    : 'شراء',
+                              ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                  ),
-                if (equipped.data != null)
-                  TextButton(
-                    onPressed: _busy ? null : () => _select(null, ''),
-                    child: const Text('إلغاء تفعيل الإطار الذهبي'),
-                  ),
-              ],
-            );
-          },
+                  if (equipped.data != null)
+                    TextButton(
+                      onPressed: _busy ? null : () => _select(null, ''),
+                      child: const Text('إلغاء تفعيل الإطار الذهبي'),
+                    ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -190,6 +274,7 @@ class _GoldChatFrameAdminState extends State<GoldChatFrameAdmin> {
     var placement = current.placement;
     var level = current.level;
     var member = '';
+    int? price = current.price;
     final result =
         await showDialog<({ChatFrameListing listing, String member})>(
           context: context,
@@ -221,6 +306,33 @@ class _GoldChatFrameAdminState extends State<GoldChatFrameAdmin> {
                         setDialogState(() => placement = value);
                     },
                   ),
+                  if (placement == ChatFramePlacement.store)
+                    TextFormField(
+                      initialValue: '${price ?? current.price}',
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [
+                        FilteringTextInputFormatter.allow(
+                          RegExp('[0-9٠-٩۰-۹]'),
+                        ),
+                        LengthLimitingTextInputFormatter(10),
+                      ],
+                      decoration: const InputDecoration(
+                        labelText: 'السعر بالكونز',
+                        helperText: 'اكتب ٠ للإطار المجاني',
+                      ),
+                      onChanged: (value) => setDialogState(() {
+                        var digits = value;
+                        for (var i = 0; i < 10; i++) {
+                          digits = digits
+                              .replaceAll('٠١٢٣٤٥٦٧٨٩'[i], '$i')
+                              .replaceAll('۰۱۲۳۴۵۶۷۸۹'[i], '$i');
+                        }
+                        final entered = int.tryParse(digits);
+                        price = entered != null && entered <= 1000000000
+                            ? entered
+                            : null;
+                      }),
+                    ),
                   if (placement == ChatFramePlacement.vip)
                     DropdownButton<int>(
                       value: level,
@@ -250,14 +362,18 @@ class _GoldChatFrameAdminState extends State<GoldChatFrameAdmin> {
                   child: const Text('إلغاء'),
                 ),
                 FilledButton(
-                  onPressed: () => Navigator.pop(dialog, (
-                    listing: ChatFrameListing(
-                      visible: visible,
-                      placement: placement,
-                      level: level,
-                    ),
-                    member: member.trim(),
-                  )),
+                  onPressed:
+                      placement == ChatFramePlacement.store && price == null
+                      ? null
+                      : () => Navigator.pop(dialog, (
+                          listing: ChatFrameListing(
+                            visible: visible,
+                            placement: placement,
+                            level: level,
+                            price: price ?? current.price,
+                          ),
+                          member: member.trim(),
+                        )),
                   child: const Text('حفظ'),
                 ),
               ],
