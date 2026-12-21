@@ -19,6 +19,7 @@ import 'safety_reports_screen.dart';
 import 'create_room_dialog.dart';
 import 'alliance_challenge_screen.dart';
 import 'last_chair_admin_screen.dart';
+import 'space_wheel_reserve_screen.dart';
 import 'coin_store_screen.dart';
 import 'coin_gifts_screen.dart';
 import 'coin_agency_screen.dart';
@@ -660,6 +661,13 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             'الألعاب',
             Icons.sports_esports_outlined,
             [
+              _page(
+                context,
+                Icons.savings_outlined,
+                'احتياطي العجلة',
+                const SpaceWheelReserveScreen(),
+                subtitle: 'تحديد احتياطي جوائز عجلة همس الخليج',
+              ),
               ListTile(
                 leading: const Icon(Icons.chair_alt_outlined),
                 title: const Text('إدارة الكرسي الأخير'),

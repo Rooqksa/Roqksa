@@ -1,4 +1,5 @@
 import { cabinWeights, drawSpaceWheel, multipliers } from './space-wheel-draw.js';
+import { changeWheelReserve, wheelReserveState } from './space-wheel-reserve.js';
 
 const roundDuration = 13000;
 const spinDuration = 1360;
@@ -51,6 +52,10 @@ export class SpaceWheel {
       this.sql.exec('ALTER TABLE rounds ADD COLUMN pool INTEGER NOT NULL DEFAULT 0');
     }
     this.sql.exec('CREATE TABLE IF NOT EXISTS wheel_reserve (singleton INTEGER PRIMARY KEY, balance TEXT NOT NULL)');
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS wheel_reserve_edits (
+      revision INTEGER PRIMARY KEY, previous_balance TEXT NOT NULL, new_balance TEXT NOT NULL,
+      actor TEXT NOT NULL, changed_at INTEGER NOT NULL
+    )`);
     this.sql.exec('CREATE TABLE IF NOT EXISTS wallet_results (id INTEGER PRIMARY KEY, winner INTEGER NOT NULL)');
     this.sql.exec(`CREATE TABLE IF NOT EXISTS players (
       session TEXT PRIMARY KEY, balance INTEGER NOT NULL, round_id INTEGER,
@@ -114,8 +119,19 @@ export class SpaceWheel {
     });
   }
 
+  reserveState() {
+    return wheelReserveState(this.sql);
+  }
+
+  setReserve(actor, amount, revision) {
+    return changeWheelReserve(this.storage, actor, amount, revision);
+  }
+
   async fetch(request) {
     const path = new URL(request.url).pathname;
+    if (path !== '/rounds' && path !== '/wallet-round' && !/^\/wallet-result\/[1-9][0-9]{0,15}$/.test(path)) {
+      return new Response(null, { status: 404 });
+    }
     if (path !== '/rounds') {
       const previousId = this.currentRound()?.id;
       const round = await this.advance(Date.now());

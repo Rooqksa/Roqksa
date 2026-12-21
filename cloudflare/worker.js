@@ -13,6 +13,7 @@ import { handleCastleSkin } from './castle-skins.js';
 import { handlePalace, palaceSiteDue, palaceSites, settlePalaceSite } from './palace.js';
 import { handleWheelWallet, readWalletRound } from './wheel-wallet.js';
 import { sealSpaceWheelPool } from './space-wheel-pool.js';
+import { ownerWheelReserve } from './space-wheel-reserve.js';
 import { handleCoinGift } from './coin-gifts.js';
 import { handleCoinAgency } from './coin-agency.js';
 import { activateProfilePhotoSubscription } from './profile-photo-subscription.js';
@@ -1002,6 +1003,11 @@ export default {
       } finally {
         await store.rollback().catch(() => {});
       }
+    }
+    if (path === '/owner/wheel-reserve/state' || path === '/owner/wheel-reserve/set') {
+      const result = await ownerWheelReserve(path.split('/').at(-1), user, env.ROQKSA_OWNER_UID,
+        env.SPACE_WHEEL_ADMIN, body);
+      return reply(await result.json(), result.status, origin);
     }
     if (path.startsWith('/wheel-wallet/')) {
       const action = path.slice('/wheel-wallet/'.length);
