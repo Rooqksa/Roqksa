@@ -54,9 +54,13 @@ class ProfileIdentity extends StatelessWidget {
     final royal = design == 2;
     final official = design == 6;
     final soft = design == 4;
-    final accent = soft ? const Color(0xFFFFB7AC) : gold;
+    final accent = royalCover
+        ? pearlProfileLavender
+        : soft
+        ? const Color(0xFFFFB7AC)
+        : gold;
     final size = royalCover
-        ? 70.0
+        ? 112.0
         : royal
         ? 100.0
         : official
@@ -87,8 +91,35 @@ class ProfileIdentity extends StatelessWidget {
     );
     final frameLevel = vipFrameLevel;
     final frame = vipFrameDesign;
-    final avatar = frame != null
-        ? VipAvatarFramePreview(frame: frame, size: size + 6, portrait: portrait)
+    final circularPortrait = ClipOval(
+      key: const ValueKey('pearl-profile-avatar'),
+      child: SizedBox.square(dimension: size, child: portrait),
+    );
+    final avatar = royalCover && frame == null && frameLevel == null
+        ? DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFFFFF9ED),
+              border: Border.all(color: const Color(0xFFE7D4AA)),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x261C2926),
+                  blurRadius: 10,
+                  offset: Offset(0, 4),
+                ),
+              ],
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(4),
+              child: circularPortrait,
+            ),
+          )
+        : frame != null
+        ? VipAvatarFramePreview(
+            frame: frame,
+            size: size + 6,
+            portrait: royalCover ? circularPortrait : portrait,
+          )
         : frameLevel == null
         ? DecoratedBox(
             decoration: BoxDecoration(
@@ -105,7 +136,11 @@ class ProfileIdentity extends StatelessWidget {
             ),
             child: Padding(padding: const EdgeInsets.all(3), child: silhouette),
           )
-        : VipAvatarFrame(level: frameLevel, size: size + 6, portrait: portrait);
+        : VipAvatarFrame(
+            level: frameLevel,
+            size: size + 6,
+            portrait: royalCover ? circularPortrait : portrait,
+          );
     final rank = vip;
     final vipBadge =
         rank != null && rank >= 1 && rank <= VipService.defaultColors.length
@@ -132,8 +167,10 @@ class ProfileIdentity extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Text(
-              'ID $publicId',
-              textDirection: TextDirection.ltr,
+              royalCover ? 'المعرّف: $publicId' : 'ID $publicId',
+              textDirection: royalCover ? TextDirection.rtl : TextDirection.ltr,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(color: accent, fontSize: 13),
             ),
           ),
@@ -155,13 +192,18 @@ class ProfileIdentity extends StatelessWidget {
           maxLines: royalCover ? 1 : 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: const Color(0xFFFFEDD7),
+            color: royalCover ? pearlProfileInk : const Color(0xFFFFEDD7),
             fontSize: royal ? 33 : (official ? 26 : 24),
             fontWeight: FontWeight.w800,
           ),
         ),
         if (photoUid case final uid?)
-          PremiumIdLabel(key: ValueKey(uid), uid: uid, fallback: regularId, vipColor: vipIdColor)
+          PremiumIdLabel(
+            key: ValueKey(uid),
+            uid: uid,
+            fallback: regularId,
+            vipColor: vipIdColor,
+          )
         else
           regularId,
         if (role != null && !royalCover)
@@ -194,13 +236,8 @@ class ProfileIdentity extends StatelessWidget {
           spacing: 8,
           runSpacing: 4,
           children: [
-            _Label(
-              icon: Icons.workspace_premium_rounded,
-              color: royalProfileGold,
-              text: rank != null && rank > 0 ? 'VIP $rank' : 'VIP —',
-              direction: TextDirection.ltr,
-            ),
-            if (level != null) levelLabel,
+            if (rank != null && rank > 0 && vipBadge != null) vipBadge,
+
             if (role case final name? when name.isNotEmpty)
               Text(
                 name,

@@ -3,6 +3,40 @@
 import 'package:flutter/material.dart';
 
 const royalProfileGold = Color(0xFFF1CD83);
+const pearlProfileBackground = Color(0xFFF5F2ED);
+const pearlProfileInk = Color(0xFF3A3532);
+const pearlProfileSage = Color(0xFFC5DED4);
+const pearlProfileLavender = Color(0xFF73538F);
+
+class PearlProfilePanel extends StatelessWidget {
+  const PearlProfilePanel({
+    super.key,
+    required this.child,
+    this.padding = const EdgeInsets.all(12),
+    this.tint = const Color(0xFFFFFCFA),
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final Color tint;
+
+  @override
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: tint,
+      borderRadius: BorderRadius.circular(20),
+      border: Border.all(color: const Color(0xFFF0E9E3)),
+      boxShadow: const [
+        BoxShadow(
+          color: Color(0x111F302A),
+          offset: Offset(0, 4),
+          blurRadius: 14,
+        ),
+      ],
+    ),
+    child: Padding(padding: padding, child: child),
+  );
+}
 
 class RoyalProfileHeader extends StatelessWidget {
   const RoyalProfileHeader({
@@ -19,86 +53,74 @@ class RoyalProfileHeader extends StatelessWidget {
   final Widget? room;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      gradient: const LinearGradient(
-        begin: Alignment.topRight,
-        end: Alignment.bottomLeft,
-        colors: [Color(0xFF44171B), Color(0xFF22090D)],
-      ),
-      border: Border.all(color: const Color(0xFFA57444)),
-      borderRadius: BorderRadius.circular(20),
-    ),
-    child: ClipRRect(
-      borderRadius: BorderRadius.circular(19),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Stack(
         children: [
-          Stack(
-            children: [
-              Padding(
-                padding: const EdgeInsets.only(bottom: 18),
-                child: SizedBox(
-                  height: 114,
-                  width: double.infinity,
-                  child: DecoratedBox(
-                    position: DecorationPosition.foreground,
-                    decoration: const BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: Alignment.topCenter,
-                        end: Alignment.bottomCenter,
-                        colors: [Colors.transparent, Color(0x790E0205)],
-                      ),
-                      border: Border(
-                        bottom: BorderSide(color: royalProfileGold),
-                      ),
-                    ),
-                    child: Image.asset(
-                      'assets/rooms/popular/burgundy-majlis.webp',
-                      fit: BoxFit.cover,
-                      alignment: const Alignment(0, -.25),
-                      excludeFromSemantics: true,
-                    ),
-                  ),
+          SizedBox(
+            height: 225,
+            width: double.infinity,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: const BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.transparent,
+                    Colors.transparent,
+                    pearlProfileBackground,
+                  ],
+                  stops: [0, .62, 1],
                 ),
               ),
-              PositionedDirectional(bottom: 0, start: 14, child: avatar),
-            ],
+              child: Image.asset(
+                'assets/profile/pearl-coast.webp',
+                fit: BoxFit.cover,
+                excludeFromSemantics: true,
+              ),
+            ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 2, 10, 9),
+          const Positioned(
+            top: 17,
+            left: 0,
+            right: 0,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: identity,
-                      ),
-                    ),
-                    if (room != null) ...[
-                      const SizedBox(width: 8),
-                      Flexible(flex: 4, child: room!),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 7),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF2F0E12),
-                    border: Border.all(color: const Color(0xFFCF9E57)),
-                    borderRadius: BorderRadius.circular(22),
+                Icon(Icons.waves_rounded, color: Color(0xFF305B50), size: 30),
+                Text(
+                  'همس الخليج',
+                  style: TextStyle(
+                    color: Color(0xFF305B50),
+                    fontSize: 23,
+                    fontWeight: FontWeight.w900,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 5,
+                ),
+              ],
+            ),
+          ),
+          PositionedDirectional(
+            start: 12,
+            end: 12,
+            bottom: 3,
+            child: Row(
+              children: [
+                avatar,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: PearlProfilePanel(
+                    tint: const Color(0xF8FFFCFA),
+                    child: Row(
+                      children: [
+                        Expanded(child: identity),
+                        const Icon(
+                          Icons.park_outlined,
+                          size: 25,
+                          color: Color(0xFFAC8CBE),
+                        ),
+                      ],
                     ),
-                    child: ranks,
                   ),
                 ),
               ],
@@ -106,7 +128,9 @@ class RoyalProfileHeader extends StatelessWidget {
           ),
         ],
       ),
-    ),
+      Padding(padding: const EdgeInsets.fromLTRB(14, 1, 14, 10), child: ranks),
+      if (room != null) room!,
+    ],
   );
 }
 
@@ -127,8 +151,6 @@ class _RoyalProfileTabsState extends State<RoyalProfileTabs> {
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      _showPosts ? widget.posts : widget.about,
-      const SizedBox(height: 6),
       SegmentedButton<bool>(
         segments: const [
           ButtonSegment(
@@ -147,13 +169,15 @@ class _RoyalProfileTabsState extends State<RoyalProfileTabs> {
             setState(() => _showPosts = value.single),
         showSelectedIcon: false,
         style: SegmentedButton.styleFrom(
-          foregroundColor: royalProfileGold,
-          selectedForegroundColor: const Color(0xFFFFEDDB),
-          backgroundColor: const Color(0xFF3A0A17),
-          selectedBackgroundColor: const Color(0xFF7D1B32),
-          side: const BorderSide(color: Color(0xFFA9744C)),
+          foregroundColor: pearlProfileInk,
+          selectedForegroundColor: const Color(0xFF275447),
+          backgroundColor: const Color(0xFFF3EEEA),
+          selectedBackgroundColor: pearlProfileSage,
+          side: const BorderSide(color: Color(0xFFE9E1DC)),
         ),
       ),
+      const SizedBox(height: 7),
+      _showPosts ? widget.posts : widget.about,
     ],
   );
 }
@@ -166,7 +190,7 @@ class RoyalProfileActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Material(
-    color: const Color(0xFF2A0711),
+    color: pearlProfileBackground,
     child: SafeArea(
       top: false,
       child: Padding(
@@ -176,9 +200,9 @@ class RoyalProfileActions extends StatelessWidget {
             gradient: const LinearGradient(
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
-              colors: [Color(0xFFFCE1A9), Color(0xFFE9B86A), Color(0xFFD39C54)],
+              colors: [Color(0xFFD9E9E1), pearlProfileSage],
             ),
-            border: Border.all(color: const Color(0xFFFFD991)),
+            border: Border.all(color: const Color(0xFFB4D0C4)),
             borderRadius: BorderRadius.circular(30),
           ),
           child: Row(
@@ -188,7 +212,7 @@ class RoyalProfileActions extends StatelessWidget {
                   child: TextButton.icon(
                     onPressed: onGift,
                     style: TextButton.styleFrom(
-                      foregroundColor: const Color(0xFF391B11),
+                      foregroundColor: const Color(0xFF254A40),
                       padding: const EdgeInsets.symmetric(horizontal: 6),
                       textStyle: const TextStyle(fontWeight: FontWeight.w800),
                     ),
@@ -198,7 +222,7 @@ class RoyalProfileActions extends StatelessWidget {
                 ),
                 const SizedBox(
                   height: 25,
-                  child: VerticalDivider(width: 1, color: Color(0xFF6B4222)),
+                  child: VerticalDivider(width: 1, color: Color(0xFF9BBCAE)),
                 ),
               ],
               Expanded(child: contact),
