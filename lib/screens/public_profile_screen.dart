@@ -329,7 +329,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                         ),
                                         child: Row(
                                           children: [
-                                            const Icon(
+                                            Icon(
                                               Icons.graphic_eq_rounded,
                                               color: RoqksaPalette.of(context)
                                                   .accent,
@@ -414,12 +414,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                                           const EdgeInsets.all(
                                                         12,
                                                       ),
-                                                      child: Theme(
-                                                        data: ThemeData(
-                                                          colorScheme: color,
-                                                        ),
-                                                        child: badges(),
-                                                      ),
+                                                      child: badges(),
                                                     ),
                                                   ),
                                                 ),

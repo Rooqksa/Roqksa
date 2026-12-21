@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../services/page_colors_service.dart';
