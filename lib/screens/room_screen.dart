@@ -3638,14 +3638,15 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     builder: (context, snapshot) {
       final equipped = snapshot.data;
       if (equipped == null || snapshot.hasError) return fallback;
-      if (equipped.source == 'gift') return GoldChatFrame(id: equipped.id, text: text);
+      if (equipped.source == 'gift' || equipped.source == 'purchase') return GoldChatFrame(id: equipped.id, text: text);
       return StreamBuilder(
         stream: _chatFrameListings,
         builder: (context, listings) {
           final listing = listings.data?[equipped.id];
           final available = listing != null && listing.visible
               && listing.placement.name == equipped.source
-              && (listing.placement != ChatFramePlacement.vip || vip >= listing.level);
+              && (listing.placement != ChatFramePlacement.vip || vip >= listing.level)
+              && (listing.placement != ChatFramePlacement.store || listing.price == 0);
           return available ? GoldChatFrame(id: equipped.id, text: text) : fallback;
         },
       );

@@ -530,7 +530,10 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create, update: if isAppOwner()
         && frame.matches('^([1-9]|[12][0-9]|30)$')
-        && request.resource.data.keys().hasOnly(['visible', 'placement', 'level'])
+        && request.resource.data.keys().hasOnly(['visible', 'placement', 'level', 'price'])
+        && request.resource.data.get('price', 0) is int
+        && request.resource.data.get('price', 0) >= 0
+        && request.resource.data.get('price', 0) <= 1000000000
         && request.resource.data.visible is bool
         && request.resource.data.placement in ['private', 'store', 'vip']
         && request.resource.data.level is int
@@ -546,11 +549,15 @@ service cloud.firestore {
         && frame == string(request.resource.data.id);
     }
 
+    match /chatFramePurchases/{uid}/frames/{frame} {
+      allow read: if signedIn() && request.auth.uid == uid;
+    }
+
     match /chatFrameEquipped/{uid} {
       function visibleFrame(frame, source) {
         let listing = get(/databases/$(database)/documents/chatFrameListings/$(frame)).data;
         return listing.visible && listing.placement == source
-          && (source == 'store' || (source == 'vip' && vipLevelOf(uid) >= listing.level));
+          && ((source == 'store' && listing.get('price', 0) == 0) || (source == 'vip' && vipLevelOf(uid) >= listing.level));
       }
 
       allow get: if signedIn();
@@ -560,7 +567,9 @@ service cloud.firestore {
         && validChatFrameId(request.resource.data.id)
         && (request.resource.data.source == 'gift'
           ? exists(/databases/$(database)/documents/chatFrameGifts/$(uid)/frames/$(string(request.resource.data.id)))
-          : visibleFrame(string(request.resource.data.id), request.resource.data.source));
+          : request.resource.data.source == 'purchase'
+            ? exists(/databases/$(database)/documents/chatFramePurchases/$(uid)/frames/$(string(request.resource.data.id)))
+            : visibleFrame(string(request.resource.data.id), request.resource.data.source));
     }
 
     match /appConfig/pageColors {

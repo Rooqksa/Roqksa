@@ -1,3 +1,7 @@
+import 'dart:convert';
+
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum ChatFramePlacement {
@@ -14,6 +18,7 @@ class ChatFrameListing {
     this.visible = false,
     this.placement = ChatFramePlacement.private,
     this.level = 1,
+    this.price = 0,
   });
 
   factory ChatFrameListing.fromData(Map<String, dynamic> data) =>
@@ -24,11 +29,13 @@ class ChatFrameListing {
           orElse: () => ChatFramePlacement.private,
         ),
         level: data['level'] as int? ?? 1,
+        price: data['price'] as int? ?? 0,
       );
 
   final bool visible;
   final ChatFramePlacement placement;
   final int level;
+  final int price;
 }
 
 class ChatFrameCatalog {
@@ -84,9 +91,45 @@ class ChatFrameCatalog {
       'visible': listing.visible,
       'placement': listing.placement.name,
       'level': listing.level,
+      'price': listing.price,
     });
     if (recipient != null) batch.set(_gift(recipient, id), {'id': id});
     return batch.commit();
+  }
+
+  Stream<Set<int>> watchPurchases(String uid) => _db
+      .collection('chatFramePurchases/$uid/frames')
+      .snapshots()
+      .map(
+        (snapshot) => snapshot.docs
+            .map((doc) => int.tryParse(doc.id))
+            .whereType<int>()
+            .toSet(),
+      );
+
+  Future<void> purchase(String uid, int id, int price) async {
+    final user = FirebaseAuth.instance.currentUser;
+    final token = await user?.getIdToken();
+    if (user?.uid != uid || token == null) {
+      throw const FormatException('سجّل الدخول للمتابعة.');
+    }
+    final response = await http
+        .post(
+          Uri.https(
+            'roqksa-agora.j222j2222.workers.dev',
+            '/chat-frames/purchase',
+          ),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode({'id': id, 'price': price}),
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode == 200) return;
+    final data = jsonDecode(response.body);
+    final message = data is Map ? data['error'] : null;
+    throw FormatException(message is String ? message : 'تعذّر شراء الإطار.');
   }
 
   Future<void> equip(String uid, int id, String source) =>

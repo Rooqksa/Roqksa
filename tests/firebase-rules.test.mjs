@@ -3604,5 +3604,16 @@ test('gold chat frames enforce storefront, VIP, hidden, and private owner gift a
   await assertSucceeds(setDoc(doc(owner, grant), {id: 30}));
   await assertFails(getDoc(doc(other, grant)));
   await assertSucceeds(setDoc(doc(member, equipped), {id: 30, source: 'gift'}));
+  const purchase = `chatFramePurchases/${uid}/frames/30`;
+  await assertFails(setDoc(doc(member, purchase), {id: 30, price: 0}));
+  await assertFails(setDoc(doc(owner, listing), {...store, price: -1}));
+  await assertSucceeds(setDoc(doc(owner, listing), {...store, price: 42}));
+  await assertFails(setDoc(doc(member, equipped), {id: 30, source: 'store'}));
+  await assertFails(setDoc(doc(member, equipped), {id: 30, source: 'purchase'}));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), purchase), {id: 30, price: 42});
+  });
+  await assertFails(getDoc(doc(other, purchase)));
+  await assertSucceeds(setDoc(doc(member, equipped), {id: 30, source: 'purchase'}));
   await assertSucceeds(deleteDoc(doc(member, equipped)));
 });
