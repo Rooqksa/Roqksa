@@ -8,6 +8,9 @@ class WheelWalletService {
 
   Future<Map<String, dynamic>> state() => _request('state', const {});
 
+  Future<Map<String, dynamic>> result(int round) =>
+      _request('result', {'id': round});
+
   Future<Map<String, dynamic>> pick(int id, Map<int, int> picks) =>
       _request('pick', {
         'id': id,
@@ -24,16 +27,26 @@ class WheelWalletService {
     if (token == null || user?.uid != auth.currentUser?.uid) {
       throw StateError('سجّل الدخول لاستخدام كونزات المحفظة.');
     }
-    final response = await http.post(
-      Uri.https('roqksa-agora.j222j2222.workers.dev', '/wheel-wallet/$action'),
-      headers: {'Authorization': 'Bearer $token', 'Content-Type': 'application/json'},
-      body: jsonEncode(body),
-    ).timeout(const Duration(seconds: 8));
+    final response = await http
+        .post(
+          Uri.https(
+            'roqksa-agora.j222j2222.workers.dev',
+            '/wheel-wallet/$action',
+          ),
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Content-Type': 'application/json',
+          },
+          body: jsonEncode(body),
+        )
+        .timeout(const Duration(seconds: 8));
     if (user?.uid != auth.currentUser?.uid) throw StateError('تغيّر الحساب.');
     final data = jsonDecode(response.body);
     if (data is! Map<String, dynamic> || response.statusCode != 200) {
       final message = data is Map ? data['error'] : null;
-      throw StateError(message is String ? message : 'تعذر تحديث رصيد المحفظة.');
+      throw StateError(
+        message is String ? message : 'تعذر تحديث رصيد المحفظة.',
+      );
     }
     return data;
   }

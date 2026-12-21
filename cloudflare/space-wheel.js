@@ -123,7 +123,7 @@ export class SpaceWheel {
     }
   }
 
-  send(socket, round, error, requestId) {
+  send(socket, round, error, requestId, history = this.recentResults(round.id)) {
     const session = socket.deserializeAttachment();
     const player = this.sql.exec('SELECT balance, round_id, cabin, stake, prize, picks FROM players WHERE session = ?', session).toArray()[0];
     const picked = player?.round_id === round.id;
@@ -134,7 +134,7 @@ export class SpaceWheel {
         id: round.id, now: Date.now(), opensAt: round.opens_at, closesAt: round.closes_at,
         winner: round.winner, balance: player?.balance ?? startingPoints,
         cabin: picked ? player.cabin : null, stake: picked ? player.stake : null,
-        prize: player?.prize ?? 0, picks, error, requestId,
+        prize: player?.prize ?? 0, picks, error, requestId, history,
       }));
     } catch {
       // A client can disconnect between enumerating sockets and sending.
@@ -142,7 +142,13 @@ export class SpaceWheel {
   }
 
   broadcast(round) {
-    for (const socket of this.ctx.getWebSockets()) this.send(socket, round);
+    const history = this.recentResults(round.id);
+    for (const socket of this.ctx.getWebSockets()) this.send(socket, round, undefined, undefined, history);
+  }
+
+  recentResults(nextRoundId) {
+    return this.sql.exec('SELECT winner FROM wallet_results WHERE id < ? ORDER BY id DESC LIMIT 8',
+      nextRoundId).toArray().map(result => result.winner);
   }
 
   async alarm() {

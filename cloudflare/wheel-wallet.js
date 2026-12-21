@@ -18,6 +18,47 @@ export async function readWalletRound(service, path) {
 }
 
 export async function handleWheelWallet(action, uid, input, db, round, clock = Date.now) {
+  if (action === 'result') {
+    if (!Number.isSafeInteger(input?.id) || input.id < 1) fail('رقم الجولة غير صالح.', 400);
+    const result = await round('/wallet-result/' + input.id);
+    if (result?.id !== input.id || !Number.isInteger(result.winner) ||
+        multipliers[result.winner] === undefined) fail('النتيجة قيد التحضير.', 404);
+    const parent = 'spaceWheelEntries/' + input.id;
+    const field = 'cabin' + result.winner;
+    const [entry, leaders, wallet] = await Promise.all([
+      db.read(parent + '/entries/' + encodeURIComponent(uid)),
+      db.auditQuery(parent, {
+        from: [{collectionId: 'entries'}],
+        select: {fields: [{fieldPath: field}]},
+        where: {fieldFilter: {field: {fieldPath: field}, op: 'GREATER_THAN', value: integer(0)}},
+        orderBy: [{field: {fieldPath: field}, direction: 'DESCENDING'}],
+        limit: 3,
+      }),
+      db.read('wallets/' + encodeURIComponent(uid)),
+    ]);
+    const profilePaths = leaders.map(doc => 'publicProfiles/' + doc.name.split('/').at(-1));
+    const profiles = profilePaths.length ? await db.readMany(profilePaths) : new Map();
+    const payout = amount => Math.min(max, amount * multipliers[result.winner]);
+    const oldPending = number(wallet, 'spaceRoundId') === result.id;
+    const oldSettled = number(wallet, 'spaceSettledRound') === result.id;
+    return {
+      id: result.id,
+      winner: result.winner,
+      bet: entry ? number(entry, 'bet') : oldPending ? number(wallet, 'spaceReserved') : oldSettled ? null : 0,
+      won: entry ? payout(number(entry, field)) : oldPending
+        ? payout(JSON.parse(wallet.fields.spacePicks?.stringValue ?? '{}')[result.winner] ?? 0)
+        : oldSettled ? number(wallet, 'spaceLastPrize') : 0,
+      leaders: leaders.map((doc, index) => {
+        const profile = profiles.get(profilePaths[index])?.fields;
+        const photo = profile?.photoUrl?.stringValue ?? '';
+        return {
+          name: profile?.displayName?.stringValue?.trim().slice(0, 64) || 'عضو',
+          photo: /^https:\/\//i.test(photo) ? photo : '',
+          won: payout(number(doc, field)),
+        };
+      }),
+    };
+  }
   if (action !== 'state' && action !== 'pick') fail('طلب غير معروف.', 404);
   const path = 'wallets/' + encodeURIComponent(uid);
   const entries = action === 'pick' && input?.picks && typeof input.picks === 'object' &&
@@ -87,7 +128,7 @@ export async function handleWheelWallet(action, uid, input, db, round, clock = D
     const previousCost = reserved;
     delta += previousCost - cost;
     try {
-      await db.commit([db.write(path, doc, {
+      const writes = [db.write(path, doc, {
         spaceCoinDelta: integer(delta),
         spaceRoundId: integer(cost ? active.id : 0),
         spaceClosesAt: integer(active.closesAt),
@@ -95,7 +136,14 @@ export async function handleWheelWallet(action, uid, input, db, round, clock = D
         spacePicks: text(JSON.stringify(input.picks)),
         spaceLastPrize: integer(prize),
         spaceSettledRound: integer(settledRound),
-      })]);
+      })];
+      if (cost) {
+        writes.push(db.write('spaceWheelEntries/' + active.id + '/entries/' + encodeURIComponent(uid),
+          null, { bet: integer(cost), ...Object.fromEntries(
+            entries.map(([index, amount]) => ['cabin' + index, integer(amount)])),
+          }));
+      }
+      await db.commit(writes);
       return { balance: balance + previousCost - cost, reserved: cost,
         roundId: cost ? active.id : 0, picks: input.picks, prize, settledRound };
     } catch (error) {

@@ -11,6 +11,8 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../services/wheel_wallet_service.dart';
 
+part 'space_wheel_result_widgets.dart';
+
 class SpaceWheelScreen extends StatefulWidget {
   const SpaceWheelScreen({super.key});
 
@@ -32,6 +34,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
   static const _green = Color(0xFFB4FF59);
   static const _roundSeconds = 13;
   static const _spinMilliseconds = 1360;
+  static const _resultDuration = Duration(seconds: 5);
   static const _frameInterval = Duration(milliseconds: 32);
   static const _tiers = [10, 500, 6000, 30000, 100000];
   static const _cabins = [
@@ -54,7 +57,11 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
   final _serverClock = Stopwatch();
   final _practiceClock = Stopwatch();
   final _history = <int>[];
+  final _lastResults = <int>[];
   int? _recordedRound;
+  int? _resultRound;
+  _RoundReport? _report;
+  Timer? _resultTimer;
   late final _winnerPulse = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 400),
@@ -160,6 +167,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
     final opens = data['opensAt'];
     final closes = data['closesAt'];
     final winner = data['winner'];
+    final history = data['history'];
     if (id is! int ||
         now is! int ||
         opens is! int ||
@@ -169,6 +177,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       return;
     }
     final newRound = id != _roundId;
+    final watchedRound = _roundId != null;
     final syncWallet =
         !_online || !_walletReady || (newRound && _walletRound != 0);
     if (newRound) _stopHold();
@@ -186,10 +195,25 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       _closesAt = closes;
       if (newRound) _picks = {};
       _winner = winner as int?;
+      if (history is List) {
+        _lastResults
+          ..clear()
+          ..addAll(history.where(_validCabin).cast<int>().take(8));
+        if (now < opens) {
+          // The newest entry is the result playing on the wheel now.
+          _history
+            ..clear()
+            ..addAll(_lastResults.skip(1));
+        } else if (_recordedRound == id) {
+          _history
+            ..clear()
+            ..addAll(_lastResults);
+        }
+      }
       _highlight = _highlightAt(now);
       _spinning = now < opens;
       _secondsRemaining = _remainingAt(now);
-      if (!_spinning) _rememberWinner(_winner);
+      if (!_spinning) _rememberWinner(_winner, showReport: watchedRound);
       if (newRound || syncWallet) {
         _status = winner is int ? _cabins[winner].name : 'اختر كابينتك';
       }
@@ -269,12 +293,76 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       ? _spinHighlight(_winner ?? 0, now - (_opensAt - _spinMilliseconds))
       : _winner;
 
-  void _rememberWinner(int? index) {
+  void _rememberWinner(
+    int? index, {
+    bool showReport = true,
+    int? bet,
+    int? won,
+  }) {
     if (index == null || _recordedRound == _roundId) return;
     _recordedRound = _roundId;
     _history.insert(0, index);
-    if (_history.length > 3) _history.removeLast();
+    if (_lastResults.isNotEmpty && _shared) {
+      _history
+        ..clear()
+        ..addAll(_lastResults);
+    }
+    if (_history.length > 8) _history.removeLast();
     _winnerPulse.repeat(reverse: true);
+    final id = _roundId;
+    if (!showReport || id == null) return;
+    _resultRound = id;
+    _report = _RoundReport(
+      index,
+      bet: bet,
+      won: won,
+      leaders: _shared ? null : [],
+    );
+    _resultTimer?.cancel();
+    if (_shared && id > 1) {
+      unawaited(_loadReport(id));
+    } else {
+      _resultTimer = Timer(_resultDuration, _dismissReport);
+    }
+  }
+
+  void _dismissReport() {
+    _resultTimer?.cancel();
+    if (mounted) setState(() => _report = null);
+  }
+
+  Future<void> _loadReport(int id) async {
+    try {
+      final data = await _wallet.result(id - 1);
+      if (!mounted || _resultRound != id || _report == null) return;
+      final leaders = (data['leaders'] as List)
+          .cast<Map<String, dynamic>>()
+          .map(
+            (row) => (
+              name: row['name'] as String,
+              photo: row['photo'] as String,
+              won: row['won'] as int,
+            ),
+          )
+          .toList();
+      setState(() {
+        _report = _RoundReport(
+          data['winner'] as int,
+          bet: data['bet'] as int?,
+          won: data['won'] as int,
+          leaders: leaders,
+        );
+      });
+    } catch (_) {
+      if (!mounted || _resultRound != id || _report == null) return;
+      setState(
+        () => _report = _RoundReport(_report!.winner, unavailable: true),
+      );
+    } finally {
+      if (mounted && _resultRound == id && _report != null) {
+        _resultTimer = Timer(_resultDuration, _dismissReport);
+      }
+    }
   }
 
   String get _centerStatus {
@@ -357,7 +445,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
               validator: (_) {
                 final value = readAmount();
                 return value == null || value < 1 || value > maximum
-                    ? 'أدخل مبلغًا من ١ إلى $maximum'
+                    ? 'أدخل مبلغًا من 1 إلى $maximum'
                     : null;
               },
             ),
@@ -404,6 +492,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
     _countdownTimer?.cancel();
     _spinTimer?.cancel();
     _spinDeadline?.cancel();
+    _resultTimer?.cancel();
     _winnerPulse.dispose();
     _stopHold();
     _reconnect?.cancel();
@@ -433,7 +522,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
     setState(() {
       _picks = picks;
       _highlight = null;
-      _status = picks.isEmpty ? 'اختر كابينتك' : '${picks.length} من ٤';
+      _status = picks.isEmpty ? 'اختر كابينتك' : '${picks.length} من 4';
     });
     return true;
   }
@@ -490,7 +579,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       _practiceClock.stop();
       setState(() {
         _highlight = winner;
-        _rememberWinner(winner);
+        _rememberWinner(winner, bet: stake, won: prize);
         _points = min(9007199254740991, _points + prize);
         _spinning = false;
         _secondsRemaining = _roundSeconds;
@@ -656,26 +745,6 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
     },
   );
 
-  Widget _historyCell(int index) => DecoratedBox(
-    decoration: BoxDecoration(
-      color: const Color(0xFF2C0A4D),
-      borderRadius: BorderRadius.circular(12),
-    ),
-    child: Center(
-      child: Padding(
-        padding: const EdgeInsets.all(3),
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            index < _history.length ? _cabins[_history[index]].name : '—',
-            key: ValueKey('space-wheel-history-$index'),
-            style: const TextStyle(color: _gold, fontWeight: FontWeight.bold),
-          ),
-        ),
-      ),
-    ),
-  );
-
   Widget _coinButton(int value) {
     final enabled = _canPick && value <= _points;
     final selected = value == _stake;
@@ -717,231 +786,256 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
           foregroundColor: Colors.white,
         ),
         body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 520),
-                child: Column(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Text(
-                        _shared
-                            ? _walletReady
-                                  ? 'كونزات المحفظة المتاحة للعب: ${_points - (_walletRound == _roundId ? _committed : 0)}'
-                                  : 'جارٍ تحميل رصيد المحفظة…'
-                            : 'نقاط اللعب المجانية: $_points',
-                        style: const TextStyle(
-                          color: _gold,
-                          fontWeight: FontWeight.bold,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 520),
+                    child: Column(
+                      children: [
+                        AspectRatio(
+                          aspectRatio: 1086 / 1047,
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              final width = constraints.maxWidth;
+                              final height = width * 1280 / 1086;
+                              return Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  ClipRect(
+                                    child: OverflowBox(
+                                      alignment: Alignment.topCenter,
+                                      maxHeight: width * 1448 / 1086,
+                                      minHeight: width * 1448 / 1086,
+                                      child: Image.asset(
+                                        SpaceWheelScreen.artwork,
+                                        fit: BoxFit.fill,
+                                        excludeFromSemantics: true,
+                                      ),
+                                    ),
+                                  ),
+                                  for (final index in [
+                                    for (var i = 0; i < _cabins.length; i++)
+                                      if (i != _highlight) i,
+                                    if (_highlight != null) _highlight!,
+                                  ])
+                                    Positioned(
+                                      key: ValueKey((
+                                        'space-wheel-cabin',
+                                        index,
+                                      )),
+                                      left: width * (_cabins[index].x - .087),
+                                      top:
+                                          height *
+                                          (_cabins[index].y * 1448 / 1280 -
+                                              .067),
+                                      width: width * .174,
+                                      height: height * .134,
+                                      child: _cabinButton(index),
+                                    ),
+                                  Positioned(
+                                    left: width * .429,
+                                    top: height * .326,
+                                    width: width * .216,
+                                    height: width * .216,
+                                    child: DecoratedBox(
+                                      decoration: const BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: Color(0xFF2C0A4D),
+                                      ),
+                                      child: Center(
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(8),
+                                          child: Text(
+                                            _centerStatus,
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: _gold,
+                                              fontSize: width * .035,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
                         ),
-                      ),
-                    ),
-                    AspectRatio(
-                      aspectRatio: 1086 / 1280,
-                      child: LayoutBuilder(
-                        builder: (context, constraints) {
-                          final width = constraints.maxWidth;
-                          final height = constraints.maxHeight;
-                          return Stack(
-                            fit: StackFit.expand,
+                        Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 8),
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF291045),
+                            border: Border.all(color: const Color(0xFFE73EFF)),
+                            borderRadius: BorderRadius.circular(16),
+                          ),
+                          child: Row(
+                            children: _tiers.map(_coinButton).toList(),
+                          ),
+                        ),
+                        if (_shared)
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            child: FilledButton(
+                              onPressed: _canPick && _picks.isNotEmpty
+                                  ? () => unawaited(_syncWallet(confirm: true))
+                                  : null,
+                              child: Text(
+                                _walletRound == _roundId
+                                    ? 'تم تثبيت اختيارات الجولة'
+                                    : 'تثبيت الاختيارات',
+                              ),
+                            ),
+                          ),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              ClipRect(
-                                child: OverflowBox(
-                                  alignment: Alignment.topCenter,
-                                  maxHeight: width * 1448 / 1086,
-                                  minHeight: width * 1448 / 1086,
-                                  child: Image.asset(
-                                    SpaceWheelScreen.artwork,
-                                    fit: BoxFit.fill,
-                                    excludeFromSemantics: true,
-                                  ),
-                                ),
-                              ),
-                              for (final index in [
-                                for (var i = 0; i < _cabins.length; i++)
-                                  if (i != _highlight) i,
-                                if (_highlight != null) _highlight!,
-                              ])
-                                Positioned(
-                                  key: ValueKey(('space-wheel-cabin', index)),
-                                  left: width * (_cabins[index].x - .087),
-                                  top:
-                                      height *
-                                      (_cabins[index].y * 1448 / 1280 - .067),
-                                  width: width * .174,
-                                  height: height * .134,
-                                  child: _cabinButton(index),
-                                ),
-                              Positioned(
-                                left: width * .429,
-                                top: height * .326,
-                                width: width * .216,
-                                height: width * .216,
-                                child: DecoratedBox(
-                                  decoration: const BoxDecoration(
-                                    shape: BoxShape.circle,
-                                    color: Color(0xFF2C0A4D),
-                                  ),
-                                  child: Center(
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(8),
-                                      child: Text(
-                                        _centerStatus,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          color: _gold,
-                                          fontSize: width * .035,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              for (final (index, x) in [
-                                (0, .198),
-                                (1, .326),
-                                (2, .455),
-                              ])
-                                Positioned(
-                                  left: width * x,
-                                  top: height * .888,
-                                  width: width * .12,
-                                  height: height * .085,
-                                  child: _historyCell(index),
-                                ),
-                              Positioned(
-                                left: width * .594,
-                                top: height * .885,
-                                width: width * .32,
-                                height: height * .085,
-                                child: DecoratedBox(
-                                  decoration: const BoxDecoration(
+                              Flexible(
+                                child: Text(
+                                  _shared
+                                      ? _walletReady
+                                            ? 'الرصيد: ${_points - (_walletRound == _roundId ? _committed : 0)}'
+                                            : 'جارٍ تحميل الرصيد…'
+                                      : 'نقاط اللعب المجانية: $_points',
+                                  style: const TextStyle(
                                     color: _gold,
-                                    borderRadius: BorderRadius.all(
-                                      Radius.circular(28),
-                                    ),
+                                    fontWeight: FontWeight.bold,
                                   ),
-                                  child: Center(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        _spinning
-                                            ? 'العجلة تدور'
-                                            : _shared && !_online
-                                            ? 'بانتظار الجولة'
-                                            : _secondsRemaining == 0
-                                            ? 'بانتظار النتيجة'
-                                            : 'تبدأ خلال $_secondsRemaining ث',
-                                        style: const TextStyle(
-                                          color: Color(0xFF301044),
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
+                                ),
+                              ),
+                              Text(
+                                _spinning
+                                    ? 'العجلة تدور'
+                                    : _secondsRemaining > 0
+                                    ? 'تبدأ خلال $_secondsRemaining ث'
+                                    : 'بانتظار الجولة',
+                                style: const TextStyle(
+                                  color: _gold,
+                                  fontSize: 12,
                                 ),
                               ),
                             ],
-                          );
-                        },
-                      ),
-                    ),
-                    Container(
-                      margin: const EdgeInsets.symmetric(horizontal: 8),
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF291045),
-                        border: Border.all(color: const Color(0xFFE73EFF)),
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      child: Row(children: _tiers.map(_coinButton).toList()),
-                    ),
-                    if (_shared)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14),
-                        child: FilledButton(
-                          onPressed: _canPick && _picks.isNotEmpty
-                              ? () => unawaited(_syncWallet(confirm: true))
-                              : null,
-                          child: Text(
-                            _walletRound == _roundId
-                                ? 'تم تثبيت اختيارات الجولة'
-                                : 'تثبيت الاختيارات',
                           ),
                         ),
-                      ),
-                    ...[
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(
-                            'المتبقي للتوزيع: ${_points - _committed}',
-                            style: const TextStyle(color: _gold),
-                          ),
-                          TextButton(
-                            onPressed: _canPick && _points > 0
-                                ? () => unawaited(_editAmount())
-                                : null,
-                            child: const Text('مبلغ مخصص'),
-                          ),
-                        ],
-                      ),
-                      Wrap(
-                        alignment: WrapAlignment.center,
-                        spacing: 6,
-                        children: [
-                          for (final entry in _picks.entries)
-                            InputChip(
-                              label: Text(
-                                '${_cabins[entry.key].name} · ${entry.value}',
+                        const _PrizeChests(),
+                        ...[
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(
+                                'المتبقي للتوزيع: ${_points - _committed}',
+                                style: const TextStyle(color: _gold),
                               ),
-                              onPressed: _canPick
-                                  ? () =>
-                                        unawaited(_editAmount(cabin: entry.key))
-                                  : null,
-                              onDeleted: _canPick
-                                  ? () => _setPick(entry.key, 0)
-                                  : null,
-                            ),
+                              TextButton(
+                                onPressed: _canPick && _points > 0
+                                    ? () => unawaited(_editAmount())
+                                    : null,
+                                child: const Text('مبلغ مخصص'),
+                              ),
+                            ],
+                          ),
+                          Wrap(
+                            alignment: WrapAlignment.center,
+                            spacing: 6,
+                            children: [
+                              for (final entry in _picks.entries)
+                                InputChip(
+                                  label: Text(
+                                    '${_cabins[entry.key].name} · ${entry.value}',
+                                  ),
+                                  onPressed: _canPick
+                                      ? () => unawaited(
+                                          _editAmount(cabin: entry.key),
+                                        )
+                                      : null,
+                                  onDeleted: _canPick
+                                      ? () => _setPick(entry.key, 0)
+                                      : null,
+                                ),
+                            ],
+                          ),
                         ],
-                      ),
-                    ],
-                    if (_shared) ...[
-                      if (_walletBusy) const LinearProgressIndicator(),
-                      if (_walletError != null)
-                        Padding(
-                          padding: const EdgeInsets.all(8),
-                          child: Text(
-                            _walletError!,
-                            textAlign: TextAlign.center,
+                        if (_shared) ...[
+                          if (_walletBusy) const LinearProgressIndicator(),
+                          if (_walletError != null)
+                            Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: Text(
+                                _walletError!,
+                                textAlign: TextAlign.center,
+                              ),
+                            ),
+                          if (_walletReady && _points == 0)
+                            const Padding(
+                              padding: EdgeInsets.all(8),
+                              child: Text(
+                                'لا يوجد رصيد مجاني متاح للعب في محفظتك.',
+                              ),
+                            ),
+                          TextButton(
+                            onPressed: _walletBusy
+                                ? null
+                                : () => unawaited(_syncWallet()),
+                            child: const Text('تحديث رصيد المحفظة'),
                           ),
-                        ),
-                      if (_walletReady && _points == 0)
-                        const Padding(
-                          padding: EdgeInsets.all(8),
-                          child: Text(
-                            'لا يوجد رصيد مجاني متاح للعب في محفظتك.',
+                        ],
+                        if (!_shared && _points < _tiers.first && _canPick)
+                          TextButton(
+                            onPressed: _refill,
+                            child: const Text('تجديد نقاط اللعب المجانية'),
                           ),
+                        _WheelHistory(
+                          results: _history,
+                          nameOf: (index) => _cabins[index].name,
                         ),
-                      TextButton(
-                        onPressed: _walletBusy
-                            ? null
-                            : () => unawaited(_syncWallet()),
-                        child: const Text('تحديث رصيد المحفظة'),
-                      ),
-                    ],
-                    if (!_shared && _points < _tiers.first && _canPick)
-                      TextButton(
-                        onPressed: _refill,
-                        child: const Text('تجديد نقاط اللعب المجانية'),
-                      ),
-                  ],
+                      ],
+                    ),
+                  ),
                 ),
               ),
-            ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: AnimatedSwitcher(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 280),
+                  transitionBuilder: (child, animation) => SlideTransition(
+                    position: Tween(begin: const Offset(0, 1), end: Offset.zero)
+                        .animate(
+                          CurvedAnimation(
+                            parent: animation,
+                            curve: Curves.easeOutCubic,
+                          ),
+                        ),
+                    child: child,
+                  ),
+                  child: _report == null
+                      ? const SizedBox.shrink()
+                      : _WheelResultPanel(
+                          key: ValueKey(_resultRound),
+                          round: _shared ? _resultRound! - 1 : _resultRound!,
+                          report: _report!,
+                          winnerName: _cabins[_report!.winner].name,
+                          practice: !_shared,
+                          onClose: _dismissReport,
+                          visibleFor: _resultDuration,
+                        ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
