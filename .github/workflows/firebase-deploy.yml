@@ -1,11 +1,10 @@
-name: Deploy Firebase rules
+name: Deploy Firestore rules (Spark)
 
 on:
   push:
     branches: [main]
     paths:
       - firestore.rules
-      - storage.rules
       - .github/workflows/firebase-deploy.yml
   workflow_dispatch:
 
@@ -43,17 +42,9 @@ jobs:
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT" > "$RUNNER_TEMP/firebase-service-account.json"
           echo "GOOGLE_APPLICATION_CREDENTIALS=$RUNNER_TEMP/firebase-service-account.json" >> "$GITHUB_ENV"
 
-      - name: Deploy Firestore rules
+      - name: Deploy Firestore rules only
         run: >-
           firebase deploy
           --project roqksa
           --only firestore:rules
-          --non-interactive
-
-
-      - name: Deploy Storage rules
-        run: >-
-          firebase deploy
-          --project roqksa
-          --only storage
           --non-interactive
