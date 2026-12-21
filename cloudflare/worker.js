@@ -1003,6 +1003,22 @@ export default {
         await store.rollback().catch(() => {});
       }
     }
+    if (path === '/wheel-wallet/admin') {
+      if (user.roqksaOwner !== true || (env.ROQKSA_OWNER_UID && user.sub !== env.ROQKSA_OWNER_UID))
+        throw httpError('هذه الصلاحية للمالك فقط.', 403);
+      if (!env.SPACE_WHEEL_SERVICE) throw httpError('إدارة العجلة غير متاحة حاليًا.', 503);
+      const input = body?.settings;
+      if (input !== undefined && (typeof input?.autoConfirm !== 'boolean' ||
+          (input.reserve !== undefined && (typeof input.reserve !== 'string' ||
+            !/^[0-9]{1,16}$/.test(input.reserve) || BigInt(input.reserve) > BigInt(Number.MAX_SAFE_INTEGER))))) {
+        throw httpError('تحقق من طريقة التثبيت ومبلغ الاحتياطي.', 400);
+      }
+      const settings = await env.SPACE_WHEEL_SERVICE.settings(input && {
+        autoConfirm: input.autoConfirm,
+        ...(input.reserve === undefined ? {} : { reserve: String(BigInt(input.reserve)) }),
+      });
+      return reply(settings, 200, origin);
+    }
     if (path.startsWith('/wheel-wallet/')) {
       const action = path.slice('/wheel-wallet/'.length);
       const result = await handleWheelWallet(action, user.sub, body, await tribeStore(env),

@@ -51,6 +51,7 @@ export class SpaceWheel {
       this.sql.exec('ALTER TABLE rounds ADD COLUMN pool INTEGER NOT NULL DEFAULT 0');
     }
     this.sql.exec('CREATE TABLE IF NOT EXISTS wheel_reserve (singleton INTEGER PRIMARY KEY, balance TEXT NOT NULL)');
+    this.sql.exec('CREATE TABLE IF NOT EXISTS wheel_settings (singleton INTEGER PRIMARY KEY, auto_confirm INTEGER NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS wallet_results (id INTEGER PRIMARY KEY, winner INTEGER NOT NULL)');
     this.sql.exec(`CREATE TABLE IF NOT EXISTS players (
       session TEXT PRIMARY KEY, balance INTEGER NOT NULL, round_id INTEGER,
@@ -62,6 +63,23 @@ export class SpaceWheel {
     }
     this.sql.exec('CREATE INDEX IF NOT EXISTS wheel_pending ON players(round_id)');
     this.sql.exec('CREATE INDEX IF NOT EXISTS wheel_expiration ON players(last_seen)');
+  }
+
+  autoConfirm() {
+    return Boolean(this.sql.exec('SELECT auto_confirm FROM wheel_settings WHERE singleton = 1').toArray()[0]?.auto_confirm);
+  }
+
+  settings(input) {
+    return this.storage.transactionSync(() => {
+      if (input) {
+        this.sql.exec('INSERT OR REPLACE INTO wheel_settings VALUES (1, ?)', Number(input.autoConfirm));
+        if (input.reserve !== undefined) {
+          this.sql.exec('INSERT OR REPLACE INTO wheel_reserve VALUES (1, ?)', input.reserve);
+        }
+      }
+      const reserve = this.sql.exec('SELECT balance FROM wheel_reserve WHERE singleton = 1').toArray()[0];
+      return { autoConfirm: this.autoConfirm(), reserve: reserve?.balance ?? '0' };
+    });
   }
 
   currentRound() {
@@ -167,7 +185,7 @@ export class SpaceWheel {
         id: round.id, now: Date.now(), opensAt: round.opens_at, closesAt: round.closes_at,
         winner: round.winner, balance: player?.balance ?? startingPoints,
         cabin: picked ? player.cabin : null, stake: picked ? player.stake : null,
-        prize: player?.prize ?? 0, picks, error, requestId, history,
+        prize: player?.prize ?? 0, picks, error, requestId, history, autoConfirm: this.autoConfirm(),
       }));
     } catch {
       // A client can disconnect between enumerating sockets and sending.

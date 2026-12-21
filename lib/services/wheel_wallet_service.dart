@@ -8,6 +8,18 @@ class WheelWalletService {
 
   Future<Map<String, dynamic>> state() => _request('state', const {});
 
+  Future<Map<String, dynamic>> settings() => _request('admin', const {});
+
+  Future<Map<String, dynamic>> saveSettings({
+    required bool autoConfirm,
+    String? reserve,
+  }) => _request('admin', {
+    'settings': {
+      'autoConfirm': autoConfirm,
+      if (reserve != null) 'reserve': reserve,
+    },
+  });
+
   Future<Map<String, dynamic>> result(int round) =>
       _request('result', {'id': round});
 

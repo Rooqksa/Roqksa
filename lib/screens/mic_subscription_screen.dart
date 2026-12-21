@@ -10,6 +10,7 @@ import '../services/room_appearance_service.dart';
 import '../widgets/room_reaction_picker.dart';
 import '../widgets/home_campaign_banner.dart';
 import '../widgets/app_palette_control.dart';
+import 'space_wheel_admin_screen.dart';
 import '../widgets/mic_seat_style.dart';
 import '../widgets/profile_appearance_choices.dart';
 import 'admin_permissions_screen.dart';
@@ -478,6 +479,12 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 Icons.store_mall_directory_outlined,
                 'إدارة وكلاء الشحن',
                 const CoinAgencyAdminScreen(),
+              ),
+              _page(
+                context,
+                Icons.casino_outlined,
+                'إدارة عجلة همس الخليج',
+                const SpaceWheelAdminScreen(),
               ),
               ListTile(
                 leading: const Icon(Icons.receipt_long_outlined),
