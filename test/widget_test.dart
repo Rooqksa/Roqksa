@@ -8,7 +8,7 @@ import 'package:roqksa/main.dart';
 import 'package:roqksa/screens/account_settings_screen.dart';
 import 'package:roqksa/services/remembered_accounts.dart';
 import 'package:roqksa/screens/profile_screen.dart';
-import 'package:roqksa/widgets/burgundy_theme.dart';
+import 'package:roqksa/widgets/roqksa_palette.dart';
 import 'package:roqksa/screens/game_screen.dart';
 import 'package:roqksa/screens/room_screen.dart';
 import 'package:roqksa/screens/home_screen.dart';
@@ -196,8 +196,12 @@ void main() {
   });
 
   testWidgets('profile editor validates a short display name', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(body: ProfileScreen()),
+    const palette = RoqksaPalette(
+      'اختبار', Color(0xFF101820), Color(0xFF25313B), Color(0xFF99DDEE),
+    );
+    await tester.pumpWidget(const RoqksaPaletteScope(
+      palette: palette,
+      child: MaterialApp(home: Scaffold(body: ProfileScreen())),
     ));
     await tester.pumpAndSettle();
 
@@ -205,8 +209,8 @@ void main() {
     await tester.pumpAndSettle();
 
     final field = tester.element(find.byType(TextFormField).first);
-    expect(Theme.of(field).inputDecorationTheme.fillColor, BurgundyTheme.field);
-    expect(Theme.of(field).dialogTheme.backgroundColor, BurgundyTheme.panel);
+    expect(Theme.of(field).inputDecorationTheme.fillColor, palette.field);
+    expect(Theme.of(field).dialogTheme.backgroundColor, palette.panel);
 
     await tester.enterText(find.byType(TextFormField).first, 'س');
     await tester.tap(find.text('حفظ'));
@@ -219,13 +223,17 @@ void main() {
     expect(find.text('تعديل الملف الشخصي'), findsNothing);
   });
 
-  testWidgets('the burgundy account fits a narrow screen and keeps its shortcuts', (tester) async {
+  testWidgets('the account follows page colors, fits a narrow screen and keeps its shortcuts', (tester) async {
     tester.view.physicalSize = const Size(320, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(const MaterialApp(
-      home: Scaffold(body: ProfileScreen()),
+    const palette = RoqksaPalette(
+      'اختبار', Color(0xFF101820), Color(0xFF25313B), Color(0xFF99DDEE),
+    );
+    await tester.pumpWidget(const RoqksaPaletteScope(
+      palette: palette,
+      child: MaterialApp(home: Scaffold(body: ProfileScreen())),
     ));
     await tester.pumpAndSettle();
 
@@ -255,7 +263,7 @@ void main() {
     await tester.tap(more);
     await tester.pumpAndSettle();
     final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
-    expect(sheet.backgroundColor, BurgundyTheme.panel);
+    expect(sheet.backgroundColor, palette.panel);
     expect(find.text('المستوى'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
