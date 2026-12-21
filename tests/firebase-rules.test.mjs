@@ -3575,3 +3575,34 @@ test('only the owner configures the discover campaign image and rewards', async 
   assert.equal(saved.data().boxes, 2);
   assert.deepEqual(saved.data().imageBytes.toUint8Array(), imageBytes.toUint8Array());
 });
+
+test('gold chat frames enforce storefront, VIP, hidden, and private owner gift access', async () => {
+  const uid = 'gold-frame-member';
+  const member = testEnv.authenticatedContext(uid).firestore();
+  const other = testEnv.authenticatedContext('gold-frame-other').firestore();
+  const owner = testEnv.authenticatedContext('gold-frame-owner', {roqksaOwner: true}).firestore();
+  const listing = 'chatFrameListings/30';
+  const grant = `chatFrameGifts/${uid}/frames/30`;
+  const equipped = `chatFrameEquipped/${uid}`;
+  const store = {visible: true, placement: 'store', level: 1};
+  await assertFails(setDoc(doc(member, listing), store));
+  await assertFails(setDoc(doc(member, grant), {id: 30}));
+  await assertFails(setDoc(doc(member, equipped), {id: 30, source: 'gift'}));
+  await assertSucceeds(setDoc(doc(owner, listing), store));
+  await assertSucceeds(setDoc(doc(member, equipped), {id: 30, source: 'store'}));
+  await assertFails(setDoc(doc(other, equipped), {id: 30, source: 'store'}));
+  await assertSucceeds(setDoc(doc(owner, listing), {...store, visible: false}));
+  await assertFails(setDoc(doc(member, equipped), {id: 30, source: 'store'}));
+  await assertSucceeds(setDoc(doc(owner, listing), {visible: true, placement: 'vip', level: 6}));
+  await assertFails(setDoc(doc(member, equipped), {id: 30, source: 'vip'}));
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(doc(context.firestore(), 'publicProfiles', uid), {officialVipLevel: 6});
+  });
+  await assertSucceeds(setDoc(doc(member, equipped), {id: 30, source: 'vip'}));
+  await assertSucceeds(setDoc(doc(owner, listing), {visible: false, placement: 'private', level: 1}));
+  await assertSucceeds(setDoc(doc(owner, grant), {id: 30}));
+  await assertFails(getDoc(doc(other, grant)));
+  await assertSucceeds(setDoc(doc(member, equipped), {id: 30, source: 'gift'}));
+  await assertSucceeds(deleteDoc(doc(member, equipped)));
+});

@@ -1,3 +1,4 @@
+import '../widgets/gold_chat_frames.dart';
 import '../widgets/page_colors.dart';
 // ignore_for_file: deprecated_member_use
 
@@ -202,6 +203,7 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
                                       plan: catalog.data![previewLevel] ??
                                           const VipPerkPlan(),
                                     ),
+                                  GoldChatFramePicker(uid: widget.uid, vipLevel: level),
                                 ],
                               );
                             },

@@ -1,3 +1,5 @@
+import '../services/chat_frame_catalog.dart';
+import '../widgets/gold_chat_frames.dart';
 import '../widgets/roqksa_palette.dart';
 // ignore_for_file: deprecated_member_use
 import '../widgets/page_colors.dart';
@@ -176,6 +178,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       ? null
       : const RoomAppearanceService().watch(_inboxUid);
   final _rtcUids = <String, int>{};
+  final _chatFrames = const ChatFrameCatalog();
+  late final _chatFrameListings = _chatFrames.watchListings();
+  final _chatFrameSelections = <String, Stream<({int id, String source})?>>{};
   final _chatProfiles = <String, Stream<Map<String, dynamic>?>>{};
   final _chatTribes = <String, Future<Tribe?>>{};
   bool _movingSeat = false;
@@ -3598,21 +3603,20 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       ],
                     ),
                     const SizedBox(height: 4),
-                    if (bubbleLevel != null)
-                      VipChatBubble.catalog(
-                        level: bubbleLevel,
-                        palette: vipColors,
-                        text: text,
-                      )
-                    else if (vipColor != null && perk?.allows(VipPerk.chatBubble) != false)
-                      VipChatBubble(
-                        level: vip,
-                        color: perk?.colorFor(VipRoomEffect.bubble) ?? vipColor,
-                        backgroundColors: perk?.bubbleColors,
-                        text: text,
-                      )
-                    else
-                      _messageBubble(text),
+                    _memberChatFrame(
+                      uid: uid, vip: vip, text: text,
+                      fallback: bubbleLevel != null
+                        ? VipChatBubble.catalog(
+                            level: bubbleLevel, palette: vipColors, text: text,
+                          )
+                        : vipColor != null && perk?.allows(VipPerk.chatBubble) != false
+                          ? VipChatBubble(
+                              level: vip,
+                              color: perk?.colorFor(VipRoomEffect.bubble) ?? vipColor,
+                              backgroundColors: perk?.bubbleColors, text: text,
+                            )
+                          : _messageBubble(text),
+                    ),
                   ],
                 )),
               ],
@@ -3623,6 +3627,30 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       ),
     );
   }
+
+  Widget _memberChatFrame({
+    required String uid,
+    required int vip,
+    required String text,
+    required Widget fallback,
+  }) => StreamBuilder(
+    stream: _chatFrameSelections.putIfAbsent(uid, () => _chatFrames.watchEquipped(uid)),
+    builder: (context, snapshot) {
+      final equipped = snapshot.data;
+      if (equipped == null || snapshot.hasError) return fallback;
+      if (equipped.source == 'gift') return GoldChatFrame(id: equipped.id, text: text);
+      return StreamBuilder(
+        stream: _chatFrameListings,
+        builder: (context, listings) {
+          final listing = listings.data?[equipped.id];
+          final available = listing != null && listing.visible
+              && listing.placement.name == equipped.source
+              && (listing.placement != ChatFramePlacement.vip || vip >= listing.level);
+          return available ? GoldChatFrame(id: equipped.id, text: text) : fallback;
+        },
+      );
+    },
+  );
 
   Widget _messageBubble(String text) => Container(
     padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
