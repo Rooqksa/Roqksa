@@ -1,6 +1,8 @@
 const roundHost = 'https://roqksa-space-wheel.j222j2222.workers.dev';
-const multipliers = [40, 5, 15, 5, 25, 5, 10, 7];
+import { multipliers } from './space-wheel-draw.js';
+import { poolStakeWrite } from './space-wheel-pool.js';
 const max = Number.MAX_SAFE_INTEGER;
+const retries = 8;
 const integer = value => ({ integerValue: String(value) });
 const number = (doc, field) => Number(doc?.fields?.[field]?.integerValue ?? 0);
 const text = value => ({ stringValue: value });
@@ -11,7 +13,7 @@ function fail(message, status) {
 
 export async function readWalletRound(service, path) {
   if (!service) fail('خادم جولات العجلة غير جاهز.', 503);
-  const response = await service.fetch(roundHost + path);
+  const response = await service.fetch(roundHost + path, { headers: { 'x-space-wheel-pool': '1' } });
   if (response.status === 404) return null;
   if (!response.ok) fail('تعذر الاتصال بالعجلة.', 503);
   return response.json();
@@ -71,7 +73,7 @@ export async function handleWheelWallet(action, uid, input, db, round, clock = D
     fail('تحقق من مبالغ الكبائن المختارة.', 400);
   }
   const credits = await db.freeCoinCredits(uid);
-  for (let attempt = 0; attempt < 3; attempt++) {
+  for (let attempt = 0; attempt < retries; attempt++) {
     const doc = await db.read(path);
     let delta = number(doc, 'spaceCoinDelta');
     let pending = number(doc, 'spaceRoundId');
@@ -106,7 +108,7 @@ export async function handleWheelWallet(action, uid, input, db, round, clock = D
         })]);
         return { balance, reserved, roundId: pending, picks, prize, settledRound };
       } catch (error) {
-        if (error.status !== 409 || attempt === 2) throw error;
+        if (error.status !== 409 || attempt === retries - 1) throw error;
         continue;
       }
     }
@@ -138,16 +140,18 @@ export async function handleWheelWallet(action, uid, input, db, round, clock = D
         spaceSettledRound: integer(settledRound),
       })];
       if (cost) {
+        if (active.pool) writes.push(await poolStakeWrite(db, active, entries));
         writes.push(db.write('spaceWheelEntries/' + active.id + '/entries/' + encodeURIComponent(uid),
           null, { bet: integer(cost), ...Object.fromEntries(
             entries.map(([index, amount]) => ['cabin' + index, integer(amount)])),
           }));
       }
+      if (clock() >= active.closesAt) fail('انتهى وقت الاختيار. جرّب في الجولة التالية.', 409);
       await db.commit(writes);
       return { balance: balance + previousCost - cost, reserved: cost,
         roundId: cost ? active.id : 0, picks: input.picks, prize, settledRound };
     } catch (error) {
-      if (error.status !== 409 || attempt === 2) throw error;
+      if (error.status !== 409 || attempt === retries - 1) throw error;
     }
   }
 }

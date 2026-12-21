@@ -1,7 +1,8 @@
+import { cabinWeights, drawSpaceWheel, multipliers } from './space-wheel-draw.js';
+
 const roundDuration = 13000;
 const spinDuration = 1360;
 const tiers = [10, 500, 6000, 30000, 100000];
-const multipliers = [40, 5, 15, 5, 25, 5, 10, 7];
 const startingPoints = 100000;
 const maxPicks = 4;
 const maxBalance = Number.MAX_SAFE_INTEGER;
@@ -11,7 +12,10 @@ const protocol = 'roqksa-wheel-v1';
 export default {
   fetch(request, env) {
     const path = new URL(request.url).pathname;
-    if (path === '/health') return Response.json({ protocol, maxPicks });
+    if (path === '/health') return Response.json({
+      protocol, maxPicks, draw: env.SPACE_WHEEL_POOL ? 'weighted-pool' : 'uniform',
+      cowWeight: cabinWeights[2],
+    });
     if (request.method === 'GET' &&
         (path === '/wallet-round' || /^\/wallet-result\/[1-9][0-9]{0,15}$/.test(path))) {
       return env.SPACE_WHEEL.getByName('global').fetch(request);
@@ -32,15 +36,21 @@ export default {
 };
 
 export class SpaceWheel {
-  constructor(ctx) {
+  constructor(ctx, env) {
+    this.pool = env?.SPACE_WHEEL_POOL;
     this.ctx = ctx;
     this.storage = ctx.storage;
     this.sql = ctx.storage.sql;
     this.sql.exec(`CREATE TABLE IF NOT EXISTS rounds (
       singleton INTEGER PRIMARY KEY CHECK (singleton = 1),
       id INTEGER NOT NULL, opens_at INTEGER NOT NULL, closes_at INTEGER NOT NULL,
-      winner INTEGER
+      winner INTEGER,
+      pool INTEGER NOT NULL DEFAULT 0
     )`);
+    if (!this.sql.exec('PRAGMA table_info(rounds)').toArray().some(column => column.name === 'pool')) {
+      this.sql.exec('ALTER TABLE rounds ADD COLUMN pool INTEGER NOT NULL DEFAULT 0');
+    }
+    this.sql.exec('CREATE TABLE IF NOT EXISTS wheel_reserve (singleton INTEGER PRIMARY KEY, balance TEXT NOT NULL)');
     this.sql.exec('CREATE TABLE IF NOT EXISTS wallet_results (id INTEGER PRIMARY KEY, winner INTEGER NOT NULL)');
     this.sql.exec(`CREATE TABLE IF NOT EXISTS players (
       session TEXT PRIMARY KEY, balance INTEGER NOT NULL, round_id INTEGER,
@@ -58,12 +68,31 @@ export class SpaceWheel {
     return this.sql.exec('SELECT * FROM rounds WHERE singleton = 1').toArray()[0];
   }
 
-  advance(now) {
+  async advance(now) {
+    const current = this.currentRound();
+    if (current && now < current.closes_at) return current;
+    if (!this.advancing) {
+      this.advancing = this.finishRound(current, now).finally(() => { this.advancing = undefined; });
+    }
+    return this.advancing;
+  }
+
+  async finishRound(previous, now) {
+    const stakes = previous?.pool
+      ? (await this.pool.seal(previous.id, previous.closes_at)).map(BigInt)
+      : null;
     return this.storage.transactionSync(() => {
-      const previous = this.currentRound();
-      if (previous && previous.closes_at > now) return previous;
-      // Eight outcomes divide the 256 possible byte values evenly.
-      const winner = previous ? crypto.getRandomValues(new Uint8Array(1))[0] % multipliers.length : null;
+      const current = this.currentRound();
+      if (current?.id !== previous?.id) return current;
+      let winner = null;
+      if (stakes) {
+        const stored = this.sql.exec('SELECT balance FROM wheel_reserve WHERE singleton = 1').toArray()[0];
+        const draw = drawSpaceWheel(stakes, BigInt(stored?.balance ?? '0'));
+        winner = draw.winner;
+        this.sql.exec('INSERT OR REPLACE INTO wheel_reserve VALUES (1, ?)', String(draw.reserve));
+      } else if (previous) {
+        winner = crypto.getRandomValues(new Uint8Array(1))[0] % multipliers.length;
+      }
       if (previous) {
         this.sql.exec('INSERT INTO wallet_results VALUES (?, ?)', previous.id, winner);
         const reward = `min(?, coalesce(json_extract(picks, ?),
@@ -75,11 +104,12 @@ export class SpaceWheel {
           round_id = NULL, cabin = NULL, stake = NULL, picks = NULL
           WHERE round_id = ?`, maxBalance, ...rewardArgs, ...rewardArgs, previous.id);
       }
-      const opensAt = previous ? now + spinDuration : now;
+      const readyAt = stakes ? Date.now() : now;
+      const opensAt = previous ? readyAt + spinDuration : readyAt;
       const round = { id: (previous?.id ?? 0) + 1, opens_at: opensAt,
-        closes_at: opensAt + roundDuration, winner };
-      this.sql.exec('INSERT OR REPLACE INTO rounds VALUES (1, ?, ?, ?, ?)',
-        round.id, round.opens_at, round.closes_at, winner);
+        closes_at: opensAt + roundDuration, winner, pool: this.pool ? 1 : 0 };
+      this.sql.exec('INSERT OR REPLACE INTO rounds (singleton, id, opens_at, closes_at, winner, pool) VALUES (1, ?, ?, ?, ?, ?)',
+        round.id, round.opens_at, round.closes_at, winner, round.pool);
       return round;
     });
   }
@@ -88,13 +118,16 @@ export class SpaceWheel {
     const path = new URL(request.url).pathname;
     if (path !== '/rounds') {
       const previousId = this.currentRound()?.id;
-      const round = this.advance(Date.now());
+      const round = await this.advance(Date.now());
       if (previousId !== round.id && this.ctx.getWebSockets().length) {
         await this.schedule(round);
         this.broadcast(round);
       }
+      if (path === '/wallet-round' && round.pool && request.headers.get('x-space-wheel-pool') !== '1') {
+        return new Response(null, { status: 409 });
+      }
       const payload = path === '/wallet-round'
-        ? { id: round.id, opensAt: round.opens_at, closesAt: round.closes_at }
+        ? { id: round.id, opensAt: round.opens_at, closesAt: round.closes_at, pool: Boolean(round.pool) }
         : this.sql.exec('SELECT id, winner FROM wallet_results WHERE id = ?',
           Number(path.split('/').at(-1))).toArray()[0];
       return Response.json(payload ?? {}, {
@@ -108,7 +141,7 @@ export class SpaceWheel {
     socket.serializeAttachment(session.slice('session.'.length));
     this.ctx.acceptWebSocket(socket, [session]);
     const previousId = this.currentRound()?.id;
-    const round = this.advance(Date.now());
+    const round = await this.advance(Date.now());
     await this.schedule(round);
     if (previousId === round.id) this.send(socket, round);
     else this.broadcast(round);
@@ -153,7 +186,13 @@ export class SpaceWheel {
 
   async alarm() {
     const now = Date.now();
-    const round = this.advance(now);
+    let round;
+    try {
+      round = await this.advance(now);
+    } catch {
+      await this.storage.setAlarm(Date.now() + 2000);
+      return;
+    }
     // Expire abandoned practice sessions in capped batches.
     this.sql.exec('DELETE FROM players WHERE session IN (SELECT session FROM players WHERE last_seen < ? LIMIT 100)',
       now - sessionLifetime);
@@ -170,7 +209,7 @@ export class SpaceWheel {
     if (!command || (!['pick', 'distribute', 'refill'].includes(command.type))) return;
     const now = Date.now();
     const previousId = this.currentRound()?.id;
-    const round = this.advance(now);
+    const round = await this.advance(now);
     if (previousId !== round.id) {
       this.broadcast(round);
       await this.schedule(round);
