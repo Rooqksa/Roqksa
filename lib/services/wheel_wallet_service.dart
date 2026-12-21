@@ -17,10 +17,20 @@ class WheelWalletService {
         'picks': picks.map((index, amount) => MapEntry('$index', amount)),
       });
 
+  Future<Map<String, dynamic>> reserveState() =>
+      _request('state', const {}, ownerReserve: true);
+
+  Future<Map<String, dynamic>> setReserve(String amount, int revision) =>
+      _request('set', {
+        'amount': amount,
+        'revision': revision,
+      }, ownerReserve: true);
+
   Future<Map<String, dynamic>> _request(
     String action,
-    Map<String, Object?> body,
-  ) async {
+    Map<String, Object?> body, {
+    bool ownerReserve = false,
+  }) async {
     final auth = FirebaseAuth.instance;
     final user = auth.currentUser;
     final token = await user?.getIdToken();
@@ -31,7 +41,9 @@ class WheelWalletService {
         .post(
           Uri.https(
             'roqksa-agora.j222j2222.workers.dev',
-            '/wheel-wallet/$action',
+            ownerReserve
+                ? '/owner/wheel-reserve/$action'
+                : '/wheel-wallet/$action',
           ),
           headers: {
             'Authorization': 'Bearer $token',
@@ -45,7 +57,11 @@ class WheelWalletService {
     if (data is! Map<String, dynamic> || response.statusCode != 200) {
       final message = data is Map ? data['error'] : null;
       throw StateError(
-        message is String ? message : 'تعذر تحديث رصيد المحفظة.',
+        message is String
+            ? message
+            : (ownerReserve
+                  ? 'تعذر تحديث احتياطي العجلة.'
+                  : 'تعذر تحديث رصيد المحفظة.'),
       );
     }
     return data;

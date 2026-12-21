@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { handleWheelWallet } from '../cloudflare/wheel-wallet.js';
+import { ownerWheelReserve } from '../cloudflare/space-wheel-reserve.js';
+import spaceWheel from '../cloudflare/space-wheel.js';
 
 function makeWallet() {
   let now = 200;
@@ -148,12 +150,58 @@ test('concurrent round completion draws once and carries the reserve forward', a
     assert.equal(until, 13000);
     return ['100', '0', '0', '0', '0', '0', '0', '0'];
   } } });
+  const setReserve = (amount, revision) => wheel.setReserve('owner', amount, revision);
+  const readReserve = () => wheel.reserveState();
+  assert.deepEqual(await readReserve(), { balance: '0', revision: 0, updatedAt: null });
+  for (const method of ['GET', 'POST']) {
+    assert.equal((await wheel.fetch(new Request('https://wheel.internal/reserve', { method }))).status, 404);
+  }
+  assert.equal(setReserve('1e2', 0).status, 400);
+  assert.equal(setReserve('9007199254740992', 0).status, 400);
+  const updated = setReserve('2500', 0);
+  assert.equal(updated.status, 200);
+  assert.equal((await updated.json()).balance, '2500');
+  assert.equal(setReserve('3000', 0).status, 409);
   await wheel.advance(0);
   const results = await Promise.all([wheel.advance(13000), wheel.advance(13001)]);
   assert.equal(calls, 1);
   assert.equal(results[0].id, 2);
   assert.equal(results[1].winner, results[0].winner);
   assert.notEqual(results[0].winner, 0);
-  assert.equal(sql.exec('SELECT balance FROM wheel_reserve').toArray()[0].balance, '100');
+  assert.equal((await readReserve()).balance, '2600');
+  assert.equal((await readReserve()).revision, 1);
+  assert.equal(setReserve('0', 1).status, 200);
+  assert.equal((await readReserve()).balance, '0');
+  assert.equal(sql.exec('SELECT previous_balance FROM wheel_reserve_edits WHERE revision = 2').toArray()[0].previous_balance, '2600');
   sqlite.close();
+});
+
+
+test('only the configured owner can change the reserve and the public draw worker cannot route it', async () => {
+  let calls = 0;
+  const service = {
+    state: () => ({ balance: '0', revision: 0 }),
+    set(actor, amount, revision) {
+      calls++;
+      assert.equal(actor, 'owner');
+      assert.equal(amount, '1000');
+      assert.equal(revision, 0);
+      return { status: 200, data: { balance: amount, revision: 1 } };
+    },
+  };
+  const input = { amount: '1000', revision: 0 };
+  for (const [actor, uid] of [
+    [{ sub: 'owner' }, 'owner'],
+    [{ sub: 'other', roqksaOwner: true }, 'owner'],
+    [{ sub: 'owner', roqksaOwner: true }, undefined],
+  ]) {
+    assert.equal((await ownerWheelReserve('set', actor, uid, service, input)).status, 403);
+  }
+  const owner = { sub: 'owner', roqksaOwner: true };
+  assert.equal((await ownerWheelReserve('state', owner, 'owner', service, null)).status, 200);
+  assert.equal((await ownerWheelReserve('set', owner, 'owner', service, input)).status, 200);
+  assert.equal(calls, 1);
+  for (const method of ['GET', 'POST']) {
+    assert.equal((await spaceWheel.fetch(new Request('https://wheel.example/reserve', { method }), {})).status, 404);
+  }
 });

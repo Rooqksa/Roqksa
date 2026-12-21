@@ -17,6 +17,11 @@ crons = ["* * * * *"]
 binding = "SPACE_WHEEL_SERVICE"
 service = "roqksa-space-wheel"
 
+[[services]]
+binding = "SPACE_WHEEL_ADMIN"
+service = "roqksa-space-wheel"
+entrypoint = "SpaceWheelAdmin"
+
 [[durable_objects.bindings]]
 name = "CONVOY_DUELS"
 class_name = "ConvoyDuelRoom"
