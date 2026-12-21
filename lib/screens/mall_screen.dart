@@ -10,6 +10,7 @@ import '../services/vip_avatar_frames_service.dart';
 import '../services/vip_service.dart';
 import '../services/voice_wave_catalog.dart';
 import '../widgets/account_card.dart';
+import '../widgets/gold_chat_frames.dart';
 import '../widgets/profile_appearance_choices.dart';
 import '../widgets/premium_id_catalog.dart';
 import '../widgets/received_profile_gifts.dart';
@@ -272,6 +273,7 @@ class _MallScreenState extends State<MallScreen> {
               padding: const EdgeInsets.only(bottom: 10),
               child: Text('فقاعتك في الروم · VIP $level'),
             ),
+          GoldChatFramePicker(uid: widget.uid),
           _catalog([
             for (var index = 0; index < colors.length; index++)
               _preview(

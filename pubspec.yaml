@@ -59,6 +59,7 @@ flutter:
     - assets/profile/
     - assets/profile/vip-frames/
     - assets/voice-waves/
+    - assets/chat-frames/
     - assets/reactions/
     - assets/games/
     - assets/games/farm-wheel/

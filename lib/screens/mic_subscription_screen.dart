@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/gold_chat_frames.dart';
 import '../widgets/page_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -609,6 +610,13 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 ),
               ),
               const HomeCampaignBannerControl(),
+              if (PageColorsScope.of(context)?.isOwner == true)
+                _page(
+                  context, Icons.chat_bubble_outline,
+                  'إدارة إطارات الرسائل الذهبية',
+                  const GoldChatFrameAdmin(),
+                  subtitle: '٣٠ إطارًا · إظهار وإخفاء · متجر وVIP وإهداء',
+                ),
               _page(
                 context,
                 Icons.construction_outlined,

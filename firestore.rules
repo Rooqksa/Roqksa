@@ -522,6 +522,47 @@ service cloud.firestore {
         && validRgb(request.resource.data, 'bubble');
     }
 
+    function validChatFrameId(id) {
+      return id is int && id >= 1 && id <= 30;
+    }
+
+    match /chatFrameListings/{frame} {
+      allow read: if signedIn();
+      allow create, update: if isAppOwner()
+        && frame.matches('^([1-9]|[12][0-9]|30)$')
+        && request.resource.data.keys().hasOnly(['visible', 'placement', 'level'])
+        && request.resource.data.visible is bool
+        && request.resource.data.placement in ['private', 'store', 'vip']
+        && request.resource.data.level is int
+        && request.resource.data.level >= 1 && request.resource.data.level <= 19;
+    }
+
+    match /chatFrameGifts/{uid}/frames/{frame} {
+      allow read: if isAppOwner() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if isAppOwner()
+        && frame.matches('^([1-9]|[12][0-9]|30)$')
+        && request.resource.data.keys().hasOnly(['id'])
+        && validChatFrameId(request.resource.data.id)
+        && frame == string(request.resource.data.id);
+    }
+
+    match /chatFrameEquipped/{uid} {
+      function visibleFrame(frame, source) {
+        let listing = get(/databases/$(database)/documents/chatFrameListings/$(frame)).data;
+        return listing.visible && listing.placement == source
+          && (source == 'store' || (source == 'vip' && vipLevelOf(uid) >= listing.level));
+      }
+
+      allow get: if signedIn();
+      allow delete: if signedIn() && request.auth.uid == uid;
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && request.resource.data.keys().hasOnly(['id', 'source'])
+        && validChatFrameId(request.resource.data.id)
+        && (request.resource.data.source == 'gift'
+          ? exists(/databases/$(database)/documents/chatFrameGifts/$(uid)/frames/$(string(request.resource.data.id)))
+          : visibleFrame(string(request.resource.data.id), request.resource.data.source));
+    }
+
     match /appConfig/pageColors {
       allow get: if true;
       allow create, update: if isAppOwner()
