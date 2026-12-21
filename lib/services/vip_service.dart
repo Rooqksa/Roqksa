@@ -3,11 +3,29 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class VipService {
   const VipService();
 
+  static const officialLevelCount = 19;
+  static const earnedLevelCount = 17;
+
   static const defaultColors = [
-    0xCED8E3, 0x59DCA9, 0xFFAF42, 0x68DAF2, 0x318CFF,
-    0xAF6CF6, 0xFF69AA, 0xFF942F, 0x38D890, 0x417DF5,
-    0xE7EFFF, 0xFFD379, 0xFF5768, 0xA34DF2, 0x3FD6FF,
-    0xC789EB, 0x408DFF,
+    0xCED8E3,
+    0x59DCA9,
+    0xFFAF42,
+    0x68DAF2,
+    0x318CFF,
+    0xAF6CF6,
+    0xFF69AA,
+    0xFF942F,
+    0x38D890,
+    0x417DF5,
+    0xE7EFFF,
+    0xFFD379,
+    0xFF5768,
+    0xA34DF2,
+    0x3FD6FF,
+    0xC789EB,
+    0x408DFF,
+    0xFFB84C,
+    0x87DFFF,
   ];
 
   static const _lastRgbColor = 0xFFFFFF;
@@ -22,7 +40,7 @@ class VipService {
   }
 
   static int _validLevel(Object? level) =>
-      level is int && level >= 1 && level <= defaultColors.length ? level : 0;
+      level is int && level >= 1 && level <= earnedLevelCount ? level : 0;
 
   static int manualLevelOf(Map<String, dynamic>? profile) =>
       _validLevel(profile?['vipLevel']);
@@ -65,21 +83,25 @@ class VipService {
   static bool _validRgb(Object? value) =>
       value is int && value >= 0 && value <= 0xFFFFFF;
 
-  Stream<int> watchColor(int level) => _color(level).snapshots().map((snapshot) {
-    final rgb = snapshot.data()?['rgb'];
-    return _validRgb(rgb) ? rgb as int : defaultColors[level - 1];
-  });
+  Stream<int> watchColor(int level) =>
+      _color(level).snapshots().map((snapshot) {
+        final rgb = snapshot.data()?['rgb'];
+        return _validRgb(rgb) ? rgb as int : defaultColors[level - 1];
+      });
 
   Stream<List<int>> watchColors() => FirebaseFirestore.instance
-      .collection('vipColors')
-      .snapshots()
-      .map((snapshot) {
+          .collection('vipColors')
+          .snapshots()
+          .map((snapshot) {
         final palette = [...defaultColors];
         for (final doc in snapshot.docs) {
           final level = int.tryParse(doc.id);
           final rgb = doc.data()['rgb'];
-          if (level != null && level >= 1 && level <= palette.length &&
-              doc.id == '$level' && _validRgb(rgb)) {
+          if (level != null &&
+              level >= 1 &&
+              level <= palette.length &&
+              doc.id == '$level' &&
+              _validRgb(rgb)) {
             palette[level - 1] = rgb as int;
           }
         }

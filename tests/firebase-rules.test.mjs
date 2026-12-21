@@ -2179,7 +2179,10 @@ test('VIP grants and colors are owner-controlled and a manual grant does not unl
   await assertFails(updateDoc(profile(member), {vipFrameEquipped: true}));
 
   await assertFails(setDoc(color(member, 3), {rgb: 0xffddaa}));
-  await assertFails(setDoc(color(owner, 18), {rgb: 0}));
+  await assertFails(setDoc(color(owner, 20), {rgb: 0}));
+  await assertFails(setDoc(color(member, 18), {rgb: 0}));
+  await assertSucceeds(setDoc(color(owner, 18), {rgb: 0xFFB84C}));
+  await assertSucceeds(setDoc(color(owner, 19), {rgb: 0x87DFFF}));
   await assertFails(setDoc(color(owner, 3), {rgb: 0x1000000}));
   await assertSucceeds(setDoc(color(owner, 3), {rgb: 0xffddaa}));
   assert.equal((await assertSucceeds(getDoc(color(member, 3)))).data().rgb, 0xffddaa);
@@ -2747,12 +2750,13 @@ test('only the owner can assign valid avatar frames across all VIP levels', asyn
 
   await assertFails(setDoc(config(member), { frames }));
   await assertFails(setDoc(config(owner), { frames: frames.slice(0, 16) }));
-  await assertFails(setDoc(config(owner), { frames: [18, ...frames.slice(1)] }));
+  await assertFails(setDoc(config(owner), { frames: [20, ...frames.slice(1)] }));
   await assertSucceeds(setDoc(config(owner), { frames }));
   await assertFails(getDoc(config(guest)));
   assert.deepEqual((await assertSucceeds(getDoc(config(member)))).data().frames, frames);
   await assertFails(setDoc(config(member), { frames: [...frames].reverse() }));
   await assertSucceeds(setDoc(config(owner), { frames: Array(17).fill(17) }));
+  await assertSucceeds(setDoc(config(owner), { frames: [...frames, 18, 19] }));
 });
 
 test('voice wave visibility and prices are independently editable by the owner', async () => {
@@ -2897,7 +2901,9 @@ test('only the owner can customize independent VIP room effect colors', async ()
   const effect = (db, level = '6') => doc(db, 'vipRoomVisuals', level);
   await assertFails(setDoc(effect(member), {frame: 1}));
   await assertFails(setDoc(effect(owner, '5'), {frame: 1}));
-  await assertFails(setDoc(effect(owner, '18'), {frame: 1}));
+  await assertFails(setDoc(effect(owner, '20'), {frame: 1}));
+  await assertSucceeds(setDoc(effect(owner, '18'), {frame: 0xFFB84C}));
+  await assertSucceeds(setDoc(effect(owner, '19'), {frame: 0x87DFFF}));
   await assertFails(setDoc(effect(owner), {bubble: 'FF00FF'}));
   await assertFails(setDoc(effect(owner), {frame: 16777216}));
   await assertFails(setDoc(effect(owner), {enabled: true}));
@@ -3279,7 +3285,12 @@ test('only the owner sets official VIP and can remove the override without chang
 
   await assertFails(updateDoc(doc(member, path), {officialVipLevel: 17}));
   await assertFails(updateDoc(doc(other, path), {officialVipLevel: 17}));
-  await assertFails(updateDoc(doc(owner, path), {officialVipLevel: 18}));
+  await assertFails(updateDoc(doc(owner, path), {officialVipLevel: 20}));
+  for (const level of [18, 19]) {
+    await assertFails(updateDoc(doc(member, path), {officialVipLevel: level}));
+    await assertSucceeds(updateDoc(doc(owner, path), {officialVipLevel: level}));
+    await assertSucceeds(updateDoc(doc(member, path), {vipFrameEquipped: true}));
+  }
   await assertFails(updateDoc(doc(owner, path), {officialVipLevel: '9'}));
   await assertFails(updateDoc(doc(owner, path), {officialVipLevel: 3, chargeVipLevel: 2}));
   await assertSucceeds(updateDoc(doc(owner, path), {officialVipLevel: 13}));
@@ -3303,7 +3314,9 @@ test('the owner configures a separate VIP perk selection for each level', async 
   const path = 'vipLevelPerks/';
   await assertSucceeds(setDoc(doc(owner, path + '1'), {enabled: ['rankBadge']}));
   await assertSucceeds(setDoc(doc(owner, path + '17'), {enabled: ['royalFrame', 'soundWave']}));
-  await assertFails(setDoc(doc(owner, path + '18'), {enabled: []}));
+  await assertSucceeds(setDoc(doc(owner, path + '18'), {enabled: ['royalFrame']}));
+  await assertSucceeds(setDoc(doc(owner, path + '19'), {enabled: ['entranceEffect']}));
+  await assertFails(setDoc(doc(owner, path + '20'), {enabled: []}));
   await assertFails(setDoc(doc(owner, path + '2'), {enabled: ['unknown']}));
   await assertFails(setDoc(doc(owner, path + '2'), {enabled: ['rankBadge', 'rankBadge']}));
   await assertFails(setDoc(doc(owner, path + '2'), {enabled: ['rankBadge'], strength: 17}));
@@ -3313,6 +3326,28 @@ test('the owner configures a separate VIP perk selection for each level', async 
   assert.deepEqual((await assertSucceeds(getDoc(doc(member, path + '17')))).data().enabled, ['royalFrame', 'soundWave']);
   await assertSucceeds(setDoc(doc(owner, path + '1'), {enabled: []}));
   assert.deepEqual((await getDoc(doc(member, path + '1'))).data().enabled, []);
+});
+
+test('only the owner sets VIP 18 and 19 entrance clips', async () => {
+  const owner = testEnv.authenticatedContext('royal-clip-owner', {roqksaOwner: true});
+  const member = testEnv.authenticatedContext('royal-clip-member');
+  const guest = testEnv.unauthenticatedContext();
+  const id = 'GoldClipAssetId00018';
+  const path = 'vip-entrance/18/' + id + '.mp4';
+  const bytes = Uint8Array.of(0, 0, 0, 24, 102, 116, 121, 112);
+  const opts = {contentType: 'video/mp4'};
+  await assertFails(uploadBytes(ref(member.storage(), path), bytes, opts));
+  await assertFails(uploadBytes(ref(owner.storage(), 'vip-entrance/17/' + id + '.mp4'), bytes, opts));
+  await assertFails(uploadBytes(ref(owner.storage(), path), bytes, {contentType: 'image/png'}));
+  await assertSucceeds(uploadBytes(ref(owner.storage(), path), bytes, opts));
+  await assertSucceeds(getBytes(ref(member.storage(), path)));
+  await assertFails(getBytes(ref(guest.storage(), path)));
+  await assertFails(setDoc(doc(member.firestore(), 'vipEntranceClips/18'), {id}));
+  await assertFails(setDoc(doc(owner.firestore(), 'vipEntranceClips/18'), {id: '../../clip'}));
+  await assertSucceeds(setDoc(doc(owner.firestore(), 'vipEntranceClips/18'), {id}));
+  await assertSucceeds(getDoc(doc(member.firestore(), 'vipEntranceClips/18')));
+  await assertFails(getDoc(doc(guest.firestore(), 'vipEntranceClips/18')));
+  await assertSucceeds(deleteDoc(doc(owner.firestore(), 'vipEntranceClips/18')));
 });
 
 test('VIP bubble plans accept catalog designs and existing RGB colors', async () => {
@@ -3326,7 +3361,9 @@ test('VIP bubble plans accept catalog designs and existing RGB colors', async ()
   await assertSucceeds(select(0xEAC574));
   await assertSucceeds(select(0x1000000));
   await assertSucceeds(select(0x1000010));
-  await assertFails(select(0x1000011));
+  await assertSucceeds(select(0x1000011));
+  await assertSucceeds(select(0x1000012));
+  await assertFails(select(0x1000013));
 });
 
 test('active VIP styles, gifts and support use the member’s current official level', async () => {

@@ -181,7 +181,7 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
                                           () => _selectedLevel = level),
                                       itemBuilder: (_) => [
                                         for (var i = 1;
-                                            i <= VipChargingConfig.levelCount;
+                                            i <= VipService.officialLevelCount;
                                             i++)
                                           PopupMenuItem(
                                             value: i,

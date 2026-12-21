@@ -6,10 +6,12 @@ void main() {
     'room effects follow the current VIP level and animation thresholds',
     () {
       expect(VipRoomVisuals.forLevel(5), isNull);
-      expect(VipRoomVisuals.forLevel(18), isNull);
+      expect(VipRoomVisuals.forLevel(20), isNull);
+      expect(VipRoomVisuals.forLevel(18)!.theme.first.toARGB32(), 0xFFFFBE62);
+      expect(VipRoomVisuals.forLevel(19)!.theme.first.toARGB32(), 0xFF9CE8FF);
       expect(
         VipRoomVisuals.levels,
-        orderedEquals(List.generate(12, (i) => i + 6)),
+        orderedEquals(List.generate(14, (i) => i + 6)),
       );
       expect(VipRoomVisuals.forLevel(9)!.animatedFrame, isFalse);
       expect(VipRoomVisuals.forLevel(10)!.animatedFrame, isTrue);

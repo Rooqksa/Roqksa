@@ -180,13 +180,15 @@ service cloud.firestore {
         let frameLevel = previous.get('officialVipLevel', previous.get('chargeVipLevel', 0));
         return next.diff(previous).affectedKeys().hasOnly(['vipFrameEquipped'])
           && next.vipFrameEquipped is bool
-          && (!next.vipFrameEquipped || (validVipLevel(frameLevel) && frameLevel > 0));
+          && (!next.vipFrameEquipped || (frameLevel is int && frameLevel >= 1 && frameLevel <= 19));
       }
 
       allow update: if isAppOwner()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['officialVipLevel'])
         && (!('officialVipLevel' in request.resource.data)
-          || validVipLevel(request.resource.data.officialVipLevel));
+          || (request.resource.data.officialVipLevel is int
+            && request.resource.data.officialVipLevel >= 0
+            && request.resource.data.officialVipLevel <= 19));
 
       allow update: if isAppOwner()
         && changesVipLevel(request.resource.data, resource.data);
@@ -326,7 +328,7 @@ service cloud.firestore {
 
     match /vipColors/{level} {
       function validLevel() {
-        return level.matches('^([1-9]|1[0-7])$');
+        return level.matches('^([1-9]|1[0-9])$');
       }
 
       allow get: if signedIn() && validLevel();
@@ -347,7 +349,7 @@ service cloud.firestore {
       let official = profile.get('officialVipLevel', null);
       let manual = validVipLevel(profile.get('vipLevel', 0));
       let charged = validVipLevel(profile.get('chargeVipLevel', 0));
-      return official is int && official >= 0 && official <= 17
+      return official is int && official >= 0 && official <= 19
         ? official : (manual > charged ? manual : charged);
     }
 
@@ -399,20 +401,21 @@ service cloud.firestore {
             'soundWave', 'royalFrame', 'rankBadge', 'specialId', 'entranceEffect', 'chatBubble', 'giftBox'
           ])
           && validStyle(enabled, styles, 'soundWave', 201, 255)
-          && validStyle(enabled, styles, 'royalFrame', 1, 17)
+          && validStyle(enabled, styles, 'royalFrame', 1, 19)
           && validStyle(enabled, styles, 'rankBadge', 0, 16777215)
           && validStyle(enabled, styles, 'specialId', 0, 16777215)
-          && validStyle(enabled, styles, 'entranceEffect', 1, 3)
+          && validStyle(enabled, styles, 'entranceEffect', 1, 19)
+          && (!('entranceEffect' in styles) || styles.entranceEffect in [1, 2, 3, 18, 19])
           // RGB colors followed by the 17 catalog designs.
-          && validStyle(enabled, styles, 'chatBubble', 0, 16777232)
+          && validStyle(enabled, styles, 'chatBubble', 0, 16777234)
           && ('giftBox' in enabled) == ('giftBox' in styles)
           && (!('giftBox' in enabled) || validVipGift(styles.giftBox))
           && (!('roomImmunity' in enabled) || int(level) >= 10);
       }
-      allow get: if signedIn() && level.matches('^([1-9]|1[0-7])$');
+      allow get: if signedIn() && level.matches('^([1-9]|1[0-9])$');
       allow list: if signedIn();
       allow create, update: if isAppOwner()
-        && level.matches('^([1-9]|1[0-7])$')
+        && level.matches('^([1-9]|1[0-9])$')
         && validCatalog(request.resource.data);
     }
 
@@ -430,6 +433,15 @@ service cloud.firestore {
         && request.resource.data.state == 'closed' && request.resource.data.closedAt == request.time;
     }
 
+    match /vipEntranceClips/{level} {
+      allow read: if signedIn() && level in ['18', '19'];
+      allow create, update: if isAppOwner() && level in ['18', '19']
+        && request.resource.data.keys().hasOnly(['id'])
+        && request.resource.data.id is string
+        && request.resource.data.id.matches('^[A-Za-z0-9]{20}$');
+      allow delete: if isAppOwner() && level in ['18', '19'];
+    }
+
     match /vipRoomVisuals/{level} {
       function validRgb(data, key) {
         return !(key in data) || (data[key] is int
@@ -438,7 +450,7 @@ service cloud.firestore {
 
       allow read: if signedIn();
       allow create, update: if isAppOwner()
-        && level.matches('^([6-9]|1[0-7])$')
+        && level.matches('^([6-9]|1[0-9])$')
         && request.resource.data.keys().hasOnly(['frame', 'wave', 'bubble'])
         && validRgb(request.resource.data, 'frame')
         && validRgb(request.resource.data, 'wave')
@@ -551,9 +563,9 @@ service cloud.firestore {
       allow create, update: if isAppOwner()
         && request.resource.data.keys().hasOnly(['frames'])
         && request.resource.data.frames is list
-        && request.resource.data.frames.size() == 17
+        && request.resource.data.frames.size() in [17, 19]
         && request.resource.data.frames.hasOnly([
-          1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17
+          1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19
         ]);
     }
 

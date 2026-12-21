@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import 'vip_charging_service.dart';
 import 'vip_service.dart';
 import 'voice_wave_catalog.dart';
 
@@ -43,6 +42,25 @@ class VipPerkPlan {
     );
   }
 
+  static VipPerkPlan defaultsFor(int level) {
+    if (level != 18 && level != 19) return const VipPerkPlan();
+    return VipPerkPlan(
+      active: true,
+      enabled: const {
+        VipPerk.royalFrame,
+        VipPerk.rankBadge,
+        VipPerk.entranceEffect,
+        VipPerk.chatBubble,
+      },
+      styles: {
+        VipPerk.royalFrame: level,
+        VipPerk.rankBadge: VipService.defaultColors[level - 1],
+        VipPerk.entranceEffect: level,
+        VipPerk.chatBubble: VipService.bubbleCatalogStyle(level),
+      },
+    );
+  }
+
   final Set<VipPerk> enabled;
   final bool active;
   final Map<VipPerk, int> styles;
@@ -62,13 +80,13 @@ class VipPerkPlan {
   }
 
   Map<String, dynamic> toData() => {
-    'active': active,
-    'enabled': enabled.map((perk) => perk.name).toList(),
-    'styles': {
-      for (final entry in styles.entries)
-        if (enabled.contains(entry.key)) entry.key.name: entry.value,
-    },
-  };
+        'active': active,
+        'enabled': enabled.map((perk) => perk.name).toList(),
+        'styles': {
+          for (final entry in styles.entries)
+            if (enabled.contains(entry.key)) entry.key.name: entry.value,
+        },
+      };
 
   static int? automaticStyle(
     Map<int, VipPerkPlan> plans,
@@ -87,22 +105,22 @@ class VipLevelPerks {
       FirebaseFirestore.instance.collection('vipLevelPerks');
 
   DocumentReference<Map<String, dynamic>> _document(int level) {
-    RangeError.checkValueInInterval(level, 1, VipChargingConfig.levelCount);
+    RangeError.checkValueInInterval(level, 1, VipService.officialLevelCount);
     return _levels.doc('$level');
   }
 
   Stream<VipPerkPlan> watch(int level) =>
-      _document(level)
-          .snapshots()
-          .map((doc) => VipPerkPlan.fromData(doc.data()));
+      _document(level).snapshots().map((doc) => doc.exists
+          ? VipPerkPlan.fromData(doc.data())
+          : VipPerkPlan.defaultsFor(level));
 
   Stream<Map<int, VipPerkPlan>> watchAll() => _levels.snapshots().map(
-    (snapshot) => {
-      for (final doc in snapshot.docs)
-        if (int.tryParse(doc.id) case final level?)
-          level: VipPerkPlan.fromData(doc.data()),
-    },
-  );
+        (snapshot) => {
+          for (final doc in snapshot.docs)
+            if (int.tryParse(doc.id) case final level?)
+              level: VipPerkPlan.fromData(doc.data()),
+        },
+      );
 
   Future<void> claimGift(String uid, int level, VipPerkPlan plan) async {
     final waves = plan.giftWaves;

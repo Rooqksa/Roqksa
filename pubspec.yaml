@@ -18,6 +18,7 @@ dependencies:
   web_socket_channel: ^3.0.3
   crypto: ^3.0.6
   file_selector: ^1.1.0
+  image_picker: ^1.2.0
   shared_preferences: ^2.5.3
   agora_rtc_engine: ^6.6.4
   permission_handler: ^11.3.1
@@ -46,6 +47,7 @@ flutter:
           weight: 900
   assets:
     - assets/royal-vip/
+    - assets/royal-vip/studio/
     - assets/fonts/OFL-Tajawal.txt
     - assets/rooms/evening-valley.webp
     - assets/room-gifts/

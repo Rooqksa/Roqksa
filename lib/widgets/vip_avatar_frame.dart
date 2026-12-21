@@ -4,6 +4,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 
 import '../services/vip_avatar_frames_service.dart';
+import '../vip_kit/vip_kit_collection.dart';
 
 class VipAvatarFrame extends StatefulWidget {
   const VipAvatarFrame({
@@ -63,7 +64,8 @@ class VipAvatarFramePreview extends StatelessWidget {
         Positioned.fill(
           child: IgnorePointer(
             child: Image.asset(
-              'assets/profile/vip-frames/$frame.webp',
+              VipKitCollection.forLevel(frame)?.asset('profile') ??
+                  'assets/profile/vip-frames/$frame.webp',
               fit: BoxFit.contain,
               excludeFromSemantics: true,
             ),

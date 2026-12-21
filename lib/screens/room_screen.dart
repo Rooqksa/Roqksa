@@ -46,6 +46,8 @@ import '../services/room_reaction_service.dart';
 import '../widgets/member_name.dart';
 import '../widgets/vip_color.dart';
 import '../widgets/vip_avatar_frame.dart';
+import '../widgets/royal_vip_room_entry.dart';
+import '../vip_kit/vip_kit_collection.dart';
 import '../widgets/vip_chat_style.dart';
 import '../services/vip_service.dart';
 import '../services/vip_room_visuals.dart';
@@ -186,6 +188,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   final messageController = TextEditingController();
   final _messageFocus = FocusNode();
   Stream<QuerySnapshot<Map<String, dynamic>>>? _roomMessages;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _royalVipEntries;
+  final _seenRoyalVipEntries = <String>{};
+  Timestamp? _lastRoyalVipArrivalAt;
+  RoyalVipArrival? _royalVipArrival;
   late final bool _hasSharedChat =
       Firebase.apps.isNotEmpty && widget.roomId != null && _currentUser != null;
   late final _vipPlans = _hasSharedChat
@@ -668,6 +674,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       await _roomReactionSubscription?.cancel();
       if (!mounted) return;
       if (joinedAt != null) {
+        await _royalVipEntries?.cancel();
+        if (!mounted) return;
+        _royalVipEntries = _roomRef.collection('messages')
+            .where('createdAt', isGreaterThanOrEqualTo: joinedAt)
+            .orderBy('createdAt', descending: true).limit(50).snapshots()
+            .listen(_showRoyalVipArrivals, onError: (Object _) {});
         _roomReactionSubscription = _roomRef.collection('reactions')
             .where('createdAt', isGreaterThanOrEqualTo: joinedAt)
             .orderBy('createdAt', descending: true).limit(50).snapshots()
@@ -723,6 +735,55 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
+  void _showRoyalVipArrivals(QuerySnapshot<Map<String, dynamic>> snapshot) {
+    if (!mounted || _kicked || snapshot.metadata.isFromCache) return;
+    // Inspect confirmed documents so a locally pending entry cannot trigger an effect.
+    for (final document in snapshot.docs.reversed) {
+      final data = document.data();
+      final uid = data['senderId'];
+      final name = data['senderName'];
+      final created = data['createdAt'];
+      if (document.metadata.hasPendingWrites || data['kind'] != 'entry' ||
+          uid is! String || name is! String || name.trim().isEmpty || created is! Timestamp) {
+        continue;
+      }
+      final age = DateTime.now().difference(created.toDate());
+      if (age > const Duration(seconds: 12) || age < const Duration(seconds: -5) ||
+          !_seenRoyalVipEntries.add(document.id)) {
+        continue;
+      }
+      if (_seenRoyalVipEntries.length > 120) _seenRoyalVipEntries.remove(_seenRoyalVipEntries.first);
+      unawaited(_resolveRoyalVipArrival(document.id, uid, name, created));
+    }
+  }
+
+  Future<void> _resolveRoyalVipArrival(String id, String uid, String name, Timestamp created) async {
+    try {
+      final snapshot = await FirebaseFirestore.instance.collection('publicProfiles').doc(uid)
+          .get(const GetOptions(source: Source.server)).timeout(const Duration(seconds: 4));
+      final profile = snapshot.data();
+      final level = VipService.levelOf(profile);
+      if (level == 0 || !mounted || _kicked) return;
+      final settings = await FirebaseFirestore.instance.collection('vipLevelPerks').doc('$level')
+          .get().timeout(const Duration(seconds: 3));
+      final plan = VipPerkPlan.fromData(settings.data());
+      final collection = VipKitCollection.forLevel(plan.active ? plan.style(VipPerk.entranceEffect) : level);
+      final last = _lastRoyalVipArrivalAt;
+      if (!mounted || _kicked || collection == null ||
+          (last != null && created.compareTo(last) <= 0) ||
+          DateTime.now().difference(created.toDate()) > const Duration(seconds: 12)) {
+        return;
+      }
+      final photo = profile?['photoUrl'];
+      setState(() {
+        _lastRoyalVipArrivalAt = created;
+        _royalVipArrival = RoyalVipArrival(id: id, memberName: name, collection: collection, photoUrl: photo is String ? photo : '');
+      });
+    } catch (_) {
+      // A missing or unreachable profile cannot qualify for the level-eight effect.
+    }
+  }
+
   static const aqua = Color(0xFF31E4D4);
   static const green = Color(0xFF27D34D);
 
@@ -731,6 +792,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     WidgetsBinding.instance.removeObserver(this);
     _voiceRecoveryTimer?.cancel();
     _roomReactionSubscription?.cancel();
+    _royalVipEntries?.cancel();
     for (final reaction in _reactionsByMember.values) {
       reaction.expiry.cancel();
     }
@@ -1401,33 +1463,47 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     (_roomData?['seatCount'] as int? ?? widget.initialSeatCount ?? 16) >= 16;
                 return Column(children: [
                   if (viewport.maxHeight >= 175) _roomHeader(compact: phone),
-                  if (!typing && viewport.maxHeight >= 330 && _roomData?['visibility'] == 'public')
-                    const Padding(
-                      padding: EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-                      child: Text('قد تراجع الإدارة الصوت والدردشة في الرومات العامة.',
-                        textDirection: TextDirection.rtl,
-                        style: TextStyle(color: Colors.white, fontSize: 11,
-                          shadows: [Shadow(color: Colors.black, blurRadius: 8)])),
-                    ),
-                  if (grid16)
-                    Expanded(
-                      child: _sixteenSeatBody(
-                        participants,
-                        visuals: visuals,
-                        chat: chat,
-                        chatLimit: MediaQuery.sizeOf(context).height * .38,
-                      ),
-                    )
-                  else ...[
-                    if (!typing && viewport.maxHeight >= 220)
-                      SizedBox(
-                        height: seatHeight,
-                        child: _seatsArea(participants, compact: phone, visuals: visuals),
-                      )
-                    else if (typing && viewport.maxHeight >= 225)
-                      _typingSeats(participants.data, visuals),
-                    Expanded(child: chat),
-                  ],
+                  Expanded(
+                    child: Stack(fit: StackFit.expand, children: [
+                      Column(children: [
+                        if (!typing && viewport.maxHeight >= 330 && _roomData?['visibility'] == 'public')
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+                            child: Text('قد تراجع الإدارة الصوت والدردشة في الرومات العامة.',
+                              textDirection: TextDirection.rtl,
+                              style: TextStyle(color: Colors.white, fontSize: 11,
+                                shadows: [Shadow(color: Colors.black, blurRadius: 8)])),
+                          ),
+                        if (grid16)
+                          Expanded(
+                            child: _sixteenSeatBody(
+                              participants,
+                              visuals: visuals,
+                              chat: chat,
+                              chatLimit: MediaQuery.sizeOf(context).height * .38,
+                            ),
+                          )
+                        else ...[
+                          if (!typing && viewport.maxHeight >= 220)
+                            SizedBox(
+                              height: seatHeight,
+                              child: _seatsArea(participants, compact: phone, visuals: visuals),
+                            )
+                          else if (typing && viewport.maxHeight >= 225)
+                            _typingSeats(participants.data, visuals),
+                          Expanded(child: chat),
+                        ],
+                      ]),
+                      if (_hasSharedChat)
+                        Positioned.fill(
+                          child: RoyalVipRoomEntry(
+                            arrival: _royalVipArrival,
+                            sound: _giftSound,
+                            enabled: !_kicked && !typing && viewport.maxHeight >= 280,
+                          ),
+                        ),
+                    ]),
+                  ),
                   _roomControls(),
                 ]);
               },
@@ -3009,6 +3085,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     speaking: speaking,
                     level: _speechLevels[rtcUid],
                     vip: vip,
+                    royalFrame: occupied ? VipKitCollection.forLevel(vip?.plan == null ? vipLevel : vip?.style(VipPerk.royalFrame)) : null,
                     portrait: (waveActive) => compact && !occupied
                         ? SizedBox.square(
                             key: sixteenGrid ? ValueKey('room-grid-portrait-$index') : null,
@@ -3171,12 +3248,13 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required bool speaking,
     required ValueNotifier<double>? level,
     required VipRoomVisuals? vip,
+    required VipKitCollection? royalFrame,
     required Widget Function(bool waveActive) portrait,
   }) {
     if (uid == null || uid.isEmpty || Firebase.apps.isEmpty || frame == 0) {
       return _buildMicSeat(
         uid: uid, frame: frame, speaking: speaking, level: level,
-        vip: vip, portrait: portrait,
+        vip: vip, royalFrame: royalFrame, portrait: portrait,
       );
     }
     return StreamBuilder<String?>(
@@ -3184,7 +3262,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       stream: _giftedMicWaves.putIfAbsent(uid, () => const GiftedMicWaveService().watch(uid)),
       builder: (context, snapshot) => _buildMicSeat(
         uid: uid, frame: frame, speaking: speaking, level: level,
-        vip: vip, portrait: portrait, giftedLabel: snapshot.data,
+        vip: vip, royalFrame: royalFrame, portrait: portrait, giftedLabel: snapshot.data,
       ),
     );
   }
@@ -3195,6 +3273,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required bool speaking,
     required ValueNotifier<double>? level,
     required VipRoomVisuals? vip,
+    required VipKitCollection? royalFrame,
     required Widget Function(bool waveActive) portrait,
     String? giftedLabel,
   }) {
@@ -3290,7 +3369,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
             ),
           styled,
-          if (vip?.style(VipPerk.royalFrame) case final frameId?)
+          if (frame > 0 && royalFrame != null)
+            RoyalVipMicFrame(size: frame, collection: royalFrame)
+          else if (vip?.style(VipPerk.royalFrame) case final frameId?)
             if (frame > 0)
               VipAvatarFramePreview(frame: frameId, size: frame),
           if (giftedLabel != null && frame > 0)
@@ -3414,7 +3495,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           final frame = perk?.style(VipPerk.royalFrame);
           final bubbleLevel = VipService.bubbleCatalogLevel(
             perk?.style(VipPerk.chatBubble),
-          );
+          ) ?? (perk?.plan == null ? VipKitCollection.forLevel(vip)?.level : null);
           final frameLevel = perk?.plan == null ? VipService.equippedFrameLevelOf(profile) : null;
           final vipColor = vip > 0 ? Color(0xFF000000 | vipColors[vip - 1]) : null;
           final badgeColor = perk == null ? vipColor : perk.badgeColor(perk.theme.first);
@@ -3460,8 +3541,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         MemberName(
                           name,
                           appearance: nameColor,
-                          style: const TextStyle(
-                            color: _cream, fontWeight: FontWeight.w800, fontSize: 15,
+                          style: TextStyle(
+                            color: VipKitCollection.forLevel(vip)?.metal.metal ?? _cream, fontWeight: FontWeight.w800, fontSize: 15,
                             shadows: [Shadow(blurRadius: 5, color: _darkCopper)],
                           ),
                         ),
