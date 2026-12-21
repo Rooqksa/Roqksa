@@ -34,12 +34,13 @@ class VipRoomVisuals {
   static Map<int, Map<String, dynamic>> withPlans(
     Map<int, Map<String, dynamic>> legacy,
     Map<int, VipPerkPlan> plans,
-  ) => {
-    ...legacy,
-    for (final entry in plans.entries)
-      if (entry.value.active)
-        entry.key: {...?legacy[entry.key], 'plan': entry.value},
-  };
+  ) =>
+      {
+        ...legacy,
+        for (final entry in plans.entries)
+          if (entry.value.active)
+            entry.key: {...?legacy[entry.key], 'plan': entry.value},
+      };
 
   static const _themes = <int, List<Color>>{
     6: [Color(0xFF00E5FF), Color(0xFF0091EA)],
@@ -54,6 +55,8 @@ class VipRoomVisuals {
     15: [Color(0xFFFFD700), Color(0xFFFF1744)],
     16: [Color(0xFF00E5FF), Color(0xFFD500F9)],
     17: [Color(0xFFFFD700), Color(0xFF00E5FF), Color(0xFFFF0055)],
+    18: [Color(0xFFFFBE62), Color(0xFFFF5A21)],
+    19: [Color(0xFF9CE8FF), Color(0xFF4A7DFF)],
   };
 
   static Iterable<int> get levels => _themes.keys;
@@ -74,8 +77,8 @@ class VipRoomVisuals {
     final rgb = plan == null
         ? legacy
         : effect == VipRoomEffect.bubble
-        ? style(VipPerk.chatBubble)
-        : null;
+            ? style(VipPerk.chatBubble)
+            : null;
     return rgb is int && rgb >= 0 && rgb <= 0xFFFFFF
         ? Color(0xFF000000 | rgb)
         : null;
@@ -109,11 +112,11 @@ class VipRoomVisualService {
       FirebaseFirestore.instance.collection('vipRoomVisuals');
 
   Stream<Map<int, Map<String, dynamic>>> watch() => _settings.snapshots().map(
-    (snapshot) => {
-      for (final doc in snapshot.docs)
-        if (int.tryParse(doc.id) case final level?) level: doc.data(),
-    },
-  );
+        (snapshot) => {
+          for (final doc in snapshot.docs)
+            if (int.tryParse(doc.id) case final level?) level: doc.data(),
+        },
+      );
 
   Future<void> setColor(int level, VipRoomEffect effect, Color color) =>
       _settings.doc('$level').set({

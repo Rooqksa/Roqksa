@@ -2,6 +2,8 @@
 
 import 'package:flutter/material.dart';
 
+import '../vip_kit/vip_kit_collection.dart';
+
 class VipChatAvatarFrame extends StatelessWidget {
   const VipChatAvatarFrame({
     super.key,
@@ -77,6 +79,10 @@ class VipChatBubble extends StatelessWidget {
     final dark = Color.lerp(const Color(0xFF12141E), color, .25)!;
     return DecoratedBox(
       decoration: BoxDecoration(
+        image: switch (VipKitCollection.forLevel(level)) {
+          final kit? => DecorationImage(image: AssetImage(kit.asset('bubble')), fit: BoxFit.fill),
+          null => null,
+        },
         gradient: LinearGradient(
           begin: AlignmentDirectional.topStart,
           end: AlignmentDirectional.bottomEnd,

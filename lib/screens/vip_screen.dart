@@ -422,7 +422,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
                       decoration: const InputDecoration(labelText: 'مستوى VIP'),
                       items: [
                         const DropdownMenuItem(value: 0, child: Text('إلغاء VIP')),
-                        for (var level = 1; level <= VipService.defaultColors.length; level++)
+                        for (var level = 1; level <= VipService.earnedLevelCount; level++)
                           DropdownMenuItem(value: level, child: Text('VIP $level')),
                       ],
                       onChanged: _busy ? null : (value) => setState(() => _level = value!),

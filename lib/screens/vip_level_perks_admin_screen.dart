@@ -2,7 +2,6 @@
 
 import 'package:flutter/material.dart';
 
-import '../services/vip_charging_service.dart';
 import '../services/vip_level_perks.dart';
 import '../services/vip_service.dart';
 import '../services/voice_wave_catalog.dart';
@@ -56,30 +55,44 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
     0x65D6A0: 'زمردي',
     0xFF8C9D: 'وردي',
   };
-  static const _entrances = {1: 'وميض', 2: 'تاج', 3: 'شارة'};
+  static const _entrances = {
+    1: 'وميض',
+    2: 'تاج',
+    3: 'شارة',
+    18: 'دخول الذهبي الناري',
+    19: 'دخول الثلجي'
+  };
   bool _available(VipPerk perk) => perk != VipPerk.roomImmunity || _level >= 10;
 
   Map<int, String> get _waves => {
-    for (final id in VoiceWaveCollection.animatedIds)
-      id: VoiceWaveListing.labelFor(id),
-  };
+        for (final id in VoiceWaveCollection.animatedIds)
+          id: VoiceWaveListing.labelFor(id),
+      };
 
   Map<int, String> _options(VipPerk perk) => switch (perk) {
-    VipPerk.royalFrame => {
-      for (var i = 1; i <= VipChargingConfig.levelCount; i++) i: 'إطار $i',
-    },
-    VipPerk.soundWave => _waves,
-    VipPerk.chatBubble => {
-      for (var i = 1; i <= VipChargingConfig.levelCount; i++)
-        VipService.bubbleCatalogStyle(i): 'فقاعة VIP $i',
-    },
-    VipPerk.specialId || VipPerk.rankBadge => _colors,
-    VipPerk.entranceEffect => _entrances,
-    _ => const {},
-  };
+        VipPerk.royalFrame => {
+            for (var i = 1; i <= VipService.officialLevelCount; i++)
+              i: switch (i) {
+                18 => 'الذهبي الناري',
+                19 => 'الثلجي',
+                _ => 'إطار $i'
+              },
+          },
+        VipPerk.soundWave => _waves,
+        VipPerk.chatBubble => {
+            for (var i = 1; i <= VipService.officialLevelCount; i++)
+              VipService.bubbleCatalogStyle(i): switch (i) {
+                18 => 'فقاعة الذهبي الناري',
+                19 => 'فقاعة الثلجي',
+                _ => 'فقاعة VIP $i'
+              },
+          },
+        VipPerk.specialId || VipPerk.rankBadge => _colors,
+        VipPerk.entranceEffect => _entrances,
+        _ => const {},
+      };
 
-  int _defaultStyle(VipPerk perk) =>
-      switch (perk) {
+  int _defaultStyle(VipPerk perk) => switch (perk) {
         VipPerk.royalFrame => _level,
         VipPerk.chatBubble => VipService.bubbleCatalogStyle(_level),
         _ => _options(perk).keys.first,
@@ -149,11 +162,11 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
           title: Text(perk == VipPerk.specialId ? 'مظهر المعرّف' : perk.label),
           subtitle: switch (perk) {
             VipPerk.roomImmunity => const Text(
-              'حماية من طرد المالك ومشرفي الروم، من VIP 10',
-            ),
+                'حماية من طرد المالك ومشرفي الروم، من VIP 10',
+              ),
             VipPerk.giftBox => const Text(
-              'موجتان دائمتان، مرة واحدة لكل عضو في المستوى',
-            ),
+                'موجتان دائمتان، مرة واحدة لكل عضو في المستوى',
+              ),
             _ => null,
           },
           value: available && plan.enabled.contains(perk),
@@ -181,9 +194,8 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
                   ? null
                   : (id) {
                       if (id == null) return;
-                      final updated = index == 0
-                          ? id * 1000 + second
-                          : first * 1000 + id;
+                      final updated =
+                          index == 0 ? id * 1000 + second : first * 1000 + id;
                       _change(plan, perk, style: updated);
                     },
             ),
@@ -193,9 +205,10 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
               Expanded(
                 child: DropdownButtonFormField<int>(
                   key: ValueKey((_level, perk, value)),
-                  initialValue: perk == VipPerk.chatBubble || options.containsKey(value)
-                      ? value
-                      : null,
+                  initialValue:
+                      perk == VipPerk.chatBubble || options.containsKey(value)
+                          ? value
+                          : null,
                   decoration: InputDecoration(
                     labelText: 'اختيار ${perk.label}',
                   ),
@@ -204,7 +217,8 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
                     if (perk == VipPerk.chatBubble &&
                         value != null &&
                         bubbleLevel == null)
-                      DropdownMenuItem(value: value, child: const Text('اللون المحفوظ')),
+                      DropdownMenuItem(
+                          value: value, child: const Text('اللون المحفوظ')),
                     for (final option in options.entries)
                       DropdownMenuItem(
                         value: option.key,
@@ -240,72 +254,71 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
 
   @override
   Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Theme(
-      data: BurgundyTheme.of(context),
-      child: Scaffold(
-        appBar: AppBar(title: const Text('مزايا مستويات VIP')),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            DropdownButtonFormField<int>(
-              initialValue: _level,
-              decoration: const InputDecoration(labelText: 'مستوى VIP'),
-              items: [
-                for (
-                  var level = 1;
-                  level <= VipChargingConfig.levelCount;
-                  level++
-                )
-                  DropdownMenuItem(value: level, child: Text('VIP $level')),
-              ],
-              onChanged: _saving
-                  ? null
-                  : (value) {
-                      if (value != null) setState(() => _level = value);
-                    },
-            ),
-            const SizedBox(height: 12),
-            const Text(
-              'تتفعّل المزايا المحفوظة تلقائيًا للأعضاء في هذا المستوى.',
-            ),
-            const SizedBox(height: 12),
-            StreamBuilder<VipPerkPlan>(
-              key: ValueKey(_level),
-              stream: _streams.putIfAbsent(
-                _level,
-                () => _service.watch(_level),
-              ),
-              builder: (context, snapshot) {
-                if (snapshot.hasError)
-                  return const Text('تعذّر تحميل مزايا المستوى.');
-                final saved = snapshot.data;
-                if (saved == null) return const LinearProgressIndicator();
-                final selected = _drafts[_level] ?? saved;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (!selected.active)
-                      OutlinedButton(
-                        onPressed: _saving ? null : () => _activate(selected),
-                        child: const Text('تفعيل مزايا هذا المستوى'),
-                      ),
-                    for (final perk in VipPerk.values)
-                      _perkTile(selected, perk),
-                    const SizedBox(height: 12),
-                    FilledButton(
-                      onPressed: _saving || !_drafts.containsKey(_level)
-                          ? null
-                          : _save,
-                      child: Text(_saving ? 'جارٍ الحفظ…' : 'حفظ المزايا'),
-                    ),
+        textDirection: TextDirection.rtl,
+        child: Theme(
+          data: BurgundyTheme.of(context),
+          child: Scaffold(
+            appBar: AppBar(title: const Text('مزايا مستويات VIP')),
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                DropdownButtonFormField<int>(
+                  initialValue: _level,
+                  decoration: const InputDecoration(labelText: 'مستوى VIP'),
+                  items: [
+                    for (var level = 1;
+                        level <= VipService.officialLevelCount;
+                        level++)
+                      DropdownMenuItem(value: level, child: Text('VIP $level')),
                   ],
-                );
-              },
+                  onChanged: _saving
+                      ? null
+                      : (value) {
+                          if (value != null) setState(() => _level = value);
+                        },
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  'تتفعّل المزايا المحفوظة تلقائيًا للأعضاء في هذا المستوى.',
+                ),
+                const SizedBox(height: 12),
+                StreamBuilder<VipPerkPlan>(
+                  key: ValueKey(_level),
+                  stream: _streams.putIfAbsent(
+                    _level,
+                    () => _service.watch(_level),
+                  ),
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError)
+                      return const Text('تعذّر تحميل مزايا المستوى.');
+                    final saved = snapshot.data;
+                    if (saved == null) return const LinearProgressIndicator();
+                    final selected = _drafts[_level] ?? saved;
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!selected.active)
+                          OutlinedButton(
+                            onPressed:
+                                _saving ? null : () => _activate(selected),
+                            child: const Text('تفعيل مزايا هذا المستوى'),
+                          ),
+                        for (final perk in VipPerk.values)
+                          _perkTile(selected, perk),
+                        const SizedBox(height: 12),
+                        FilledButton(
+                          onPressed: _saving || !_drafts.containsKey(_level)
+                              ? null
+                              : _save,
+                          child: Text(_saving ? 'جارٍ الحفظ…' : 'حفظ المزايا'),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }

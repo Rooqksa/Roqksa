@@ -3,7 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 class VipAvatarFramesService {
   const VipAvatarFramesService();
 
-  static const count = 17;
+  static const count = 19;
+  static const _legacyCount = 17;
 
   static final defaults = List<int>.unmodifiable(
     List.generate(count, (index) => index + 1),
@@ -15,9 +16,12 @@ class VipAvatarFramesService {
   static List<int> _framesOf(Map<String, dynamic>? data) {
     final frames = data?['frames'];
     if (frames is List &&
-        frames.length == count &&
+        (frames.length == count || frames.length == _legacyCount) &&
         frames.every((frame) => frame is int && frame >= 1 && frame <= count)) {
-      return List<int>.unmodifiable(frames.cast<int>());
+      return List<int>.unmodifiable([
+        ...frames.cast<int>(),
+        ...defaults.skip(frames.length),
+      ]);
     }
     return defaults;
   }

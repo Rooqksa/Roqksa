@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../services/account_options_service.dart';
+import '../vip_kit/vip_kit_studio_screen.dart';
 import '../services/app_staff_service.dart';
 import '../services/mic_style_service.dart';
 import '../services/room_appearance_service.dart';
@@ -515,6 +516,13 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 'في آي بي رسمي',
                 const OfficialVipAdminScreen(),
                 subtitle: 'منح مستوى العضو ورفعه أو تنزيله',
+              ),
+              _page(
+                context,
+                Icons.auto_awesome_outlined,
+                'استوديو أطقم VIP الملكية',
+                const VipKitStudioScreen(),
+                subtitle: 'تصميم ومعاينة أطقم المستويات من ١ إلى ١٩',
               ),
               ListTile(
                 leading: const Icon(Icons.workspace_premium_outlined),

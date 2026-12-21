@@ -6,6 +6,8 @@ import '../services/friends_service.dart';
 import '../services/vip_service.dart';
 import '../widgets/burgundy_theme.dart';
 import 'vip_level_perks_admin_screen.dart';
+import 'vip_entrance_clips_admin_screen.dart';
+import '../vip_kit/vip_kit_studio_screen.dart';
 import 'vip_support_screen.dart';
 
 class OfficialVipAdminScreen extends StatefulWidget {
@@ -61,10 +63,12 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
   }
 
   String _label(int level) => switch (level) {
-    -1 => 'العودة للمستوى التلقائي',
-    0 => 'إلغاء VIP',
-    _ => 'VIP $level',
-  };
+        -1 => 'العودة للمستوى التلقائي',
+        0 => 'إلغاء VIP',
+        18 => 'VIP 18 · الذهبي الناري',
+        19 => 'VIP 19 · الثلجي',
+        _ => 'VIP $level',
+      };
 
   Future<void> _save(String name, int level) async {
     final uid = _uid;
@@ -106,138 +110,155 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
 
   @override
   Widget build(BuildContext context) => Directionality(
-    textDirection: TextDirection.rtl,
-    child: Theme(
-      data: BurgundyTheme.of(context),
-      child: Scaffold(
-        appBar: AppBar(title: const Text('في آي بي رسمي')),
-        body: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              leading: const Icon(Icons.checklist),
-              title: const Text('مزايا مستويات VIP'),
-              subtitle: const Text('تحديد مزايا كل مستوى من ١ إلى ١٧'),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: _busy
-                  ? null
-                  : () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
-                        builder: (_) => const VipLevelPerksAdminScreen(),
-                      ),
-                    ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.support_agent),
-              title: const Text('طلبات دعم VIP'),
-              trailing: const Icon(Icons.chevron_left),
-              onTap: () => Navigator.of(context).push<void>(
-                MaterialPageRoute(builder: (_) => const VipSupportScreen(owner: true)),
-              ),
-            ),
-            const Divider(),
-            TextField(
-              controller: _memberId,
-              enabled: !_busy,
-              maxLength: 24,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _lookup(),
-              onChanged: (_) {
-                if (_member != null || _error != null) {
-                  setState(() {
-                    _member = null;
-                    _uid = null;
-                    _selection = null;
-                    _error = null;
-                  });
-                }
-              },
-              decoration: const InputDecoration(labelText: 'آيدي العضو'),
-            ),
-            FilledButton.icon(
-              onPressed: _busy ? null : _lookup,
-              icon: const Icon(Icons.search),
-              label: const Text('بحث'),
-            ),
-            if (_busy) const LinearProgressIndicator(),
-            if (_error case final error?)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(error),
-              ),
-            if (_member case final stream?)
-              StreamBuilder<Map<String, dynamic>?>(
-                key: ValueKey(_uid),
-                stream: stream,
-                builder: (context, snapshot) {
-                  if (snapshot.connectionState == ConnectionState.waiting) {
-                    return const LinearProgressIndicator();
-                  }
-                  final profile = snapshot.data;
-                  if (profile == null || snapshot.hasError)
-                    return const Text('تعذّر عرض بيانات العضو.');
-                  final name =
-                      profile['displayName'] as String? ?? 'عضو همس الخليج';
-                  final effective = VipService.levelOf(profile);
-                  final official = VipService.officialLevelOf(profile);
-                  final selected = _selection ?? effective;
-                  return Card(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Text(
-                            name,
-                            style: Theme.of(context).textTheme.titleLarge,
-                          ),
-                          Text(
-                            'المستوى الحالي · ${effective == 0 ? 'بدون VIP' : 'VIP $effective'}',
-                          ),
-                          Text(
-                            official == null
-                                ? 'تحديد تلقائي'
-                                : 'تحديد من المالك',
-                          ),
-                          const SizedBox(height: 14),
-                          DropdownButtonFormField<int>(
-                            key: ValueKey((selected, _uid)),
-                            initialValue: selected,
-                            decoration: const InputDecoration(
-                              labelText: 'المستوى الجديد',
+        textDirection: TextDirection.rtl,
+        child: Theme(
+          data: BurgundyTheme.of(context),
+          child: Scaffold(
+            appBar: AppBar(title: const Text('في آي بي رسمي')),
+            body: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.auto_awesome),
+                  title: const Text('أطقم VIP 18 و19'),
+                  subtitle: const Text('الذهبي الناري والثلجي'),
+                  onTap: () =>
+                      Navigator.of(context).push<void>(MaterialPageRoute(
+                    builder: (_) => const VipKitStudioScreen(),
+                  )),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.video_library_outlined),
+                  title: const Text('مقاطع دخول VIP 18 و19'),
+                  onTap: () =>
+                      Navigator.of(context).push<void>(MaterialPageRoute(
+                    builder: (_) => const VipEntranceClipsAdminScreen(),
+                  )),
+                ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.checklist),
+                  title: const Text('مزايا مستويات VIP'),
+                  subtitle: const Text('تحديد مكان ونمط كل ميزة من ١ إلى ١٩'),
+                  trailing: const Icon(Icons.chevron_left),
+                  onTap: _busy
+                      ? null
+                      : () => Navigator.of(context).push<void>(
+                            MaterialPageRoute(
+                              builder: (_) => const VipLevelPerksAdminScreen(),
                             ),
-                            items: [
-                              for (
-                                var level = -1;
-                                level <= VipService.defaultColors.length;
-                                level++
-                              )
-                                DropdownMenuItem(
-                                  value: level,
-                                  child: Text(_label(level)),
+                          ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.support_agent),
+                  title: const Text('طلبات دعم VIP'),
+                  trailing: const Icon(Icons.chevron_left),
+                  onTap: () => Navigator.of(context).push<void>(
+                    MaterialPageRoute(
+                        builder: (_) => const VipSupportScreen(owner: true)),
+                  ),
+                ),
+                const Divider(),
+                TextField(
+                  controller: _memberId,
+                  enabled: !_busy,
+                  maxLength: 24,
+                  textInputAction: TextInputAction.search,
+                  onSubmitted: (_) => _lookup(),
+                  onChanged: (_) {
+                    if (_member != null || _error != null) {
+                      setState(() {
+                        _member = null;
+                        _uid = null;
+                        _selection = null;
+                        _error = null;
+                      });
+                    }
+                  },
+                  decoration: const InputDecoration(labelText: 'آيدي العضو'),
+                ),
+                FilledButton.icon(
+                  onPressed: _busy ? null : _lookup,
+                  icon: const Icon(Icons.search),
+                  label: const Text('بحث'),
+                ),
+                if (_busy) const LinearProgressIndicator(),
+                if (_error case final error?)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10),
+                    child: Text(error),
+                  ),
+                if (_member case final stream?)
+                  StreamBuilder<Map<String, dynamic>?>(
+                    key: ValueKey(_uid),
+                    stream: stream,
+                    builder: (context, snapshot) {
+                      if (snapshot.connectionState == ConnectionState.waiting) {
+                        return const LinearProgressIndicator();
+                      }
+                      final profile = snapshot.data;
+                      if (profile == null || snapshot.hasError)
+                        return const Text('تعذّر عرض بيانات العضو.');
+                      final name =
+                          profile['displayName'] as String? ?? 'عضو همس الخليج';
+                      final effective = VipService.levelOf(profile);
+                      final official = VipService.officialLevelOf(profile);
+                      final selected = _selection ?? effective;
+                      return Card(
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Text(
+                                name,
+                                style: Theme.of(context).textTheme.titleLarge,
+                              ),
+                              Text(
+                                'المستوى الحالي · ${effective == 0 ? 'بدون VIP' : 'VIP $effective'}',
+                              ),
+                              Text(
+                                official == null
+                                    ? 'تحديد تلقائي'
+                                    : 'تحديد من المالك',
+                              ),
+                              const SizedBox(height: 14),
+                              DropdownButtonFormField<int>(
+                                key: ValueKey((selected, _uid)),
+                                initialValue: selected,
+                                decoration: const InputDecoration(
+                                  labelText: 'المستوى الجديد',
                                 ),
+                                items: [
+                                  for (var level = -1;
+                                      level <= VipService.defaultColors.length;
+                                      level++)
+                                    DropdownMenuItem(
+                                      value: level,
+                                      child: Text(_label(level)),
+                                    ),
+                                ],
+                                onChanged: _busy
+                                    ? null
+                                    : (level) =>
+                                        setState(() => _selection = level),
+                              ),
+                              const SizedBox(height: 12),
+                              FilledButton(
+                                onPressed: _busy || _selection == null
+                                    ? null
+                                    : () => _save(name, selected),
+                                child: const Text('حفظ المستوى'),
+                              ),
                             ],
-                            onChanged: _busy
-                                ? null
-                                : (level) => setState(() => _selection = level),
                           ),
-                          const SizedBox(height: 12),
-                          FilledButton(
-                            onPressed: _busy || _selection == null
-                                ? null
-                                : () => _save(name, selected),
-                            child: const Text('حفظ المستوى'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  );
-                },
-              ),
-          ],
+                        ),
+                      );
+                    },
+                  ),
+              ],
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
 }
