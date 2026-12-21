@@ -543,14 +543,37 @@ service cloud.firestore {
     }
 
     match /appConfig/homeBanner {
+      function validCampaignQuantity(data, key) {
+        return !(key in data) || (data[key] is int
+          && data[key] >= 0 && data[key] <= 1000000000);
+      }
+
       allow read: if signedIn();
       allow create, update: if isAppOwner()
-        && request.resource.data.keys().hasOnly(['enabled', 'imageUrl'])
+        && request.resource.data.keys().hasOnly([
+          'enabled', 'imageUrl', 'imageBytes', 'title', 'description',
+          'supportCoins', 'frames', 'coins', 'boxes'
+        ])
         && request.resource.data.enabled is bool
         && request.resource.data.imageUrl is string
         && request.resource.data.imageUrl.size() <= 1800
-        && (request.resource.data.imageUrl.matches('^https://[^/]+.*$')
-          || (request.resource.data.enabled == false && request.resource.data.imageUrl == ''));
+        && (request.resource.data.imageUrl == ''
+          || request.resource.data.imageUrl.matches('^https://[^/]+.*$'))
+        && (!('imageBytes' in request.resource.data)
+          || (request.resource.data.imageBytes is bytes
+            && request.resource.data.imageBytes.size() > 0
+            && request.resource.data.imageBytes.size() <= 786432))
+        && (request.resource.data.enabled == false
+          || request.resource.data.imageUrl != ''
+          || 'imageBytes' in request.resource.data)
+        && request.resource.data.get('title', '') is string
+        && request.resource.data.get('title', '').size() <= 80
+        && request.resource.data.get('description', '') is string
+        && request.resource.data.get('description', '').size() <= 600
+        && validCampaignQuantity(request.resource.data, 'supportCoins')
+        && validCampaignQuantity(request.resource.data, 'frames')
+        && validCampaignQuantity(request.resource.data, 'coins')
+        && validCampaignQuantity(request.resource.data, 'boxes');
     }
 
     match /appConfig/marketplace {
