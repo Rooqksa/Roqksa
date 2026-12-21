@@ -1,3 +1,4 @@
+import '../widgets/page_colors.dart';
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
@@ -67,8 +68,8 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
       widget._perkStream ?? const VipLevelPerks().watchAll();
   int? _selectedLevel;
 
-  void _open(Widget page) =>
-      Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page));
+  void _open(String pageId, Widget page) =>
+      Navigator.of(context).push<void>(ThemedPageRoute(page: pageId, builder: (_) => page));
 
   void _rules() => showModalBottomSheet<void>(
         context: context,
@@ -85,7 +86,7 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
         ),
       );
 
-  void _charge() => _open(CoinStoreScreen(walletUid: widget.uid));
+  void _charge() => _open('CoinStoreScreen', CoinStoreScreen(walletUid: widget.uid));
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -149,7 +150,7 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
                                               .contains(VipPerk.vipSupport))
                                         TextButton(
                                           onPressed: () =>
-                                              _open(const VipSupportScreen()),
+                                              _open('VipSupportScreen', const VipSupportScreen()),
                                           style: TextButton.styleFrom(
                                               foregroundColor: _gold),
                                           child: const Text('دعم VIP'),
@@ -215,7 +216,7 @@ class _OfficialVipScreenState extends State<OfficialVipScreen> {
           ),
           bottomNavigationBar: _RoyalFooter(
             onCharge: _charge,
-            onHistory: () => _open(CoinTopUpScreen(uid: widget.uid)),
+            onHistory: () => _open('CoinTopUpScreen', CoinTopUpScreen(uid: widget.uid)),
           ),
         ),
       );

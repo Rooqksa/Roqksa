@@ -1,4 +1,5 @@
 // ignore: deprecated_member_use
+import '../widgets/page_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../services/remembered_accounts.dart';
@@ -65,7 +66,7 @@ class _AccountSwitchScreenState extends State<AccountSwitchScreen> {
 
   void _openLogin([RememberedAccount? account]) => Navigator.push<void>(
     context,
-    MaterialPageRoute(builder: (_) => AuthScreen(account: account)),
+    ThemedPageRoute(page: 'AuthScreen',builder: (_) => AuthScreen(account: account)),
   );
 
   @override

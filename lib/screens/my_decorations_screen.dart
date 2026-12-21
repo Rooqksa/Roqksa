@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../services/voice_wave_catalog.dart';
@@ -36,7 +37,7 @@ class _MyDecorationsScreenState extends State<MyDecorationsScreen> {
   bool _busy = false;
 
   void _openStore() => Navigator.of(context).push<void>(
-    MaterialPageRoute(
+    ThemedPageRoute(page: 'MallScreen',
       builder: (_) => MallScreen(
         uid: widget.uid,
         memberId: widget.memberId,
@@ -193,7 +194,7 @@ class _MyDecorationsScreenState extends State<MyDecorationsScreen> {
             IconButton(
               tooltip: 'إطارات VIP',
               icon: const Icon(Icons.workspace_premium_outlined),
-              onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+              onPressed: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'VipDecorationsScreen',
                 builder: (_) => VipDecorationsScreen(uid: widget.uid),
               )),
             ),

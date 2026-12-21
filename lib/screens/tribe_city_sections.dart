@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -184,7 +185,7 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
           title: const Text('زينات القلاع'),
           trailing: const Icon(Icons.chevron_left),
           onTap: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(
+            ThemedPageRoute(page: 'CastleSkinsScreen',
               builder: (_) =>
                   const CastleSkinsScreen(mode: CastleSkinsMode.store),
             ),
@@ -196,7 +197,7 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
           leading: const Icon(Icons.inventory_2_outlined),
           title: const Text('باقات سوق القلعة'),
           trailing: const Icon(Icons.chevron_left),
-          onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+          onTap: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'CastleMarketPacksScreen',
             builder: (_) => CastleMarketPacksScreen.market(
               tribeId: widget.tribeId,
               secondary: widget.secondary,
@@ -210,7 +211,7 @@ class _TribeCitySectionScreenState extends State<TribeCitySectionScreen> {
           leading: const Icon(Icons.shopping_bag_outlined),
           title: const Text('متجر الأغراض'),
           trailing: const Icon(Icons.chevron_left),
-          onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+          onTap: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'CastleBagScreen',
             builder: (_) => CastleBagScreen(
               tribeId: widget.tribeId,
               secondary: widget.secondary,

@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -226,7 +227,7 @@ class _FarmWheelScreenState extends State<FarmWheelScreen>
                 tooltip: 'إدارة عجلة المزرعة',
                 icon: const Icon(Icons.monitor_heart_outlined),
                 onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
+                  ThemedPageRoute<void>(page: 'FarmWheelAdminScreen',
                     builder: (_) => const FarmWheelAdminScreen(),
                   ),
                 ),

@@ -1,4 +1,6 @@
+import '../widgets/roqksa_palette.dart';
 // ignore_for_file: deprecated_member_use
+import '../widgets/page_colors.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -96,7 +98,7 @@ class RoomScreen extends StatefulWidget {
   final String? roomId;
   final VoidCallback? onMinimize;
   final VoidCallback? onExit;
-  final Future<void> Function(Widget page)? onBrowse;
+  final Future<void> Function(String pageId, Widget page)? onBrowse;
   final VoidCallback? onMessages;
   final void Function(Map<String, dynamic>?)? onCardChanged;
   final Future<void> Function(String roomId)? onJoinTrackedRoom;
@@ -1435,10 +1437,14 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     final typing = MediaQuery.viewInsetsOf(context).bottom > 0;
     final liveGifts = _kicked ? null : _liveRoomGifts;
     final appearance = RoomAppearance.designs[design - 1];
+    final themed = RoqksaPalette.of(context);
+    final roomSurface = design == officialRoomAppearance
+        ? themed.background : appearance.surface;
     return Scaffold(
-      backgroundColor: appearance.surface,
+      backgroundColor: roomSurface,
       body: Stack(fit: StackFit.expand, children: [
-        _RoomBackdrop(design: design, surface: appearance.surface),
+        if (design != officialRoomAppearance)
+          _RoomBackdrop(design: design, surface: roomSurface),
         SafeArea(
           child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: _participantsStream,
@@ -1476,7 +1482,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     seatLayout == _sixteenSeatLayout &&
                     (_roomData?['seatCount'] as int? ?? widget.initialSeatCount ?? 16) >= 16;
                 return Column(children: [
-                  if (viewport.maxHeight >= 175) _roomHeader(compact: phone),
+                  if (viewport.maxHeight >= 175)
+                    ColoredBox(color: themed.chrome, child: _roomHeader(compact: phone)),
                   Expanded(
                     child: Stack(fit: StackFit.expand, children: [
                       Column(children: [
@@ -1537,7 +1544,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         ),
                     ]),
                   ),
-                  _roomControls(),
+                  ColoredBox(color: themed.chrome, child: _roomControls()),
                 ]);
               },
             ),
@@ -1684,7 +1691,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                             child: RoomTribeBadge(
                               uid: host,
                               onOpenTribe: widget.onBrowse == null ? null :
-                                (id) => widget.onBrowse!(TribeScreen(id: id, onJoinRoom: widget.onJoinTrackedRoom)),
+                                (id) => widget.onBrowse!('TribeScreen', TribeScreen(id: id, onJoinRoom: widget.onJoinTrackedRoom)),
                             ),
                           ),
                         ),
@@ -2232,9 +2239,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     );
     final browse = widget.onBrowse;
     if (browse != null) {
-      unawaited(browse(page));
+      unawaited(browse('PublicProfileScreen', page));
     } else {
-      unawaited(Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page)));
+      unawaited(Navigator.of(context).push<void>(ThemedPageRoute(page: 'PublicProfileScreen', builder: (_) => page)));
     }
   }
 
@@ -2318,9 +2325,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 final page = TribeScreen(id: id, onJoinRoom: widget.onJoinTrackedRoom);
                 final browse = widget.onBrowse;
                 if (browse != null) {
-                  unawaited(browse(page));
+                  unawaited(browse('TribeScreen', page));
                 } else {
-                  unawaited(Navigator.of(this.context).push<void>(MaterialPageRoute(builder: (_) => page)));
+                  unawaited(Navigator.of(this.context).push<void>(ThemedPageRoute(page: 'TribeScreen', builder: (_) => page)));
                 }
               },
             );
@@ -3586,7 +3593,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                             tribe: tribe,
                             compact: true,
                             onTap: widget.onBrowse == null ? null :
-                              () => unawaited(widget.onBrowse!(TribeScreen(id: tribe.id))),
+                              () => unawaited(widget.onBrowse!('TribeScreen', TribeScreen(id: tribe.id))),
                           ),
                       ],
                     ),
@@ -4266,10 +4273,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                               final page = SubscriptionOptionsScreen(uid: user.uid);
                               final browse = widget.onBrowse;
                               if (browse != null) {
-                                unawaited(browse(page));
+                                unawaited(browse('SubscriptionOptionsScreen', page));
                               } else {
                                 unawaited(Navigator.of(this.context).push<void>(
-                                  MaterialPageRoute(builder: (_) => page),
+                                  ThemedPageRoute(page: 'SubscriptionOptionsScreen', builder: (_) => page),
                                 ));
                               }
                             }))
@@ -4302,9 +4309,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     run(() {
                       final browse = widget.onBrowse;
                       if (browse != null) {
-                        unawaited(browse(page));
+                        unawaited(browse('GameScreen', page));
                       } else {
-                        unawaited(Navigator.of(context).push<void>(MaterialPageRoute(builder: (_) => page)));
+                        unawaited(Navigator.of(context).push<void>(ThemedPageRoute(page: 'GameScreen', builder: (_) => page)));
                       }
                     });
                   }),
@@ -4318,7 +4325,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   void _openCarrom() {
     unawaited(Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      ThemedPageRoute(page: 'LocalCarromScreen',
         builder: (_) => LocalCarromScreen(
           openRoomMatch: _hasSharedChat
               ? () => unawaited(_openRoomGame(RoomGame.carrom))
@@ -4332,14 +4339,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     await _joinRoomPresence();
     if (!mounted || _kicked) return;
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => _jackarooTables.containsKey(game)
+      ThemedPageRoute(
+        page: _jackarooTables.containsKey(game) ? 'JackarooOnlineScreen' : 'RoomGameScreen',
+        builder: (_) => _jackarooTables.containsKey(game)
           ? JackarooOnlineScreen(roomId: _roomDocumentId, wild: game == RoomGame.jackarooWild)
           : RoomGameScreen(service: _roomGames[game]!, watchOnly: watchOnly)),
     );
   }
 
   void _openLastChair() {
-    unawaited(Navigator.of(context).push<void>(MaterialPageRoute(
+    unawaited(Navigator.of(context).push<void>(ThemedPageRoute(page: 'LastChairScreen',
       builder: (_) => LastChairScreen(
         service: _lastChair,
         canHost: () => _currentUser != null && _roomData?['hostId'] == _currentUser?.uid,
@@ -5139,10 +5148,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     final page = RoomAppearanceScreen(uid: user.uid);
                     final browse = widget.onBrowse;
                     if (browse != null) {
-                      unawaited(browse(page));
+                      unawaited(browse('RoomAppearanceScreen', page));
                     } else {
                       unawaited(Navigator.of(this.context).push<void>(
-                        MaterialPageRoute(builder: (_) => page),
+                        ThemedPageRoute(page: 'RoomAppearanceScreen', builder: (_) => page),
                       ));
                     }
                   },

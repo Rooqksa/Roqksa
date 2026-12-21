@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'page_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
@@ -53,7 +54,7 @@ class HomeCampaignBannerControl extends StatelessWidget {
     subtitle: const Text('تعديل صورة الإعلان وإظهارها للأعضاء'),
     trailing: const Icon(Icons.chevron_left),
     onTap: () => Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const _HomeCampaignBannerEditor()),
+      ThemedPageRoute(page: 'HomeCampaignBannerEditor',builder: (_) => const _HomeCampaignBannerEditor()),
     ),
   );
 }

@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -381,7 +382,7 @@ class _VipAdminScreenState extends State<VipAdminScreen> {
             subtitle: const Text('تحديد حدود الشحن وألوان الأسماء لكل مستوى'),
             trailing: const Icon(Icons.chevron_left),
             onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(builder: (_) => const VipChargingAdminScreen()),
+              ThemedPageRoute(page: 'VipChargingAdminScreen',builder: (_) => const VipChargingAdminScreen()),
             ),
           ),
         Card(

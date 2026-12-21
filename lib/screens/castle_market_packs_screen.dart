@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
@@ -48,7 +49,7 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
 
   void _openWallet() async {
     await Navigator.of(context).push<void>(
-      MaterialPageRoute(
+      ThemedPageRoute(page: 'CoinStoreScreen',
         builder: (_) => CoinStoreScreen(walletUid: FirebaseAuth.instance.currentUser?.uid),
       ),
     );
@@ -58,7 +59,7 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
   void _openSubscriptions() {
     final uid = FirebaseAuth.instance.currentUser?.uid;
     if (uid == null) return;
-    Navigator.of(context).push<void>(MaterialPageRoute(
+    Navigator.of(context).push<void>(ThemedPageRoute(page: 'SubscriptionOptionsScreen',
       builder: (_) => SubscriptionOptionsScreen(uid: uid),
     ));
   }
@@ -80,7 +81,7 @@ class _CastleMarketPacksScreenState extends State<CastleMarketPacksScreen> {
     ),
   );
 
-  void _openMissions() => Navigator.of(context).push<void>(MaterialPageRoute(
+  void _openMissions() => Navigator.of(context).push<void>(ThemedPageRoute(page: 'TribeCitySectionScreen',
     builder: (_) => TribeCitySectionScreen(
       tribeId: widget.tribeId!,
       isLeader: widget.canBuy,

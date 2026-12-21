@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'page_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -401,7 +402,7 @@ class _GiftPreview extends StatelessWidget {
 
 void openReceivedProfileGifts(BuildContext context, String uid) {
   Navigator.of(context).push<void>(
-    MaterialPageRoute(builder: (_) => _ReceivedGiftsHistory(uid: uid)),
+    ThemedPageRoute(page: 'ReceivedGiftsHistory',builder: (_) => _ReceivedGiftsHistory(uid: uid)),
   );
 }
 

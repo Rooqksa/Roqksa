@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:file_selector/file_selector.dart';
@@ -13,7 +14,7 @@ Future<void> openSafetyReport(
   required String targetKind,
   required String targetName,
 }) => Navigator.of(context).push<void>(
-  MaterialPageRoute(
+  ThemedPageRoute(page: 'SubmitSafetyReport',
     builder: (_) => _SubmitSafetyReport(
       targetId: targetId,
       targetKind: targetKind,
@@ -243,7 +244,7 @@ class _SafetyReportsScreenState extends State<SafetyReportsScreen> {
                 subtitle: Text(_reportStatus(data['status'])),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
+                  ThemedPageRoute(page: 'ReportDetail',
                     builder: (_) => _ReportDetail(report.reference),
                   ),
                 ),

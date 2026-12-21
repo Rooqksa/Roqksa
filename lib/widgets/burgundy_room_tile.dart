@@ -1,3 +1,4 @@
+import 'roqksa_palette.dart';
 // ignore_for_file: deprecated_member_use
 
 import 'dart:ui' show ImageFilter;
@@ -164,6 +165,7 @@ class BurgundyRoomTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = RoqksaPalette.of(context);
     if (editorPreview) {
       return Center(
         child: AspectRatio(
@@ -189,12 +191,12 @@ class BurgundyRoomTile extends StatelessWidget {
     final compact = MediaQuery.sizeOf(context).height < 560;
     final height = featured ? (compact ? 124.0 : 181.0) : 88.0;
     return Material(
-      color: BurgundyRoomsDesign.card,
+      color: palette.panel,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(featured ? 17 : 14),
         side: BorderSide(
-          color: featured ? BurgundyRoomsDesign.gold : BurgundyRoomsDesign.line,
+          color: featured ? BurgundyRoomsDesign.gold : palette.line,
           width: featured ? 1.5 : .7,
         ),
       ),
@@ -236,12 +238,12 @@ class BurgundyRoomTile extends StatelessWidget {
                                 width: 32,
                                 height: 32,
                                 decoration: BoxDecoration(
-                                  color: BurgundyRoomsDesign.selection,
+                                  color: palette.selected,
                                   borderRadius: BorderRadius.circular(9),
                                 ),
-                                child: const Icon(
+                                child: Icon(
                                   Icons.graphic_eq_rounded,
-                                  color: BurgundyRoomsDesign.ink,
+                                  color: palette.ink,
                                   size: 21,
                                 ),
                               ),
@@ -253,7 +255,7 @@ class BurgundyRoomTile extends StatelessWidget {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    color: BurgundyRoomsDesign.ink,
+                                    color: palette.ink,
                                     fontWeight: FontWeight.w800,
                                     fontSize: featured ? 21 : 16,
                                   ),
@@ -267,14 +269,14 @@ class BurgundyRoomTile extends StatelessWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(
+                                  Icon(
                                     Icons.people_outline_rounded,
-                                    color: BurgundyRoomsDesign.peach,
+                                    color: palette.accent,
                                     size: 17,
                                   ),
                                   if (listeners case final count?) ...[
                                     const SizedBox(width: 5),
-                                    Text('$count', style: const TextStyle(color: BurgundyRoomsDesign.ink)),
+                                    Text('$count', style: TextStyle(color: palette.ink)),
                                   ],
                                 ],
                               ),
@@ -285,13 +287,13 @@ class BurgundyRoomTile extends StatelessWidget {
                               width: double.infinity,
                               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 7),
                               decoration: BoxDecoration(
-                                color: BurgundyRoomsDesign.peach,
+                                color: palette.accent,
                                 borderRadius: BorderRadius.circular(24),
                               ),
-                              child: const Row(
+                              child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  Icon(Icons.mic_rounded, size: 17, color: BurgundyRoomsDesign.background),
+                                  Icon(Icons.mic_rounded, size: 17, color: palette.background),
                                   SizedBox(width: 3),
                                   Flexible(
                                     child: Text(
@@ -299,7 +301,7 @@ class BurgundyRoomTile extends StatelessWidget {
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
-                                        color: BurgundyRoomsDesign.background,
+                                        color: palette.background,
                                         fontWeight: FontWeight.w800,
                                       ),
                                     ),
@@ -322,8 +324,8 @@ class BurgundyRoomTile extends StatelessWidget {
               top: 6,
               child: IconButton.filled(
                 style: IconButton.styleFrom(
-                  backgroundColor: BurgundyRoomsDesign.card,
-                  foregroundColor: BurgundyRoomsDesign.ink,
+                  backgroundColor: palette.panel,
+                  foregroundColor: palette.ink,
                 ),
                 tooltip: 'ضبط صورة الغرفة',
                 onPressed: onAdjustPhoto,
@@ -336,8 +338,8 @@ class BurgundyRoomTile extends StatelessWidget {
               bottom: 3,
               child: IconButton.filled(
                 style: IconButton.styleFrom(
-                  backgroundColor: BurgundyRoomsDesign.card,
-                  foregroundColor: BurgundyRoomsDesign.ink,
+                  backgroundColor: palette.panel,
+                  foregroundColor: palette.ink,
                   minimumSize: const Size(40, 40),
                 ),
                 tooltip: following ? 'إلغاء المتابعة' : 'متابعة',

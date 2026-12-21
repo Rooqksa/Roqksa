@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -113,7 +114,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                 tooltip: 'المنشورات',
                 icon: const Icon(Icons.article_outlined),
                 onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
+                  ThemedPageRoute(page: 'ProfilePostsScreen',
                     builder: (_) => ProfilePostsScreen(uid: widget.userId),
                   ),
                 ),
@@ -128,7 +129,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                   tooltip: 'وكالة شحن العضو',
                   icon: const Icon(Icons.account_balance_wallet_outlined),
                   onPressed: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
+                    ThemedPageRoute(page: 'CoinAgencyAdminScreen',
                       builder: (_) => CoinAgencyAdminScreen(
                         initialUid: widget.userId,
                         initialName: widget.fallbackName,
@@ -216,7 +217,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                               uid: widget.userId,
                               onOpenTribe: (id) =>
                                   Navigator.of(context).push<void>(
-                                    MaterialPageRoute(
+                                    ThemedPageRoute(page: 'TribeScreen',
                                       builder: (_) => TribeScreen(
                                         id: id,
                                         onJoinRoom: widget.onJoinRoom,
@@ -365,7 +366,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                           ? null
                                           : () => Navigator.of(context)
                                                 .push<void>(
-                                                  MaterialPageRoute(
+                                                  ThemedPageRoute(page: 'ProfilePostsScreen',
                                                     builder: (_) =>
                                                         ProfilePostsScreen(
                                                           uid: widget.userId,
@@ -553,7 +554,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                       ),
                       onPressed: isFriend
                           ? () => Navigator.of(context).push<void>(
-                              MaterialPageRoute(
+                              ThemedPageRoute(page: 'DirectChatScreen',
                                 builder: (_) => DirectChatScreen(
                                   peer: widget.userId,
                                   name: name,

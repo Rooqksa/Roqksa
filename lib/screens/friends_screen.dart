@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -151,7 +152,7 @@ class _FriendsScreenState extends State<FriendsScreen>
   }
 
   void _openProfile(String uid) {
-    Navigator.of(context).push(MaterialPageRoute<void>(
+    Navigator.of(context).push(ThemedPageRoute<void>(page: 'PublicProfileScreen',
       builder: (_) => PublicProfileScreen(userId: uid, onJoinRoom: widget.onJoinRoom),
     ));
   }
@@ -251,7 +252,7 @@ class _FriendsScreenState extends State<FriendsScreen>
                     IconButton(
                       tooltip: 'راسل $name',
                       icon: const Icon(Icons.chat_bubble_outline),
-                      onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                      onPressed: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'DirectChatScreen',
                         builder: (_) => DirectChatScreen(peer: friend, name: name, onJoinRoom: widget.onJoinRoom),
                       )),
                     ),

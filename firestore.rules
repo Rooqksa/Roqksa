@@ -522,6 +522,17 @@ service cloud.firestore {
         && validRgb(request.resource.data, 'bubble');
     }
 
+    match /appConfig/pageColors {
+      allow get: if true;
+      allow create, update: if isAppOwner()
+        && request.resource.data.keys().hasOnly(['global', 'pages'])
+        && request.resource.data.get('global', {}) is map
+        && request.resource.data.get('global', {}).keys()
+          .hasOnly(['background', 'panel', 'text', 'accent', 'chrome'])
+        && request.resource.data.get('pages', {}) is map
+        && request.resource.data.get('pages', {}).size() <= 200;
+    }
+
     match /appConfig/appPalette {
       allow get: if true;
       allow create, update: if isAppOwner()

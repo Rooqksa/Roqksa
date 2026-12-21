@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -33,7 +34,7 @@ class _RoomObservationScreenState extends State<RoomObservationScreen> {
       await const AppSafetyService().openObservation(room.id);
       if (!mounted) return;
       await Navigator.of(context).push<void>(
-        MaterialPageRoute(
+        ThemedPageRoute(page: 'ObserveRoom',
           builder: (_) =>
               _ObserveRoom(room: room.reference, owner: widget.owner, uid: uid),
         ),

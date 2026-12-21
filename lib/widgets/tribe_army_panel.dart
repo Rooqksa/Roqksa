@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import 'page_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../services/tribe_army_service.dart';
@@ -54,7 +55,7 @@ class TribeArmyPanel extends StatelessWidget {
                     icon: const Icon(Icons.castle_outlined),
                     label: const Text('دخول القلعة'),
                     onPressed: () => Navigator.of(context).push<void>(
-                      MaterialPageRoute(
+                      ThemedPageRoute(page: 'TribeCityScreen',
                         builder: (_) => TribeCityScreen(
                           tribeId: tribeId,
                           isLeader: isLeader,

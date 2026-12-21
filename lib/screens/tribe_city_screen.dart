@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -101,7 +102,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
 
   void _openWorld() => Navigator.push<void>(
     context,
-    MaterialPageRoute(builder: (_) => _kingdom()),
+    ThemedPageRoute(page: 'TribeWorldScreen', builder: (_) => _kingdom()),
   );
 
   void _openReports() => showDialog<void>(
@@ -122,13 +123,13 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
     if (section == CitySection.tribe) {
       Navigator.push<void>(
         context,
-        MaterialPageRoute(builder: (_) => TribeScreen(id: widget.tribeId)),
+        ThemedPageRoute(page: 'TribeScreen',builder: (_) => TribeScreen(id: widget.tribeId)),
       );
       return;
     }
     Navigator.push<void>(
       context,
-      MaterialPageRoute(
+      ThemedPageRoute(page: 'TribeCitySectionScreen',
         builder: (_) => TribeCitySectionScreen(
           tribeId: widget.tribeId,
           isLeader: widget.isLeader,
@@ -496,7 +497,7 @@ class _TribeCityScreenState extends State<TribeCityScreen> {
 
   void _openMail() => Navigator.push<void>(
     context,
-    MaterialPageRoute(
+    ThemedPageRoute(page: 'MessagesScreen',
       builder: (_) => Scaffold(
         appBar: AppBar(title: const Text('البريد')),
         body: const MessagesScreen(),

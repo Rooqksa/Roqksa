@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -65,7 +66,7 @@ class _CoinStoreScreenState extends State<CoinStoreScreen> {
     final uid = widget.walletUid;
     if (uid == null || FirebaseAuth.instance.currentUser?.uid != uid) return;
     Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => CoinTopUpScreen(uid: uid)),
+      ThemedPageRoute(page: 'CoinTopUpScreen',builder: (_) => CoinTopUpScreen(uid: uid)),
     );
   }
 

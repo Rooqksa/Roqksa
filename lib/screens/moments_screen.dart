@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -51,7 +52,7 @@ class _MomentsRailState extends State<MomentsRail> {
   void _compose() {
     if (_service case final service?) {
       Navigator.of(context).push(
-        MaterialPageRoute<void>(
+        ThemedPageRoute<void>(page: 'MomentComposer',
           builder: (_) => _MomentComposer(service: service),
         ),
       );
@@ -64,7 +65,7 @@ class _MomentsRailState extends State<MomentsRail> {
 
   void _view(Moment moment) {
     Navigator.of(context).push(
-      MaterialPageRoute<void>(
+      ThemedPageRoute<void>(page: 'MomentViewer',
         builder: (_) => _MomentViewer(moment: moment, service: _service!),
       ),
     );

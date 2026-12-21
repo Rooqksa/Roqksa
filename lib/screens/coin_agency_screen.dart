@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:flutter/material.dart';
 
 import '../services/coin_agency_service.dart';
@@ -63,7 +64,7 @@ class _AgencyAccountEntryState extends State<AgencyAccountEntry> {
         title: const Text('لوحة وكيل شحن الكوينز'),
         trailing: const Icon(Icons.chevron_left),
         onTap: () => Navigator.of(context).push<void>(
-          MaterialPageRoute(builder: (_) => const CoinAgencyScreen()),
+          ThemedPageRoute(page: 'CoinAgencyScreen',builder: (_) => const CoinAgencyScreen()),
         ),
       );
     },

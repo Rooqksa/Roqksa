@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:file_selector/file_selector.dart';
@@ -150,7 +151,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
       }
       final bytes = await file.readAsBytes();
       if (!mounted) return;
-      final confirmed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      final confirmed = await Navigator.of(context).push<bool>(ThemedPageRoute(page: 'ChatVideoScreen',
         builder: (_) => ChatVideoScreen(load: () async => bytes, type: type, preview: true),
       ));
       if (!mounted || confirmed != true) return;
@@ -237,7 +238,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
           ),
         ],
         title: TextButton(
-          onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+          onPressed: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'PublicProfileScreen',
             builder: (_) => PublicProfileScreen(userId: widget.peer, onJoinRoom: widget.onJoinRoom),
           )),
           child: Column(
@@ -347,7 +348,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                                     style: TextStyle(color: Theme.of(context).colorScheme.primary)),
                                 if (videoType is String)
                                   TextButton.icon(
-                                    onPressed: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                                    onPressed: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'ChatVideoScreen',
                                       builder: (_) => ChatVideoScreen(load: () => _service.loadVideo(doc), type: videoType),
                                     )),
                                     icon: const Icon(Icons.play_circle_outline),

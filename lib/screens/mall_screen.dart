@@ -1,5 +1,6 @@
 // ignore_for_file: deprecated_member_use
 
+import '../widgets/page_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -233,7 +234,7 @@ class _MallScreenState extends State<MallScreen> {
                   ),
                   subtitle: (listings[id] ?? const VoiceWaveListing()).priceLabel,
                   onTap: () => Navigator.of(context).push<void>(
-                    MaterialPageRoute(
+                    ThemedPageRoute(page: 'VoiceWaveDetailsScreen',
                       builder: (_) => VoiceWaveDetailsScreen(
                         uid: widget.uid,
                         id: id,
@@ -246,7 +247,7 @@ class _MallScreenState extends State<MallScreen> {
           const SizedBox(height: 10),
           OutlinedButton.icon(
             onPressed: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
+              ThemedPageRoute(page: 'MicSubscriptionScreen',
                 builder: (_) => MicSubscriptionScreen(uid: widget.uid),
               ),
             ),
@@ -376,7 +377,7 @@ class _MallScreenState extends State<MallScreen> {
               const SizedBox(height: 12),
               OutlinedButton(
                 onPressed: () => Navigator.of(context).push<void>(
-                  MaterialPageRoute(
+                  ThemedPageRoute(page: 'VipDecorationsScreen',
                     builder: (_) => VipDecorationsScreen(uid: widget.uid),
                   ),
                 ),
