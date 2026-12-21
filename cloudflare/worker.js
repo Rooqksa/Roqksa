@@ -1003,6 +1003,14 @@ export default {
         await store.rollback().catch(() => {});
       }
     }
+    if (path === '/wheel-wallet/owner-preview') {
+      if (user.roqksaOwner !== true || (env.ROQKSA_OWNER_UID && user.sub !== env.ROQKSA_OWNER_UID))
+        throw httpError('هذه الصلاحية للمالك فقط.', 403);
+      if (!Number.isSafeInteger(body?.id) || body.id < 1)
+        throw httpError('رقم الجولة غير صالح.', 400);
+      const preview = await env.SPACE_WHEEL_SERVICE?.preview(body.id);
+      return reply(preview ?? {}, 200, origin);
+    }
     if (path === '/wheel-wallet/admin') {
       if (user.roqksaOwner !== true || (env.ROQKSA_OWNER_UID && user.sub !== env.ROQKSA_OWNER_UID))
         throw httpError('هذه الصلاحية للمالك فقط.', 403);

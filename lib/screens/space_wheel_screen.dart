@@ -52,6 +52,10 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
   final _random = Random();
   static const _wallet = WheelWalletService();
   bool _autoConfirm = false;
+  String? _ownerUid;
+  int? _ownerPreview;
+  int? _requestedPreviewRound;
+  int _sharedSpinMilliseconds = _spinMilliseconds;
   bool _walletReady = false;
   bool _walletBusy = false;
   int _walletRound = 0;
@@ -112,6 +116,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
     super.initState();
     if (_shared) {
       _secondsRemaining = 0;
+      unawaited(_readOwnerRole());
       _connect();
       _countdownTimer = Timer.periodic(
         _frameInterval,
@@ -119,6 +124,42 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       );
     } else {
       _beginCountdown();
+    }
+  }
+
+  Future<void> _readOwnerRole() async {
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      final token = await user?.getIdTokenResult();
+      if (!mounted || token?.claims?['roqksaOwner'] != true) return;
+      _ownerUid = user?.uid;
+      _requestOwnerPreview();
+    } catch (_) {
+      // The public wheel can still run if account information is unavailable.
+    }
+  }
+
+  void _requestOwnerPreview() {
+    final id = _roundId;
+    if (!_spinning || id == null || _requestedPreviewRound == id ||
+        _ownerUid == null || FirebaseAuth.instance.currentUser?.uid != _ownerUid) {
+      return;
+    }
+    _requestedPreviewRound = id;
+    unawaited(_loadOwnerPreview(id));
+  }
+
+  Future<void> _loadOwnerPreview(int id) async {
+    try {
+      final preview = await _wallet.ownerPreview(id);
+      final winner = preview['winner'];
+      if (!mounted || !_spinning || _roundId != id || preview['id'] != id ||
+          !_validCabin(winner) || FirebaseAuth.instance.currentUser?.uid != _ownerUid) {
+        return;
+      }
+      setState(() => _ownerPreview = winner as int);
+    } catch (_) {
+      // The preview is optional and expires when the result is revealed.
     }
   }
 
@@ -171,6 +212,8 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
     final winner = data['winner'];
     final history = data['history'];
     final autoConfirm = data['autoConfirm'] == true;
+    final spinDuration = data['spinDuration'];
+    final winnerRevealed = _winner == null && winner is int;
     if (id is! int ||
         now is! int ||
         opens is! int ||
@@ -182,7 +225,8 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
     final newRound = id != _roundId;
     final watchedRound = _roundId != null;
     final syncWallet =
-        !_online || !_walletReady || (newRound && _walletRound != 0);
+        !_online || !_walletReady ||
+        ((winnerRevealed || (newRound && now >= opens)) && _walletRound != 0);
     if (newRound) _stopHold();
     _handshake?.cancel();
     _retrySeconds = 1;
@@ -197,7 +241,13 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       _serverTime = now;
       _opensAt = opens;
       _closesAt = closes;
-      if (newRound) _picks = {};
+      if (newRound) {
+        _picks = {};
+        _ownerPreview = null;
+      }
+      if (spinDuration is int && spinDuration > 0) {
+        _sharedSpinMilliseconds = spinDuration;
+      }
       _winner = winner as int?;
       if (history is List) {
         _lastResults
@@ -207,7 +257,7 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
           // The newest entry is the result playing on the wheel now.
           _history
             ..clear()
-            ..addAll(_lastResults.skip(1));
+            ..addAll(winner == null ? _lastResults : _lastResults.skip(1));
         } else if (_recordedRound == id) {
           _history
             ..clear()
@@ -218,15 +268,17 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
       _spinning = now < opens;
       _secondsRemaining = _remainingAt(now);
       if (!_spinning) _rememberWinner(_winner, showReport: watchedRound);
-      if (newRound || syncWallet) {
+      if (newRound || syncWallet || winnerRevealed) {
         _status = winner is int ? _cabins[winner].name : 'اختر كابينتك';
       }
     });
+    _requestOwnerPreview();
     if (syncWallet && !_walletBusy) unawaited(_syncWallet());
   }
 
   Future<void> _syncWallet({bool confirm = false}) async {
     final id = _roundId;
+    final startedDuringSpin = _spinning;
     if (_walletBusy ||
         (confirm && (id == null || !_canPick || _picks.isEmpty))) {
       return;
@@ -273,7 +325,8 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
     } finally {
       if (mounted) {
         setState(() => _walletBusy = false);
-        if (id != _roundId && (_walletRound != 0 || !_walletReady)) {
+        if ((id != _roundId || (startedDuringSpin && !_spinning)) &&
+            (_walletRound != 0 || !_walletReady)) {
           unawaited(_syncWallet());
         }
       }
@@ -286,15 +339,19 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
   int _remainingAt(int now) =>
       max(0, ((_closesAt - max(now, _opensAt)) / 1000).ceil());
 
-  int _spinHighlight(int winner, int elapsed) {
-    final progress = (elapsed / _spinMilliseconds).clamp(0.0, 1.0);
+  int _spinHighlight(int winner, int elapsed, [int duration = _spinMilliseconds]) {
+    final progress = (elapsed / duration).clamp(0.0, 1.0);
     final steps = 2 * _cabins.length + winner;
     final position = ((1 - pow(1 - progress, 4)) * steps).floor();
     return position % _cabins.length;
   }
 
   int? _highlightAt(int now) => now < _opensAt
-      ? _spinHighlight(_winner ?? 0, now - (_opensAt - _spinMilliseconds))
+      ? _spinHighlight(
+          _winner ?? (_roundId ?? 0) % _cabins.length,
+          now - (_opensAt - _sharedSpinMilliseconds),
+          _sharedSpinMilliseconds,
+        )
       : _winner;
 
   void _rememberWinner(
@@ -372,7 +429,13 @@ class _SpaceWheelScreenState extends State<SpaceWheelScreen>
   }
 
   String get _centerStatus {
-    if (_spinning) return 'العجلة تدور…';
+    if (_spinning) {
+      final preview = _ownerPreview;
+      if (preview != null && FirebaseAuth.instance.currentUser?.uid == _ownerUid) {
+        return 'النتيجة للمالك\n${_cabins[preview].name}';
+      }
+      return 'العجلة تدور…';
+    }
     if (_shared && !_online || _secondsRemaining == 0) {
       return _history.isEmpty
           ? '—'
