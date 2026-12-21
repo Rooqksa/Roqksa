@@ -336,10 +336,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: BurgundyTheme.panel,
-      shape: BurgundyTheme.sheetShape,
+      backgroundColor: RoqksaPalette.of(context).panel,
       builder: (sheet) => Theme(
-        data: BurgundyTheme.of(sheet),
+        data: BurgundyTheme.of(sheet, palette: RoqksaPalette.of(context)),
         child: Directionality(
           textDirection: TextDirection.rtl,
           child: SafeArea(
@@ -352,7 +351,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: BurgundyTheme.rose,
+                      color: RoqksaPalette.of(context).accent,
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -777,7 +776,7 @@ class _AccountAction extends StatelessWidget {
       child: Ink(
         decoration: BoxDecoration(
           borderRadius: radius,
-          color: listRow ? null : palette.panel,
+          color: palette.panel,
           gradient: prominent
               ? LinearGradient(colors: [palette.field, palette.selected, palette.panel])
               : null,
@@ -911,7 +910,7 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: _country,
-                dropdownColor: BurgundyTheme.panel,
+                dropdownColor: Theme.of(context).colorScheme.surface,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'البلد'),
                 items: const ['السعودية','الإمارات','الكويت','قطر','البحرين','عُمان','مصر','العراق','الأردن','لبنان','المغرب','الجزائر','تونس','اليمن','السودان','فلسطين','سوريا','تركيا','أخرى']
@@ -939,7 +938,7 @@ class _ProfileEditDialogState extends State<_ProfileEditDialog> {
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 value: _gender,
-                dropdownColor: BurgundyTheme.panel,
+                dropdownColor: Theme.of(context).colorScheme.surface,
                 decoration: const InputDecoration(labelText: 'الجنس'),
                 items: const [
                   DropdownMenuItem(value: 'ذكر', child: Text('ذكر')),

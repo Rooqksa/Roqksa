@@ -13,6 +13,7 @@ import 'room_member_avatar.dart';
 import 'profile_photo_view.dart';
 import 'premium_id_catalog.dart';
 import 'royal_public_profile.dart';
+import 'roqksa_palette.dart';
 
 class ProfileIdentity extends StatelessWidget {
   const ProfileIdentity({
@@ -54,18 +55,15 @@ class ProfileIdentity extends StatelessWidget {
     final royal = design == 2;
     final official = design == 6;
     final soft = design == 4;
-    final accent = royalCover
-        ? pearlProfileLavender
-        : soft
-        ? const Color(0xFFFFB7AC)
-        : gold;
+    final palette = RoqksaPalette.of(context);
+    final accent = palette.accent;
     final size = royalCover
         ? 112.0
         : royal
-        ? 100.0
-        : official
-        ? 76.0
-        : 82.0;
+            ? 100.0
+            : official
+                ? 76.0
+                : 82.0;
     final fallback = RoomMemberAvatar.hasPhoto(photo)
         ? Image.network(
             photo!,
@@ -75,7 +73,7 @@ class ProfileIdentity extends StatelessWidget {
         : const _PortraitFallback();
     final uid = photoUid;
     final portrait = ColoredBox(
-      color: const Color(0xFF591B29),
+      color: palette.panel,
       child: uid == null
           ? fallback
           : ProfilePhotoView(key: ValueKey(uid), uid: uid, fallback: fallback),
@@ -99,8 +97,8 @@ class ProfileIdentity extends StatelessWidget {
         ? DecoratedBox(
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: const Color(0xFFFFF9ED),
-              border: Border.all(color: const Color(0xFFE7D4AA)),
+              color: palette.panel,
+              border: Border.all(color: palette.line),
               boxShadow: const [
                 BoxShadow(
                   color: Color(0x261C2926),
@@ -115,67 +113,68 @@ class ProfileIdentity extends StatelessWidget {
             ),
           )
         : frame != null
-        ? VipAvatarFramePreview(
-            frame: frame,
-            size: size + 6,
-            portrait: royalCover ? circularPortrait : portrait,
-          )
-        : frameLevel == null
-        ? DecoratedBox(
-            decoration: BoxDecoration(
-              border: Border.all(
-                color: accent,
-                width: official || royal ? 2 : 1.2,
-              ),
-              borderRadius: soft
-                  ? const BorderRadius.vertical(
-                      top: Radius.circular(70),
-                      bottom: Radius.circular(10),
-                    )
-                  : BorderRadius.circular(design == 3 ? 18 : 80),
-            ),
-            child: Padding(padding: const EdgeInsets.all(3), child: silhouette),
-          )
-        : VipAvatarFrame(
-            level: frameLevel,
-            size: size + 6,
-            portrait: royalCover ? circularPortrait : portrait,
-          );
+            ? VipAvatarFramePreview(
+                frame: frame,
+                size: size + 6,
+                portrait: royalCover ? circularPortrait : portrait,
+              )
+            : frameLevel == null
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border.all(
+                        color: accent,
+                        width: official || royal ? 2 : 1.2,
+                      ),
+                      borderRadius: soft
+                          ? const BorderRadius.vertical(
+                              top: Radius.circular(70),
+                              bottom: Radius.circular(10),
+                            )
+                          : BorderRadius.circular(design == 3 ? 18 : 80),
+                    ),
+                    child: Padding(
+                        padding: const EdgeInsets.all(3), child: silhouette),
+                  )
+                : VipAvatarFrame(
+                    level: frameLevel,
+                    size: size + 6,
+                    portrait: royalCover ? circularPortrait : portrait,
+                  );
     final rank = vip;
     final vipBadge =
         rank != null && rank >= 1 && rank <= VipService.defaultColors.length
-        ? VipRankBadge(
-            level: rank,
-            color:
-                vipBadgeColor ??
-                Color(0xFF000000 | VipService.defaultColors[rank - 1]),
-          )
-        : official
-        ? _Label(
-            icon: Icons.emoji_events_rounded,
-            text: 'VIP —',
-            color: accent.withValues(alpha: .7),
-            direction: TextDirection.ltr,
-          )
-        : null;
+            ? VipRankBadge(
+                level: rank,
+                color: vipBadgeColor ??
+                    Color(0xFF000000 | VipService.defaultColors[rank - 1]),
+              )
+            : official
+                ? _Label(
+                    icon: Icons.emoji_events_rounded,
+                    text: 'VIP —',
+                    color: accent.withValues(alpha: .7),
+                    direction: TextDirection.ltr,
+                  )
+                : null;
     final regularId = switch (id) {
       final String publicId => Semantics(
-        button: true,
-        label: 'نسخ معرّف العضو',
-        child: InkWell(
-          onTap: () => Clipboard.setData(ClipboardData(text: publicId)),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Text(
-              royalCover ? 'المعرّف: $publicId' : 'ID $publicId',
-              textDirection: royalCover ? TextDirection.rtl : TextDirection.ltr,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(color: accent, fontSize: 13),
+          button: true,
+          label: 'نسخ معرّف العضو',
+          child: InkWell(
+            onTap: () => Clipboard.setData(ClipboardData(text: publicId)),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Text(
+                royalCover ? 'المعرّف: $publicId' : 'ID $publicId',
+                textDirection:
+                    royalCover ? TextDirection.rtl : TextDirection.ltr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(color: accent, fontSize: 13),
+              ),
             ),
           ),
         ),
-      ),
       null => const SizedBox.shrink(),
     };
     final identity = Column(
@@ -183,8 +182,8 @@ class ProfileIdentity extends StatelessWidget {
       crossAxisAlignment: royalCover
           ? CrossAxisAlignment.start
           : royal
-          ? CrossAxisAlignment.center
-          : CrossAxisAlignment.start,
+              ? CrossAxisAlignment.center
+              : CrossAxisAlignment.start,
       children: [
         MemberName(
           name,
@@ -192,7 +191,7 @@ class ProfileIdentity extends StatelessWidget {
           maxLines: royalCover ? 1 : 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            color: royalCover ? pearlProfileInk : const Color(0xFFFFEDD7),
+            color: palette.ink,
             fontSize: royal ? 33 : (official ? 26 : 24),
             fontWeight: FontWeight.w800,
           ),
@@ -237,7 +236,6 @@ class ProfileIdentity extends StatelessWidget {
           runSpacing: 4,
           children: [
             if (rank != null && rank > 0 && vipBadge != null) vipBadge,
-
             if (role case final name? when name.isNotEmpty)
               Text(
                 name,
@@ -254,16 +252,9 @@ class ProfileIdentity extends StatelessWidget {
 
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xFF3A0E19),
+        color: palette.panel,
         gradient: LinearGradient(
-          colors: switch (design) {
-            2 => const [Color(0xFF731027), Color(0xFF29050D)],
-            3 => const [Color(0xFF300C19), Color(0xFF14070D)],
-            4 => const [Color(0xFF633445), Color(0xFF2D1220)],
-            _ => const [Color(0xFF5C1024), Color(0xFF300711)],
-          },
-          begin: Alignment.topRight,
-          end: Alignment.bottomLeft,
+          colors: [palette.selected, palette.panel],
         ),
         borderRadius: BorderRadius.circular(official ? 17 : 20),
         border: Border.all(
@@ -344,52 +335,52 @@ class _LevelShield extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: 98,
-    height: 76,
-    child: Stack(
-      alignment: Alignment.center,
-      children: [
-        Image.asset(
-          'assets/profile/level-shield.webp',
-          width: 98,
-          height: 76,
-          fit: BoxFit.contain,
-          excludeFromSemantics: true,
-        ),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 7),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'مستوى الحساب',
-                style: TextStyle(
-                  color: ProfileReferencePanel.cream,
-                  fontSize: 9,
-                ),
-              ),
-              SizedBox(
-                width: 58,
-                height: 27,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    level?.toString() ?? '—',
-                    style: const TextStyle(
-                      color: ProfileReferencePanel.gold,
-                      fontSize: 23,
-                      height: 1,
-                      fontWeight: FontWeight.w900,
+        width: 98,
+        height: 76,
+        child: Stack(
+          alignment: Alignment.center,
+          children: [
+            Image.asset(
+              'assets/profile/level-shield.webp',
+              width: 98,
+              height: 76,
+              fit: BoxFit.contain,
+              excludeFromSemantics: true,
+            ),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 7),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'مستوى الحساب',
+                    style: TextStyle(
+                      color: ProfileReferencePanel.cream,
+                      fontSize: 9,
                     ),
                   ),
-                ),
+                  SizedBox(
+                    width: 58,
+                    height: 27,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        level?.toString() ?? '—',
+                        style: const TextStyle(
+                          color: ProfileReferencePanel.gold,
+                          fontSize: 23,
+                          height: 1,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
-      ],
-    ),
-  );
+      );
 }
 
 class _PortraitFallback extends StatelessWidget {
@@ -415,26 +406,26 @@ class _Label extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
-    decoration: ShapeDecoration(
-      color: const Color(0xFF3A1019),
-      shape: StadiumBorder(
-        side: BorderSide(color: color.withValues(alpha: .66)),
-      ),
-    ),
-    child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: color, size: 15),
-          const SizedBox(width: 4),
-          Text(
-            text,
-            textDirection: direction,
-            style: TextStyle(color: color, fontSize: 12),
+        decoration: ShapeDecoration(
+          color: RoqksaPalette.of(context).panel,
+          shape: StadiumBorder(
+            side: BorderSide(color: color.withValues(alpha: .66)),
           ),
-        ],
-      ),
-    ),
-  );
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: color, size: 15),
+              const SizedBox(width: 4),
+              Text(
+                text,
+                textDirection: direction,
+                style: TextStyle(color: color, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      );
 }
