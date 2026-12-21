@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'room_member_avatar.dart';
 import 'roqksa_palette.dart';
 import 'profile_photo_view.dart';
+import 'private_cp_frame.dart';
 import 'vip_avatar_frame.dart';
 
 class AccountCard extends StatelessWidget {
@@ -17,12 +18,14 @@ class AccountCard extends StatelessWidget {
     this.photoUid,
     this.vipFrameLevel,
     this.vipFrameDesign,
+    this.showPrivateCpGift = false,
   });
 
   final Widget details;
   final String? photo;
   final String? photoUid;
   final int? vipFrameLevel, vipFrameDesign;
+  final bool showPrivateCpGift;
 
   @override
   Widget build(BuildContext context) {
@@ -52,36 +55,56 @@ class AccountCard extends StatelessWidget {
             final uid = photoUid;
             final portrait = uid == null
                 ? fallback
-                : ProfilePhotoView(key: ValueKey(uid), uid: uid, fallback: fallback);
+                : ProfilePhotoView(
+                    key: ValueKey(uid),
+                    uid: uid,
+                    fallback: fallback,
+                  );
+            final Widget defaultAvatar;
+            if (vipFrameDesign case final design?) {
+              defaultAvatar = VipAvatarFramePreview(
+                frame: design,
+                size: avatarSize,
+                portrait: portrait,
+              );
+            } else if (vipFrameLevel case final level?) {
+              defaultAvatar = VipAvatarFrame(
+                level: level,
+                size: avatarSize,
+                portrait: portrait,
+              );
+            } else {
+              defaultAvatar = SizedBox.square(
+                dimension: avatarSize,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: RadialGradient(
+                      colors: [
+                        palette.accent.withValues(alpha: .22),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.all(avatarSize * .14),
+                    child: ClipOval(child: portrait),
+                  ),
+                ),
+              );
+            }
             return Row(
               textDirection: TextDirection.rtl,
               children: [
-                if (vipFrameDesign case final design?)
-                  VipAvatarFramePreview(frame: design, size: avatarSize, portrait: portrait)
-                else if (vipFrameLevel case final level?)
-                  VipAvatarFrame(
-                    level: level,
-                    size: avatarSize,
+                if (showPrivateCpGift && uid != null)
+                  PrivateCpFrame(
+                    key: ValueKey(uid),
+                    uid: uid,
+                    fallback: defaultAvatar,
                     portrait: portrait,
+                    size: avatarSize,
                   )
                 else
-                  SizedBox.square(
-                    dimension: avatarSize,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: RadialGradient(
-                          colors: [
-                            palette.accent.withValues(alpha: .22),
-                            Colors.transparent,
-                          ],
-                        ),
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.all(avatarSize * .14),
-                        child: ClipOval(child: portrait),
-                      ),
-                    ),
-                  ),
+                  defaultAvatar,
                 const SizedBox(width: 10),
                 Expanded(child: details),
               ],

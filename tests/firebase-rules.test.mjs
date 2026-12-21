@@ -3379,6 +3379,60 @@ test('SVGA entrance manifests can be assigned to each official VIP level by the 
   await assertSucceeds(setDoc(clip(owner, 19), manifest));
 });
 
+test('CP 33 frame remains private until a manual owner gift', async () => {
+  const owner = testEnv.authenticatedContext('cp33-owner', {roqksaOwner: true}).firestore();
+  const recipientUid = 'cp33-recipient';
+  const otherUid = 'cp33-other';
+  const recipient = testEnv.authenticatedContext(recipientUid).firestore();
+  const other = testEnv.authenticatedContext(otherUid).firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const art = (db) => doc(db, 'cpFrameArtwork/cp33');
+  const gift = (db, target = recipientUid) => doc(db, 'cpFrameGifts', target);
+  const bytes = Bytes.fromUint8Array(Uint8Array.of(1, 2, 3));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.firestore();
+    await setDoc(doc(db, 'publicProfiles', recipientUid), {displayName: 'Recipient'});
+    await setDoc(doc(db, 'publicProfiles', otherUid), {displayName: 'Other'});
+  });
+
+  const grant = (durationDays = null) => ({artworkId: 'cp33', grantedAt: serverTimestamp(), durationDays});
+  await assertFails(setDoc(gift(owner), grant()));
+  await assertFails(setDoc(art(other), {bytes, updatedAt: serverTimestamp()}));
+  await assertSucceeds(setDoc(art(owner), {bytes, updatedAt: serverTimestamp()}));
+  await assertSucceeds(getDoc(art(owner)));
+  await assertFails(getDoc(art(recipient)));
+  await assertFails(getDoc(art(other)));
+  await assertFails(getDoc(art(guest)));
+  await assertFails(getDocs(collection(other, 'cpFrameArtwork')));
+  await assertFails(setDoc(gift(recipient), grant()));
+  assert.equal((await assertSucceeds(getDoc(gift(recipient)))).exists(), false);
+  await assertFails(getDoc(gift(other)));
+  await assertFails(setDoc(gift(owner, 'no-such-cp33-member'), grant()));
+
+  await assertFails(setDoc(gift(owner), grant(0)));
+  await assertFails(setDoc(gift(owner), grant(3651)));
+  await assertSucceeds(setDoc(gift(owner), grant(7)));
+  await assertSucceeds(getDoc(art(recipient)));
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await setDoc(gift(context.firestore()), {
+      artworkId: 'cp33',
+      grantedAt: Timestamp.fromMillis(Date.now() - 8 * 86400000),
+      durationDays: 7,
+    });
+  });
+  await assertFails(getDoc(art(recipient)));
+  await assertSucceeds(setDoc(gift(owner), grant(30)));
+  await assertSucceeds(getDoc(art(recipient)));
+  await assertSucceeds(setDoc(gift(owner), grant()));
+  assert.equal((await assertSucceeds(getDoc(gift(recipient)))).data().artworkId, 'cp33');
+  assert.deepEqual((await assertSucceeds(getDoc(art(recipient)))).data().bytes.toUint8Array(),
+    bytes.toUint8Array());
+  await assertFails(getDoc(art(other)));
+  await assertFails(getDoc(gift(other)));
+  await assertFails(getDocs(collection(recipient, 'cpFrameGifts')));
+  await assertFails(deleteDoc(gift(recipient)));
+});
+
 test('VIP bubble plans accept catalog designs and existing RGB colors', async () => {
   const owner = testEnv.authenticatedContext('vip-bubble-owner', {roqksaOwner: true}).firestore();
   const plan = doc(owner, 'vipLevelPerks/3');

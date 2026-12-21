@@ -314,6 +314,43 @@ service cloud.firestore {
         && (isAppOwner() || staffMayManageAccount(uid, 'revokeBadge'));
     }
 
+    match /cpFrameArtwork/{artworkId} {
+      function hasPrivateFrameGift() {
+        let giftPath = /databases/$(database)/documents/cpFrameGifts/$(request.auth.uid);
+        return exists(giftPath) && activeFrameGift(get(giftPath).data);
+      }
+
+      function activeFrameGift(gift) {
+        return gift.artworkId == artworkId
+          && (gift.get('durationDays', null) == null
+            || request.time < gift.grantedAt + duration.value(gift.durationDays, 'd'));
+      }
+
+      allow get: if artworkId == 'cp33'
+        && (isAppOwner() || (signedIn() && hasPrivateFrameGift()));
+      allow create, update: if isAppOwner() && artworkId == 'cp33'
+        && request.resource.data.keys().hasOnly(['bytes', 'updatedAt'])
+        && request.resource.data.bytes is bytes
+        && request.resource.data.bytes.size() > 0
+        && request.resource.data.bytes.size() <= 870400
+        && request.resource.data.updatedAt == request.time;
+    }
+
+    match /cpFrameGifts/{uid} {
+      allow get: if isAppOwner() || (signedIn() && request.auth.uid == uid);
+      allow create, update: if isAppOwner()
+        && exists(/databases/$(database)/documents/publicProfiles/$(uid))
+        && exists(/databases/$(database)/documents/cpFrameArtwork/cp33)
+        && request.resource.data.keys().hasOnly(['artworkId', 'grantedAt', 'durationDays'])
+        && ('durationDays' in request.resource.data)
+        && (request.resource.data.durationDays == null
+          || (request.resource.data.durationDays is int
+            && request.resource.data.durationDays >= 1
+            && request.resource.data.durationDays <= 3650))
+        && request.resource.data.artworkId == 'cp33'
+        && request.resource.data.grantedAt == request.time;
+    }
+
     match /giftedMicWaves/{uid} {
       allow get: if signedIn();
       allow create, update: if isAppOwner()
