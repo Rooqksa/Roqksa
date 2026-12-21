@@ -33,6 +33,7 @@ import 'palace_screen.dart';
 import 'vip_avatar_frames_admin_screen.dart';
 import 'vip_screen.dart';
 import 'official_vip_admin_screen.dart';
+import 'private_cp_frame_admin_screen.dart';
 import 'vip_room_visuals_admin_screen.dart';
 import 'voice_wave_catalog_admin_screen.dart';
 import 'profile_photo_admin_screen.dart';
@@ -451,6 +452,13 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
             'الهدايا والمتجر',
             Icons.redeem_outlined,
             [
+              _page(
+                context,
+                Icons.favorite_border,
+                'هدية إطار العلاقة CP ٣٣',
+                const PrivateCpFrameAdminScreen(),
+                subtitle: 'إهداء خاص يدوي للعضو الذي تختاره',
+              ),
               ListTile(
                 leading: const Icon(Icons.redeem_outlined),
                 title: const Text('أسعار هدايا الرومات'),

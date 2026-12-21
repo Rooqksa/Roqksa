@@ -617,6 +617,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return AccountCard(
       photo: _photoUrl,
       photoUid: user?.uid,
+      showPrivateCpGift: user != null,
       vipFrameLevel: frameLevel,
       vipFrameDesign: frameDesign,
       details: Column(
