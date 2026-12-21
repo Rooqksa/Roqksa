@@ -1,7 +1,7 @@
 import { cabinWeights, drawSpaceWheel, multipliers } from './space-wheel-draw.js';
 
 const roundDuration = 13000;
-const spinDuration = 1360;
+const spinDuration = 3000;
 const tiers = [10, 500, 6000, 30000, 100000];
 const startingPoints = 100000;
 const maxPicks = 4;
@@ -132,6 +132,12 @@ export class SpaceWheel {
     });
   }
 
+  preview(roundId, now = Date.now()) {
+    const round = this.currentRound();
+    if (!round || round.id !== roundId || round.winner === null || now >= round.opens_at) return null;
+    return { id: round.id, winner: round.winner };
+  }
+
   async fetch(request) {
     const path = new URL(request.url).pathname;
     if (path !== '/rounds') {
@@ -144,10 +150,11 @@ export class SpaceWheel {
       if (path === '/wallet-round' && round.pool && request.headers.get('x-space-wheel-pool') !== '1') {
         return new Response(null, { status: 409 });
       }
+      const resultId = Number(path.split('/').at(-1));
+      const unrevealed = resultId === round.id - 1 && Date.now() < round.opens_at;
       const payload = path === '/wallet-round'
         ? { id: round.id, opensAt: round.opens_at, closesAt: round.closes_at, pool: Boolean(round.pool) }
-        : this.sql.exec('SELECT id, winner FROM wallet_results WHERE id = ?',
-          Number(path.split('/').at(-1))).toArray()[0];
+        : unrevealed ? null : this.sql.exec('SELECT id, winner FROM wallet_results WHERE id = ?', resultId).toArray()[0];
       return Response.json(payload ?? {}, {
         status: payload ? 200 : 404, headers: { 'cache-control': 'no-store' },
       });
@@ -169,12 +176,15 @@ export class SpaceWheel {
 
   async schedule(round) {
     const next = await this.storage.getAlarm();
-    if (next !== round.closes_at && this.currentRound()?.id === round.id) {
-      await this.storage.setAlarm(round.closes_at);
+    const deadline = Date.now() < round.opens_at ? round.opens_at : round.closes_at;
+    if (next !== deadline && this.currentRound()?.id === round.id) {
+      await this.storage.setAlarm(deadline);
     }
   }
 
-  send(socket, round, error, requestId, history = this.recentResults(round.id)) {
+  send(socket, round, error, requestId, now = Date.now(), history) {
+    const spinning = now < round.opens_at;
+    history ??= this.recentResults(round.id - Number(spinning));
     const session = socket.deserializeAttachment();
     const player = this.sql.exec('SELECT balance, round_id, cabin, stake, prize, picks FROM players WHERE session = ?', session).toArray()[0];
     const picked = player?.round_id === round.id;
@@ -182,10 +192,11 @@ export class SpaceWheel {
       ? JSON.parse(player.picks) : { [player.cabin]: player.stake };
     try {
       socket.send(JSON.stringify({
-        id: round.id, now: Date.now(), opensAt: round.opens_at, closesAt: round.closes_at,
-        winner: round.winner, balance: player?.balance ?? startingPoints,
+        id: round.id, now, opensAt: round.opens_at, closesAt: round.closes_at,
+        spinDuration, winner: spinning ? null : round.winner,
+        balance: spinning ? null : player?.balance ?? startingPoints,
         cabin: picked ? player.cabin : null, stake: picked ? player.stake : null,
-        prize: player?.prize ?? 0, picks, error, requestId, history, autoConfirm: this.autoConfirm(),
+        prize: spinning ? null : player?.prize ?? 0, picks, error, requestId, history, autoConfirm: this.autoConfirm(),
       }));
     } catch {
       // A client can disconnect between enumerating sockets and sending.
@@ -193,8 +204,9 @@ export class SpaceWheel {
   }
 
   broadcast(round) {
-    const history = this.recentResults(round.id);
-    for (const socket of this.ctx.getWebSockets()) this.send(socket, round, undefined, undefined, history);
+    const now = Date.now();
+    const history = this.recentResults(round.id - Number(now < round.opens_at));
+    for (const socket of this.ctx.getWebSockets()) this.send(socket, round, undefined, undefined, now, history);
   }
 
   recentResults(nextRoundId) {

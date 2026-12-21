@@ -8,6 +8,9 @@ class WheelWalletService {
 
   Future<Map<String, dynamic>> state() => _request('state', const {});
 
+  Future<Map<String, dynamic>> ownerPreview(int id) =>
+      _request('owner-preview', {'id': id});
+
   Future<Map<String, dynamic>> settings() => _request('admin', const {});
 
   Future<Map<String, dynamic>> saveSettings({

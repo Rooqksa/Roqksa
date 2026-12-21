@@ -157,6 +157,18 @@ test('concurrent round completion draws once and carries the reserve forward', a
   assert.equal(results[0].id, 2);
   assert.equal(results[1].winner, results[0].winner);
   assert.notEqual(results[0].winner, 0);
+  const next = results[0];
+  const sent = [];
+  const socket = { deserializeAttachment: () => 'player', send: data => sent.push(JSON.parse(data)) };
+  assert.deepEqual(wheel.preview(next.id, next.opens_at - 1), { id: next.id, winner: next.winner });
+  assert.equal(wheel.preview(next.id, next.opens_at), null);
+  assert.equal(wheel.preview(next.id - 1, next.opens_at - 1), null);
+  wheel.send(socket, next, undefined, undefined, next.opens_at - 1);
+  wheel.send(socket, next, undefined, undefined, next.opens_at);
+  assert.equal(sent[0].winner, null);
+  assert.deepEqual(sent[0].history, []);
+  assert.equal(sent[1].winner, next.winner);
+  assert.deepEqual(sent[1].history, [next.winner]);
   assert.equal(sql.exec('SELECT balance FROM wheel_reserve').toArray()[0].balance, '150');
   assert.deepEqual(wheel.settings({ autoConfirm: false }), { autoConfirm: false, reserve: '150' });
   assert.deepEqual(wheel.settings({ autoConfirm: false, reserve: '0' }),
