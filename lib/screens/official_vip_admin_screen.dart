@@ -129,7 +129,8 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
                 ),
                 ListTile(
                   leading: const Icon(Icons.video_library_outlined),
-                  title: const Text('مقاطع دخول VIP 18 و19'),
+                  title: const Text('رفع دخوليات VIP'),
+                  subtitle: const Text('SVGA للمستويات ١ إلى ١٩'),
                   onTap: () =>
                       Navigator.of(context).push<void>(MaterialPageRoute(
                     builder: (_) => const VipEntranceClipsAdminScreen(),
