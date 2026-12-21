@@ -47,6 +47,8 @@ import '../widgets/member_name.dart';
 import '../widgets/vip_color.dart';
 import '../widgets/vip_avatar_frame.dart';
 import '../widgets/royal_vip_room_entry.dart';
+import '../widgets/vip_svga_entrance.dart';
+import '../services/vip_entrance_clips.dart';
 import '../vip_kit/vip_kit_collection.dart';
 import '../widgets/vip_chat_style.dart';
 import '../services/vip_service.dart';
@@ -192,6 +194,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   final _seenRoyalVipEntries = <String>{};
   Timestamp? _lastRoyalVipArrivalAt;
   RoyalVipArrival? _royalVipArrival;
+  ({String id, int level})? _svgaVipArrival;
   late final bool _hasSharedChat =
       Firebase.apps.isNotEmpty && widget.roomId != null && _currentUser != null;
   late final _vipPlans = _hasSharedChat
@@ -764,23 +767,34 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       final profile = snapshot.data();
       final level = VipService.levelOf(profile);
       if (level == 0 || !mounted || _kicked) return;
-      final settings = await FirebaseFirestore.instance.collection('vipLevelPerks').doc('$level')
-          .get().timeout(const Duration(seconds: 3));
-      final plan = VipPerkPlan.fromData(settings.data());
-      final collection = VipKitCollection.forLevel(plan.active ? plan.style(VipPerk.entranceEffect) : level);
-      final last = _lastRoyalVipArrivalAt;
-      if (!mounted || _kicked || collection == null ||
-          (last != null && created.compareTo(last) <= 0) ||
-          DateTime.now().difference(created.toDate()) > const Duration(seconds: 12)) {
-        return;
+      final format = const VipEntranceClips().formatOf(level)
+          .timeout(const Duration(seconds: 2), onTimeout: () => null)
+          .catchError((Object _) => null);
+      VipKitCollection? collection;
+      if (VipKitCollection.forLevel(level) != null) {
+        final settings = await FirebaseFirestore.instance.collection('vipLevelPerks').doc('$level')
+            .get().timeout(const Duration(seconds: 3));
+        final plan = VipPerkPlan.fromData(settings.data());
+        collection = VipKitCollection.forLevel(
+          plan.active ? plan.style(VipPerk.entranceEffect) : level,
+        );
       }
+      final customSvga = await format == VipEntranceFormat.svga;
+      final last = _lastRoyalVipArrivalAt;
+      if (!mounted || _kicked || (collection == null && !customSvga) ||
+          (last != null && created.compareTo(last) <= 0) ||
+          DateTime.now().difference(created.toDate()) > const Duration(seconds: 12)) return;
       final photo = profile?['photoUrl'];
       setState(() {
         _lastRoyalVipArrivalAt = created;
-        _royalVipArrival = RoyalVipArrival(id: id, memberName: name, collection: collection, photoUrl: photo is String ? photo : '');
+        _svgaVipArrival = customSvga ? (id: id, level: level) : null;
+        _royalVipArrival = collection == null ? null : RoyalVipArrival(
+          id: id, memberName: name, collection: collection,
+          photoUrl: photo is String ? photo : '', allowRemote: !customSvga,
+        );
       });
     } catch (_) {
-      // A missing or unreachable profile cannot qualify for the level-eight effect.
+      // Only a confirmed profile can trigger an official entry effect.
     }
   }
 
@@ -1494,6 +1508,25 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                           Expanded(child: chat),
                         ],
                       ]),
+                      if (_svgaVipArrival case final entry? when _hasSharedChat)
+                        Positioned.fill(
+                          child: Visibility(
+                            visible: !_kicked && !typing && viewport.maxHeight >= 280,
+                            maintainState: true,
+                            maintainAnimation: true,
+                            child: VipSvgaEntrance(
+                              key: ValueKey(entry.id),
+                              load: () => const VipEntranceClips().playback(
+                                entry.level, format: VipEntranceFormat.svga,
+                              ),
+                              onUnavailable: () {
+                                if (_svgaVipArrival?.id == entry.id) {
+                                  setState(() => _svgaVipArrival = null);
+                                }
+                              },
+                            ),
+                          ),
+                        ),
                       if (_hasSharedChat)
                         Positioned.fill(
                           child: RoyalVipRoomEntry(

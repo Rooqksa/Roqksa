@@ -23,6 +23,8 @@ dependencies:
   agora_rtc_engine: ^6.6.4
   permission_handler: ^11.3.1
   audioplayers: ^6.5.1
+  archive: ^4.5.2
+  flutter_svga: ^0.0.14
   video_player: ^2.9.5
   web: ^1.1.1
   url_launcher: ^6.3.2

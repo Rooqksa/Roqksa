@@ -3,6 +3,20 @@ import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+enum VipEntranceFormat {
+  mp4,
+  svga;
+
+  static VipEntranceFormat? fromManifest(Map<String, dynamic>? data) {
+    if (data?['parts'] is! int) return null;
+    return switch (data?['format']) {
+      null || 'mp4' => mp4,
+      'svga' => svga,
+      _ => null,
+    };
+  }
+}
+
 class VipEntranceClips {
   const VipEntranceClips();
 
@@ -12,12 +26,20 @@ class VipEntranceClips {
   DocumentReference<Map<String, dynamic>> _clip(int level) =>
       FirebaseFirestore.instance.collection('vipEntranceClips').doc('$level');
 
-  Stream<bool> watch(int level) =>
-      _clip(level).snapshots().map((doc) => doc.data()?['parts'] is int);
+  Stream<VipEntranceFormat?> watch(int level) => _clip(level)
+      .snapshots()
+      .map((doc) => VipEntranceFormat.fromManifest(doc.data()));
 
-  Future<Uint8List?> playback(int level) async {
+  Future<VipEntranceFormat?> formatOf(int level) async =>
+      VipEntranceFormat.fromManifest((await _clip(level).get()).data());
+
+  Future<Uint8List?> playback(
+    int level, {
+    VipEntranceFormat format = VipEntranceFormat.mp4,
+  }) async {
     final document = _clip(level);
     final manifest = (await document.get()).data();
+    if (VipEntranceFormat.fromManifest(manifest) != format) return null;
     final id = manifest?['id'];
     final count = manifest?['parts'];
     if (id is! String ||
@@ -41,17 +63,28 @@ class VipEntranceClips {
     return video.takeBytes();
   }
 
-  Future<void> save(int level, Uint8List bytes) async {
-    if (bytes.length < 16 ||
-        bytes.length > maxBytes ||
-        String.fromCharCodes(bytes.sublist(4, 8)) != 'ftyp') {
-      throw const FormatException('MP4');
+  Future<void> save(
+    int level,
+    Uint8List bytes, {
+    VipEntranceFormat format = VipEntranceFormat.mp4,
+  }) async {
+    final validHeader = switch (format) {
+      VipEntranceFormat.mp4 => bytes.length >= 16 &&
+          String.fromCharCodes(bytes.sublist(4, 8)) == 'ftyp',
+      VipEntranceFormat.svga => hasSvgaHeader(bytes),
+    };
+    if (!validHeader || bytes.length > maxBytes) {
+      throw FormatException(format.name);
     }
     final document = _clip(level);
     final upload = document.collection('uploads').doc();
     final count = (bytes.length + _partSize - 1) ~/ _partSize;
     final batch = FirebaseFirestore.instance.batch()
-      ..set(document, {'id': upload.id, 'parts': count});
+      ..set(document, {
+        'id': upload.id,
+        'parts': count,
+        if (format == VipEntranceFormat.svga) 'format': format.name,
+      });
     for (var index = 0; index < count; index++) {
       final start = index * _partSize;
       batch.set(upload.collection('parts').doc('$index'), {
@@ -61,6 +94,14 @@ class VipEntranceClips {
     }
     await batch.commit();
   }
+
+  static bool hasSvgaHeader(Uint8List bytes) =>
+      bytes.length >= 8 &&
+      bytes.length <= maxBytes &&
+      (bytes[0] & 15) == 8 &&
+      (bytes[0] >> 4) <= 7 &&
+      (bytes[1] & 32) == 0 &&
+      ((bytes[0] << 8) | bytes[1]) % 31 == 0;
 
   Future<void> remove(int level) => _clip(level).delete();
 }

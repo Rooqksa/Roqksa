@@ -435,12 +435,15 @@ service cloud.firestore {
 
     match /vipEntranceClips/{level} {
       function validVipClipLevel() {
-        return level in ['18', '19'];
+        return level.matches('^([1-9]|1[0-9])$');
       }
 
       allow read: if signedIn() && validVipClipLevel();
       allow create, update: if isAppOwner() && validVipClipLevel()
-        && request.resource.data.keys().hasOnly(['id', 'parts'])
+        && request.resource.data.keys().hasOnly(['id', 'parts', 'format'])
+        && (request.resource.data.get('format', 'mp4') == 'svga'
+          || (level in ['18', '19']
+            && request.resource.data.get('format', 'mp4') == 'mp4'))
         && request.resource.data.id is string
         && request.resource.data.id.matches('^[A-Za-z0-9]{20}$')
         && request.resource.data.parts is int

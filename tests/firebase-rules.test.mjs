@@ -3355,6 +3355,30 @@ test('VIP 18 and 19 clip manifests and segments are atomic and owner-controlled'
   await assertFails(getDoc(doc(member, part)));
 });
 
+test('SVGA entrance manifests can be assigned to each official VIP level by the owner', async () => {
+  const owner = testEnv.authenticatedContext('svga-clip-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('svga-clip-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const clip = (db, level) => doc(db, 'vipEntranceClips', String(level));
+  const manifest = {id: 'SvgaEntryAsset000007', parts: 1, format: 'svga'};
+  const level = 7;
+  await assertFails(setDoc(clip(member, level), manifest));
+  await assertFails(setDoc(clip(owner, level), {...manifest, format: 'mp4'}));
+  await assertFails(setDoc(clip(owner, level), {...manifest, format: 'unknown'}));
+  await assertFails(setDoc(clip(owner, 20), manifest));
+  await assertFails(setDoc(clip(owner, 0), manifest));
+  const path = `vipEntranceClips/${level}/uploads/${manifest.id}/parts/0`;
+  const batch = writeBatch(owner);
+  batch.set(clip(owner, level), manifest);
+  batch.set(doc(owner, path), {bytes: Bytes.fromUint8Array(Uint8Array.of(0x78, 0x9C))});
+  await assertSucceeds(batch.commit());
+  assert.deepEqual((await assertSucceeds(getDoc(clip(member, level)))).data(), manifest);
+  await assertSucceeds(getDoc(doc(member, path)));
+  await assertFails(getDoc(clip(guest, level)));
+  await assertSucceeds(setDoc(clip(owner, 1), manifest));
+  await assertSucceeds(setDoc(clip(owner, 19), manifest));
+});
+
 test('VIP bubble plans accept catalog designs and existing RGB colors', async () => {
   const owner = testEnv.authenticatedContext('vip-bubble-owner', {roqksaOwner: true}).firestore();
   const plan = doc(owner, 'vipLevelPerks/3');
