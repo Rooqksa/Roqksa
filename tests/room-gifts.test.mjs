@@ -34,8 +34,8 @@ function setup() {
   return {records, db};
 }
 
-test('room catalog includes 49 gifts and only the owner configures prices', async () => {
-  assert.equal(roomGiftSymbols.length, 49);
+test('room catalog includes 52 gifts and only the owner configures prices', async () => {
+  assert.equal(roomGiftSymbols.length, 52);
   assert.equal(roomGiftSymbols[42], '🥁');
   const {db} = setup();
   await assert.rejects(handleRoomGift('configure', 'alice', {id: 3, price: 40}, db, false, now), {status: 403});
@@ -134,3 +134,14 @@ test('free group gifts create receipts without debiting a wallet', async () => {
   assert.equal(records.has('wallets/alice'), false);
   assert.equal(records.has('receivedProfileGifts/sara/gifts/' + eventId), true);
 });
+
+ test('sample pack gifts cannot be priced before their original is imported', async () => {
+   const {db, records} = setup();
+   for (const id of [50, 51, 52]) {
+     await assert.rejects(handleRoomGift('configure', 'owner', {id, price: 0}, db, true, now), {status: 409});
+     records.set('vipEntranceClips/gift' + id, doc({format: str('svga')}));
+     await assert.rejects(handleRoomGift('configure', 'alice', {id, price: 0}, db, false, now), {status: 403});
+     await handleRoomGift('configure', 'owner', {id, price: 0}, db, true, now);
+     assert.equal(records.get('roomGiftListings/' + id).fields.price.integerValue, '0');
+   }
+ });

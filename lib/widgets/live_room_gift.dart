@@ -13,6 +13,8 @@ import '../services/room_gift_catalog.dart';
 import '../services/room_gift_service.dart';
 import 'room_gift_art.dart';
 import 'room_gift_video.dart';
+import '../services/vip_entrance_clips.dart';
+import 'vip_svga_entrance.dart';
 
 class LiveRoomGift extends StatefulWidget {
   const LiveRoomGift({
@@ -68,7 +70,7 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
         continue;
       }
       final age = now.difference(timestamp.toDate());
-      final movie = design.videoAsset != null;
+      final movie = design.videoAsset != null || design.svgaSlot != null;
       final deliveryWindow = movie
           ? const Duration(seconds: 15)
           : design.duration;
@@ -163,6 +165,15 @@ class _LiveRoomGiftState extends State<LiveRoomGift>
   Widget build(BuildContext context) {
     final design = _design;
     if (design == null) return const SizedBox.shrink();
+    if (design.svgaSlot case final slot?) {
+      return Center(child: SizedBox.square(
+        dimension: 270,
+        child: VipSvgaEntrance(
+          key: ValueKey(_eventId),
+          load: () => const VipEntranceClips().playbackSlot(slot),
+        ),
+      ));
+    }
     if (design.videoAsset != null) {
       final eventId = _eventId;
       return Align(

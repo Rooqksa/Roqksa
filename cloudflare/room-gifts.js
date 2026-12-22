@@ -25,6 +25,10 @@ export async function handleRoomGift(action, uid, input, db, isOwner, now = Date
   if (action === 'configure') {
     requireCondition(isOwner, 'تحديد السعر لصاحب التطبيق فقط.', 403);
     requireCondition(validPrice(input.price), 'أدخل سعرًا صالحًا بالكونز.', 400);
+    if (id >= 50) {
+      const manifest = await db.read('vipEntranceClips/gift' + id);
+      requireCondition(txt(manifest, 'format') === 'svga', 'استورد ملف الهدية أولًا.', 409);
+    }
     const current = await db.read(listingPath);
     await db.commit([db.write(listingPath, current, {price: integer(input.price)})]);
     return {ok: true};

@@ -26,6 +26,7 @@ import 'coin_store_screen.dart';
 import 'coin_gifts_screen.dart';
 import 'coin_agency_screen.dart';
 import 'room_gift_prices_screen.dart';
+import 'svga_pack_admin_screen.dart';
 import 'coin_top_up_screen.dart';
 import 'tribe_market_screen.dart';
 import 'castle_market_packs_screen.dart';
@@ -459,6 +460,14 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 'هدية إطار العلاقة CP ٣٣',
                 const PrivateCpFrameAdminScreen(),
                 subtitle: 'إهداء خاص يدوي للعضو الذي تختاره',
+              ),
+              ListTile(
+                leading: const Icon(Icons.emoji_events_outlined),
+                title: const Text('شارات وهدايا إنجاز'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => const SvgaPackAdminScreen(),
+                )),
               ),
               ListTile(
                 leading: const Icon(Icons.redeem_outlined),

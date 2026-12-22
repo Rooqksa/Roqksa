@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 
 import '../services/vip_avatar_frames_service.dart';
 import '../widgets/vip_avatar_frame.dart';
+import '../services/vip_entrance_clips.dart';
+import 'svga_pack_admin_screen.dart';
 
 class VipAvatarFramesAdminScreen extends StatefulWidget {
   const VipAvatarFramesAdminScreen({super.key});
@@ -20,6 +22,13 @@ class _VipAvatarFramesAdminScreenState
   bool _saving = false;
 
   Future<void> _pickFrame(int level, int current) async {
+    VipEntranceFormat? ring;
+    try {
+      ring = await const VipEntranceClips().watchSlot('ring').first.timeout(const Duration(seconds: 5));
+    } catch (_) {
+      // Existing frames remain selectable when the uploaded frame is unavailable.
+    }
+    if (!mounted) return;
     final frame = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
@@ -44,7 +53,7 @@ class _VipAvatarFramesAdminScreenState
                     maxCrossAxisExtent: 125,
                     mainAxisExtent: 105,
                   ),
-                  itemCount: VipAvatarFramesService.count,
+                  itemCount: ring == null ? VipAvatarFramesService.count : VipAvatarFramesService.frameCount,
                   itemBuilder: (context, index) {
                     final option = index + 1;
                     return Semantics(
@@ -56,7 +65,7 @@ class _VipAvatarFramesAdminScreenState
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               VipAvatarFramePreview(frame: option, size: 62),
-                              Text('إطار $option'),
+                              Text(option == 20 ? 'ذهبي ناري' : 'إطار $option'),
                             ],
                           ),
                         ),
@@ -108,6 +117,13 @@ class _VipAvatarFramesAdminScreenState
           return Column(
             children: [
               if (_saving) const LinearProgressIndicator(),
+              ListTile(
+                title: const Text('إطار اللهب الذهبي · SVGA'),
+                subtitle: const Text('استيراد الحزمة الأصلية ثم اختيار المستوى'),
+                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => const SvgaPackAdminScreen(),
+                )),
+              ),
               Expanded(
                 child: ListView.builder(
                   itemCount: frames.length,

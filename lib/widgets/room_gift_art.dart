@@ -1,6 +1,9 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import 'package:firebase_core/firebase_core.dart';
+import '../services/vip_entrance_clips.dart';
+import 'vip_svga_entrance.dart';
 
 import '../services/room_gift_catalog.dart';
 
@@ -12,6 +15,16 @@ class RoomGiftArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (design.svgaSlot case final slot? when Firebase.apps.isNotEmpty) {
+      return SizedBox.square(
+        dimension: size,
+        child: VipSvgaEntrance(
+          key: ValueKey(slot),
+          load: () => const VipEntranceClips().playbackSlot(slot),
+          repeat: true,
+        ),
+      );
+    }
     if (design.posterAsset case final String poster) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(size * .14),

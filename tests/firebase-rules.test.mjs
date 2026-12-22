@@ -2750,7 +2750,9 @@ test('only the owner can assign valid avatar frames across all VIP levels', asyn
 
   await assertFails(setDoc(config(member), { frames }));
   await assertFails(setDoc(config(owner), { frames: frames.slice(0, 16) }));
-  await assertFails(setDoc(config(owner), { frames: [20, ...frames.slice(1)] }));
+  await assertFails(setDoc(config(owner), { frames: [21, ...frames.slice(1)] }));
+  await assertFails(setDoc(config(member), { frames: [20, ...frames.slice(1)] }));
+  await assertSucceeds(setDoc(config(owner), { frames: [20, ...frames.slice(1)] }));
   await assertSucceeds(setDoc(config(owner), { frames }));
   await assertFails(getDoc(config(guest)));
   assert.deepEqual((await assertSucceeds(getDoc(config(member)))).data().frames, frames);
@@ -3616,4 +3618,25 @@ test('gold chat frames enforce storefront, VIP, hidden, and private owner gift a
   await assertFails(getDoc(doc(other, purchase)));
   await assertSucceeds(setDoc(doc(member, equipped), {id: 30, source: 'purchase'}));
   await assertSucceeds(deleteDoc(doc(member, equipped)));
+});
+
+test('only the app owner may import sample pack assets; signed-in members may play them', async () => {
+  const owner = testEnv.authenticatedContext('sample-owner', {roqksaOwner: true}).firestore();
+  const member = testEnv.authenticatedContext('sample-member').firestore();
+  const guest = testEnv.unauthenticatedContext().firestore();
+  const id = 'Ab123456789012345678';
+  const slots = ['ring', 'gift50', 'gift51', 'gift52', 'charge', 'agent', 'great', '19'];
+  const manifest = {id, parts: 1, format: 'svga'};
+  const part = {bytes: Bytes.fromUint8Array(new Uint8Array([120, 156, 1]))};
+  await assertFails(setDoc(doc(member, 'vipEntranceClips/ring'), manifest));
+  await assertFails(setDoc(doc(owner, 'vipEntranceClips/unlisted'), manifest));
+  const batch = writeBatch(owner);
+  for (const slot of slots) {
+    batch.set(doc(owner, 'vipEntranceClips/' + slot), manifest);
+    batch.set(doc(owner, 'vipEntranceClips/' + slot + '/uploads/' + id + '/parts/0'), part);
+  }
+  await assertSucceeds(batch.commit());
+  await assertFails(getDoc(doc(guest, 'vipEntranceClips/ring')));
+  await assertSucceeds(getDoc(doc(member, 'vipEntranceClips/ring/uploads/' + id + '/parts/0')));
+  await assertFails(setDoc(doc(member, 'vipEntranceClips/ring/uploads/' + id + '/parts/0'), part));
 });

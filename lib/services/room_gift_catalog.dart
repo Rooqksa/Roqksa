@@ -44,6 +44,7 @@ class RoomGiftDesign {
     this.videoAspectRatio = 480 / 316,
     this.hasVideoAudio = true,
   });
+  String? get svgaSlot => id >= 50 && id <= 52 ? 'gift$id' : null;
   final int id;
   final String name;
   final String symbol;
@@ -57,7 +58,7 @@ class RoomGiftDesign {
   final bool hasVideoAudio;
 
   Duration get duration =>
-      videoAsset != null ? videoDuration : Duration(seconds: id <= 2 ? 20 : 5);
+      videoAsset != null ? videoDuration : Duration(seconds: svgaSlot != null ? 15 : id <= 2 ? 20 : 5);
   Color get accent => Colors.primaries[(id * 7 + 1) % Colors.primaries.length];
 
   static RoomGiftDesign? find(int? id) =>
@@ -189,5 +190,8 @@ class RoomGiftDesign {
       videoAspectRatio: 9 / 16,
       hasVideoAudio: false,
     ),
+    RoomGiftDesign(50, 'بالونات القلب', '🎈', GiftEffect.float, illustrated: false),
+    RoomGiftDesign(51, 'الوردة البلورية الزرقاء', '🌹', GiftEffect.bloom, illustrated: false),
+    RoomGiftDesign(52, 'راية الهدية الفضية', '🎁', GiftEffect.cheer, illustrated: false),
   ];
 }
