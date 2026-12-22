@@ -2750,7 +2750,9 @@ test('only the owner can assign valid avatar frames across all VIP levels', asyn
 
   await assertFails(setDoc(config(member), { frames }));
   await assertFails(setDoc(config(owner), { frames: frames.slice(0, 16) }));
-  await assertFails(setDoc(config(owner), { frames: [20, ...frames.slice(1)] }));
+  await assertFails(setDoc(config(owner), { frames: [21, ...frames.slice(1)] }));
+  await assertFails(setDoc(config(member), { frames: [20, ...frames.slice(1)] }));
+  await assertSucceeds(setDoc(config(owner), { frames: [20, ...frames.slice(1)] }));
   await assertSucceeds(setDoc(config(owner), { frames }));
   await assertFails(getDoc(config(guest)));
   assert.deepEqual((await assertSucceeds(getDoc(config(member)))).data().frames, frames);
