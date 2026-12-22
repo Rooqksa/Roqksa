@@ -39,12 +39,11 @@ class _SvgaPackAdminScreenState extends State<SvgaPackAdminScreen> {
   int? _level;
   bool _busy = false;
   final _streams = {
-    for (final slot in _achievements.keys) slot: _service.watchSlot(slot),
+    for (final slot in [..._achievements.keys, 'car']) slot: _service.watchSlot(slot),
   };
 
   Future<void> _import() async {
-    final level = _level;
-    if (_busy || level == null) return;
+    if (_busy) return;
     setState(() => _busy = true);
     String? notice;
     try {
@@ -72,7 +71,7 @@ class _SvgaPackAdminScreenState extends State<SvgaPackAdminScreen> {
         context: context,
         builder: (context) => AlertDialog(
           title: const Text('استيراد الملفات الأصلية الثمانية'),
-          content: Text('ستحل السيارة محل الدخولية المرفوعة للمستوى VIP $level. اختر الإطار من صفحة الإطارات بعد الاستيراد. لن يتغير أي سعر أو رصيد أو دفع حقيقي.'),
+          content: const Text('تُحفظ الأصول في أقسامها بدون تحديد مستويات VIP أو أسعار، وبدون استبدال أي دخولية حالية.'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
             FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('استيراد')),
@@ -80,8 +79,8 @@ class _SvgaPackAdminScreenState extends State<SvgaPackAdminScreen> {
         ),
       );
       if (confirmed != true || !mounted) return;
-      await _service.importPack(level, result);
-      notice = 'تم استيراد الأصول الثمانية. اختر الإطار وحدد أسعار هدايا الروم بالكونز.';
+      await _service.importPack(result);
+      notice = 'تم استيراد الأصول الثمانية. يمكنك تحديد الإطار والدخولية والأسعار لاحقًا.';
     } on FormatException {
       notice = 'الملف غير مطابق للحزمة الأصلية أو يحتوي على مؤثر غير مدعوم.';
     } catch (_) {
@@ -91,6 +90,35 @@ class _SvgaPackAdminScreenState extends State<SvgaPackAdminScreen> {
         setState(() => _busy = false);
         if (notice != null) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(notice)));
       }
+    }
+  }
+
+  Future<void> _assignCar() async {
+    final level = _level;
+    if (_busy || level == null) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('تعيين دخولية السيارة'),
+        content: Text('ستحل السيارة محل الدخولية المرفوعة للمستوى VIP $level.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted || _busy) return;
+    setState(() => _busy = true);
+    String notice;
+    try {
+      await _service.assignCar(level);
+      notice = 'تم تعيين دخولية السيارة للمستوى VIP $level.';
+    } catch (_) {
+      notice = 'تعذّر تعيين الدخولية.';
+    }
+    if (mounted) {
+      setState(() => _busy = false);
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(notice)));
     }
   }
 
@@ -128,20 +156,39 @@ class _SvgaPackAdminScreenState extends State<SvgaPackAdminScreen> {
             ),
           const Divider(),
           const Text('استيراد الحزمة الأصلية'),
-          const Text('يُحفظ الإطار مع الإطارات، والسيارة في مستوى VIP الذي تختاره، والهدايا الثلاث مع هدايا الروم.'),
+          const Text('يُحفظ الإطار مع الإطارات، والسيارة مع دخوليات VIP، والهدايا الثلاث مع هدايا الروم دون تعيين مستويات أو أسعار.'),
           const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
+          FilledButton.icon(
+            onPressed: _busy ? null : _import,
+            icon: const Icon(Icons.upload_file),
+            label: const Text('اختيار ملف ZIP الأصلي'),
+          ),
+          const Divider(),
+          const Text('دخولية السيارة النارية'),
+          StreamBuilder<VipEntranceFormat?>(
+            stream: _streams['car'],
+            builder: (context, snapshot) {
+              final ready = snapshot.data == VipEntranceFormat.svga;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (!ready) const Text('بانتظار استيراد الأصل'),
+                  DropdownButtonFormField<int>(
             initialValue: _level,
             decoration: const InputDecoration(labelText: 'مستوى دخولية السيارة'),
             items: [for (var level = 1; level <= 19; level++)
               DropdownMenuItem(value: level, child: Text('VIP $level'))],
-            onChanged: _busy ? null : (level) => setState(() => _level = level),
+            onChanged: _busy || !ready ? null : (level) => setState(() => _level = level),
           ),
           const SizedBox(height: 12),
-          FilledButton.icon(
-            onPressed: _busy || _level == null ? null : _import,
-            icon: const Icon(Icons.upload_file),
-            label: const Text('اختيار ملف ZIP الأصلي'),
+                  FilledButton.icon(
+                    onPressed: _busy || !ready || _level == null ? null : _assignCar,
+                    icon: const Icon(Icons.directions_car),
+                    label: const Text('حفظ الدخولية للمستوى المختار'),
+                  ),
+                ],
+              );
+            },
           ),
           if (_busy) const LinearProgressIndicator(),
         ],

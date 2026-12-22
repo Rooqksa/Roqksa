@@ -115,8 +115,7 @@ class VipEntranceClips {
 
   // Every original in the sample pack is smaller than a single part.
   // Commit all eight manifests and parts together, so no partial import occurs.
-  Future<void> importPack(int entranceLevel, Map<String, Uint8List> files) async {
-    RangeError.checkValueInInterval(entranceLevel, 1, 19);
+  Future<void> importPack(Map<String, Uint8List> files) async {
     final expected = {'ring', 'gift50', 'gift51', 'gift52', 'charge', 'agent', 'great', 'car'};
     if (files.length != expected.length || !expected.containsAll(files.keys)) {
       throw const FormatException('pack');
@@ -128,12 +127,19 @@ class VipEntranceClips {
       if (!hasSvgaHeader(bytes) || bytes.length > _partSize) {
         throw const FormatException('pack');
       }
-      final doc = _slot(entry.key == 'car' ? '$entranceLevel' : entry.key);
+      final doc = _slot(entry.key);
       final upload = doc.collection('uploads').doc();
       batch.set(doc, {'id': upload.id, 'parts': 1, 'format': 'svga'});
       batch.set(upload.collection('parts').doc('0'), {'bytes': Blob(bytes)});
     }
     await batch.commit();
+  }
+
+  Future<void> assignCar(int level) async {
+    RangeError.checkValueInInterval(level, 1, 19);
+    final bytes = await playbackSlot('car');
+    if (bytes == null) throw const FormatException('car');
+    await save(level, bytes, format: VipEntranceFormat.svga);
   }
 
   Future<void> remove(int level) => _clip(level).delete();

@@ -473,7 +473,7 @@ service cloud.firestore {
     match /vipEntranceClips/{level} {
       function validVipClipLevel() {
         return level.matches('^([1-9]|1[0-9])$')
-          || level in ['ring', 'gift50', 'gift51', 'gift52', 'charge', 'agent', 'great'];
+          || level in ['ring', 'gift50', 'gift51', 'gift52', 'charge', 'agent', 'great', 'car'];
       }
 
       allow read: if signedIn() && validVipClipLevel();
