@@ -10,6 +10,7 @@ import 'vip_level_perks_admin_screen.dart';
 import 'vip_entrance_clips_admin_screen.dart';
 import '../vip_kit/vip_kit_studio_screen.dart';
 import 'vip_support_screen.dart';
+import 'svga_pack_admin_screen.dart';
 
 class OfficialVipAdminScreen extends StatefulWidget {
   const OfficialVipAdminScreen({super.key});
@@ -135,6 +136,14 @@ class _OfficialVipAdminScreenState extends State<OfficialVipAdminScreen> {
                   onTap: () =>
                       Navigator.of(context).push<void>(ThemedPageRoute(page: 'VipEntranceClipsAdminScreen',
                     builder: (_) => const VipEntranceClipsAdminScreen(),
+                  )),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.directions_car),
+                  title: const Text('دخولية السيارة النارية'),
+                  subtitle: const Text('استيراد الأصل واختيار المستوى'),
+                  onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                    builder: (_) => const SvgaPackAdminScreen(),
                   )),
                 ),
                 ListTile(

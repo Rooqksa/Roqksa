@@ -24,7 +24,13 @@ class VipEntranceClips {
   static const maxBytes = 6 * 1024 * 1024;
 
   DocumentReference<Map<String, dynamic>> _clip(int level) =>
-      FirebaseFirestore.instance.collection('vipEntranceClips').doc('$level');
+      _slot('$level');
+
+  DocumentReference<Map<String, dynamic>> _slot(String slot) =>
+      FirebaseFirestore.instance.collection('vipEntranceClips').doc(slot);
+
+  Stream<VipEntranceFormat?> watchSlot(String slot) => _slot(slot)
+      .snapshots().map((doc) => VipEntranceFormat.fromManifest(doc.data()));
 
   Stream<VipEntranceFormat?> watch(int level) => _clip(level)
       .snapshots()
@@ -36,8 +42,12 @@ class VipEntranceClips {
   Future<Uint8List?> playback(
     int level, {
     VipEntranceFormat format = VipEntranceFormat.mp4,
+  }) => playbackSlot('$level', format: format);
+
+  Future<Uint8List?> playbackSlot(String slot, {
+    VipEntranceFormat format = VipEntranceFormat.svga,
   }) async {
-    final document = _clip(level);
+    final document = _slot(slot);
     final manifest = (await document.get()).data();
     if (VipEntranceFormat.fromManifest(manifest) != format) return null;
     final id = manifest?['id'];
@@ -102,6 +112,29 @@ class VipEntranceClips {
       (bytes[0] >> 4) <= 7 &&
       (bytes[1] & 32) == 0 &&
       ((bytes[0] << 8) | bytes[1]) % 31 == 0;
+
+  // Every original in the sample pack is smaller than a single part.
+  // Commit all eight manifests and parts together, so no partial import occurs.
+  Future<void> importPack(int entranceLevel, Map<String, Uint8List> files) async {
+    RangeError.checkValueInInterval(entranceLevel, 1, 19);
+    final expected = {'ring', 'gift50', 'gift51', 'gift52', 'charge', 'agent', 'great', 'car'};
+    if (files.length != expected.length || !expected.containsAll(files.keys)) {
+      throw const FormatException('pack');
+    }
+    final db = FirebaseFirestore.instance;
+    final batch = db.batch();
+    for (final entry in files.entries) {
+      final bytes = entry.value;
+      if (!hasSvgaHeader(bytes) || bytes.length > _partSize) {
+        throw const FormatException('pack');
+      }
+      final doc = _slot(entry.key == 'car' ? '$entranceLevel' : entry.key);
+      final upload = doc.collection('uploads').doc();
+      batch.set(doc, {'id': upload.id, 'parts': 1, 'format': 'svga'});
+      batch.set(upload.collection('parts').doc('0'), {'bytes': Blob(bytes)});
+    }
+    await batch.commit();
+  }
 
   Future<void> remove(int level) => _clip(level).delete();
 }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../services/room_gift_catalog.dart';
 import '../services/room_gift_service.dart';
 import '../widgets/room_gift_art.dart';
+import 'svga_pack_admin_screen.dart';
 
 class RoomGiftPricesScreen extends StatefulWidget {
   const RoomGiftPricesScreen({super.key});
@@ -104,7 +105,13 @@ class _RoomGiftPricesScreenState extends State<RoomGiftPricesScreen> {
             itemCount: gifts.isEmpty ? 2 : gifts.length + 1,
             itemBuilder: (context, index) {
               if (index == 0) {
-                return Padding(
+                return Column(children: [
+                  ListTile(title: const Text('استيراد هدايا SVGA الأصلية'),
+                    onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                      builder: (_) => const SvgaPackAdminScreen(),
+                    )),
+                  ),
+                  Padding(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                   child: TextField(
                     decoration: const InputDecoration(
@@ -114,7 +121,7 @@ class _RoomGiftPricesScreenState extends State<RoomGiftPricesScreen> {
                     onChanged: (value) =>
                         setState(() => _query = value.trim().toLowerCase()),
                   ),
-                );
+                )]);
               }
               if (gifts.isEmpty) {
                 return const ListTile(title: Text('ما فيه هدية تطابق البحث.'));

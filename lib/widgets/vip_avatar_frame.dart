@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../services/vip_avatar_frames_service.dart';
 import '../vip_kit/vip_kit_collection.dart';
+import '../services/vip_entrance_clips.dart';
+import 'vip_svga_entrance.dart';
 
 class VipAvatarFrame extends StatefulWidget {
   const VipAvatarFrame({
@@ -63,9 +65,15 @@ class VipAvatarFramePreview extends StatelessWidget {
           ),
         Positioned.fill(
           child: IgnorePointer(
-            child: Image.asset(
+            child: frame == 20 && Firebase.apps.isNotEmpty
+                ? VipSvgaEntrance(
+                    key: const ValueKey('ring'),
+                    load: () => const VipEntranceClips().playbackSlot('ring'),
+                    repeat: true,
+                  )
+                : Image.asset(
               VipKitCollection.forLevel(frame)?.asset('profile') ??
-                  'assets/profile/vip-frames/$frame.webp',
+                  'assets/profile/vip-frames/${frame == 20 ? 1 : frame}.webp',
               fit: BoxFit.contain,
               excludeFromSemantics: true,
             ),
