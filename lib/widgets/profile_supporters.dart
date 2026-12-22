@@ -78,7 +78,7 @@ class _SupporterRankingState extends State<_SupporterRanking> {
               ? name
               : previous?.name ?? 'عضو همس الخليج',
           coins: (previous?.coins ?? BigInt.zero) + BigInt.from(coins),
-          latest: replaceName ? latest : previous?.latest,
+          latest: replaceName ? latest : previous.latest,
         );
       }
       if (page.docs.length < pageSize) break;
