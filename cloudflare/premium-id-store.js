@@ -77,6 +77,8 @@ export async function handlePremiumIdStore(action, uid, input, db, isOwner) {
   const price = priceOf(input?.price);
   const registry = await db.read(registryPath);
   if (action === 'list') {
+    const image = input.badgeImage ?? '';
+    if (typeof image !== 'string' || image.length > 87384 || (image && (!/^iVBORw0KGgo[A-Za-z0-9+/]*={0,2}$/.test(image) || image.length % 4 !== 0 || typeof input.badge !== 'string' || !input.badge.trim()))) fail('صورة الشارة غير صالحة.', 400);
     if (registry || await db.read(assetPath)) {
       fail('الآيدي مملوك لعضو بالفعل.', 409);
     }
@@ -84,6 +86,11 @@ export async function handlePremiumIdStore(action, uid, input, db, isOwner) {
       db.write(listingPath, listing, {
         displayId: string(alias.display),
         price: int(price),
+        priceSar: int(priceOf(input.priceSar ?? 0)),
+        rewardCoins: int(priceOf(input.rewardCoins ?? 0)),
+        rewardVip: int(priceOf(input.rewardVip ?? 0)),
+        badge: string(typeof input.badge === 'string' ? input.badge.trim().slice(0, 60) : ''),
+        badgeImage: string(image),
         style: string(normalizePremiumStyle(input.style ?? listing?.fields?.style?.stringValue)),
       }, 'updatedAt'),
     ]);
@@ -105,7 +112,16 @@ export async function handlePremiumIdStore(action, uid, input, db, isOwner) {
   if (Number(listing.fields?.price?.integerValue ?? -1) !== price) {
     fail('تغيّر سعر الآيدي. راجع السعر الجديد قبل الشراء.', 409);
   }
-  if (!await db.read('publicProfiles/' + member)) {
+  const priceSar = Number(listing.fields.priceSar?.integerValue ?? 0);
+  const rewardCoins = Number(listing.fields.rewardCoins?.integerValue ?? 0);
+  const rewardVip = Number(listing.fields.rewardVip?.integerValue ?? 0);
+  const badge = listing.fields.badge?.stringValue ?? '';
+  const badgeImage = listing.fields.badgeImage?.stringValue ?? '';
+  if (priceSar > 0 && price === 0) fail('الدفع بالريال غير متاح حاليًا.', 409);
+  if (priceSar !== (input.priceSar ?? 0) || rewardCoins !== (input.rewardCoins ?? 0) || rewardVip !== (input.rewardVip ?? 0) || badge !== (input.badge ?? '') || badgeImage !== (input.badgeImage ?? '')) fail('تغيّر العرض. أعد فتحه.', 409);
+  const profilePath = 'publicProfiles/' + member;
+  const profile = await db.read(profilePath);
+  if (!profile) {
     fail('أكمل ملف حسابك أولاً.', 409);
   }
 
@@ -129,22 +145,36 @@ export async function handlePremiumIdStore(action, uid, input, db, isOwner) {
     }),
   ];
 
-  if (price > 0) {
+  if (price > 0 || rewardCoins > 0) {
     const walletPath = 'wallets/' + member;
     const wallet = await db.read(walletPath);
     const delta = Number(wallet?.fields?.spaceCoinDelta?.integerValue ?? 0);
     const credits = await db.freeCoinCredits(uid);
     if (!Number.isSafeInteger(delta) || !Number.isSafeInteger(credits) ||
-        !Number.isSafeInteger(delta - price)) {
+        !Number.isSafeInteger(delta - price + rewardCoins)) {
       fail('تعذر التحقق من رصيد الكونز.', 503);
     }
     if (credits + delta < price) fail('رصيد الكونز لا يكفي لشراء الآيدي.', 409);
-    writes.push(db.write(walletPath, wallet, { spaceCoinDelta: int(delta - price) }));
+    writes.push(db.write(walletPath, wallet, { spaceCoinDelta: int(delta - price + rewardCoins) }));
   }
+  if (rewardVip > 0) {
+    const progressPath = 'vipChargingProgress/' + member;
+    const progress = await db.read(progressPath);
+    const config = await db.read('appConfig/vipCharging');
+    const total = Number(progress?.fields?.total?.integerValue ?? 0) + rewardVip;
+    if (!Number.isSafeInteger(total)) fail('تعذر احتساب نقاط VIP.', 503);
+    const thresholds = config?.fields?.thresholds?.arrayValue?.values ?? [];
+    const level = thresholds.filter(t => total >= Number(t.integerValue)).length;
+    writes.push(db.write(progressPath, progress, { total: int(total) }));
+    if (level > Number(profile.fields?.chargeVipLevel?.integerValue ?? 0)) writes.push(db.write(profilePath, profile, { chargeVipLevel: int(Math.min(level, 17)) }));
+  }
+  if (badge) writes.push(db.write('profileBadges/' + member + '/awards/premium-id-' + alias.key, null, { title: string(badge), icon: string('⭐'), ...(badgeImage ? { iconBytes: { bytesValue: badgeImage } } : {}) }, 'awardedAt'));
   writes.push(db.write('walletLedger/premium-id-' + alias.key, null, {
     uid: string(uid),
     action: string('premiumIdPurchase'),
     coins: int(price),
+    rewardCoins: int(rewardCoins),
+    rewardVip: int(rewardVip),
     normalizedId: string(alias.key),
   }, 'createdAt'));
 

@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:ui' show ImageFilter;
+import 'dart:convert';
+import '../services/room_photo.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -106,6 +108,10 @@ class _PremiumIdCatalogState extends State<PremiumIdCatalog> {
   }
 
   Future<void> _purchase(PremiumIdListing listing) async {
+    if (listing.priceSar > 0 && listing.price == 0) {
+      _feedback('الدفع بالريال غير متاح حاليًا.');
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -344,6 +350,10 @@ class _GlassIdCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (listing.priceSar > 0) Text('${listing.priceSar} ر.س', style: const TextStyle(color: Color(0xFF55E3CD), fontWeight: FontWeight.bold)),
+                    if (listing.rewardCoins > 0) Text('+${listing.rewardCoins} كونز', style: const TextStyle(color: _gold, fontSize: 12)),
+                    if (listing.rewardVip > 0) Text('+${listing.rewardVip} VIP', style: const TextStyle(color: Color(0xFF55E3CD), fontSize: 12)),
+                    if (listing.badge.isNotEmpty) Text(listing.badge, style: const TextStyle(color: _ivory, fontSize: 12)),
                     const SizedBox(height: 10),
                     const SizedBox(
                       height: 1,
@@ -458,6 +468,41 @@ class _ListingEditorState extends State<_ListingEditor> {
     text: widget.current?.price.toString(),
   );
 
+  late final _sar = TextEditingController(text: (widget.current?.priceSar ?? 0).toString());
+  late final _reward = TextEditingController(text: (widget.current?.rewardCoins ?? 0).toString());
+  late final _vip = TextEditingController(text: (widget.current?.rewardVip ?? 0).toString());
+  late final _badge = TextEditingController(text: widget.current?.badge ?? '');
+  late String _badgeImage = widget.current?.badgeImage ?? '';
+  bool _pickingBadge = false;
+
+  Future<void> _pickBadge() async {
+    if (_pickingBadge) return;
+    setState(() => _pickingBadge = true);
+    try {
+      final bytes = await pickRoomPhoto(maxInputBytes: 8 * 1024 * 1024);
+      if (mounted && bytes != null) setState(() => _badgeImage = base64Encode(bytes));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذّر تجهيز صورة الشارة.')));
+    } finally {
+      if (mounted) setState(() => _pickingBadge = false);
+    }
+  }
+
+  int? _number(String value) => int.tryParse(value.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (digit) {
+    final code = digit[0]!.codeUnitAt(0);
+    return (code - (code >= 0x6f0 ? 0x6f0 : 0x660)).toString();
+  }));
+
+  Widget _numberField(TextEditingController controller, String label, IconData icon) => TextFormField(
+    controller: controller,
+    keyboardType: TextInputType.number,
+    decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon, color: const Color(0xFF55E3CD))),
+    validator: (value) {
+      final n = _number(value ?? '');
+      return n == null || n < 0 || n > PremiumIdStore.maxPrice ? 'أدخل رقمًا صحيحًا.' : null;
+    },
+  );
+
   int? get _coins => int.tryParse(
         _price.text.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (digit) {
           final code = digit[0]!.codeUnitAt(0);
@@ -469,11 +514,18 @@ class _ListingEditorState extends State<_ListingEditor> {
   void dispose() {
     _id.dispose();
     _price.dispose();
+    _sar.dispose();
+    _reward.dispose();
+    _vip.dispose();
+    _badge.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: const Color(0xFF101B20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: Color(0xFF388C80))),
+        titleTextStyle: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
         title: Text(
           widget.priceOnly
               ? 'تحديد السعر'
@@ -517,6 +569,20 @@ class _ListingEditorState extends State<_ListingEditor> {
                         : null;
                   },
                 ),
+                _numberField(_sar, 'السعر بالريال السعودي', Icons.payments_outlined),
+                const SizedBox(height: 12),
+                const Text('مزايا الآيدي المميز', style: TextStyle(color: Color(0xFF55E3CD), fontWeight: FontWeight.bold)),
+                _numberField(_reward, 'مكافأة كوينز فورية', Icons.monetization_on_outlined),
+                _numberField(_vip, 'نقاط VIP', Icons.workspace_premium_outlined),
+                Row(children: [
+                  Expanded(child: TextFormField(controller: _badge, maxLength: 60, decoration: const InputDecoration(labelText: 'اسم الشارة', prefixIcon: Icon(Icons.verified_outlined, color: Color(0xFF55E3CD))), validator: (v) => _badgeImage.isNotEmpty && (v ?? '').trim().isEmpty ? 'اكتب اسم الشارة' : null)),
+                  IconButton(tooltip: 'رفع شعار من جهازك', onPressed: _pickingBadge ? null : _pickBadge, icon: const Icon(Icons.add_photo_alternate_outlined, color: Color(0xFF55E3CD))),
+                  if (_badgeImage.isNotEmpty) ...[
+                    Image.memory(base64Decode(_badgeImage), width: 36, height: 36, fit: BoxFit.contain, errorBuilder: (_, error, stackTrace) => const Icon(Icons.broken_image_outlined)),
+                    IconButton(tooltip: 'إزالة الشعار', onPressed: () => setState(() => _badgeImage = ''), icon: const Icon(Icons.close)),
+                  ],
+                ]),
+                const Text('الدفع بالريال غير مفعّل حاليًا.', style: TextStyle(color: Colors.white70, fontSize: 12)),
               ],
             ),
           ),
@@ -528,11 +594,16 @@ class _ListingEditorState extends State<_ListingEditor> {
           ),
           FilledButton(
             onPressed: () {
-              if (_form.currentState?.validate() == true) {
+              if (!_pickingBadge && _form.currentState?.validate() == true) {
                 Navigator.pop(context, (
                   displayId: _id.text.trim(),
                   price: _coins!,
                   style: _style,
+                  priceSar: _number(_sar.text)!,
+                  rewardCoins: _number(_reward.text)!,
+                  rewardVip: _number(_vip.text)!,
+                  badge: _badge.text.trim(),
+                  badgeImage: _badgeImage,
                 ));
               }
             },
