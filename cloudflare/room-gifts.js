@@ -76,6 +76,12 @@ export async function handleRoomGift(action, uid, input, db, isOwner, now = Date
 
   const gift = roomGiftSymbols[id - 1];
   const receipt = {gift: string(gift), design: integer(id)};
+  const supportReceipt = price > 0 ? {
+    ...receipt,
+    supporterUid: string(uid),
+    supporterName: string(nameFor(sender)),
+    supportCoins: integer(price),
+  } : receipt;
   const group = targetIds.length > 1;
   const writes = [
     db.write(eventPath, null, {
@@ -86,7 +92,7 @@ export async function handleRoomGift(action, uid, input, db, isOwner, now = Date
       price: integer(price),
     }, 'createdAt'),
     ...targetIds.map(user =>
-      db.write('receivedProfileGifts/' + user + '/gifts/' + eventId, null, receipt, 'createdAt')),
+      db.write('receivedProfileGifts/' + user + '/gifts/' + eventId, null, supportReceipt, 'createdAt')),
     db.write(root + '/messages/' + eventId, null, {
       senderId: string(uid), senderName: string(nameFor(sender)), text: string(gift),
     }, 'createdAt'),

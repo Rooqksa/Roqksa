@@ -58,6 +58,8 @@ test('the two animated gifts use separately configured owner prices', async () =
   const firstReceipt = records.get('receivedProfileGifts/bob/gifts/' + eventId);
   const secondReceipt = records.get('receivedProfileGifts/bob/gifts/alice_' + lips.requestId);
   assert.equal(firstReceipt.fields.design.integerValue, '48');
+  assert.equal(firstReceipt.fields.supporterUid.stringValue, 'alice');
+  assert.equal(firstReceipt.fields.supportCoins.integerValue, '40');
   assert.equal(firstReceipt.fields.gift.stringValue, '🐉');
   assert.equal(secondReceipt.fields.design.integerValue, '49');
   assert.equal(secondReceipt.fields.gift.stringValue, '💋');
@@ -105,6 +107,7 @@ test('a group gift debits once, credits each recipient, and plays once in the ro
     [str('bob'), str('sara')]);
   for (const uid of group.recipients) {
     assert.equal(records.get('receivedProfileGifts/' + uid + '/gifts/' + eventId).fields.design.integerValue, '3');
+    assert.equal(records.get('receivedProfileGifts/' + uid + '/gifts/' + eventId).fields.supportCoins.integerValue, '40');
   }
   assert.equal([...records.keys()].filter(path => path.includes('/symbolicGifts/')).length, 1);
   await assert.rejects(handleRoomGift('send', 'alice', {...group, recipients: ['bob']}, db, false, now), {status: 409});

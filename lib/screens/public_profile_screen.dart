@@ -12,6 +12,7 @@ import '../services/room_appearance_service.dart';
 import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
 import '../widgets/profile_identity.dart';
+import '../widgets/profile_supporters.dart';
 import '../widgets/pearl_profile_details.dart';
 import '../widgets/member_name.dart';
 import '../widgets/received_profile_gifts.dart';
@@ -319,6 +320,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                       horizontal: 12,
                                     ),
                                     child: PearlProfileDetails(
+                                      supporters: viewer == null ? null : ProfileSupporters(uid: widget.userId),
                                       level: level is int && level >= 0
                                           ? level
                                           : null,
@@ -472,7 +474,15 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                 child: Text('تعذر تحميل بعض بيانات الملف.'),
                               ),
                             if (tracking() case final panel?) panel,
-                            if (viewer != null) ...[badges(), gifts()],
+                            if (viewer != null) ...[
+                              badges(),
+                              Card(child: ListTile(
+                                title: const Text('الداعمون'),
+                                leading: const Icon(Icons.group_outlined),
+                                subtitle: ProfileSupporters(uid: widget.userId),
+                              )),
+                              gifts(),
+                            ],
                             if (widget.roomName case final String room)
                               Card(
                                 margin: const EdgeInsets.only(top: 12),

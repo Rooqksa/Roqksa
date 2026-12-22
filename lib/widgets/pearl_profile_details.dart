@@ -12,6 +12,7 @@ class PearlProfileDetails extends StatelessWidget {
     required this.posts,
     required this.relationship,
     required this.achievements,
+    this.supporters,
     required this.gifts,
     this.level,
     this.room,
@@ -21,6 +22,7 @@ class PearlProfileDetails extends StatelessWidget {
   });
 
   final Widget about, posts, relationship, achievements, gifts;
+  final Widget? supporters;
   final int? level;
   final String? room;
   final Widget? roomTools;
@@ -112,11 +114,7 @@ class PearlProfileDetails extends StatelessWidget {
                             context,
                             'الداعمون',
                             Icons.group_outlined,
-                            const Text(
-                              'لا توجد بيانات للعرض',
-                              textAlign: TextAlign.center,
-                              style: TextStyle(fontSize: 10),
-                            ),
+                            supporters ?? const SizedBox.shrink(),
                           ),
                         ),
                       ],
