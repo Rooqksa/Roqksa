@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:ui' show ImageFilter;
+import 'dart:convert';
+import '../services/room_photo.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -470,6 +472,21 @@ class _ListingEditorState extends State<_ListingEditor> {
   late final _reward = TextEditingController(text: (widget.current?.rewardCoins ?? 0).toString());
   late final _vip = TextEditingController(text: (widget.current?.rewardVip ?? 0).toString());
   late final _badge = TextEditingController(text: widget.current?.badge ?? '');
+  late String _badgeImage = widget.current?.badgeImage ?? '';
+  bool _pickingBadge = false;
+
+  Future<void> _pickBadge() async {
+    if (_pickingBadge) return;
+    setState(() => _pickingBadge = true);
+    try {
+      final bytes = await pickRoomPhoto(maxInputBytes: 8 * 1024 * 1024);
+      if (mounted && bytes != null) setState(() => _badgeImage = base64Encode(bytes));
+    } catch (_) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تعذّر تجهيز صورة الشارة.')));
+    } finally {
+      if (mounted) setState(() => _pickingBadge = false);
+    }
+  }
 
   int? _number(String value) => int.tryParse(value.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (digit) {
     final code = digit[0]!.codeUnitAt(0);
@@ -557,7 +574,14 @@ class _ListingEditorState extends State<_ListingEditor> {
                 const Text('مزايا الآيدي المميز', style: TextStyle(color: Color(0xFF55E3CD), fontWeight: FontWeight.bold)),
                 _numberField(_reward, 'مكافأة كوينز فورية', Icons.monetization_on_outlined),
                 _numberField(_vip, 'نقاط VIP', Icons.workspace_premium_outlined),
-                TextFormField(controller: _badge, maxLength: 60, decoration: const InputDecoration(labelText: 'اسم الشارة للملف الشخصي', prefixIcon: Icon(Icons.verified_outlined, color: Color(0xFF55E3CD)))),
+                Row(children: [
+                  Expanded(child: TextFormField(controller: _badge, maxLength: 60, decoration: const InputDecoration(labelText: 'اسم الشارة', prefixIcon: Icon(Icons.verified_outlined, color: Color(0xFF55E3CD))), validator: (v) => _badgeImage.isNotEmpty && (v ?? '').trim().isEmpty ? 'اكتب اسم الشارة' : null)),
+                  IconButton(tooltip: 'رفع شعار من جهازك', onPressed: _pickingBadge ? null : _pickBadge, icon: const Icon(Icons.add_photo_alternate_outlined, color: Color(0xFF55E3CD))),
+                  if (_badgeImage.isNotEmpty) ...[
+                    Image.memory(base64Decode(_badgeImage), width: 36, height: 36, fit: BoxFit.contain, errorBuilder: (_, error, stackTrace) => const Icon(Icons.broken_image_outlined)),
+                    IconButton(tooltip: 'إزالة الشعار', onPressed: () => setState(() => _badgeImage = ''), icon: const Icon(Icons.close)),
+                  ],
+                ]),
                 const Text('الدفع بالريال غير مفعّل حاليًا.', style: TextStyle(color: Colors.white70, fontSize: 12)),
               ],
             ),
@@ -570,7 +594,7 @@ class _ListingEditorState extends State<_ListingEditor> {
           ),
           FilledButton(
             onPressed: () {
-              if (_form.currentState?.validate() == true) {
+              if (!_pickingBadge && _form.currentState?.validate() == true) {
                 Navigator.pop(context, (
                   displayId: _id.text.trim(),
                   price: _coins!,
@@ -579,6 +603,7 @@ class _ListingEditorState extends State<_ListingEditor> {
                   rewardCoins: _number(_reward.text)!,
                   rewardVip: _number(_vip.text)!,
                   badge: _badge.text.trim(),
+                  badgeImage: _badgeImage,
                 ));
               }
             },
