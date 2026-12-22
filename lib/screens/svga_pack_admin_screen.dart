@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:file_selector/file_selector.dart';
+// Keep the app's existing Material widgets during the Flutter migration.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../services/vip_entrance_clips.dart';
