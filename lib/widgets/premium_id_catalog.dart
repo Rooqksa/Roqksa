@@ -106,6 +106,10 @@ class _PremiumIdCatalogState extends State<PremiumIdCatalog> {
   }
 
   Future<void> _purchase(PremiumIdListing listing) async {
+    if (listing.priceSar > 0 && listing.price == 0) {
+      _feedback('الدفع بالريال غير متاح حاليًا.');
+      return;
+    }
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -344,6 +348,10 @@ class _GlassIdCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    if (listing.priceSar > 0) Text('${listing.priceSar} ر.س', style: const TextStyle(color: Color(0xFF55E3CD), fontWeight: FontWeight.bold)),
+                    if (listing.rewardCoins > 0) Text('+${listing.rewardCoins} كونز', style: const TextStyle(color: _gold, fontSize: 12)),
+                    if (listing.rewardVip > 0) Text('+${listing.rewardVip} VIP', style: const TextStyle(color: Color(0xFF55E3CD), fontSize: 12)),
+                    if (listing.badge.isNotEmpty) Text(listing.badge, style: const TextStyle(color: _ivory, fontSize: 12)),
                     const SizedBox(height: 10),
                     const SizedBox(
                       height: 1,
@@ -458,6 +466,26 @@ class _ListingEditorState extends State<_ListingEditor> {
     text: widget.current?.price.toString(),
   );
 
+  late final _sar = TextEditingController(text: (widget.current?.priceSar ?? 0).toString());
+  late final _reward = TextEditingController(text: (widget.current?.rewardCoins ?? 0).toString());
+  late final _vip = TextEditingController(text: (widget.current?.rewardVip ?? 0).toString());
+  late final _badge = TextEditingController(text: widget.current?.badge ?? '');
+
+  int? _number(String value) => int.tryParse(value.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (digit) {
+    final code = digit[0]!.codeUnitAt(0);
+    return (code - (code >= 0x6f0 ? 0x6f0 : 0x660)).toString();
+  }));
+
+  Widget _numberField(TextEditingController controller, String label, IconData icon) => TextFormField(
+    controller: controller,
+    keyboardType: TextInputType.number,
+    decoration: InputDecoration(labelText: label, prefixIcon: Icon(icon, color: const Color(0xFF55E3CD))),
+    validator: (value) {
+      final n = _number(value ?? '');
+      return n == null || n < 0 || n > PremiumIdStore.maxPrice ? 'أدخل رقمًا صحيحًا.' : null;
+    },
+  );
+
   int? get _coins => int.tryParse(
         _price.text.trim().replaceAllMapped(RegExp(r'[٠-٩۰-۹]'), (digit) {
           final code = digit[0]!.codeUnitAt(0);
@@ -469,11 +497,18 @@ class _ListingEditorState extends State<_ListingEditor> {
   void dispose() {
     _id.dispose();
     _price.dispose();
+    _sar.dispose();
+    _reward.dispose();
+    _vip.dispose();
+    _badge.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AlertDialog(
+        backgroundColor: const Color(0xFF101B20),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22), side: const BorderSide(color: Color(0xFF388C80))),
+        titleTextStyle: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.bold),
         title: Text(
           widget.priceOnly
               ? 'تحديد السعر'
@@ -517,6 +552,13 @@ class _ListingEditorState extends State<_ListingEditor> {
                         : null;
                   },
                 ),
+                _numberField(_sar, 'السعر بالريال السعودي', Icons.payments_outlined),
+                const SizedBox(height: 12),
+                const Text('مزايا الآيدي المميز', style: TextStyle(color: Color(0xFF55E3CD), fontWeight: FontWeight.bold)),
+                _numberField(_reward, 'مكافأة كوينز فورية', Icons.monetization_on_outlined),
+                _numberField(_vip, 'نقاط VIP', Icons.workspace_premium_outlined),
+                TextFormField(controller: _badge, maxLength: 60, decoration: const InputDecoration(labelText: 'اسم الشارة للملف الشخصي', prefixIcon: Icon(Icons.verified_outlined, color: Color(0xFF55E3CD)))),
+                const Text('الدفع بالريال غير مفعّل حاليًا.', style: TextStyle(color: Colors.white70, fontSize: 12)),
               ],
             ),
           ),
@@ -533,6 +575,10 @@ class _ListingEditorState extends State<_ListingEditor> {
                   displayId: _id.text.trim(),
                   price: _coins!,
                   style: _style,
+                  priceSar: _number(_sar.text)!,
+                  rewardCoins: _number(_reward.text)!,
+                  rewardVip: _number(_vip.text)!,
+                  badge: _badge.text.trim(),
                 ));
               }
             },
