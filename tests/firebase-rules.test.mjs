@@ -3625,17 +3625,19 @@ test('only the app owner may import sample pack assets; signed-in members may pl
   const member = testEnv.authenticatedContext('sample-member').firestore();
   const guest = testEnv.unauthenticatedContext().firestore();
   const id = 'Ab123456789012345678';
-  const slots = ['ring', 'gift50', 'gift51', 'gift52', 'charge', 'agent', 'great', '19'];
+  const slots = ['ring', 'gift50', 'gift51', 'gift52', 'charge', 'agent', 'great', 'car'];
   const manifest = {id, parts: 1, format: 'svga'};
   const part = {bytes: Bytes.fromUint8Array(new Uint8Array([120, 156, 1]))};
   await assertFails(setDoc(doc(member, 'vipEntranceClips/ring'), manifest));
   await assertFails(setDoc(doc(owner, 'vipEntranceClips/unlisted'), manifest));
+  await assertFails(setDoc(doc(member, 'vipEntranceClips/car'), manifest));
   const batch = writeBatch(owner);
   for (const slot of slots) {
     batch.set(doc(owner, 'vipEntranceClips/' + slot), manifest);
     batch.set(doc(owner, 'vipEntranceClips/' + slot + '/uploads/' + id + '/parts/0'), part);
   }
   await assertSucceeds(batch.commit());
+  await assertSucceeds(getDoc(doc(member, 'vipEntranceClips/car/uploads/' + id + '/parts/0')));
   await assertFails(getDoc(doc(guest, 'vipEntranceClips/ring')));
   await assertSucceeds(getDoc(doc(member, 'vipEntranceClips/ring/uploads/' + id + '/parts/0')));
   await assertFails(setDoc(doc(member, 'vipEntranceClips/ring/uploads/' + id + '/parts/0'), part));
