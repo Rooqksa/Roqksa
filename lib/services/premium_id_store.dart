@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 
-typedef PremiumIdListing = ({String displayId, int price, String style, int priceSar, int rewardCoins, int rewardVip, String badge});
+typedef PremiumIdListing = ({String displayId, int price, String style, int priceSar, int rewardCoins, int rewardVip, String badge, String badgeImage});
 typedef PremiumIdAlias = ({String displayId, String style});
 
 class PremiumIdStore {
@@ -31,6 +31,7 @@ class PremiumIdStore {
                 rewardCoins: doc.data()['rewardCoins'] as int? ?? 0,
                 rewardVip: doc.data()['rewardVip'] as int? ?? 0,
                 badge: doc.data()['badge'] as String? ?? '',
+                badgeImage: doc.data()['badgeImage'] as String? ?? '',
               ),
         ],
       );
@@ -55,6 +56,7 @@ class PremiumIdStore {
     'rewardCoins': listing.rewardCoins,
     'rewardVip': listing.rewardVip,
     'badge': listing.badge,
+    'badgeImage': listing.badgeImage,
   });
 
   Future<void> setAliasStyle(String uid, PremiumIdAlias active, String style) =>
@@ -73,6 +75,7 @@ class PremiumIdStore {
     'rewardCoins': listing.rewardCoins,
     'rewardVip': listing.rewardVip,
     'badge': listing.badge,
+    'badgeImage': listing.badgeImage,
   });
 
   Future<void> _change(String action, Map<String, Object> fields) async {
