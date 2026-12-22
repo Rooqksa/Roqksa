@@ -79,11 +79,67 @@ class FarmWheelScreen extends StatefulWidget {
 }
 
 class _FarmWheelScreenState extends State<FarmWheelScreen>
-    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
-  late final _animation = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 900),
-  );
+    with WidgetsBindingObserver {
+  Timer? _spinTimer;
+  DateTime? _spinStarted;
+  int _cabin = 0;
+  bool _spinning = false;
+  bool _slowing = false;
+  Object? _animatedRound;
+
+  void _stopSpin() {
+    _spinTimer?.cancel();
+    _spinning = false;
+    _slowing = false;
+  }
+
+  void _startSpin() {
+    if (_spinning || _state == null || _state?['enabled'] != true) return;
+    final keys = _options.keys.toList();
+    final previous = keys.indexOf(_result ?? '');
+    if (previous >= 0) _cabin = previous;
+    setState(() {
+      _spinning = true;
+      _spinStarted = DateTime.now();
+      _animatedRound = _state?['id'];
+    });
+    _spinTimer = Timer.periodic(const Duration(milliseconds: 75), (_) {
+      if (!mounted) return;
+      if (DateTime.now().difference(_spinStarted!).inSeconds >= 25) {
+        setState(_stopSpin);
+        return;
+      }
+      setState(() => _cabin = (_cabin + 1) % keys.length);
+    });
+  }
+
+  void _slowTo(String winner) {
+    final keys = _options.keys.toList();
+    final target = keys.indexOf(winner);
+    if (target < 0) return;
+    _spinTimer?.cancel();
+    setState(() {
+      _spinning = true;
+      _slowing = true;
+    });
+    final total = 16 + (target - _cabin + keys.length) % keys.length;
+    var step = 0;
+    void advance() {
+      if (!mounted || !_spinning) return;
+      if (step == total) {
+        setState(() {
+          _result = winner;
+          _stopSpin();
+        });
+        return;
+      }
+      setState(() => _cabin = (_cabin + 1) % keys.length);
+      step++;
+      final delay = (80 + pow(step / total, 3) * 240).round();
+      _spinTimer = Timer(Duration(milliseconds: delay), advance);
+    }
+    advance();
+  }
   final Set<String> _choices = {};
   Timer? _timer;
   Map<String, dynamic>? _state;
@@ -115,7 +171,7 @@ class _FarmWheelScreenState extends State<FarmWheelScreen>
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _timer?.cancel();
-    _animation.dispose();
+    _spinTimer?.cancel();
     super.dispose();
   }
 
@@ -126,6 +182,9 @@ class _FarmWheelScreenState extends State<FarmWheelScreen>
     final ms = _deadline?.difference(now).inMilliseconds ?? 0;
     final seconds = max(0, (ms / 1000).ceil());
     if (_seconds != seconds) setState(() => _seconds = seconds);
+    if (seconds == 0 && _deadline != null && _animatedRound != _state?['id']) {
+      _startSpin();
+    }
     if (_nextSync != null && !now.isBefore(_nextSync!)) _load();
   }
 
@@ -135,6 +194,8 @@ class _FarmWheelScreenState extends State<FarmWheelScreen>
     final remaining = max(0, data['remainingMs'] as int);
     final now = DateTime.now();
     final confirmed = (data['selected'] as List).whereType<String>();
+    final winner = data['previousResult'] as String?;
+    if (newRound && !_spinning) _startSpin();
     setState(() {
       _state = data;
       _seconds = (remaining / 1000).ceil();
@@ -144,10 +205,17 @@ class _FarmWheelScreenState extends State<FarmWheelScreen>
       );
       if (newRound || confirmed.isNotEmpty) _choices.clear();
       _choices.addAll(confirmed);
-      _result = data['previousResult'] as String?;
+      if (!_spinning) _result = winner;
       _message = null;
     });
-    if (newRound && _options.containsKey(_result)) _animation.forward(from: 0);
+    if (newRound && winner != null && _options.containsKey(winner)) {
+      _slowTo(winner);
+    } else if (newRound || data['enabled'] != true) {
+      setState(() {
+        _stopSpin();
+        _result = winner;
+      });
+    }
   }
 
   Future<void> _load() async {
@@ -421,13 +489,8 @@ class _FarmWheelScreenState extends State<FarmWheelScreen>
     final keys = _options.keys.toList();
     final tile = size * .225;
     final radius = size * .365;
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (context, _) {
-        final active = _animation.isAnimating
-            ? keys[(_animation.value * 24).floor() % keys.length]
-            : _result;
-        return Stack(
+    final active = _spinning ? keys[_cabin] : _result;
+    return Stack(
           alignment: Alignment.center,
           children: [
             Container(
@@ -456,8 +519,8 @@ class _FarmWheelScreenState extends State<FarmWheelScreen>
                   ),
                   FittedBox(
                     child: Text(
-                      _animation.isAnimating
-                          ? 'النتيجة قادمة'
+                      _spinning
+                          ? (_slowing ? 'تحديد النتيجة' : 'النتيجة قادمة')
                           : _options[_result] ?? 'جولة تلقائية',
                       style: const TextStyle(
                         color: Color(0xFFFFE1A3),
@@ -478,8 +541,6 @@ class _FarmWheelScreenState extends State<FarmWheelScreen>
                 child: _choiceTile(keys[i], active == keys[i], canEdit),
               ),
           ],
-        );
-      },
     );
   }
 
