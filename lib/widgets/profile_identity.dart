@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import '../services/vip_service.dart';
 
 import 'member_name.dart';
+import 'neon_three.dart' as neon;
 import 'vip_avatar_frame.dart';
 import 'vip_color.dart';
 import 'profile_reference_panel.dart';
@@ -32,6 +33,8 @@ class ProfileIdentity extends StatelessWidget {
     this.vipBadgeColor,
     this.nameColor,
     this.royalCover = false,
+    this.neonProfile = false,
+    this.country,
     this.room,
     this.tribe,
   });
@@ -45,7 +48,8 @@ class ProfileIdentity extends StatelessWidget {
   final Color? vipIdColor;
   final Color? vipBadgeColor;
   final Object? nameColor;
-  final bool royalCover;
+  final bool royalCover, neonProfile;
+  final String? country;
   final Widget? room, tribe;
 
   static const gold = Color(0xFFF3CD8E);
@@ -177,6 +181,30 @@ class ProfileIdentity extends StatelessWidget {
         ),
       null => const SizedBox.shrink(),
     };
+    if (neonProfile) {
+      return Column(children: [
+        neon.NeonPortrait(frame == null && frameLevel == null ? portrait : avatar),
+        const SizedBox(height: 10),
+        MemberName(name, appearance: nameColor, maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
+        const SizedBox(height: 6),
+        if (id != null)
+          neon.NeonPanel(uid == null ? regularId : PremiumIdLabel(
+            key: ValueKey(uid), uid: uid, fallback: regularId, vipColor: vipIdColor)),
+        const SizedBox(height: 8),
+        Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 5,
+          crossAxisAlignment: WrapCrossAlignment.center, children: [
+          if (level != null) Chip(avatar: const Icon(Icons.stars, color: Color(0xff7bf9ac)),
+            backgroundColor: const Color(0xff123f33), label: Text('$level', style: const TextStyle(color: Colors.white))),
+          if (rank != null && rank > 0 && vipBadge != null) vipBadge,
+          if (country?.isNotEmpty == true) Chip(backgroundColor: const Color(0xff152833),
+            label: Text(country!, style: const TextStyle(color: Colors.white))),
+          if (role != null) Text(role!, style: const TextStyle(color: neon.cyan)),
+          if (tribe != null) tribe!,
+        ]),
+      ]);
+    }
     final identity = Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: royalCover
