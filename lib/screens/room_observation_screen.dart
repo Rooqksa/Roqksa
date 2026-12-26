@@ -12,7 +12,8 @@ import '../services/app_safety_service.dart';
 import '../services/app_staff_service.dart';
 
 class RoomObservationScreen extends StatefulWidget {
-  const RoomObservationScreen({super.key, required this.owner});
+  const RoomObservationScreen({super.key, required this.owner, this.initialRoom = ''});
+  final String initialRoom;
 
   final bool owner;
 
@@ -23,7 +24,7 @@ class RoomObservationScreen extends StatefulWidget {
 class _RoomObservationScreenState extends State<RoomObservationScreen> {
   late final _rooms = const AppSafetyService().publicRooms.snapshots();
   bool _opening = false;
-  String _query = '';
+  late String _query = widget.initialRoom.trim().toLowerCase();
 
   Future<void> _open(QueryDocumentSnapshot<Map<String, dynamic>> room) async {
     if (_opening) return;
@@ -77,7 +78,8 @@ class _RoomObservationScreenState extends State<RoomObservationScreen> {
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: TextField(
+                child: TextFormField(
+                  initialValue: widget.initialRoom,
                   decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
                     labelText: 'اسم الغرفة أو رقمها',

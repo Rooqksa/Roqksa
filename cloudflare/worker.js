@@ -1194,6 +1194,68 @@ export default {
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
     }
+    if (path === '/owner/dashboard') {
+      if (user.roqksaOwner !== true || !user.sub || (env.ROQKSA_OWNER_UID && user.sub !== env.ROQKSA_OWNER_UID))
+        throw httpError('للمالك فقط', 403);
+      const db = await tribeStore(env);
+      const now = Date.now(), day = 86400000, zone = 10800000;
+      const today = Math.floor((now + zone) / day) * day - zone;
+      const start = today - 6 * day;
+      const root = 'https://firestore.googleapis.com/v1/projects/' + PROJECT_ID + '/databases/(default)/documents';
+      const headers = {authorization:'Bearer ' + await firestoreAccessToken(env), 'content-type':'application/json'};
+      const filter = (fieldPath,value,op='EQUAL') => ({fieldFilter:{field:{fieldPath},op,value}});
+      const since = (key,time) => filter(key,{timestampValue:new Date(time).toISOString()},'GREATER_THAN_OR_EQUAL');
+      async function query(collectionId,where,keys) {
+        const q = {from:[{collectionId}],where};
+        if(keys) q.select = {fields:keys.map(fieldPath=>({fieldPath}))};
+        const res = await fetch(root+(keys?':runQuery':':runAggregationQuery'),{method:'POST',headers,
+          body:JSON.stringify(keys?{structuredQuery:q}:{structuredAggregationQuery:{structuredQuery:q,aggregations:[{alias:'total',count:{}}]}})});
+        if(!res.ok) throw httpError('تعذرت قراءة الإحصائيات',503);
+        const rows = await res.json();
+        if(!keys) return Number(rows[0].result.aggregateFields.total.integerValue);
+        return rows.filter(row=>row.document).map(row=>row.document);
+      }
+      const fields = ['status','purchaseMode','coins','priceHalalas','reviewedAt','createdAt'];
+      const [presence,rooms,registered,reports,paid,transfers] = await Promise.all([
+        query('memberPresence',since('lastSeenAt',now-240000),['online','lastSeenAt']),
+        query('rooms',filter('active',{booleanValue:true})),
+        query('users',since('createdAt',today)),
+        query('safetyReports',filter('status',{stringValue:'open'})),
+        query('coinTopUpOrders',since('reviewedAt',start),fields),
+        query('coinTopUpOrders',since('createdAt',start),fields)
+      ]);
+      const revenue = Array(7).fill(0), agency = Array(7).fill(0);
+      function add(docs,series,kind,key,date) {
+        for(const {fields:f} of docs) {
+          if(f.status?.stringValue !== 'approved' || (f.purchaseMode?.stringValue ?? 'paid') !== kind) continue;
+          const time = Date.parse(f[date]?.timestampValue);
+          if(time>=start && time<=now) series[Math.floor((time-start)/day)] += Number(f[key]?.integerValue || 0);
+        }
+      }
+      add(paid,revenue,'paid','priceHalalas','reviewedAt');
+      add(transfers,agency,'agencyTransfer','coins','createdAt');
+      const live = presence.filter(p=>p.fields?.online?.booleanValue === true &&
+        Date.parse(p.fields.lastSeenAt.timestampValue)<=now).sort((a,b)=>b.fields.lastSeenAt.timestampValue.localeCompare(a.fields.lastSeenAt.timestampValue))
+        .map(p=>p.name.split('/').pop());
+      const offset = Number.isSafeInteger(body?.offset) && body.offset>=0 ? body.offset : 0;
+      const ids = live.slice(offset,offset+5);
+      const members = await Promise.all(ids.map(async uid=>{
+        const id = encodeURIComponent(uid);
+        const [profile,location,wallet,credits] = await Promise.all([
+          db.read('publicProfiles/'+id),db.read('roomLocations/'+id),db.read('wallets/'+id),db.freeCoinCredits(uid)]);
+        const p = profile?.fields || {};
+        const roomId = location?.fields?.roomId?.stringValue;
+        const room = roomId && Date.parse(location.fields.updatedAt?.timestampValue)>now-240000
+          ? (await db.read('rooms/'+encodeURIComponent(roomId)))?.fields : null;
+        const visible = room?.active?.booleanValue && room.visibility?.stringValue==='public';
+        return {uid,name:p.displayName?.stringValue || 'عضو',memberId:p.memberId?.stringValue || '',
+          photo:p.photoUrl?.stringValue || '',vipLevel:Number(p.vipLevel?.integerValue||0),
+          chargeVipLevel:Number(p.chargeVipLevel?.integerValue||0),officialVipLevel:p.officialVipLevel?Number(p.officialVipLevel.integerValue):null,
+          coins:Math.max(0,credits+Number(wallet?.fields?.spaceCoinDelta?.integerValue||0)),
+          roomId:visible?roomId:'',room:visible?room.title?.stringValue || 'غرفة عامة':''};
+      }));
+      return reply({online:live.length,rooms,registered,reports,revenue,agency,members,start,offset},200,origin);
+    }
     if (path === '/profile/stats') {
       const target = body?.target;
       const valid = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);

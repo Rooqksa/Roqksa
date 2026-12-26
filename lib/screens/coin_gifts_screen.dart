@@ -13,7 +13,8 @@ typedef _Gift = ({String id, int amount, String? memberId, String? uid});
 typedef _Bulk = ({String id, int amount, int delivered, bool done});
 
 class CoinGiftsScreen extends StatefulWidget {
-  const CoinGiftsScreen({super.key});
+  const CoinGiftsScreen({super.key, this.initialMemberId});
+  final String? initialMemberId;
 
   @override
   State<CoinGiftsScreen> createState() => _CoinGiftsScreenState();
@@ -22,7 +23,7 @@ class CoinGiftsScreen extends StatefulWidget {
 class _CoinGiftsScreenState extends State<CoinGiftsScreen> {
   final _allAmount = TextEditingController();
   final _memberAmount = TextEditingController();
-  final _memberId = TextEditingController();
+  late final _memberId = TextEditingController(text: widget.initialMemberId);
   _Bulk? _bulk;
   _Gift? _pending;
   bool _busy = true;
