@@ -15,6 +15,7 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
 import '../widgets/official_rank_art.dart';
+import '../widgets/mic_vip_wings.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
@@ -3342,6 +3343,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 alignment: Alignment.bottomCenter,
                 children: [
                   _styledMicSeat(
+                    diameter: d,
                     uid: memberUid is String ? memberUid : null,
                     frame: frame,
                     speaking: speaking,
@@ -3511,12 +3513,13 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required ValueNotifier<double>? level,
     required VipRoomVisuals? vip,
     required int rank,
+    required double diameter,
     required Widget Function(bool waveActive) portrait,
   }) {
     if (uid == null || uid.isEmpty || Firebase.apps.isEmpty || frame == 0) {
       return _buildMicSeat(
         uid: uid, frame: frame, speaking: speaking, level: level,
-        vip: vip, rank: rank, portrait: portrait,
+        vip: vip, rank: rank, diameter: diameter, portrait: portrait,
       );
     }
     return StreamBuilder<String?>(
@@ -3524,7 +3527,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       stream: _giftedMicWaves.putIfAbsent(uid, () => const GiftedMicWaveService().watch(uid)),
       builder: (context, snapshot) => _buildMicSeat(
         uid: uid, frame: frame, speaking: speaking, level: level,
-        vip: vip, rank: rank, portrait: portrait, giftedLabel: snapshot.data,
+        vip: vip, rank: rank, diameter: diameter, portrait: portrait, giftedLabel: snapshot.data,
       ),
     );
   }
@@ -3536,6 +3539,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required ValueNotifier<double>? level,
     required VipRoomVisuals? vip,
     required int rank,
+    required double diameter,
     required Widget Function(bool waveActive) portrait,
     String? giftedLabel,
   }) {
@@ -3631,7 +3635,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
             ),
           styled,
-          if (frame > 0 && rank > 0) RankPortrait(rank, frame),
+          if (frame > 0 && rank >= 1 && rank <= 19)
+            Positioned.fill(child: MicVipWings(level: rank, diameter: diameter)),
           if (giftedLabel != null && frame > 0)
             Positioned.fill(
               child: IgnorePointer(
