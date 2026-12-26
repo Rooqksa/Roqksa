@@ -434,8 +434,8 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
   @override
   void initState() {
     super.initState();
-    _owner.then((token) {
-      if (!mounted || token?.claims?['roqksaOwner'] != true) return;
+    _owner?.then((token) {
+      if (!mounted || token.claims?['roqksaOwner'] != true) return;
       _refresh();
       _timer = Timer.periodic(const Duration(seconds: 90), (_) {
         if (ModalRoute.of(context)?.isCurrent == true && _nav == 0) _refresh();
