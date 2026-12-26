@@ -49,14 +49,17 @@ class RankPortrait extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final diameter = size * .68;
+    final diameter = size * (level <= 5 ? .68 : level <= 11 ? .61 : .52);
     return SizedBox.square(dimension: size, child: Stack(
       alignment: Alignment.center, clipBehavior: Clip.none,
       children: [
         if (portrait != null)
           SizedBox.square(dimension: diameter, child: ClipOval(child: portrait)),
         if (level >= 1 && level <= 19)
-          Positioned.fill(child: MicVipWings(level: level, diameter: diameter)),
+          Positioned.fill(child: IgnorePointer(
+            child: Transform.scale(scale: 1.24,
+              child: RankArt(level, RankPart.frame)),
+          )),
       ],
     ));
   }
