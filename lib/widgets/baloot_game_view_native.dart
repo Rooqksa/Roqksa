@@ -8,7 +8,7 @@ class BalootGameView extends StatelessWidget {
 
   Future<void> _openGame(BuildContext context) async {
     final opened = await launchUrl(
-      Uri.https('rooqksa.pages.dev', '/baloot/index.html'),
+      Uri.https('rooqksa.pages.dev', '/baloot/index.html', {'v': 'kashta1'}),
       mode: LaunchMode.externalApplication,
     );
     if (!opened && context.mounted) {

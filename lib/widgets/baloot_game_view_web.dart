@@ -10,9 +10,9 @@ class BalootGameView extends StatelessWidget {
     onElementCreated: (element) {
       final frame = element as web.HTMLIFrameElement;
       frame
-        ..title = 'لعبة بلوت الجوال'
+        ..title = 'بلوت الكشتة'
         ..src = Uri.parse(web.document.baseURI)
-            .resolve('baloot/index.html')
+            .resolve('baloot/index.html?v=kashta1')
             .toString();
       frame.style
         ..border = '0'
