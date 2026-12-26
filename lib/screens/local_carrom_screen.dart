@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import '../widgets/game_themes.dart';
 
 import '../widgets/carrom_game_view.dart';
 
@@ -17,6 +18,7 @@ class LocalCarromScreen extends StatelessWidget {
       backgroundColor: const Color(0xFF192023),
       foregroundColor: const Color(0xFFF3E8D5),
       actions: [
+        const ThemeTools('carrom'),
         if (openRoomMatch case final openMatch?)
           TextButton(
             onPressed: openMatch,

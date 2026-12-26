@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import '../widgets/game_themes.dart';
 
 import '../games/candy_battle.dart';
 import '../games/room_carrom_game.dart';
@@ -504,6 +505,10 @@ class _RoomGameScreenState extends State<RoomGameScreen>
       child: Scaffold(
         backgroundColor: royal ? const Color(0xFF192023) : _wine,
         appBar: AppBar(
+          actions: [
+            if(royal) const ThemeTools('carrom'),
+            if(_kind==RoomGame.ludo) const ThemeTools('ludo'),
+          ],
           title: royal ? null : Text(_kind.title),
           toolbarHeight: royal ? 42 : null,
           centerTitle: true,
@@ -896,7 +901,14 @@ class _RoomGameScreenState extends State<RoomGameScreen>
           ),
         ),
         if (_kind.race) ...[
-          for (final score in round.scores)
+          if (_kind==RoomGame.ludo)
+            ThemedBoard('ludo',child:Padding(padding:const EdgeInsets.all(18),
+              child:Column(children:[
+                for(final score in round.scores)
+                  Padding(padding:const EdgeInsets.symmetric(vertical:12),child:LinearProgressIndicator(
+                    value:(score/round.goal).clamp(0.0,1.0),color:_pink,minHeight:10)),
+              ])))
+          else for (final score in round.scores)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 6),
               child: LinearProgressIndicator(
@@ -1320,12 +1332,14 @@ class _CarromSurface extends StatelessWidget {
       fit: StackFit.expand,
       children: [
         const RepaintBoundary(
-          child: Image(
+          child: Stack(fit:StackFit.expand,children:[
+            Image(
             image: AssetImage('assets/games/carrom-mobile-board.webp'),
             fit: BoxFit.fill,
             excludeFromSemantics: true,
           ),
-        ),
+            ThemedBoard('carrom',opacity:.78,child:SizedBox.expand()),
+          ])),
         RepaintBoundary(child: CustomPaint(painter: painter)),
       ],
     ),

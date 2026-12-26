@@ -244,4 +244,18 @@ function step(dealing=false){
 function reset(){clearTimeout(timer);score=[0,0];game=0;dealer=3;deal()}
 $('menu').onclick=()=>popup('بلوت الكشتة','خويك مقابلك. اتبع النوع، واقطع إذا فقدته والخصم فائز وكان بإمكانك الفوز بالحكم. المشاريع تلقائية، والأكلة الأخيرة بعشرة أبناط.<p>الصن من الأقوى</p><div dir=ltr>A 10 K Q J 9 8 7</div>الحكم من الأقوى<div dir=ltr>J 9 A 10 K Q 8 7</div>التعادل للمشتري. لا دبل أو أشكل.',[['متابعة',()=>{}],[mute?'تشغيل الصوت':'كتم الصوت',()=>mute=!mute],['بداية جديدة',()=>popup('تصفير النتيجة؟','',[['إلغاء',()=>{}],['نعم',reset]])]]);
 deal()
+function watchTableSkin(apply){
+ const root=document.documentElement;
+ const update=()=>{
+  const src=root.getAttribute('data-table')??location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/');
+  apply(src && src.length<=800000 && /^[A-Za-z0-9+/]+=*$/.test(src)?'data:image/png;base64,'+src:'');
+ };
+ new MutationObserver(update).observe(root,{attributes:true,attributeFilter:['data-table']});
+ update();
+}
+watchTableSkin(url=>{
+ const table=document.querySelector('.table-container');
+ table.style.backgroundImage=url?'url("'+url+'")':'';
+ table.style.backgroundSize='cover';
+});
 </script></body></html>
