@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import '../widgets/roqksa_palette.dart';
+import '../widgets/neon_three.dart' as neon;
 import '../widgets/page_colors.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -63,6 +64,12 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _friendship;
   bool _sending = false;
   bool _sent = false;
+  bool _details = false;
+  int _tab = 0;
+  late final _latest = FirebaseFirestore.instance.collection('profilePosts')
+      .doc(widget.userId).collection('entries')
+      .where('publicAt', isGreaterThan: Timestamp.fromMillisecondsSinceEpoch(0))
+      .orderBy('publicAt', descending: true).limit(1).snapshots();
   late final _token = FirebaseAuth.instance.currentUser?.getIdTokenResult();
 
   @override
@@ -105,12 +112,18 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
         child: Theme(
           data: BurgundyTheme.of(context),
           child: Scaffold(
+            backgroundColor: _details ? null : neon.night,
             appBar: AppBar(
-              backgroundColor: RoqksaPalette.of(context).chrome,
-              foregroundColor: RoqksaPalette.of(context).ink,
+              backgroundColor: _details ? RoqksaPalette.of(context).chrome : neon.night,
+              foregroundColor: _details ? RoqksaPalette.of(context).ink : Colors.white,
               toolbarHeight: 44,
               centerTitle: true,
               actions: [
+                IconButton(
+                  tooltip: _details ? 'الملف التعريفي' : 'تفاصيل العضو',
+                  icon: Icon(_details ? Icons.person_outline : Icons.more_horiz),
+                  onPressed: () => setState(() => _details = !_details),
+                ),
                 if (FirebaseAuth.instance.currentUser != null)
                   IconButton(
                     tooltip: 'المنشورات',
@@ -214,6 +227,8 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                           vipIdColor:
                               idRgb == null ? null : Color(0xFF000000 | idRgb),
                           royalCover: reference,
+                          neonProfile: !_details,
+                          country: country,
                           tribe: reference && viewer != null
                               ? RoomTribeBadge(
                                   key: ValueKey(widget.userId),
@@ -284,6 +299,74 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                               showLegacy: false,
                             );
 
+                      if (!_details) {
+                        const white = TextStyle(color: Colors.white, fontSize: 15);
+                        void posts() => Navigator.of(context).push<void>(ThemedPageRoute(
+                          page: 'ProfilePostsScreen',
+                          builder: (_) => ProfilePostsScreen(uid: widget.userId),
+                        ));
+                        return Center(child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 460),
+                          child: ListView(
+                            padding: const EdgeInsets.fromLTRB(14, 0, 14, 24),
+                            children: [
+                              identityWithPerks(),
+                              if (snapshot.hasError) const Text('تعذّر تحميل بعض البيانات',style:white),
+                              if (data?['staffTitle'] case final String title when title.isNotEmpty)
+                                Center(child: Text(title,style:white)),
+                              const SizedBox(height: 10),
+                              neon.NeonStats(widget.userId, uid, key: ValueKey((widget.userId,uid))),
+                              const SizedBox(height: 14),
+                              if (viewer != null) neon.NeonPanel(badges()),
+                              Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
+                                const Text('غرفتي',style:TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),
+                                TextButton(onPressed:()=>setState(()=>_details=true),
+                                  child:const Text('المزيد ‹',style:white)),
+                              ]),
+                              neon.NeonPanel(SizedBox(height:54,child:Row(children:[
+                                const Icon(Icons.graphic_eq_rounded,color:neon.cyan,size:32),
+                                const Spacer(),
+                                if(widget.roomName case final room?)
+                                  Flexible(flex:3,child:TextButton(onPressed:()=>Navigator.maybePop(context),
+                                    child:Text(room,style:white,overflow:TextOverflow.ellipsis))),
+                              ])),wave:true),
+                              if(tracking() case final panel?) panel,
+                              const SizedBox(height:10),
+                              Row(children:[
+                                for(final item in const ['اللحظات','المجد','الداعمون','حولي'].asMap().entries)
+                                  Expanded(child:InkWell(
+                                    onTap:()=>setState(()=>_tab=item.key),
+                                    child:Container(padding:const EdgeInsets.symmetric(vertical:12),
+                                      decoration:BoxDecoration(border:Border(bottom:BorderSide(
+                                        color:_tab==item.key?neon.cyan:Colors.white12,width:2))),
+                                      child:FittedBox(fit:BoxFit.scaleDown,child:Text(item.value,
+                                        style:white.copyWith(color:_tab==item.key?Colors.white:Colors.white60)))),
+                                  )),
+                              ]),
+                              const SizedBox(height:12),
+                              if(_tab==0 && viewer!=null)
+                                StreamBuilder<QuerySnapshot<Map<String,dynamic>>>(
+                                  stream:_latest,builder:(context,feed){
+                                    final post=feed.data?.docs.firstOrNull?.data();
+                                    final date=(post?['publicAt'] as Timestamp?)?.toDate().toLocal();
+                                    return InkWell(onTap:posts,child:Padding(
+                                      padding:const EdgeInsets.all(8),child:Column(
+                                        crossAxisAlignment:CrossAxisAlignment.start,children:[
+                                          if(date!=null) Text(date.toString().substring(0,16),
+                                            style:const TextStyle(color:Colors.white60,fontSize:12)),
+                                          Text(post?['text'] as String? ?? (feed.hasError?'تعذّر عرض المنشورات':
+                                            feed.hasData?'لا توجد منشورات عامة بعد':'…'),style:white,maxLines:4,
+                                            overflow:TextOverflow.ellipsis),
+                                          const Text('عرض المنشورات',style:TextStyle(color:neon.cyan)),
+                                        ])));
+                                  }),
+                              if(_tab==1 && viewer!=null) gifts(),
+                              if(_tab==2 && viewer!=null) ProfileSupporters(uid:widget.userId),
+                              if(_tab==3) Text(bio.isEmpty?'لا توجد نبذة بعد.':bio,style:white),
+                            ],
+                          ),
+                        ));
+                      }
                       if (reference) {
                         return ColoredBox(
                           color: RoqksaPalette.of(context).background,
@@ -576,7 +659,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                       ),
                       label: Text(
                         isFriend
-                            ? 'محادثة'
+                            ? 'دردشة'
                             : _sent
                                 ? 'تم إرسال الطلب'
                                 : _sending
@@ -584,6 +667,18 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                     : 'إضافة صديق',
                       ),
                     );
+                    if (!_details) {
+                      return SafeArea(top:false,child:Padding(
+                        padding:const EdgeInsets.fromLTRB(14,8,14,8),
+                        child:Row(children:[
+                          Expanded(child:neon.NeonPanel(contact)),
+                          if(gift!=null) ...[
+                            const SizedBox(width:10),
+                            neon.NeonPanel(IconButton(tooltip:'إهداء',onPressed:()=>gift(context),
+                              icon:const Icon(Icons.card_giftcard,color:neon.cyan))),
+                          ],
+                        ])));
+                    }
                     return RoyalProfileActions(
                       contact: contact,
                       onGift: gift == null ? null : () => gift(context),
