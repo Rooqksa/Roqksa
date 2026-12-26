@@ -623,6 +623,22 @@ async function tribeStore(env, transactional = false, pool = false) {
           ({fieldPath, increment: {integerValue: String(value)}})),
       }};
     },
+    async profileCount(parent, collectionId, accepted) {
+      const structuredQuery = {from: [{collectionId}]};
+      if (accepted) structuredQuery.where = {fieldFilter: {
+        field: {fieldPath: 'status'}, op: 'EQUAL', value: {stringValue: 'accepted'},
+      }};
+      const response = await fetch(root + '/' + parent + ':runAggregationQuery', {
+        method: 'POST', headers, body: JSON.stringify({structuredAggregationQuery: {
+          structuredQuery, aggregations: [{alias: 'total', count: {}}],
+        }}),
+      });
+      if (!response.ok) throw httpError('تعذر تحميل الأعداد', 503);
+      const rows = await response.json();
+      const total = Number(rows.find(row => row.result)?.result?.aggregateFields?.total?.integerValue);
+      if (!Number.isSafeInteger(total) || total < 0) throw httpError('تعذر تحميل الأعداد', 503);
+      return total;
+    },
     async countActiveTribeMarkets(now, limit) {
       const response = await fetch(root + ':runQuery', {
         method: 'POST', headers,
@@ -1177,6 +1193,31 @@ export default {
     }
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
+    }
+    if (path === '/profile/stats') {
+      const target = body?.target;
+      const valid = value => typeof value === 'string' && /^[a-zA-Z0-9_-]{1,128}$/.test(value);
+      if (!valid(target) || !valid(user.sub)) throw httpError('معرف غير صالح', 400);
+      const desired = body.liked;
+      if (desired !== undefined && (typeof desired !== 'boolean' || target === user.sub)) {
+        throw httpError('إعجاب غير متاح', 400);
+      }
+      const db = await tribeStore(env);
+      const parent = 'publicProfiles/' + target;
+      const reaction = parent + '/profileLikes/' + user.sub;
+      const [profile, previous] = await Promise.all([db.read(parent), db.read(reaction)]);
+      if (!profile) throw httpError('الملف غير موجود', 404);
+      if (desired !== undefined && desired !== Boolean(previous)) {
+        const name = db.documentName(reaction);
+        await db.commit([desired
+          ? {update: {name, fields: {liked: {booleanValue: true}}}, currentDocument: {exists: false}}
+          : {delete: name, currentDocument: {updateTime: previous.updateTime}}]);
+      }
+      const [friends, likes] = await Promise.all([
+        db.profileCount('friendships/' + target, 'friends', true),
+        db.profileCount(parent, 'profileLikes', false),
+      ]);
+      return reply({friends, likes, liked: desired ?? Boolean(previous)}, 200, origin);
     }
     if (path === '/friends/cancel') {
       return reply(await cancelFriendRequest(user, body, env), 200, origin);
