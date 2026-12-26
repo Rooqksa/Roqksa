@@ -25,6 +25,10 @@ class RankArt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (level < 1 || level > 19) return const SizedBox.shrink();
+    if (part == RankPart.frame) {
+      return Image.asset('assets/royal-vip/wings-$level.png',
+        fit: BoxFit.contain, excludeFromSemantics: true, filterQuality: FilterQuality.high);
+    }
     final (left,right) = switch(part) {
       RankPart.badge => (9,98),
       RankPart.sample => (102,225),
@@ -58,7 +62,7 @@ class RankPortrait extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final diameter = size * (level <= 5 ? .68 : level <= 11 ? .61 : .52);
+    final diameter = MicVipWings.portraitSize(level, size);
     return SizedBox.square(dimension: size, child: Stack(
       alignment: Alignment.center, clipBehavior: Clip.none,
       children: [
@@ -133,13 +137,18 @@ class MicVipWings extends StatelessWidget {
   const MicVipWings({super.key, required this.level, required this.diameter});
   final int level;
   final double diameter;
+  static const openings = [124,124,124,124,119,119,119,119,117,117,117,117,112,112,112,112,111,111,106];
+  static double portraitSize(int level, double size) {
+    if (level < 1 || level > 19) return size;
+    final span = level < 5 ? 1.20 : level < 13 ? 1.14 : 1.05;
+    return size * span * openings[level-1] / 236;
+  }
 
   @override
   Widget build(BuildContext context) {
     if (level < 1 || level > 19 || diameter <= 0) return const SizedBox.shrink();
     // Match the opening in each original ring to the stationary portrait.
-    const openings = [41,41,41,39,39,39,39,39,38,37,38,37,37,37,37,37,37,37,35];
-    final span = diameter * 80 / openings[level-1];
+    final span = diameter * 236 / openings[level-1];
     return IgnorePointer(child: OverflowBox(
       minWidth: span, maxWidth: span, minHeight: span, maxHeight: span,
       child: RepaintBoundary(child: _WingMovie(level, key: ValueKey(level))),
@@ -195,7 +204,7 @@ class _WingMovieState extends State<_WingMovie> with SingleTickerProviderStateMi
 
   @override
   Widget build(BuildContext context) => player.videoItem == null || reduced
-      ? Transform.scale(scale: .95, child: RankArt(widget.level, RankPart.frame))
+      ? RankArt(widget.level, RankPart.frame)
       : SVGAImage(player, allowDrawingOverflow: false);
 
   @override
