@@ -211,7 +211,7 @@ child:const VipLabel('support','دعم VIP'),
                                       ],
                                     ),
                                   ),
-                          TickerMode(enabled: widget._profileStream == null, child: RankPreview(previewLevel)),
+                          TickerMode(enabled: widget._profileStream == null, child: RankPreview(previewLevel,frame:catalog.data?[previewLevel]?.style(VipPerk.royalFrame),bubble:VipService.bubbleCatalogLevel(catalog.data?[previewLevel]?.style(VipPerk.chatBubble)))),
                           if(VipCopy.owner(context))
                             _LevelTools(level:previewLevel),
                                   if (catalog.hasError)
@@ -223,7 +223,7 @@ child:const VipLabel('support','دعم VIP'),
                                     TickerMode(enabled: widget._profileStream == null, child: _RoyalPrivileges(
                                       level: previewLevel,
                                       plan: catalog.data![previewLevel] ??
-                                          const VipPerkPlan(),
+                                          VipPerkPlan.defaultsFor(previewLevel),
                                     )),
                                   GoldChatFramePicker(uid: widget.uid, vipLevel: level),
                                 ],
@@ -555,7 +555,7 @@ class _RoyalPrivileges extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final perks = plan.enabled;
-    if (perks.isEmpty) {
+    if (perks.isEmpty && !VipCopy.owner(context)) {
 return VipLabel('l${level}_empty',
         'لم تُحدّد مزايا لهذا المستوى بعد.',
         style: TextStyle(color: _subtle),
@@ -583,6 +583,7 @@ return VipLabel('l${level}_empty',
                 perk: perk,
                 level: level,
                 enabled: perks.contains(perk),
+                styleId: plan.style(perk),
               ),
           ],
         ),
@@ -619,7 +620,9 @@ child:VipLabel('l${level}_arrival','معاينة الدخول إلى الغرف�
 }
 
 class _RoyalTile extends StatelessWidget {
+  final int? styleId;
   const _RoyalTile({
+    required this.styleId,
     required this.perk,
     required this.level,
     required this.enabled,
@@ -657,8 +660,8 @@ class _RoyalTile extends StatelessWidget {
               if (perk == VipPerk.rankBadge || perk == VipPerk.royalFrame || perk == VipPerk.chatBubble)
                 Padding(padding: const EdgeInsets.fromLTRB(7, 3, 7, 24),
                   child: perk == VipPerk.royalFrame
-                    ? FittedBox(child: RankPortrait(level, 62))
-                    : RankArt(level, perk == VipPerk.rankBadge ? RankPart.badge : RankPart.bubble))
+                    ? FittedBox(child: RankPortrait(styleId??level, 62))
+                    : RankArt(perk==VipPerk.chatBubble?(VipService.bubbleCatalogLevel(styleId)??level):level, perk == VipPerk.rankBadge ? RankPart.badge : RankPart.bubble))
               else _art(asset),
 if(custom || perk == VipPerk.chatBubble || perk == VipPerk.royalFrame || (perk == VipPerk.rankBadge && level == 10)) Align(alignment:Alignment.bottomCenter,child:Container(
   width:double.infinity,height:24,color:const Color(0xFF191522),alignment:Alignment.center,
@@ -679,7 +682,14 @@ else if (perk == VipPerk.rankBadge && level != 10)
           ),
         ),
 ),
-),PositionedDirectional(top:0,end:0,child:VipPen(keyName,original))]);
+),PositionedDirectional(top:2,end:2,child:VipPen(keyName,original,
+    tooltip:'تعديل $original • VIP $level',
+    action:(){
+      if(!VipCopy.owner(context))return;
+      Navigator.of(context).push<void>(MaterialPageRoute<void>(builder:(_)=>
+        VipLevelPerksAdminScreen(initialLevel:level,focusPerk:perk,
+          rename:()=>VipCopy.of(context)?.edit?.call(keyName,original))));
+    }))]);
   }
 }
 
@@ -820,7 +830,7 @@ const SizedBox(
                             ),
                           if (frame)
                             VipAvatarFrame(
-                              level: widget.level,
+                              level: widget.plan.style(VipPerk.royalFrame)??widget.level,
                               size: 58,
                               portrait: mic,
                             )

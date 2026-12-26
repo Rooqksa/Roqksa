@@ -456,7 +456,7 @@ class _VipMessageCard extends StatelessWidget {
         final rank = VipService.levelOf(member.data);
         final plan = settings.data?[rank];
         final bubbleLevel = rank > 0 && (plan?.active != true || plan!.enabled.contains(VipPerk.chatBubble))
-            ? rank : null;
+            ? (VipService.bubbleCatalogLevel(rgb)??rank) : null;
         if (bubbleLevel != null) {
           return StreamBuilder<List<int>>(
             stream: palette,

@@ -126,21 +126,22 @@ class RankEntry extends StatelessWidget {
 }
 
 class RankPreview extends StatelessWidget {
-  const RankPreview(this.level, {super.key});
+  const RankPreview(this.level, {super.key,this.frame,this.bubble});
+  final int? frame,bubble;
   final int level;
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 10),
     child: Column(children: [
       Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-        RankPortrait(level, 64, portrait: const CircleAvatar(child: Icon(Icons.person))),
+        RankPortrait(frame??level, 64, portrait: const CircleAvatar(child: Icon(Icons.person))),
         SizedBox(width: 104, height: 52, child: RankArt(level, RankPart.sample)),
         SizedBox(width: 76, height: 52, child: RankArt(level, RankPart.badge)),
       ]),
       const SizedBox(height: 6),
       Row(children: [
         for (final part in [RankPart.entry, RankPart.bubble])
-          Expanded(child: AspectRatio(aspectRatio: 3.2, child: RankArt(level, part))),
+          Expanded(child: AspectRatio(aspectRatio: 3.2, child: RankArt(part==RankPart.bubble?(bubble??level):level, part))),
       ]),
     ]),
   );
