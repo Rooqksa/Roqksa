@@ -1,5 +1,12 @@
 // ignore_for_file: deprecated_member_use
 
+import 'dart:async';
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import '../services/friends_service.dart';
+import '../services/app_safety_service.dart';
+import '../services/vip_service.dart';
+import 'public_profile_screen.dart';
 import '../widgets/gold_chat_frames.dart';
 import '../widgets/page_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -362,40 +369,226 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
   @override
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
-    child: Scaffold(
+    child: FutureBuilder<IdTokenResult>(
+      future: _owner,
+      builder: (context, snapshot) {
+        if(snapshot.connectionState==ConnectionState.waiting) {
+          return const Scaffold(body:Center(child:CircularProgressIndicator()));
+        }
+        if(snapshot.data?.claims?['roqksaOwner']!=true) {
+          return Scaffold(appBar:AppBar(),body:const Center(child:Text('هذه اللوحة مخصصة لمالك التطبيق.')));
+        }
+        return Scaffold(
+
       backgroundColor: const Color(0xFF101722),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF101722),
-        foregroundColor: Colors.white,
-        centerTitle: true,
-        title: const Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.workspace_premium_rounded, color: Color(0xFFE8B965)),
-          SizedBox(width: 8),
-          Text('لوحة التحكم', style: TextStyle(fontWeight: FontWeight.bold)),
+        backgroundColor: const Color(0xFF101722),foregroundColor:Colors.white,
+        centerTitle:true,
+        leading:PopupMenuButton<int>(icon:const Icon(Icons.menu),tooltip:'القائمة',
+          onSelected:(i){_go(0);setState(()=>_selected=i);},
+          itemBuilder:(_)=>[for(final e in const ['الأعضاء والإشراف','الشحن والكونزات','مركز VIP','الغرف والمايكات','الهدايا والشارات','المظهر والهوية','الاشتراكات','القبائل والقلاع','الألعاب','إعدادات التطبيق'].asMap().entries)
+            PopupMenuItem(value:e.key,child:Text(e.value))]),
+        title:const FittedBox(child:Column(children:[
+          Row(mainAxisSize:MainAxisSize.min,children:[
+            Icon(Icons.workspace_premium_rounded,color:_gold,size:18),
+            Text(' لوحة تحكم المالك',style:TextStyle(fontWeight:FontWeight.bold,fontSize:16))]),
+          Text('همس الخليج • المالك',style:TextStyle(fontSize:11,color:Colors.white60)),
+        ])),
+        actions:[
+          IconButton(tooltip:'بحث',onPressed:(){if(_scroll.hasClients)_scroll.jumpTo(0);_focus.requestFocus();},icon:const Icon(Icons.search)),
+          IconButton(tooltip:'البلاغات',onPressed:()=>_go(3),icon:Badge(isLabelVisible:(_data?['reports']??0)>0,child:const Icon(Icons.notifications_none))),
+          BackButton(onPressed:()=>Navigator.maybePop(context)),
+        ],
+      ),
+      bottomNavigationBar:BottomNavigationBar(currentIndex:_nav,onTap:_go,
+        type:BottomNavigationBarType.fixed,backgroundColor:_card,selectedItemColor:_purple,
+        unselectedItemColor:Colors.white60,selectedFontSize:11,unselectedFontSize:11,
+        items:const [
+          BottomNavigationBarItem(icon:Icon(Icons.home_outlined),label:'الرئيسية'),
+          BottomNavigationBarItem(icon:Icon(Icons.people_outline),label:'الأعضاء'),
+          BottomNavigationBarItem(icon:Icon(Icons.mic_none),label:'الغرف'),
+          BottomNavigationBarItem(icon:Icon(Icons.notifications_none),label:'البلاغات'),
         ]),
-      ),
-      body: FutureBuilder<IdTokenResult>(
-        future: _owner,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snapshot.data?.claims?['roqksaOwner'] != true) {
-            return const Center(child: Text('هذه اللوحة مخصصة لمالك التطبيق.'));
-          }
-          return _dashboard(context);
-        },
-      ),
+      body: _dashboard(context),
+        );
+      },
     ),
   );
 
-  int _selected = 0;
+  int _selected = -1;
+  int _nav = 0;
+  final _focus = FocusNode();
+  final _scroll = ScrollController();
   final _search = TextEditingController();
+  static const _purple = Color(0xFFBC80FF);
+  static const _cyan = Color(0xFF39D9F5);
+  static const _gold = Color(0xFFFFC451);
+  static const _green = Color(0xFF55DEAF);
+  static const _card = Color(0xFF1C2633);
+  Map<String,dynamic>? _data;
+  bool _loading = false, _error = false;
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _owner.then((token) {
+      if (!mounted || token?.claims?['roqksaOwner'] != true) return;
+      _refresh();
+      _timer = Timer.periodic(const Duration(seconds: 90), (_) {
+        if (ModalRoute.of(context)?.isCurrent == true && _nav == 0) _refresh();
+      });
+    });
+  }
+
+  Future<void> _refresh({int? offset}) async {
+    if (_loading || !mounted) return;
+    setState(() => _loading = true);
+    try {
+      final user = FirebaseAuth.instance.currentUser!;
+      final token = await user.getIdToken();
+      final res = await http.post(Uri.https('roqksa-agora.j222j2222.workers.dev','/owner/dashboard'),
+        headers: {'Authorization':'Bearer $token','Content-Type':'application/json'},
+        body: jsonEncode({'offset':offset ?? _data?['offset'] ?? 0})).timeout(const Duration(seconds:25));
+      if (res.statusCode != 200 || user.uid != FirebaseAuth.instance.currentUser?.uid) throw StateError('تعذّر التحديث');
+      _data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String,dynamic>;
+      _error = false;
+    } catch (_) {
+      _error = true;
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
 
   @override
   void dispose() {
+    _timer?.cancel();
+    _focus.dispose();
+    _scroll.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  void _open(Widget page) => Navigator.of(context).push<void>(
+    MaterialPageRoute<void>(builder: (_) => page));
+
+  void _go(int index) {
+    if (index == 2) { _open(const RoomObservationScreen(owner:true)); return; }
+    if (index == 3) { _open(const SafetyReportsScreen()); return; }
+    setState(() { _nav=index; _selected=-1; _search.clear(); });
+    if (_scroll.hasClients) _scroll.jumpTo(0);
+    if (index == 1) _refresh(offset:0);
+  }
+
+  Future<void> _ban(String uid) async {
+    final reason = await showDialog<String>(context:context,builder:(ctx) {
+      String value = '';
+      return AlertDialog(title:const Text('حظر الحساب؟'),
+        content:TextField(maxLength:160,onChanged:(v)=>value=v.trim(),
+          decoration:const InputDecoration(labelText:'سبب الحظر')),
+        actions:[
+          TextButton(onPressed:()=>Navigator.pop(ctx),child:const Text('إلغاء')),
+          FilledButton(onPressed:(){if(value.isNotEmpty) Navigator.pop(ctx,value);},child:const Text('تأكيد الحظر')),
+        ]);
+    });
+    if(reason==null || !mounted) return;
+    try {
+      await const AppSafetyService().banAccount(uid, reason);
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم حظر الحساب')));
+    } catch (_) {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذّر حظر الحساب')));
+    }
+  }
+
+  String _money(num value) => '${(value/100).toStringAsFixed(2)} ر.س';
+  String _number(Object? v) => (v?.toString() ?? '—').replaceAllMapped(
+    RegExp(r'(\d)(?=(\d{3})+(?!\d))'),(m)=>'${m[1]},');
+
+  Widget _box(Widget child, [Color? tint]) => Container(
+    margin:const EdgeInsets.only(bottom:8),
+    padding:const EdgeInsets.all(10),
+    decoration:BoxDecoration(
+      color:Color.alphaBlend((tint??Colors.transparent).withAlpha(tint==null?0:18),_card),
+      border:Border.all(color:tint?.withAlpha(185)??Colors.white12),
+      borderRadius:BorderRadius.circular(11),
+      boxShadow: [if(tint!=null) BoxShadow(color:tint.withAlpha(30),blurRadius:10)]),
+    child:child);
+
+  Widget _stat(String label,String value,String note,Color color,IconData icon,int action) =>
+    Expanded(child:InkWell(onTap:(){
+      if(action==1||action==2){_go(action);return;}
+      if(action==4){_open(const AdminPermissionsScreen());return;}
+      _open(const CoinTopUpScreen());
+    },child:_box(Row(children:[
+      Container(padding:const EdgeInsets.all(6),decoration:BoxDecoration(
+        color:color.withAlpha(25),borderRadius:BorderRadius.circular(9)),
+        child:Icon(icon,size:20,color:color)),
+      const SizedBox(width:7),
+      Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+        Text(label,style:const TextStyle(fontSize:11,color:Colors.white70)),
+        FittedBox(child:Text(value,style:const TextStyle(fontSize:18,fontWeight:FontWeight.bold,color:Colors.white))),
+        Text(note,style:TextStyle(color:color,fontSize:10)),
+      ])),
+    ]),color)));
+
+  Widget _chart(Map<String,dynamic> d) {
+    final a=(d['revenue'] as List).cast<num>();
+    final b=(d['agency'] as List).cast<num>();
+    final start=DateTime.fromMillisecondsSinceEpoch(d['start'] as int,isUtc:true).add(const Duration(hours:3));
+    final peakA=a.reduce((x,y)=>x>y?x:y), peakB=b.reduce((x,y)=>x>y?x:y);
+    return _box(Column(crossAxisAlignment:CrossAxisAlignment.stretch,children:[
+      const Text('تقرير الشحن والتحويلات الأسبوعي',style:TextStyle(color:Colors.white,fontWeight:FontWeight.bold)),
+      const SizedBox(height:6),
+      Text('● الشحن المعتمد  ${_money(a.reduce((x,y)=>x+y))}',style:const TextStyle(color:_cyan,fontSize:12)),
+      Text('● تحويل الوكلاء  ${_number(b.reduce((x,y)=>x+y))} كونز',style:const TextStyle(color:_purple,fontSize:12)),
+      const SizedBox(height:8),
+      SizedBox(height:82,child:CustomPaint(painter:_WeeklyChart(a,b))),
+      Directionality(textDirection:TextDirection.ltr,child:Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,
+        children:[for(int i=0;i<7;i++) Tooltip(message:'${_money(a[i])} • ${_number(b[i])} كونز',
+          child:Text('${start.add(Duration(days:i)).day}/${start.add(Duration(days:i)).month}',style:const TextStyle(color:Colors.white60,fontSize:10)))])),
+      const Divider(color:Colors.white12),
+      Text('أعلى قيمة لكل منحنى  ·  ${_money(peakA)}  /  ${_number(peakB)} كونز',style:const TextStyle(color:Colors.white70,fontSize:11)),
+    ]));
+  }
+
+  Widget _member(Map<String,dynamic> p) {
+    final photo=p['photo'] as String, id=p['memberId'] as String;
+    final uid=p['uid'] as String,room=p['room'] as String;
+    Widget action(String label, Color color, VoidCallback tap) => TextButton(
+      style:TextButton.styleFrom(foregroundColor:color,backgroundColor:color.withAlpha(22),
+        padding:const EdgeInsets.symmetric(horizontal:9),minimumSize:const Size(40,33),
+        textStyle:const TextStyle(fontSize:11,fontWeight:FontWeight.bold)),
+      onPressed:tap,child:Text(label));
+    return _box(Column(children:[
+      Row(children:[
+        CircleAvatar(radius:19,backgroundColor:Colors.white12,
+          foregroundImage:photo.startsWith('https://')?NetworkImage(photo):null,
+          child:const Icon(Icons.person_outline,color:Colors.white)),
+        const SizedBox(width:8),
+        Expanded(child:Column(crossAxisAlignment:CrossAxisAlignment.start,children:[
+          Text(p['name'] as String,maxLines:1,overflow:TextOverflow.ellipsis,style:const TextStyle(fontWeight:FontWeight.bold,color:Colors.white)),
+          Text(id,style:const TextStyle(fontSize:11,color:Colors.white60)),
+        ])),
+        Text('VIP ${VipService.levelOf(p)}',style:const TextStyle(color:_gold,fontSize:11)),
+        const SizedBox(width:12),
+        Text('${_number(p['coins'])} ◉',style:const TextStyle(color:_gold,fontWeight:FontWeight.bold)),
+      ]),
+      Wrap(spacing:6,crossAxisAlignment:WrapCrossAlignment.center,children:[
+        Text(room.isEmpty?'● متصل':'● $room',style:const TextStyle(color:_green,fontSize:11)),
+        if(id.isNotEmpty) action('إهداء كونز',_cyan,()=>_open(CoinGiftsScreen(initialMemberId:id))),
+        if(uid!=FirebaseAuth.instance.currentUser?.uid) action('حظر',Colors.redAccent,()=>_ban(uid)),
+        if(room.isNotEmpty) action('عرض الغرفة',_purple,()=>_open(RoomObservationScreen(owner:true,initialRoom:p['roomId'] as String))),
+      ]),
+    ]));
+  }
+
+  Future<void> _lookup(String value) async {
+    try {
+      final profile=await FriendsService().findByMemberId(value.trim());
+      if(mounted) _open(PublicProfileScreen(userId:profile['uid'] as String));
+    } catch (_) {
+      if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تعذر العثور على العضو بهذا الآيدي')));
+    }
   }
 
   String _normalize(String value) => value.trim().toLowerCase()
@@ -707,7 +900,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
     final query = _normalize(_search.text);
     final results = <Widget>[];
     for (final group in groups) {
-      if (query.isEmpty && group != groups[_selected]) continue;
+      if (query.isEmpty && group != groups[_nav==1?0:(_selected<0?0:_selected)]) continue;
       final matches = group.$4.where((item) => query.isEmpty ||
           _normalize('${group.$1} ${item.$1}').contains(query)).toList();
       if (matches.isEmpty) continue;
@@ -737,66 +930,82 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
         ),
       ));
     }
-    Widget tile(int index) {
-      final group = groups[index];
-      final active = _selected == index;
-      final color = group.$3;
-      return Material(
-        color: active ? Color.alphaBlend(color.withAlpha(40), const Color(0xFF17202E))
-            : const Color(0xFF192230),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15),
-          side: BorderSide(color: active ? color : color.withAlpha(60))),
-        clipBehavior: Clip.antiAlias,
-        child: Semantics(selected: active, button: true, child: InkWell(
-          onTap: () => setState(() => _selected = index),
-          child: Padding(padding: const EdgeInsets.all(8), child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Icon(group.$2, size: index < 4 ? 28 : 23, color: color),
-              const SizedBox(height: 5),
-              FittedBox(fit: BoxFit.scaleDown, child: Text(group.$1,
-                style: TextStyle(color: active ? color : Colors.white,
-                  fontWeight: FontWeight.w700, fontSize: index < 4 ? 15 : 13))),
-            ],
-          )),
-        )),
-      );
-    }
-    Widget grid(int start, int end, int columns) => GridView.builder(
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: columns, mainAxisExtent: start == 0 ? 88 : 76,
-      mainAxisSpacing: 8, crossAxisSpacing: 8,
-      ),
-      shrinkWrap: true, primary: false, physics: const NeverScrollableScrollPhysics(),
-      itemCount: end - start, itemBuilder: (_, i) => tile(start + i),
-    );
-    return Align(alignment: Alignment.topCenter, child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 650),
-      child: SafeArea(child: ListView(
-        padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
-        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-        children: [
-          TextField(controller: _search, onChanged: (_) => setState(() {}),
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              filled: true, fillColor: const Color(0xFF1B2534),
-              hintText: 'ابحث عن أداة أو إعداد', hintStyle: const TextStyle(color: Colors.white60),
-              prefixIcon: const Icon(Icons.search, color: Colors.white70),
-              suffixIcon: _search.text.isEmpty ? null : IconButton(
-                tooltip: 'مسح البحث', icon: const Icon(Icons.close, color: Colors.white70),
-                onPressed: () => setState(() => _search.clear())),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(15),
-                borderSide: BorderSide.none),
-            )),
-          if (query.isEmpty) ...[
-            const SizedBox(height: 14),
-            grid(0, 4, 2),
-            const SizedBox(height: 8),
-            grid(4, groups.length, 3),
+    final d=_data;
+    final members=(d?['members'] as List? ?? []).cast<Map<String,dynamic>>();
+    final offset=d?['offset'] as int? ?? 0;
+    final online=d?['online'] as int? ?? 0;
+    final matches=members.where((p)=>['name','memberId','room'].any((k)=>_normalize(p[k] as String).contains(query))).toList();
+    final home=_nav==0 && query.isEmpty;
+    return Align(alignment:Alignment.topCenter,child:ConstrainedBox(
+      constraints:const BoxConstraints(maxWidth:650),
+      child:RefreshIndicator(onRefresh:()=>_refresh(offset:0),child:ListView(
+        controller:_scroll,physics:const AlwaysScrollableScrollPhysics(),
+        padding:const EdgeInsets.fromLTRB(12,5,12,24),
+        keyboardDismissBehavior:ScrollViewKeyboardDismissBehavior.onDrag,
+        children:[
+          TextField(controller:_search,focusNode:_focus,onChanged:(_)=>setState((){}),
+            onSubmitted:(v){if(v.trim().isNotEmpty) _lookup(v);},
+            style:const TextStyle(color:Colors.white,fontSize:13),
+            decoration:InputDecoration(filled:true,fillColor:_card,isDense:true,
+              hintText:'البحث عن ID، مستخدم، غرفة أو أداة',hintStyle:const TextStyle(color:Colors.white60),
+              prefixIcon:const Icon(Icons.search,color:Colors.white60),
+              suffixIcon:query.isEmpty?null:IconButton(icon:const Icon(Icons.close),onPressed:()=>setState(_search.clear)),
+              border:OutlineInputBorder(borderRadius:BorderRadius.circular(9),borderSide:BorderSide.none))),
+          if(_loading) const LinearProgressIndicator(minHeight:2),
+          if(_error) TextButton(onPressed:()=>_refresh(),child:Text(d==null?'تعذّر تحميل الإحصائيات • إعادة المحاولة':'تعذّر التحديث • عرض آخر بيانات متاحة')),
+          if(query.isNotEmpty) Wrap(children:[
+            TextButton(onPressed:()=>_lookup(_search.text),child:const Text('بحث بالآيدي')),
+            TextButton(onPressed:()=>_open(RoomObservationScreen(owner:true,initialRoom:_search.text)),child:const Text('بحث في الغرف')),
+          ]),
+          if(home)...[
+            const SizedBox(height:14),
+            Row(children:[
+              _stat('المتصلون الآن',_number(d?['online']),'آخر ٤ دقائق',_cyan,Icons.people_outline,1),
+              const SizedBox(width:9),
+              _stat('إيراد الشحن اليوم',d==null?'—':_money((d['revenue'] as List).last as num),'الطلبات المدفوعة',_gold,Icons.attach_money,0),
+            ]),
+            Row(children:[
+              _stat('الغرف النشطة',_number(d?['rooms']),'غرفة',_purple,Icons.videocam_outlined,2),
+              const SizedBox(width:9),
+              _stat('أعضاء جدد',_number(d?['registered']),'تسجيل اليوم',_green,Icons.group_add_outlined,4),
+            ]),
+            SizedBox(height:76,child:ListView.separated(scrollDirection:Axis.horizontal,
+              itemCount:groups.length,separatorBuilder:(_,i)=>const SizedBox(width:6),
+              itemBuilder:(_,i){
+                final g=groups[i];
+                return SizedBox(width:75,child:InkWell(onTap:()=>setState(()=>_selected=_selected==i?-1:i),
+                  child:_box(Column(mainAxisAlignment:MainAxisAlignment.center,children:[
+                    Icon(g.$2,color:_selected==i?g.$3:Colors.white70,size:20),
+                    const SizedBox(height:4),
+                    FittedBox(child:Text(g.$1,style:const TextStyle(color:Colors.white,fontSize:11))),
+                  ]),_selected==i?g.$3:null)));
+              })),
           ],
-          ...results,
-          if (results.isEmpty) const Padding(padding: EdgeInsets.all(24),
-            child: Center(child: Text('لا توجد خيارات مطابقة', style: TextStyle(color: Colors.white70)))),
+          if(query.isNotEmpty || (home && _selected>=0)) ...results,
+          if(home && d!=null) _chart(d),
+          if(d!=null)...[
+            Row(children:[
+              const Icon(Icons.people_outline,color:_purple,size:20),
+              const SizedBox(width:6),
+              Expanded(child:Text('المتصلون والغرف النشطة (${_number(online)})',style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold,fontSize:13))),
+              if(_nav==0) TextButton(onPressed:()=>_go(1),child:const Text('عرض الكل',style:TextStyle(color:_purple))),
+            ]),
+            for(final p in matches.take(home?3:5)) _member(p),
+            if(matches.isEmpty && query.isEmpty && offset==0)
+              const Center(child:Text('لا يوجد متصلون الآن',style:TextStyle(color:Colors.white60))),
+            if(!home && (online>5 || offset>0)) Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
+              TextButton(onPressed:offset>0?()=>_refresh(offset:offset-5):null,child:const Text('السابق')),
+              Text('${offset~/5+1}',style:const TextStyle(color:Colors.white)),
+              TextButton(onPressed:offset+5<online?()=>_refresh(offset:offset+5):null,child:const Text('التالي')),
+            ]),
+            if(home) InkWell(onTap:()=>_go(3),child:_box(Row(children:[
+              const Icon(Icons.warning_amber_rounded,color:_gold),
+              const SizedBox(width:8),
+              Expanded(child:Text('البلاغات المفتوحة: ${d['reports']} قيد المعالجة',style:const TextStyle(color:_gold))),
+              const Icon(Icons.chevron_left,color:Colors.white54),
+            ]))),
+          ],
+          if(_nav==1 && query.isEmpty) ...results,
         ],
       )),
     ));
@@ -877,4 +1086,38 @@ class _SubscriptionMenuState extends State<SubscriptionMenu> {
       ),
     ],
   );
+}
+
+class _WeeklyChart extends CustomPainter {
+  const _WeeklyChart(this.revenue,this.agency);
+  final List<num> revenue,agency;
+  @override
+  void paint(Canvas canvas,Size size) {
+    final grid=Paint()..color=Colors.white12;
+    for(int i=0;i<4;i++){
+      final y=size.height*i/3;
+      canvas.drawLine(Offset(0,y),Offset(size.width,y),grid);
+    }
+    void line(List<num> values,Color color) {
+      final high=values.reduce((a,b)=>a>b?a:b);
+      if(high<=0) return;
+      final path=Path();
+      for(int i=0;i<7;i++){
+        final x=size.width*i/6;
+        final y=size.height-2-(size.height-6)*(values[i]/high);
+        if(i==0){path.moveTo(x,y);}else{path.lineTo(x,y);}
+        canvas.drawCircle(Offset(x,y),2.6,Paint()..color=color);
+      }
+      canvas.drawPath(path,Paint()..style=PaintingStyle.stroke..strokeWidth=2..color=color);
+      path.lineTo(size.width,size.height);
+      path.lineTo(0,size.height);
+      path.close();
+      canvas.drawPath(path,Paint()..shader=LinearGradient(begin:Alignment.topCenter,end:Alignment.bottomCenter,
+        colors:[color.withAlpha(65),color.withAlpha(0)]).createShader(Offset.zero & size));
+    }
+    line(revenue,const Color(0xFF39D9F5));
+    line(agency,const Color(0xFFBC80FF));
+  }
+  @override
+  bool shouldRepaint(_WeeklyChart old) => old.revenue!=revenue || old.agency!=agency;
 }
