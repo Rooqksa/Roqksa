@@ -1,5 +1,14 @@
 import 'package:flutter/material.dart';
-import 'mic_vip_wings.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_svga/flutter_svga.dart' show SVGAAnimationController, SVGAImage;
+import 'vip_svga_entrance.dart';
+
+const micRankColors = [0xff589d98,0xff599992,0xff579b94,0xff21ba62,
+    0xff24c368,0xff00f67c,0xff12f960,0xff77e8a5,0xff428dff,0xff418aff,
+    0xff98caff,0xffdfacff,0xffffd253,0xffffbc52,0xffff3838,0xffff5159,
+    0xffff83bd,0xffdc74ff,0xffff6223];
+
+
 
 enum RankPart { badge, sample, jewel, frame, bubble, entry }
 
@@ -56,10 +65,7 @@ class RankPortrait extends StatelessWidget {
         if (portrait != null)
           SizedBox.square(dimension: diameter, child: ClipOval(child: portrait)),
         if (level >= 1 && level <= 19)
-          Positioned.fill(child: IgnorePointer(
-            child: Transform.scale(scale: 1.24,
-              child: RankArt(level, RankPart.frame)),
-          )),
+          Positioned.fill(child: MicVipWings(level: level, diameter: diameter)),
       ],
     ));
   }
@@ -121,4 +127,80 @@ class RankPreview extends StatelessWidget {
       ]),
     ]),
   );
+}
+
+class MicVipWings extends StatelessWidget {
+  const MicVipWings({super.key, required this.level, required this.diameter});
+  final int level;
+  final double diameter;
+
+  @override
+  Widget build(BuildContext context) {
+    if (level < 1 || level > 19 || diameter <= 0) return const SizedBox.shrink();
+    // Match the opening in each original ring to the stationary portrait.
+    const openings = [41,41,41,39,39,39,39,39,38,37,38,37,37,37,37,37,37,37,35];
+    final span = diameter * 80 / openings[level-1];
+    return IgnorePointer(child: OverflowBox(
+      minWidth: span, maxWidth: span, minHeight: span, maxHeight: span,
+      child: RepaintBoundary(child: _WingMovie(level, key: ValueKey(level))),
+    ));
+  }
+}
+
+class _WingMovie extends StatefulWidget {
+  const _WingMovie(this.level, {super.key});
+  final int level;
+  @override
+  State<_WingMovie> createState() => _WingMovieState();
+}
+
+class _WingMovieState extends State<_WingMovie> with SingleTickerProviderStateMixin {
+  late final player = SVGAAnimationController(vsync: this, muted: true);
+  bool reduced = false;
+
+  @override
+  void initState() {
+    super.initState();
+    load();
+  }
+
+  Future<void> load() async {
+    try {
+      final data = await rootBundle.load('assets/royal-vip/wings-${widget.level}.svga');
+      if (!mounted) return;
+      final movie = await decodeVipEntranceSvga(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
+      if (!mounted) {
+        movie.dispose();
+        return;
+      }
+      setState(() => player.videoItem = movie);
+      if (!reduced) player.repeat();
+    } catch (error) {
+      debugPrint('VIP frame ${widget.level}: $error');
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    reduced = MediaQuery.disableAnimationsOf(context);
+    if (player.videoItem == null) return;
+    if (reduced) {
+      player.reset();
+    } else if (!player.isAnimating) {
+      player.repeat();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => player.videoItem == null || reduced
+      ? Transform.scale(scale: .95, child: RankArt(widget.level, RankPart.frame))
+      : SVGAImage(player, allowDrawingOverflow: false);
+
+  @override
+  void dispose() {
+    player.dispose();
+    super.dispose();
+  }
 }
