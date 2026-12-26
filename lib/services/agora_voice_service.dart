@@ -380,6 +380,9 @@ class AgoraVoiceService {
     }
   }
 
+  String? hiddenEffect;
+  bool _hadHiddenEffect = false;
+
   Future<void> startMicrophone(String channelName) async {
     if (!_joined) throw StateError('الصوت غير متصل.');
     if (_publishing) return;
@@ -415,10 +418,25 @@ class AgoraVoiceService {
       throw StateError('تم إغلاق الصوت.');
     }
     if (web != null) {
-      await web.startMicrophone();
+      final effect = hiddenEffect;
+      if (effect == null) {
+        await web.startMicrophone();
+      } else {
+        await web.startHiddenMicrophone(effect);
+      }
     } else {
       await engine!.enableLocalAudio(true);
       try {
+        if (hiddenEffect != null || _hadHiddenEffect) {
+          await engine.setAudioEffectPreset(switch (hiddenEffect) {
+            'deep' => AudioEffectPreset.voiceChangerEffectUncle,
+            'robot' => AudioEffectPreset.pitchCorrection,
+            'echo' => AudioEffectPreset.roomAcousticsVocalConcert,
+            null => AudioEffectPreset.audioEffectOff,
+            _ => throw StateError('مؤثر غير صالح'),
+          });
+          _hadHiddenEffect = hiddenEffect != null;
+        }
         await engine.updateChannelMediaOptions(
           const ChannelMediaOptions(publishMicrophoneTrack: true),
         );
@@ -477,6 +495,7 @@ class AgoraVoiceService {
   }
 
   Future<void> setEcho(RoomVoiceEcho echo) async {
+    if (hiddenEffect != null) throw StateError('المؤثر ثابت أثناء اللعبة');
     if (!_publishing) throw StateError('الميكروفون غير متصل.');
     final web = _webVoice;
     if (web != null) {

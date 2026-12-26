@@ -1194,6 +1194,41 @@ export default {
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
     }
+    if (path === '/hidden-game') {
+      const {action,roomId,target,seat,effect,enabled} = body || {};
+      const owner = user.roqksaOwner === true && (!env.ROQKSA_OWNER_UID || user.sub === env.ROQKSA_OWNER_UID);
+      const valid = id => typeof id==='string' && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+      if(!valid(roomId) || !['lookup','toggle','invite'].includes(action)) throw httpError('رقم غرفة غير صالح',400);
+      if(action!=='invite' && !owner) throw httpError('للمالك فقط',403);
+      const db=await tribeStore(env);
+      const key=action==='lookup' ? (await db.read('roomPublicIds/'+roomId))?.fields?.roomId?.stringValue ?? roomId : roomId;
+      if(!valid(key)) throw httpError('غرفة غير صالحة',400);
+      const base='rooms/'+key;
+      const doc=await db.read(base);
+      if(!doc) throw httpError('الغرفة غير موجودة',404);
+      const r=doc.fields;
+      if(action==='invite'){
+        if(r.hostId?.stringValue!==user.sub || !r.active?.booleanValue || !r.hiddenGameEnabled?.booleanValue)
+          throw httpError('الدعوة غير متاحة',403);
+        if(!valid(target)||target===user.sub||!Number.isInteger(seat)||seat<0||
+           seat>=Number(r.seatCount?.integerValue??12)||!['robot','deep','echo'].includes(effect)||
+           ['lockedSeats','mutedSeats'].some(k=>r[k]?.arrayValue?.values?.some(x=>Number(x.integerValue)===seat)))
+          throw httpError('تعذّر استخدام المقعد',400);
+        const invite=base+'/seatInvitations/'+target;
+        const [guest,prior,moderation,ban]=await Promise.all([db.read(base+'/participants/'+target),db.read(invite),db.read(base+'/moderation/'+target),db.read('accountBans/'+target)]);
+        if(!guest||guest.fields.seatIndex?.integerValue!=null||ban||moderation?.fields?.muted?.booleanValue||
+           moderation?.fields?.kicked?.booleanValue||!(Date.parse(guest.fields.lastSeenAt?.timestampValue)>Date.now()-100000))
+          throw httpError('الضيف غير متاح',409);
+        await db.commit([{verify:doc.name,currentDocument:{updateTime:doc.updateTime}},
+          db.write(invite,prior,{seatIndex:{integerValue:String(seat)},hiddenEffect:{stringValue:effect}},'createdAt')]);
+        return reply({ok:true},200,origin);
+      }
+      if(action==='toggle'){
+        if(typeof enabled!=='boolean') throw httpError('اختيار غير صالح',400);
+        await db.commit([db.write(base,doc,{hiddenGameEnabled:{booleanValue:enabled}})]);
+      }
+      return reply({roomId:key,title:r.title?.stringValue||key,enabled:action==='toggle'?enabled:r.hiddenGameEnabled?.booleanValue===true},200,origin);
+    }
     if (path === '/owner/dashboard') {
       if (user.roqksaOwner !== true || !user.sub || (env.ROQKSA_OWNER_UID && user.sub !== env.ROQKSA_OWNER_UID))
         throw httpError('للمالك فقط', 403);
