@@ -14,6 +14,8 @@ class AccountCard extends StatelessWidget {
   const AccountCard({
     super.key,
     required this.details,
+    this.onPortraitTap,
+    this.editAction,
     this.photo,
     this.photoUid,
     this.vipFrameLevel,
@@ -22,6 +24,8 @@ class AccountCard extends StatelessWidget {
   });
 
   final Widget details;
+  final VoidCallback? onPortraitTap;
+  final Widget? editAction;
   final String? photo;
   final String? photoUid;
   final int? vipFrameLevel, vipFrameDesign;
@@ -31,8 +35,9 @@ class AccountCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = RoqksaPalette.of(context);
     final radius = BorderRadius.circular(22);
+    final compact = editAction != null;
     return DecoratedBox(
-      decoration: BoxDecoration(
+      decoration: compact ? const BoxDecoration() : BoxDecoration(
         borderRadius: radius,
         border: Border.all(color: palette.line),
         gradient: LinearGradient(
@@ -40,10 +45,10 @@ class AccountCard extends StatelessWidget {
         ),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+        padding: EdgeInsets.symmetric(horizontal: compact ? 4 : 14, vertical: 18),
         child: LayoutBuilder(
           builder: (context, constraints) {
-            final avatarSize = math.min(constraints.maxWidth * .39, 158.0);
+            final avatarSize = compact ? (vipFrameLevel == null ? 78.0 : 94.0) : math.min(constraints.maxWidth * .39, 158.0);
             final fallback = RoomMemberAvatar.hasPhoto(photo)
                 ? Image.network(
                     photo!,
@@ -95,18 +100,19 @@ class AccountCard extends StatelessWidget {
             return Row(
               textDirection: TextDirection.rtl,
               children: [
-                if (showPrivateCpGift && uid != null)
+                GestureDetector(behavior: HitTestBehavior.opaque, onTap: onPortraitTap,
+                  child: Semantics(button: onPortraitTap != null, label: onPortraitTap == null ? null : "عرض ملفي التعريفي",
+                    child: showPrivateCpGift && uid != null ?
                   PrivateCpFrame(
                     key: ValueKey(uid),
                     uid: uid,
                     fallback: defaultAvatar,
                     portrait: portrait,
                     size: avatarSize,
-                  )
-                else
-                  defaultAvatar,
+                  ) : defaultAvatar)),
                 const SizedBox(width: 10),
                 Expanded(child: details),
+                if (editAction != null) editAction!,
               ],
             );
           },
