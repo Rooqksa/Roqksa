@@ -4,6 +4,8 @@ class WebRoomVoice {
   }
 
   void resume() {}
+  void startImprov(void Function(String) report,int milliseconds)=>report('unavailable');
+  void stopImprov(){}
 
   Future<void> connect({
     required String appId,

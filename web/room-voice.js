@@ -165,6 +165,7 @@
     }
 
     async stopMicrophone() {
+      this.stopImprov();
       const local = this.local;
       if (!local) return;
       try {
@@ -176,6 +177,7 @@
     }
 
     releaseMicrophone() {
+      this.stopImprov();
       this.microphone?.removeEventListener?.("ended", this.onAudioInterrupted);
       this.microphone?.removeEventListener?.("mute", this.onAudioInterrupted);
       this.local?.close();
@@ -261,7 +263,7 @@
             }
           }
         }
-        this.graph = { source, input, dry, wet, delay, feedback };
+        this.graph = { source, input, dry, wet, delay, feedback, destination };
         return destination.stream.getAudioTracks()[0];
       } catch (error) {
         console.warn("Room audio effects are unavailable", error);
@@ -324,7 +326,100 @@
       await this.client.renewToken(token);
     }
 
+    stopImprov() {
+      const state=this.improv;
+      this.improv=null;
+      if(!state) return;
+      clearTimeout(state.retry);
+      clearTimeout(state.end);
+      for(const clip of state.clips) { try { clip.stop(); } catch (_) {} }
+      try { state.rec.abort(); } catch (_) {}
+      state.report("off");
+    }
+
+    startImprov(report, remaining) {
+      this.stopImprov();
+      const Recognizer=window.SpeechRecognition || window.webkitSpeechRecognition;
+      if(!Recognizer || !this.graph?.destination || !this.local || this.microphoneMuted ||
+         this.hiddenEffect || this.closed || !(remaining>0)) {report("unavailable");return;}
+      this.resume();
+      const rec=new Recognizer();
+      const state={rec,report,clips:new Set(),last:new Map(),failures:0};
+      this.improv=state;
+      const live=()=>this.improv===state && !this.closed && this.local && !this.microphoneMuted;
+      const fail=()=>{ if(this.improv===state){this.stopImprov();report("unavailable");} };
+      rec.lang="ar-SA";rec.continuous=true;rec.interimResults=true;
+      rec.onstart=()=>{ if(live()) report("on"); };
+      rec.onerror=e=>{if(e.error!=="no-speech")fail();};
+      rec.onend=()=>{
+        if(!live())return;
+        for(const k of state.last.keys()) if(k.includes(":")) state.last.delete(k);
+        if(++state.failures>4){fail();return;}
+        state.retry=setTimeout(()=>{if(live())try{rec.start();}catch(_){fail();}},450);
+      };
+      rec.onresult=e=>{
+        if(!live())return;
+        state.failures=0;
+        for(let i=e.resultIndex;i<e.results.length;i++){
+          const phrase=e.results[i][0].transcript.normalize("NFKC")
+            .replace(/[\u064B-\u065F\u0670ـ]/g,"").replace(/[أإآٱ]/g,"ا").replace(/ة/g,"ه")
+            .replace(/[^ء-ي ]/g," ").replace(/\s+/g," ").trim();
+          for(const [kind,pattern] of [
+            ["shot",/(?:^| )(?:و|ف)?(?:اطلقت|اطلق|اطلقوا) النار(?: |$)/],
+            ["wind",/(?:^| )(?:و|ف)?هبت (?:ال)?عاصفه(?: |$)/],
+            ["knock",/(?:^| )(?:و|ف)?(?:طرق|طرقت|يطرق|دق) (?:على )?الباب(?: |$)/]
+          ]){
+            const key=kind+":"+i;
+            if(!pattern.test(phrase)||state.last.has(key))continue;
+            const now=Date.now();
+            state.last.set(key,now);
+            if(now-(state.last.get(kind)||0)<2200)continue;
+            state.last.set(kind,now);
+            this.improvCue(kind,state);
+          }
+        }
+      };
+      state.end=setTimeout(()=>{if(live())this.stopImprov();},Math.min(300000,remaining));
+      try{rec.start();}catch(_){fail();}
+    }
+
+    improvCue(kind,state) {
+      const ctx=this.audio, out=this.graph?.destination;
+      if(!out || this.improv!==state || this.microphoneMuted || ctx.state!=="running")return;
+      const rate=ctx.sampleRate, duration=kind==="wind"?3.6:1.05;
+      const buffer=ctx.createBuffer(1,Math.ceil(rate*duration),rate);
+      const x=buffer.getChannelData(0);
+      let low=0,high=0;
+      for(let i=0;i<x.length;i++){
+        const t=i/rate,n=Math.random()*2-1;
+        low+=.045*(n-low); high+=.21*(n-high);
+        let sample=0;
+        if(kind==="knock"){
+          for(const at of [0,.18,.44]){
+            const u=t-at;
+            if(u>=0) sample+=.21*Math.exp(-31*u)*(Math.sin(1160*u)+.4*Math.sin(2460*u)+n*Math.exp(-145*u));
+          }
+        } else if(kind==="wind"){
+          sample=(1.6*low+.24*(high-low))*(.65+.18*Math.sin(t*7)+.16*Math.sin(t*3))*Math.sin(Math.PI*t/duration)**2;
+        } else {
+          for(const at of [0,.085,.24,.42]){
+            const u=t-at;
+            if(u>=0)sample+=Math.exp(-7*at)*(.29*n*Math.exp(-65*u)+.38*high*Math.exp(-9*u)+.13*Math.sin(450*u)*Math.exp(-23*u));
+          }
+        }
+        x[i]=Math.max(-.35,Math.min(.35,sample));
+      }
+      const clip=ctx.createBufferSource();
+      clip.buffer=buffer;
+      clip.connect(out);
+      clip.connect(ctx.destination);
+      state.clips.add(clip);
+      clip.onended=()=>{state.clips.delete(clip);clip.disconnect();};
+      clip.start();
+    }
+
     async setMicrophoneMuted(muted) {
+      if(muted) this.stopImprov();
       await this.local.setMuted(muted);
       this.microphoneMuted = muted;
     }
@@ -352,6 +447,7 @@
     }
 
     async close() {
+      this.stopImprov();
       this.closed = true;
       if (this.onAudioInterrupted) {
         window.removeEventListener("pageshow", this.onAudioInterrupted);

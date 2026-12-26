@@ -1194,6 +1194,11 @@ export default {
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
     }
+    if (path === '/improv') {
+      const db=await tribeStore(env,body?.action==='start');
+      try { return reply(await improvAction(user,body,env,db),200,origin); }
+      finally { await db.rollback(); }
+    }
     if (path === '/hidden-game') {
       const {action,roomId,target,seat,effect,enabled} = body || {};
       const owner = user.roqksaOwner === true && (!env.ROQKSA_OWNER_UID || user.sub === env.ROQKSA_OWNER_UID);
@@ -1368,3 +1373,82 @@ export default {
     return reply({error:message},status,origin);
   }
 }};
+
+async function improvAction(user, body, env, db) {
+  const {action,roomId,scenario,session} = body || {};
+  const owner = user.roqksaOwner === true && (!env.ROQKSA_OWNER_UID || user.sub===env.ROQKSA_OWNER_UID);
+  const valid = v => typeof v==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(v);
+  const configKey='appConfig/improv';
+  const config=await db.read(configKey);
+  const state=config ? JSON.parse(config.fields.policy.stringValue) : {mode:'off',rooms:[]};
+  if(['settings','policy','add','remove'].includes(action)){
+    if(!owner) throw httpError('هذه الخيارات للمالك فقط');
+    if(action==='settings') return state;
+    if(action==='policy'){
+      if(!['off','all','selected'].includes(body.mode)) throw httpError('خيار غير صالح',400);
+      state.mode=body.mode;
+    } else {
+      if(!valid(roomId)) throw httpError('أدخل رقم الغرفة',400);
+      if(action==='add'){
+        const id=(await db.read('roomPublicIds/'+roomId))?.fields?.roomId?.stringValue ?? roomId;
+        if(!valid(id)) throw httpError('معرّف غير صالح',400);
+        const room=await db.read('rooms/'+id);
+        if(!room) throw httpError('لم نجد الغرفة',404);
+        state.rooms=state.rooms.filter(r=>r.id!==id);
+        state.rooms.push({id,title:room.fields.title?.stringValue||id,number:room.fields.publicRoomId?.stringValue||id});
+      } else state.rooms=state.rooms.filter(r=>r.id!==roomId);
+    }
+    await db.commit([db.write(configKey,config,{policy:{stringValue:JSON.stringify(state)}})]);
+    return state;
+  }
+  if(!valid(roomId)||!['available','start','stop','part'].includes(action)) throw httpError('طلب غير صالح',400);
+  const allowed=state.mode==='all'||(state.mode==='selected'&&state.rooms.some(r=>r.id===roomId));
+  if(action==='available') return {allowed};
+  const base='rooms/'+roomId, key='improvPrivate/'+roomId;
+  const room=await db.read(base);
+  const fields=room?.fields;
+  if(!fields?.active?.booleanValue) throw httpError('الغرفة مغلقة',403);
+  const host=fields.hostId?.stringValue===user.sub;
+  const now=Date.now();
+  const current=fields.improvSession?.stringValue;
+  const live=current && Number(fields.improvEnd?.integerValue)>now;
+  if(action==='part'){
+    if(!allowed || !live || current!==session) return {ended:true};
+    const [privateDoc,person,control]=await Promise.all([db.read(key),db.read(base+'/participants/'+encodeURIComponent(user.sub)),db.read(base+'/moderation/'+encodeURIComponent(user.sub))]);
+    if(!privateDoc || privateDoc.fields.session.stringValue!==current) return {ended:true};
+    const cast=JSON.parse(privateDoc.fields.cast.stringValue);
+    const part=cast.find(x=>x.uid===user.sub);
+    const seated=person?.fields?.seatIndex?.integerValue!=null &&
+      Date.parse(person.fields.lastSeenAt?.timestampValue)>now-100000 &&
+      !control?.fields?.kicked?.booleanValue;
+    return {role:seated && part ? part.role:null,ended:false};
+  }
+  if(!host) throw httpError('صاحب الغرفة فقط');
+  const previous=await db.read(key);
+  if(action==='stop'){
+    if(!current || session!==current) throw httpError('انتهت هذه الجولة',409);
+    await db.commit([db.write(base,room,{improvSession:{stringValue:''},improvEnd:{integerValue:'0'}}),
+      ...(previous?[db.remove(previous)]:[])]);
+    return {ok:true};
+  }
+  if(!allowed) throw httpError('المسرحية غير متاحة لهذه الغرفة');
+  if(!['jewel','desert'].includes(scenario)) throw httpError('اختر السيناريو',400);
+  if(live) throw httpError('أنهِ الجولة الحالية أولاً',409);
+  const people=await db.auditQuery(base,{from:[{collectionId:'participants'}],
+    select:{fields:['seatIndex','lastSeenAt'].map(fieldPath=>({fieldPath}))},
+    where:{fieldFilter:{field:{fieldPath:'lastSeenAt'},op:'GREATER_THAN',value:{timestampValue:new Date(now-100000).toISOString()}}}});
+  const actors=people.filter(d=>d.fields?.seatIndex?.integerValue!=null).map(d=>d.name.split('/').pop());
+  if(actors.length<2) throw httpError('يلزم متحدثان على المايكات على الأقل',400);
+  for(let i=actors.length-1;i>0;i--){
+    const j=Math.floor(Math.random()*(i+1));
+    [actors[i],actors[j]]=[actors[j],actors[i]];
+  }
+  const id=crypto.randomUUID();
+  const cast=actors.map((uid,role)=>({uid,role}));
+  await db.commit([
+    db.write(key,previous,{session:{stringValue:id},cast:{stringValue:JSON.stringify(cast)}}),
+    db.write(base,room,{improvSession:{stringValue:id},improvScenario:{stringValue:scenario},
+      improvEnd:{integerValue:String(now+300000)}})
+  ]);
+  return {ok:true};
+}

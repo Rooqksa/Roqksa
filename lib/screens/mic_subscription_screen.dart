@@ -2,6 +2,7 @@
 
 import 'dart:async';
 import '../widgets/hidden_guest_game.dart';
+import '../widgets/improv_stage.dart';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../services/friends_service.dart';
@@ -867,6 +868,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
               )),
       ]),
       ('الألعاب', Icons.sports_esports_rounded, const Color(0xFF6CDDDC), <(String, Widget)>[
+        ('مسرحية المرتجلين تمثيل أداء صوتي سيناريو',const ImprovControl()),
         ('لعبة الشخصية المخفية الضيف المجهول صدى روبوت تمويه', const HiddenGuestControl()),
         ('إدارة عجلة همس الخليج', _page(
                 context,
