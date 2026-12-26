@@ -1,3 +1,4 @@
+import { gameThemes, themeOwner } from './game-themes.js';
 import { RoyalConvoyArena } from './royal-convoy.js';
 import { awardRoyalConvoy } from './royal-prizes.js';
 import { kingArmorAction } from './king-armor.js';
@@ -1233,6 +1234,15 @@ export default {
         await db.commit([db.write(base,doc,{hiddenGameEnabled:{booleanValue:enabled}})]);
       }
       return reply({roomId:key,title:r.title?.stringValue||key,enabled:action==='toggle'?enabled:r.hiddenGameEnabled?.booleanValue===true},200,origin);
+    }
+    if (path === '/game-themes') {
+      const owner = await themeOwner(user,env);
+      const db = await tribeStore(env,body?.action==='buy');
+      try {
+        return reply(await gameThemes(db,user.sub,owner,body),200,origin);
+      } finally {
+        await db.rollback().catch(()=>{});
+      }
     }
     if (path === '/vip/labels') {
       const owner=user.roqksaOwner===true && !!user.sub && (!env.ROQKSA_OWNER_UID || user.sub===env.ROQKSA_OWNER_UID);

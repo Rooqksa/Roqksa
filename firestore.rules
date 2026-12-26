@@ -3206,6 +3206,10 @@ service cloud.firestore {
       allow read, update, delete: if false;
     }
 
+    match /gameThemeCatalog/{game} {
+      allow get: if signedIn() && game in ['baloot','ludo','carrom'];
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -316,9 +316,17 @@ function drawPuck(p) {
   circle(context,p.x,p.y,p.r-5,null,kind === 'onyx' ? '#595648' : '#fff0b17a',.8);
 }
 
+let skinImage=null,skinVersion=0;
 function draw() {
   context.setTransform(canvas.width / SIZE, 0, 0, canvas.height / SIZE, 0, 0);
   context.drawImage(board, 0, 0, SIZE, SIZE);
+  if(skinImage){
+    context.save();
+    context.globalAlpha=.8;
+    context.drawImage(skinImage,EDGE,EDGE,SIZE-2*EDGE,SIZE-2*EDGE);
+    context.restore();
+    for(const [x,y] of POCKETS)circle(context,x,y,23,'#180e08','#b99159',2);
+  }
   if (canPlay() && !striker.out) {
     const aim = pointer?.drag ? pointer.aim : velocityAim;
     const d = length(aim.x, aim.y);
@@ -402,3 +410,21 @@ new ResizeObserver(resize).observe(canvas);
 drawBoard();
 resetRound();
 resize();
+
+function watchTableSkin(apply){
+ const root=document.documentElement;
+ const update=()=>{
+  const src=root.getAttribute('data-table')??location.hash.slice(1).replace(/-/g,'+').replace(/_/g,'/');
+  apply(src && src.length<=800000 && /^[A-Za-z0-9+/]+=*$/.test(src)?'data:image/png;base64,'+src:'');
+ };
+ new MutationObserver(update).observe(root,{attributes:true,attributeFilter:['data-table']});
+ update();
+}
+watchTableSkin(url=>{
+ const version=++skinVersion;
+ skinImage=null;queueFrame();
+ if(!url)return;
+ const image=new Image();
+ image.onload=()=>{if(version===skinVersion){skinImage=image;queueFrame()}};
+ image.src=url;
+});

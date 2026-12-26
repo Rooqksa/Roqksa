@@ -2,6 +2,7 @@
 
 import 'dart:math';
 import 'package:flutter/material.dart';
+import '../widgets/game_themes.dart';
 
 import '../games/room_game_round.dart';
 import 'billiards_screen.dart';
@@ -30,7 +31,8 @@ class _GameScreenState extends State<GameScreen> {
       ? Scaffold(
           backgroundColor: const Color(0xFF281307),
           appBar: AppBar(
-            toolbarHeight: 40,
+            toolbarHeight: 48,
+            actions: const [ThemeTools('baloot')],
             title: const Text('بلوت الكشتة • ضد ٣ بوتات', style: TextStyle(fontSize: 16)),
             foregroundColor: const Color(0xFFFFE0A8),
             backgroundColor: const Color(0xFF281307),
@@ -49,7 +51,7 @@ class _GameScreenState extends State<GameScreen> {
     textDirection: TextDirection.rtl,
     child: Scaffold(
       backgroundColor: bg,
-      appBar: AppBar(title: Text(widget.gameName), backgroundColor: bg, foregroundColor: Colors.white),
+      appBar: AppBar(actions: [if(widget.gameIndex==1) const ThemeTools('ludo')], title: Text(widget.gameName), backgroundColor: bg, foregroundColor: Colors.white),
       body: SafeArea(child: ListView(padding: const EdgeInsets.all(16), children: [
         Container(padding: const EdgeInsets.all(14), decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16)),
           child: Row(children: [const Icon(Icons.sports_esports, color: aqua), const SizedBox(width: 10),
@@ -67,7 +69,7 @@ class _GameScreenState extends State<GameScreen> {
   );
 
   Widget _box(Widget child) => Container(padding: const EdgeInsets.all(18),
-    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18)), child: child);
+    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18)), child: widget.gameIndex==1 ? ThemedBoard('ludo',child:child) : child);
 
   Widget _body() {
     if (widget.gameIndex == 1 || widget.gameIndex == 2) return _race();
