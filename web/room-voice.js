@@ -103,7 +103,13 @@
       }
     }
 
-    async startMicrophone() {
+    async startHiddenMicrophone(effect) {
+      if (!["deep","robot","echo"].includes(effect) || this.local) throw new Error("المايك غير متاح");
+      await this.startMicrophone(effect);
+    }
+
+    async startMicrophone(effect = "") {
+      this.hiddenEffect = effect;
       if (this.local) return;
       this.resume();
       try {
@@ -116,6 +122,7 @@
         this.microphone.addEventListener?.("ended", this.onAudioInterrupted);
         this.microphone.addEventListener?.("mute", this.onAudioInterrupted);
         const processedTrack = await this.buildAudioGraph();
+        if (effect && !processedTrack) throw new Error("تعذر تمويه الصوت، لم يتم البث");
         if (this.closed) {
           processedTrack?.stop();
           throw new Error("تم إغلاق الغرفة.");
@@ -154,7 +161,7 @@
         }
       }
       if (this.closed) return;
-      await this.startMicrophone();
+      await this.startMicrophone(this.hiddenEffect);
     }
 
     async stopMicrophone() {
@@ -176,6 +183,10 @@
       this.capture?.getTracks().forEach((track) => track.stop());
       this.capture = null;
       this.microphone = null;
+      for(const node of this.maskNodes || []) {
+        try { node.stop?.(); node.disconnect(); } catch (_) {}
+      }
+      this.maskNodes = [];
       this.graph?.source.disconnect();
       this.noiseGate?.disconnect();
       this.graph = null;
@@ -204,7 +215,52 @@
         wet.gain.value = 0;
         feedback.gain.value = 0;
         delay.delayTime.value = echoes.off.delay;
-        source.connect(input);
+        if (!this.hiddenEffect) source.connect(input);
+        else {
+          this.maskNodes = [];
+          if (this.hiddenEffect === "robot") {
+            const ring = audio.createGain();
+            ring.gain.value = 0;
+            const carrier = audio.createOscillator();
+            carrier.frequency.value = 76;
+            carrier.connect(ring.gain);
+            source.connect(ring).connect(input);
+            carrier.start();
+            this.maskNodes.push(carrier, ring);
+          } else {
+            // Crossfade two offset delay ramps. Delay slope lowers pitch without slowing speech.
+            const duration = 0.12, frames = Math.round(audio.sampleRate * duration);
+            const start = audio.currentTime + 0.015;
+            for (const shift of [0, 0.5]) {
+              const d = audio.createDelay(0.1), level = audio.createGain();
+              d.delayTime.value = 0;
+              level.gain.value = 0;
+              source.connect(d).connect(level).connect(input);
+              this.maskNodes.push(d,level);
+              for(const ramp of [true,false]){
+                const buf = audio.createBuffer(1,frames,audio.sampleRate);
+                const samples = buf.getChannelData(0);
+                for(let i=0;i<frames;i++){
+                  const phase = (i/frames+shift)%1;
+                  samples[i] = ramp ? .004 + phase*duration*(this.hiddenEffect==="deep" ? .32 : .21) :
+                    Math.sin(Math.PI*phase)**2;
+                }
+                const ctl = audio.createBufferSource();
+                ctl.buffer = buf;
+                ctl.loop = true;
+                ctl.connect(ramp?d.delayTime:level.gain);
+                ctl.start(start);
+                this.maskNodes.push(ctl);
+              }
+            }
+            if(this.hiddenEffect==="echo"){
+              wet.gain.value=.55;
+              dry.gain.value=.72;
+              feedback.gain.value=.32;
+              delay.delayTime.value=.19;
+            }
+          }
+        }
         this.graph = { source, input, dry, wet, delay, feedback };
         return destination.stream.getAudioTracks()[0];
       } catch (error) {
@@ -214,6 +270,7 @@
     }
 
     async setEcho(preset) {
+      if (this.hiddenEffect) throw new Error("المؤثر ثابت أثناء اللعبة");
       if (!Object.hasOwn(echoes, preset)) throw new Error("مؤثر غير معروف.");
       if (!this.graph) throw new Error("الصدى غير متاح في جلسة الصوت الحالية.");
       this.resume();
@@ -227,6 +284,7 @@
     }
 
     async setNoiseIsolation(enabled) {
+      if (this.hiddenEffect) throw new Error("المؤثر ثابت أثناء اللعبة");
       if (!this.microphone) throw new Error("الميكروفون غير متاح.");
       if (!enabled && this.browserNoiseIsolation) {
         await this.microphone.applyConstraints({

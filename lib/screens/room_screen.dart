@@ -4,6 +4,7 @@ import '../widgets/roqksa_palette.dart';
 // ignore_for_file: deprecated_member_use
 import '../widgets/page_colors.dart';
 import 'dart:async';
+import '../widgets/hidden_guest_game.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
@@ -221,6 +222,61 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   Future<void>? _presenceStart;
   final _localMessages = <String>[];
   String? _presenceName;
+  String _originalPhoto = '';
+  String? _mask;
+  bool _isMystery(Map<String,dynamic>? p) => p?['displayName']==hiddenGuestName &&
+      p?['photoUrl']=='' && p?['seatIndex'] is int;
+  bool _maskedUid(String uid) => _seatAudioParticipants.any((p)=>p['uid']==uid && _isMystery(p));
+
+  Future<void> _finishMystery() async {
+    while(mounted && _mask!=null && (_micBusy || _seatBusy)){
+      await Future<void>.delayed(const Duration(milliseconds:150));
+    }
+    if(mounted && _mask!=null && _roomData?['hiddenGameEnabled']!=true) await _leaveMySeat();
+  }
+
+  Future<void> _acceptMystery(int seat,String effect,Timestamp sent) async {
+    if (_hasMicSeat || _seatBusy || _micRequestPending || _micBusy) return;
+    final allowed=await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(
+      title:const Text(hiddenGameTitle),
+      content:Text('دعوة للمقعد ${seat+1} بصوت ${hiddenEffects[effect]}. سيظهر قناع بدل اسمك وصورتك على المقعد. سيُفتح المايك بعد الموافقة إذا كان متاحًا. قد يتعرف عليك الآخرون من نشاطك السابق أو صوتك.'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('رفض')),
+        FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:const Text('أوافق وأشارك')),
+      ]));
+    if (!mounted || allowed!=true || _hasMicSeat || _micBusy) return;
+    if (_roomData?['hiddenGameEnabled']!=true || sent!=_seenSeatInvitation ||
+        DateTime.now().difference(sent.toDate()).inMinutes>=2) {
+      _notifyRoom('انتهت صلاحية الدعوة.');
+      return;
+    }
+    await _takeMicSeat(seat,mask:effect);
+  }
+
+  Future<void> _inviteMystery(int index) async {
+    final effect=await showModalBottomSheet<String>(context:context,showDragHandle:true,
+      builder:(sheet)=>SafeArea(child:Column(mainAxisSize:MainAxisSize.min,children:[
+        const ListTile(title:Text(hiddenGameTitle),subtitle:Text('اختر مؤثر صوت الضيف')),
+        for(final item in hiddenEffects.entries)
+          ListTile(leading:const Icon(Icons.graphic_eq),title:Text(item.value),
+            onTap:()=>Navigator.pop(sheet,item.key)),
+      ])));
+    if(mounted && effect!=null) await _inviteToSeat(index,mask:effect);
+  }
+
+  bool _blockReveal() {
+    if(_mask==null) return false;
+    _notifyRoom('غادر المقعد المخفي أولاً حتى لا تظهر هويتك.');
+    return true;
+  }
+
+  Future<void> _startSeatVoice() async {
+    if (!_hasMicSeat || (_mask!=null && _roomData?['hiddenGameEnabled']!=true)) {
+      throw StateError('المقعد غير متاح');
+    }
+    _voiceService.hiddenEffect = _mask;
+    await _voiceService.startMicrophone(_roomDocumentId);
+  }
   bool _sendingRoomMessage = false;
   bool _sendingReaction = false;
   late final _reactionFreePacks = _inboxUid == null ? null
@@ -376,6 +432,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               _roomMetadataLoadFailed = false;
             });
             widget.onCardChanged?.call(_roomData);
+          if (_mask!=null && _roomData?['hiddenGameEnabled']!=true) unawaited(_finishMystery());
             if (_mySeatMuted) unawaited(_stopModeratedMicrophone());
             unawaited(_syncModeratedAudio());
             if (snapshot.exists && !snapshot.metadata.isFromCache &&
@@ -440,6 +497,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               _hasMicSeat = false;
               _restoreOpenMic = false;
               _mySeatIndex = null;
+              _mask = null;
               _micMuted = true;
             });
             unawaited(_stopModeratedMicrophone());
@@ -459,6 +517,17 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             return;
           }
           _seenSeatInvitation = sent;
+        final effect=data?['hiddenEffect'];
+        if(effect!=null) {
+          if(effect is! String || !hiddenEffects.containsKey(effect)) return;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content:Text('$hiddenGameTitle • ${hiddenEffects[effect]}'),
+            duration:const Duration(seconds:30),
+            action:SnackBarAction(label:'عرض الدعوة',onPressed:(){
+              if(mounted) unawaited(_acceptMystery(seat,effect,sent));
+            })));
+          return;
+        }
           ScaffoldMessenger.of(context).showSnackBar(SnackBar(
             content: Text('دعاك مالك الروم إلى المقعد ${seat + 1}.'),
             duration: const Duration(seconds: 22),
@@ -553,7 +622,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       setState(() => _micBusy = true);
       try {
         if (restore) {
-          await _voiceService.startMicrophone(_roomDocumentId);
+          await _startSeatVoice();
         } else {
           await _voiceService.recoverMicrophone();
         }
@@ -678,6 +747,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       if (!mounted) return;
       setState(() {
         _presenceName = displayName;
+      _originalPhoto = photoUrl ?? '';
         if (joinedAt != null) {
           _roomMessages = _roomRef.collection('messages')
               .where('createdAt', isGreaterThanOrEqualTo: joinedAt)
@@ -1023,24 +1093,26 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     throw StateError('اكتملت مقاعد الغرفة.');
   }
 
-  Future<void> _assignMySeat(int seatIndex) async {
+  Future<void> _assignMySeat(int seatIndex, {String? mask}) async {
     final user = _currentUser;
     if (user == null) throw StateError('انتهت جلسة تسجيل الدخول.');
     if (_presenceName == null) await _joinRoomPresence();
     if (!mounted) return;
     final presence = _roomRef.collection('participants').doc(user.uid);
     if (_allowSeatMoves) {
-      await _claimSeatPosition(presence, seatIndex, authorizeSeat: true);
+      await _claimSeatPosition(presence, seatIndex, authorizeSeat: true, mask: mask);
     } else {
       await presence.update({
         'seatIndex': seatIndex,
+        'displayName': mask==null ? _presenceName! : hiddenGuestName,
+        'photoUrl': mask==null ? _originalPhoto : '',
         'lastSeenAt': FieldValue.serverTimestamp(),
       });
     }
   }
 
   Future<void> _claimSeatPosition(
-    DocumentReference<Map<String, dynamic>> presence, int index, {bool authorizeSeat = false}
+    DocumentReference<Map<String, dynamic>> presence, int index, {bool authorizeSeat = false, String? mask}
   ) async {
     final seat = await _resolveSeatIndex(preferred: index);
     final claim = _roomRef.collection('seatClaims').doc(seat.toString());
@@ -1063,6 +1135,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       transaction.set(claim, {'uid': presence.id});
       transaction.update(presence, {
         if (authorizeSeat) 'seatIndex': seat,
+        if(authorizeSeat) ...{
+        'displayName': mask==null ? _presenceName! : hiddenGuestName,
+        'photoUrl': mask==null ? _originalPhoto : '',
+        },
         // The original seat authorizes Agora. Moving only changes the displayed position.
         'displaySeatIndex': seat,
         'lastSeenAt': FieldValue.serverTimestamp(),
@@ -1071,6 +1147,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _moveToSeat(int seat) async {
+    if(_mask!=null) return;
     final presence = _presenceRef;
     if (_movingSeat || !_allowSeatMoves || !_hasMicSeat || presence == null) return;
     _movingSeat = true;
@@ -1089,7 +1166,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _takeMicSeat(int seat) async {
+  Future<void> _takeMicSeat(int seat, {String? mask}) async {
     if (_moderatorMuted || _kicked) {
       _notifyRoom('المايك غير متاح لك حالياً.');
       return;
@@ -1127,7 +1204,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             : String.fromCharCodes(rawDisplayName.runes.take(60));
         await requestRef.set({
           'uid': user.uid,
-          'displayName': displayName,
+          'displayName': mask==null ? displayName : hiddenGuestName,
           'seatIndex': seatIndex,
           'status': 'pending',
           'requestedAt': FieldValue.serverTimestamp(),
@@ -1148,7 +1225,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             });
             await _myMicRequestSubscription?.cancel();
             try {
-              await _occupyMicSeat(seatIndex);
+              await _occupyMicSeat(seatIndex,mask:mask);
             } catch (error) {
               if (mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -1175,7 +1252,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         });
         return;
       }
-      await _occupyMicSeat(seatIndex);
+      await _occupyMicSeat(seatIndex,mask:mask);
     } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -1187,13 +1264,21 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _occupyMicSeat(int seat) async {
-    await _assignMySeat(seat);
+  Future<void> _occupyMicSeat(int seat, {String? mask}) async {
+    if (mask!=null && (_roomData?['hiddenGameEnabled']!=true || !hiddenEffects.containsKey(mask))) {
+      throw StateError('اللعبة غير مفعلة');
+    }
+    await _assignMySeat(seat,mask:mask);
     if (!mounted) return;
     setState(() {
       _hasMicSeat = true;
+      _mask=mask;
       _mySeatIndex = seat;
     });
+    if(mask!=null && _roomData?['hiddenGameEnabled']!=true){
+      unawaited(_finishMystery());
+      return;
+    }
     if (_mySeatMuted) {
       _notifyRoom('جلست على مقعد مكتوم.');
     } else {
@@ -1352,7 +1437,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         if (!mounted || _moderatorMuted || _mySeatMuted || _kicked) return;
         await _connectVoice(seated: true);
         if (!mounted || _moderatorMuted || _mySeatMuted || _kicked) return;
-        await _voiceService.startMicrophone(_roomDocumentId);
+        await _startSeatVoice();
         if (!mounted || _moderatorMuted || _mySeatMuted || _kicked) {
           await _voiceService.stopMicrophone();
           return;
@@ -1425,6 +1510,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Future<void> sendMessage({String? quickText}) async {
+    if(_blockReveal()) return;
     final user = _currentUser;
     final name = _presenceName;
     final value = quickText ?? messageController.text.trim();
@@ -2276,6 +2362,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   );
 
   void _openRoomMember(String uid, String name, String? photo) {
+    if(_maskedUid(uid) || name==hiddenGuestName) return;
     final page = PublicProfileScreen(
       userId: uid,
       onJoinRoom: widget.onJoinTrackedRoom,
@@ -2390,7 +2477,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     String uid,
     Map<String, dynamic>? presence,
     VoidCallback close,
-  ) => FutureBuilder<Map<String, dynamic>?>(
+  ) => _isMystery(presence) ? const SizedBox(width:48,height:56,child:MysterySeat(speaking:false,muted:false)) : FutureBuilder<Map<String, dynamic>?>(
     future: _loadRosterProfile(uid),
     builder: (context, profile) {
       final name = (profile.data?['displayName'] ?? presence?['displayName']) as String? ?? 'عضو';
@@ -2906,6 +2993,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       await _stopModeratedMicrophone();
       final batch = presence.firestore.batch();
       batch.update(presence, {
+        if(_mask!=null) ...{'displayName':_presenceName!, 'photoUrl':_originalPhoto},
         'seatIndex': FieldValue.delete(),
         'displaySeatIndex': FieldValue.delete(),
         'lastSeenAt': FieldValue.serverTimestamp(),
@@ -2914,6 +3002,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       await batch.commit();
       if (mounted) setState(() {
         _hasMicSeat = false;
+        _mask=null;
         _restoreOpenMic = false;
         _mySeatIndex = null;
         _micMuted = true;
@@ -2937,7 +3026,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<void> _inviteToSeat(int seat) async {
+  Future<void> _inviteToSeat(int seat, {String? mask}) async {
     if (_myRole != RoomRole.host && !_staffCan(StaffPermission.inviteMic)) return;
     final uid = await showModalBottomSheet<String>(
       context: context,
@@ -2985,10 +3074,14 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     try {
       await _resolveSeatIndex(preferred: seat);
       if (!mounted) return;
+      if(mask!=null) {
+        await hiddenRequest('invite',_roomDocumentId,target:uid,seat:seat,effect:mask);
+      } else {
       await _roomRef.collection('seatInvitations').doc(uid).set({
         'seatIndex': seat,
         'createdAt': FieldValue.serverTimestamp(),
       });
+      }
       if (mounted) _notifyRoom('تم إرسال دعوة المقعد.');
     } catch (_) {
       if (mounted) _notifyRoom('تعذّر إرسال الدعوة. تأكد أن المقعد والعضو ما زالا متاحين.');
@@ -3027,6 +3120,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           if ((host || _staffCan(StaffPermission.inviteMic)) && !locked)
             (icon: Icons.person_add_alt_outlined, label: 'دعوة إلى المقعد',
                 run: () => unawaited(_inviteToSeat(index))),
+          if(host && !locked && !muted && _roomData?['hiddenGameEnabled']==true)
+            (icon:Icons.person_search_rounded,label:hiddenGameTitle,
+              run:()=>unawaited(_inviteMystery(index))),
         ],
         if (!mine && _canLockSeat(!locked))
           (icon: locked ? Icons.lock_open_outlined : Icons.lock_outline,
@@ -3094,6 +3190,15 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     bool sixteenGrid = false,
   }) {
     final uid = member?['uid'];
+    if(uid is String && _isMystery(member)) {
+      final mine=uid==_currentUser?.uid;
+      final muted=_mutedSeats.contains(index) || (mine && _micMuted);
+      return MysterySeat(
+        speaking:!muted && _speaking.containsKey(AgoraVoiceService.rtcUidFor(uid)),
+        muted:muted,
+        onTap:mine?()=>_openSeatActions(index,uid,hiddenGuestName,'',false):null,
+      );
+    }
     if (uid is! String || Firebase.apps.isEmpty) {
       return _seatContents(index, member, seatColumns: seatColumns, compact: compact, sixteenGrid: sixteenGrid);
     }
@@ -3973,6 +4078,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   );
 
   Future<void> _sendRoomGift(RoomGiftDesign gift, int price, List<String> recipients) async {
+    if(_blockReveal()) return;
     final service = _roomGifts;
     if (_sendingGift || _currentUser == null || service == null) return;
     _sendingGift = true;
@@ -3996,6 +4102,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _sendSymbolicRoomGift(String symbol, String? recipient) async {
+    if(_blockReveal()) return;
     final sender = _currentUser;
     final service = _roomGifts;
     final name = _presenceName;
@@ -4245,7 +4352,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           }
         }
 
-        final enabled = _publishingMic && !_changingVoiceEffects;
+        final enabled = _mask==null && _publishingMic && !_changingVoiceEffects;
         const labels = {
           RoomVoiceEcho.off: 'طبيعي',
           RoomVoiceEcho.artist: 'فنان',
@@ -4508,6 +4615,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       ),
     );
     if (!mounted || reaction == null || _sendingReaction || _kicked) return;
+    if(_blockReveal()) return;
     if (!_hasMicSeat) {
       _notifyRoom('اجلس على المايك أولاً لإظهار الفيس على مقعدك.');
       return;

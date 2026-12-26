@@ -19,6 +19,7 @@ class WebRoomVoice {
   }) async {}
 
   Future<void> renewToken(String token) async {}
+  Future<void> startHiddenMicrophone(String effect) async => throw UnsupportedError('hidden microphone');
   Future<void> startMicrophone() async {}
   Future<void> recoverMicrophone() async {}
   Future<void> stopMicrophone() async {}
