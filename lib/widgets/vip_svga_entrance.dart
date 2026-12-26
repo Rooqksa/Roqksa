@@ -64,11 +64,13 @@ class VipSvgaEntrance extends StatefulWidget {
     super.key,
     required this.load,
     this.onUnavailable,
+    this.onCompleted,
     this.repeat = false,
   });
 
   final Future<Uint8List?> Function() load;
   final VoidCallback? onUnavailable;
+  final VoidCallback? onCompleted;
   final bool repeat;
 
   @override
@@ -104,7 +106,10 @@ class _VipSvgaEntranceState extends State<VipSvgaEntrance>
         return;
       }
       await _controller.forward().orCancel;
-      if (mounted) setState(() => _controller.videoItem = null);
+      if (mounted) {
+        setState(() => _controller.videoItem = null);
+        widget.onCompleted?.call();
+      }
     } on TickerCanceled {
       // The member left or another entry replaced this one.
     } catch (_) {
