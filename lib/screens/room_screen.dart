@@ -3333,9 +3333,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           final frame = math.min(box.maxWidth, box.maxHeight - labelSpace)
               .clamp(0.0, sixteenGrid ? 78.0 : micFrameDiameter).toDouble();
           final seatRank = occupied && vip?.allows(VipPerk.royalFrame) != false ? (vip?.style(VipPerk.royalFrame)??vipLevel) : 0;
-          final d = seatRank >= 1 && seatRank <= 19
-              ? MicVipWings.portraitSize(seatRank, frame)
-              : frame * (sixteenGrid ? 58 / 78 : micPortraitDiameter / micFrameDiameter);
+          final d = math.min(56.0, frame);
           final reactionSize = d * (reaction?.sticker.isDoubleKiss == true ? 1.34 : 1.2);
           final hasPhoto = photoUrl.startsWith('https://') || photoUrl.startsWith('http://');
           return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -3637,9 +3635,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 ),
               ),
             ),
-          styled,
-          if (frame > 0 && rank >= 1 && rank <= 19)
-            Positioned.fill(child: MicVipWings(level: rank, diameter: diameter)),
+          SizedBox.square(
+            dimension: diameter,
+            child: Stack(
+              alignment: Alignment.center,
+              fit: StackFit.expand,
+              clipBehavior: Clip.none,
+              children: [
+                styled,
+                if (frame > 0 && rank >= 1 && rank <= 19)
+                  MicVipWings(level: rank, diameter: diameter, frameScale: 1.62),
+              ],
+            ),
+          ),
           if (giftedLabel != null && frame > 0)
             Positioned.fill(
               child: IgnorePointer(
