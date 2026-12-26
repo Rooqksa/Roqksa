@@ -1756,6 +1756,10 @@ class _MarchOverlay extends StatelessWidget {
         ? const Color(0xFFF2C680)
         : const Color(0xFF97D8BD);
     final center = route.pointAt(progress);
+    final layout = TribeMarchFormation.layoutFor(march.units);
+    final labelOffset = 44.0 + 9 * math.sqrt(
+      math.pow(layout.rows.length - 1, 2) + math.pow(layout.columns - 1, 2),
+    );
     return Stack(
       children: [
         Positioned.fill(
@@ -1775,13 +1779,13 @@ class _MarchOverlay extends StatelessWidget {
         if (march.isAttack)
           Positioned(
             left: center.dx - 70,
-            top: center.dy - 62,
+            top: center.dy - labelOffset,
             width: 140,
             child: Center(
               child: DecoratedBox(
                 decoration: BoxDecoration(
-                  color: const Color(0xE6282119),
-                  border: Border.all(color: const Color(0xFFAD8953)),
+                  color: const Color(0xFF073737),
+                  border: Border.all(color: const Color(0xFFE7B657)),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Padding(
@@ -1790,11 +1794,11 @@ class _MarchOverlay extends StatelessWidget {
                     vertical: 3,
                   ),
                   child: Text(
-                    '${MaterialLocalizations.of(context).formatDecimal(march.totalUnits)} وحدة',
+                    '${MaterialLocalizations.of(context).formatDecimal(march.totalUnits)}',
                     maxLines: 1,
                     style: const TextStyle(
                       color: Color(0xFFFFE6B3),
-                      fontSize: 12,
+                      fontSize: 14,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
