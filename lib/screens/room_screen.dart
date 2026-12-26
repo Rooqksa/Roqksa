@@ -188,6 +188,18 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   late final _chatFrameListings = _chatFrames.watchListings();
   final _chatFrameSelections = <String, Stream<({int id, String source})?>>{};
   final _chatProfiles = <String, Stream<Map<String, dynamic>?>>{};
+  final _seatProfiles = <String, Stream<Map<String, dynamic>?>>{};
+  final _lastSeatLevel = <String, int>{};
+
+  Stream<Map<String, dynamic>?> _watchRoomProfile(String uid) =>
+      const VipService().watchProfile(uid).map((profile) {
+        if (profile == null) {
+          _lastSeatLevel.remove(uid);
+        } else {
+          _lastSeatLevel[uid] = VipService.levelOf(profile);
+        }
+        return profile;
+      });
   final _chatTribes = <String, Future<Tribe?>>{};
   bool _movingSeat = false;
   bool get _allowSeatMoves => _roomData?['allowSeatMoves'] == true;
@@ -3273,9 +3285,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
     return StreamBuilder<Map<String, dynamic>?>(
       key: ValueKey(uid),
-      stream: _chatProfiles.putIfAbsent(uid, () => const VipService().watchProfile(uid)),
+      // A seat can subscribe after the chat has received its first snapshot.
+      stream: _seatProfiles.putIfAbsent(uid, () => _watchRoomProfile(uid)),
       builder: (context, snapshot) {
-        final level = VipService.levelOf(snapshot.data);
+        final level = snapshot.connectionState == ConnectionState.waiting || snapshot.hasError
+            ? (_lastSeatLevel[uid] ?? 0)
+            : VipService.levelOf(snapshot.data);
         return _seatContents(
           index,
           member,
@@ -3738,7 +3753,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       );
       if (uid is! String) return notice;
       return StreamBuilder<Map<String, dynamic>?>(
-        stream: _chatProfiles.putIfAbsent(uid, () => const VipService().watchProfile(uid)),
+        stream: _chatProfiles.putIfAbsent(uid, () => _watchRoomProfile(uid)),
         builder: (context, snapshot) {
           final vipLevel = VipService.levelOf(snapshot.data);
           final effect = VipRoomVisuals.forLevel(vipLevel, visuals[vipLevel])
@@ -3759,7 +3774,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
 
     return StreamBuilder<Map<String, dynamic>?>(
-      stream: _chatProfiles.putIfAbsent(uid, () => const VipService().watchProfile(uid)),
+      stream: _chatProfiles.putIfAbsent(uid, () => _watchRoomProfile(uid)),
       builder: (context, profileSnapshot) => FutureBuilder<Tribe?>(
         future: _chatTribes.putIfAbsent(uid, () => const TribeService()
             .forMember(uid).catchError((Object _) => null)),
@@ -4236,7 +4251,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     return StreamBuilder(
       stream: _chatProfiles.putIfAbsent(
         member.uid,
-        () => const VipService().watchProfile(member.uid),
+        () => _watchRoomProfile(member.uid),
       ),
       key: ValueKey(member.uid),
       builder: (context, profile) {
