@@ -1234,6 +1234,27 @@ export default {
       }
       return reply({roomId:key,title:r.title?.stringValue||key,enabled:action==='toggle'?enabled:r.hiddenGameEnabled?.booleanValue===true},200,origin);
     }
+    if (path === '/vip/labels') {
+      const owner=user.roqksaOwner===true && !!user.sub && (!env.ROQKSA_OWNER_UID || user.sub===env.ROQKSA_OWNER_UID);
+      const {action,key,value,previous}=body||{};
+      if(action!=='read' && !owner) throw httpError('التعديل للمالك فقط',403);
+      if(!['read','save'].includes(action)) throw httpError('طلب غير صالح',400);
+      const db=await tribeStore(env);
+      const id='appConfig/vipLabels';
+      const doc=await db.read(id);
+      const labels=JSON.parse(doc?.fields?.labels?.stringValue||'{}');
+      if(action==='save'){
+        const regular=/^(title|rules|ruleButton|support|current|inactive|points|growth|paused|complete|remaining|setup|instant|history|upgrade|decor|equip|remove|available|equipped|allBadges|freeNotice|freeDetail|frameInfo|approved|left|reached|towards)$/;
+        const perLevel=/^l(?:[1-9]|1[0-9])_(name|heading|preview|seat|sample|speaker|waveGift|giftInfo|arrival|empty|soundWave|royalFrame|rankBadge|specialId|entranceEffect|chatBubble|vipSupport|roomImmunity|giftBox)$/;
+        if(typeof key!=='string'||!(regular.test(key)||perLevel.test(key))||
+           (value!==null&&(typeof value!=='string'||!value.trim()||value.length>(key==='rules'?1600:100)||/[\u0000-\u0008\u000b-\u001f\u202a-\u202e]/.test(value))))
+          throw httpError('نص غير صالح',400);
+        if((labels[key]??null)!==previous)throw httpError('تغير النص. أعد فتح الصفحة قبل الحفظ',409);
+        if(value===null)delete labels[key];else labels[key]=value.trim();
+        await db.commit([db.write(id,doc,{labels:{stringValue:JSON.stringify(labels)}})]);
+      }
+      return reply({owner,labels},200,origin);
+    }
     if (path === '/owner/dashboard') {
       if (user.roqksaOwner !== true || !user.sub || (env.ROQKSA_OWNER_UID && user.sub !== env.ROQKSA_OWNER_UID))
         throw httpError('للمالك فقط', 403);
