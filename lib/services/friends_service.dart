@@ -55,6 +55,9 @@ class FriendsService {
     return Map<String, dynamic>.from(data);
   }
 
+  Future<Map<String, dynamic>> profileStats(String target, {bool? liked}) =>
+      _memberCall('profile/stats', {'target': target, if (liked != null) 'liked': liked});
+
   Future<String> ensureMemberId() async {
     final data = await _memberCall('member-id/ensure', {});
     final id = data['memberId'];
