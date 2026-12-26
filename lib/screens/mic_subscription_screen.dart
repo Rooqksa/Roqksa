@@ -363,7 +363,17 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
   Widget build(BuildContext context) => Directionality(
     textDirection: TextDirection.rtl,
     child: Scaffold(
-      appBar: AppBar(title: const Text('لوحة التحكم')),
+      backgroundColor: const Color(0xFF101722),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF101722),
+        foregroundColor: Colors.white,
+        centerTitle: true,
+        title: const Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.workspace_premium_rounded, color: Color(0xFFE8B965)),
+          SizedBox(width: 8),
+          Text('لوحة التحكم', style: TextStyle(fontWeight: FontWeight.bold)),
+        ]),
+      ),
       body: FutureBuilder<IdTokenResult>(
         future: _owner,
         builder: (context, snapshot) {
@@ -379,25 +389,122 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
     ),
   );
 
-  Widget _dashboard(BuildContext context) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 900),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-        children: [
-          _section(
-            'الغرف والمايكات',
-            Icons.graphic_eq,
-            [
-              _page(
+  int _selected = 0;
+  final _search = TextEditingController();
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  String _normalize(String value) => value.trim().toLowerCase()
+      .replaceAll(RegExp('[إأآ]'), 'ا').replaceAll('ة', 'ه');
+
+  Widget _dashboard(BuildContext context) {
+    final groups = <(String, IconData, Color, List<(String, Widget)>)>[
+      ('الأعضاء والإشراف', Icons.groups_rounded, const Color(0xFFE8B965), <(String, Widget)>[
+        ('طاقم الإدارة والصلاحيات الأعضاء الرتب الحظر فحص الرسائل سجل الإجراءات الآيديات', ListTile(
+                leading: const Icon(Icons.manage_accounts_outlined),
+                title: const Text('طاقم الإدارة والصلاحيات'),
+                subtitle: const Text('تعيين الرتب وتفويض VIP وسجل الإجراءات'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  ThemedPageRoute(page: 'AdminPermissionsScreen',builder: (_) => const AdminPermissionsScreen()),
+                ),
+              )),
+        ('مراجعة البلاغات', _page(
+                context,
+                Icons.flag_outlined,
+                'مراجعة البلاغات',
+                const SafetyReportsScreen(),
+              )),
+      ]),
+      ('الشحن والكونزات', Icons.account_balance_wallet_rounded, const Color(0xFF53D5B0), <(String, Widget)>[
+        ('طلبات شحن الكونزات', ListTile(
+                leading: const Icon(Icons.receipt_long_outlined),
+                title: const Text('طلبات شحن الكونزات'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  ThemedPageRoute(page: 'CoinTopUpScreen',builder: (_) => const CoinTopUpScreen()),
+                ),
+              )),
+        ('إدارة وكلاء الشحن وكالة', _page(
+                context,
+                Icons.store_mall_directory_outlined,
+                'إدارة وكلاء الشحن',
+                const CoinAgencyAdminScreen(),
+              )),
+        ('إدارة متجر الكونزات', ListTile(
+                leading: const Icon(Icons.monetization_on_outlined),
+                title: const Text('إدارة متجر الكونزات'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  ThemedPageRoute(page: 'CoinStoreAdminScreen',builder: (_) => const CoinStoreAdminScreen()),
+                ),
+              )),
+        ('إهداء الكونزات', ListTile(
+                leading: const Icon(Icons.card_giftcard_outlined),
+                title: const Text('إهداء الكونزات'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  ThemedPageRoute(page: 'CoinGiftsScreen',builder: (_) => const CoinGiftsScreen()),
+                ),
+              )),
+      ]),
+      ('مركز VIP', Icons.diamond_rounded, const Color(0xFFBD9AFF), <(String, Widget)>[
+        ('في آي بي رسمي رفع تنزيل VIP', _page(
+                context,
+                Icons.military_tech_outlined,
+                'في آي بي رسمي',
+                const OfficialVipAdminScreen(),
+                subtitle: 'منح مستوى العضو ورفعه أو تنزيله',
+              )),
+        ('إدارة VIP', ListTile(
+                leading: const Icon(Icons.workspace_premium_outlined),
+                title: const Text('إدارة VIP'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  ThemedPageRoute(page: 'VipAdminScreen',builder: (_) => const VipAdminScreen()),
+                ),
+              )),
+        ('استوديو أطقم VIP الملكية', _page(
+                context,
+                Icons.auto_awesome_outlined,
+                'استوديو أطقم VIP الملكية',
+                const VipKitStudioScreen(),
+                subtitle: 'تصميم ومعاينة أطقم المستويات من ١ إلى ١٩',
+              )),
+        ('إطارات مستويات VIP', ListTile(
+                leading: const Icon(Icons.account_circle_outlined),
+                title: const Text('إطارات مستويات VIP'),
+                subtitle: const Text('اختيار الإطار الذي يظهر تلقائيًا لكل مستوى'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  ThemedPageRoute(page: 'VipAvatarFramesAdminScreen',
+                    builder: (_) => const VipAvatarFramesAdminScreen(),
+                  ),
+                ),
+              )),
+        ('مظهر VIP في الروم الموجة الفقاعة', ListTile(
+                leading: const Icon(Icons.color_lens_outlined),
+                title: const Text('مظهر VIP في الروم'),
+                subtitle: const Text('ألوان الإطار وموجة الصوت وفقاعة الدردشة لكل مستوى'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  ThemedPageRoute(page: 'VipRoomVisualsAdminScreen',builder: (_) => const VipRoomVisualsAdminScreen()),
+                ),
+              )),
+      ]),
+      ('الغرف والمايكات', Icons.mic_rounded, const Color(0xFF5CCDF2), <(String, Widget)>[
+        ('الغرف العامة النشطة مراقبة الرومات', _page(
                 context,
                 Icons.visibility_outlined,
                 'الغرف العامة النشطة',
                 const RoomObservationScreen(owner: true),
                 subtitle: 'البحث عن غرفة ومراجعة الصوت والدردشة',
-              ),
-              ListTile(
+              )),
+        ('إنشاء غرفة', ListTile(
                 leading: const Icon(Icons.add_circle_outline),
                 title: const Text('إنشاء غرفة'),
                 trailing: const Icon(Icons.chevron_left),
@@ -408,8 +515,9 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                     SnackBar(content: Text('تم إنشاء غرفة ${room.name}.')),
                   );
                 },
-              ),
-              StreamBuilder<bool>(
+              )),
+        ('مظهر الغرف الرومات', const RoomAppearanceControl()),
+        ('اشتراك أشكال المايك', StreamBuilder<bool>(
                 stream: _visibility,
                 builder: (context, snapshot) => SwitchListTile(
                   title: const Text('إظهار اشتراك أشكال المايك'),
@@ -434,10 +542,8 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                           }
                         },
                 ),
-              ),
-              const RoomAppearanceControl(),
-              const RoomReactionPackControl(),
-              ListTile(
+              )),
+        ('إدارة موجات الصوت', ListTile(
                 leading: const Icon(Icons.graphic_eq),
                 title: const Text('إدارة موجات الصوت'),
                 subtitle: const Text('إظهار وإخفاء كل موجة وتحديد سعرها بالكونز'),
@@ -447,139 +553,36 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                     builder: (_) => const VoiceWaveCatalogAdminScreen(),
                   ),
                 ),
-              ),
-            ],
-          ),
-          _section(
-            'الهدايا والمتجر',
-            Icons.redeem_outlined,
-            [
-              _page(
-                context,
-                Icons.favorite_border,
-                'هدية إطار العلاقة CP ٣٣',
-                const PrivateCpFrameAdminScreen(),
-                subtitle: 'إهداء خاص يدوي للعضو الذي تختاره',
-              ),
-              ListTile(
-                leading: const Icon(Icons.emoji_events_outlined),
-                title: const Text('شارات وهدايا إنجاز'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
-                  builder: (_) => const SvgaPackAdminScreen(),
-                )),
-              ),
-              ListTile(
+              )),
+        ('تفاعلات الغرفة', const RoomReactionPackControl()),
+      ]),
+      ('الهدايا والشارات', Icons.card_giftcard_rounded, const Color(0xFFFF94AC), <(String, Widget)>[
+        ('أسعار هدايا الرومات', ListTile(
                 leading: const Icon(Icons.redeem_outlined),
                 title: const Text('أسعار هدايا الرومات'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
                   ThemedPageRoute(page: 'RoomGiftPricesScreen',builder: (_) => const RoomGiftPricesScreen()),
                 ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.monetization_on_outlined),
-                title: const Text('إدارة متجر الكونزات'),
+              )),
+        ('شارات وهدايا إنجاز SVGA', ListTile(
+                leading: const Icon(Icons.emoji_events_outlined),
+                title: const Text('شارات وهدايا إنجاز'),
                 trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(
-                  ThemedPageRoute(page: 'CoinStoreAdminScreen',builder: (_) => const CoinStoreAdminScreen()),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.card_giftcard_outlined),
-                title: const Text('إهداء الكونزات'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(
-                  ThemedPageRoute(page: 'CoinGiftsScreen',builder: (_) => const CoinGiftsScreen()),
-                ),
-              ),
-              _page(
+                onTap: () => Navigator.of(context).push<void>(MaterialPageRoute(
+                  builder: (_) => const SvgaPackAdminScreen(),
+                )),
+              )),
+        ('هدية إطار العلاقة CP ٣٣', _page(
                 context,
-                Icons.store_mall_directory_outlined,
-                'إدارة وكلاء الشحن',
-                const CoinAgencyAdminScreen(),
-              ),
-              _page(
-                context,
-                Icons.casino_outlined,
-                'إدارة عجلة همس الخليج',
-                const SpaceWheelAdminScreen(),
-              ),
-              ListTile(
-                leading: const Icon(Icons.receipt_long_outlined),
-                title: const Text('طلبات شحن الكونزات'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(
-                  ThemedPageRoute(page: 'CoinTopUpScreen',builder: (_) => const CoinTopUpScreen()),
-                ),
-              ),
-            ],
-          ),
-          _section(
-            'المستخدمون وVIP',
-            Icons.workspace_premium_outlined,
-            [
-              ListTile(
-                leading: const Icon(Icons.manage_accounts_outlined),
-                title: const Text('طاقم الإدارة والصلاحيات'),
-                subtitle: const Text('تعيين الرتب وتفويض VIP وسجل الإجراءات'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(
-                  ThemedPageRoute(page: 'AdminPermissionsScreen',builder: (_) => const AdminPermissionsScreen()),
-                ),
-              ),
-              _page(
-                context,
-                Icons.military_tech_outlined,
-                'في آي بي رسمي',
-                const OfficialVipAdminScreen(),
-                subtitle: 'منح مستوى العضو ورفعه أو تنزيله',
-              ),
-              _page(
-                context,
-                Icons.auto_awesome_outlined,
-                'استوديو أطقم VIP الملكية',
-                const VipKitStudioScreen(),
-                subtitle: 'تصميم ومعاينة أطقم المستويات من ١ إلى ١٩',
-              ),
-              ListTile(
-                leading: const Icon(Icons.workspace_premium_outlined),
-                title: const Text('إدارة VIP'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(
-                  ThemedPageRoute(page: 'VipAdminScreen',builder: (_) => const VipAdminScreen()),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.color_lens_outlined),
-                title: const Text('ألوان الأسماء'),
-                subtitle: const Text('اختيار لون اسمك ومنح الألوان للأعضاء'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(
-                  ThemedPageRoute(page: 'VipAdminScreen',builder: (_) => const VipAdminScreen(nameColorsOnly: true)),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.color_lens_outlined),
-                title: const Text('مظهر VIP في الروم'),
-                subtitle: const Text('ألوان الإطار وموجة الصوت وفقاعة الدردشة لكل مستوى'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(
-                  ThemedPageRoute(page: 'VipRoomVisualsAdminScreen',builder: (_) => const VipRoomVisualsAdminScreen()),
-                ),
-              ),
-              ListTile(
-                leading: const Icon(Icons.account_circle_outlined),
-                title: const Text('إطارات مستويات VIP'),
-                subtitle: const Text('اختيار الإطار الذي يظهر تلقائيًا لكل مستوى'),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => Navigator.of(context).push<void>(
-                  ThemedPageRoute(page: 'VipAvatarFramesAdminScreen',
-                    builder: (_) => const VipAvatarFramesAdminScreen(),
-                  ),
-                ),
-              ),
-              ListTile(
+                Icons.favorite_border,
+                'هدية إطار العلاقة CP ٣٣',
+                const PrivateCpFrameAdminScreen(),
+                subtitle: 'إهداء خاص يدوي للعضو الذي تختاره',
+              )),
+      ]),
+      ('المظهر والهوية', Icons.palette_rounded, const Color(0xFFF2AE78), <(String, Widget)>[
+        ('إدارة صور الحساب', ListTile(
                 leading: const Icon(Icons.photo_camera_outlined),
                 title: const Text('إدارة صور الحساب'),
                 subtitle: const Text('الصور المتحركة وسعر الاشتراك'),
@@ -587,53 +590,25 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 onTap: () => Navigator.of(context).push<void>(
                   ThemedPageRoute(page: 'ProfilePhotoAdminScreen',builder: (_) => const ProfilePhotoAdminScreen()),
                 ),
-              ),
-            ],
-          ),
-          _section(
-            'البلاغات والإشراف',
-            Icons.shield_outlined,
-            [
-              _page(
-                context,
-                Icons.flag_outlined,
-                'مراجعة البلاغات',
-                const SafetyReportsScreen(),
-              ),
-            ],
-          ),
-          _section(
-            'إعدادات التطبيق والاشتراكات',
-            Icons.settings_outlined,
-            [
-              StreamBuilder<bool>(
-                stream: _accountOptionsVisibility,
-                builder: (context, snapshot) => SwitchListTile(
-                  title: const Text('إظهار المزيد من خيارات الحساب'),
-                  subtitle: const Text('إظهار الزر في صفحة «حسابي» للجميع'),
-                  secondary: const Icon(Icons.more_horiz),
-                  value: snapshot.data ?? true,
-                  onChanged: _savingAccountOptions || !snapshot.hasData
-                      ? null
-                      : _setAccountOptionsVisible,
+              )),
+        ('ألوان الأسماء', ListTile(
+                leading: const Icon(Icons.color_lens_outlined),
+                title: const Text('ألوان الأسماء'),
+                subtitle: const Text('اختيار لون اسمك ومنح الألوان للأعضاء'),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => Navigator.of(context).push<void>(
+                  ThemedPageRoute(page: 'VipAdminScreen',builder: (_) => const VipAdminScreen(nameColorsOnly: true)),
                 ),
-              ),
-              const HomeCampaignBannerControl(),
-              if (PageColorsScope.of(context)?.isOwner == true)
-                _page(
+              )),
+        if (PageColorsScope.of(context)?.isOwner == true) ('إطارات الرسائل الذهبية', _page(
                   context, Icons.chat_bubble_outline,
                   'إدارة إطارات الرسائل الذهبية',
                   const GoldChatFrameAdmin(),
                   subtitle: '٣٠ إطارًا · إظهار وإخفاء · متجر وVIP وإهداء',
-                ),
-              _page(
-                context,
-                Icons.construction_outlined,
-                'إدارة اشتراك المنجم',
-                const MineSubscriptionAdminScreen(),
-                subtitle: 'تحديد المجاني ومراجعة طلبات الاشتراك',
-              ),
-              ListTile(
+                )),
+      ]),
+      ('الاشتراكات', Icons.layers_rounded, const Color(0xFF8EB9FF), <(String, Widget)>[
+        ('إدارة باقات الاشتراك', ListTile(
                 leading: const Icon(Icons.tune_rounded),
                 title: const Text('إدارة باقات الاشتراك'),
                 trailing: const Icon(Icons.chevron_left),
@@ -642,15 +617,18 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                     builder: (_) => const SubscriptionTiersAdminScreen(),
                   ),
                 ),
-              ),
-            ],
-          ),
-          _section(
-            'القبائل والقلاع',
-            Icons.castle_outlined,
-            [
-              const AllianceVisibilityControl(),
-              ListTile(
+              )),
+        ('إدارة اشتراك المنجم', _page(
+                context,
+                Icons.construction_outlined,
+                'إدارة اشتراك المنجم',
+                const MineSubscriptionAdminScreen(),
+                subtitle: 'تحديد المجاني ومراجعة طلبات الاشتراك',
+              )),
+      ]),
+      ('القبائل والقلاع', Icons.castle_rounded, const Color(0xFFE5C686), <(String, Widget)>[
+        ('إظهار القبائل التحالف', const AllianceVisibilityControl()),
+        ('إدارة أسواق القلاع', ListTile(
                 leading: const Icon(Icons.storefront_outlined),
                 title: const Text('إدارة أسواق القلاع'),
                 subtitle: const Text('شروط الإيجار ومنح الموارد للأسواق المستأجرة'),
@@ -658,16 +636,16 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                 onTap: () => Navigator.of(context).push<void>(
                   ThemedPageRoute(page: 'TribeMarketAdminScreen',builder: (_) => const TribeMarketAdminScreen()),
                 ),
-              ),
-              ListTile(
+              )),
+        ('إدارة باقات القلعة', ListTile(
                 leading: const Icon(Icons.inventory_2_outlined),
                 title: const Text('إدارة باقات القلعة'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(ThemedPageRoute(page: 'CastleMarketPacksScreen',
                   builder: (_) => const CastleMarketPacksScreen.admin(),
                 )),
-              ),
-              ListTile(
+              )),
+        ('إدارة زينات القلاع', ListTile(
                 leading: const Icon(Icons.auto_awesome_outlined),
                 title: const Text('إدارة زينات القلاع'),
                 subtitle: const Text('إظهار وإخفاء الزينات وتحديد أسعارها بالكونز'),
@@ -678,51 +656,150 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
                         const CastleSkinsScreen(mode: CastleSkinsMode.admin),
                   ),
                 ),
-              ),
-              ListTile(
+              )),
+        ('تحكم في القصر', ListTile(
                 leading: const Icon(Icons.castle_outlined),
                 title: const Text('تحكم في القصر'),
                 onTap: () => Navigator.of(context).push<void>(
                   ThemedPageRoute(page: 'PalaceAdminScreen',builder: (_) => const PalaceAdminScreen(gifts: false)),
                 ),
-              ),
-              ListTile(
+              )),
+        ('هدايا القصر', ListTile(
                 leading: const Icon(Icons.card_giftcard),
                 title: const Text('هدايا القصر'),
                 onTap: () => Navigator.of(context).push<void>(
                   ThemedPageRoute(page: 'PalaceAdminScreen',builder: (_) => const PalaceAdminScreen(gifts: true)),
                 ),
-              ),
-            ],
-          ),
-          _section(
-            'الألعاب',
-            Icons.sports_esports_outlined,
-            [
-              ListTile(
+              )),
+      ]),
+      ('الألعاب', Icons.sports_esports_rounded, const Color(0xFF6CDDDC), <(String, Widget)>[
+        ('إدارة عجلة همس الخليج', _page(
+                context,
+                Icons.casino_outlined,
+                'إدارة عجلة همس الخليج',
+                const SpaceWheelAdminScreen(),
+              )),
+        ('إدارة الكرسي الأخير', ListTile(
                 leading: const Icon(Icons.chair_alt_outlined),
                 title: const Text('إدارة الكرسي الأخير'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: () => Navigator.of(context).push<void>(
                   ThemedPageRoute(page: 'LastChairAdminScreen',builder: (_) => const LastChairAdminScreen()),
                 ),
-              ),
+              )),
+      ]),
+      ('إعدادات التطبيق', Icons.settings_rounded, const Color(0xFFBAC7DA), <(String, Widget)>[
+        ('إعلانات بانر الرئيسية الحملات', const HomeCampaignBannerControl()),
+        ('إظهار المزيد من خيارات الحساب', StreamBuilder<bool>(
+                stream: _accountOptionsVisibility,
+                builder: (context, snapshot) => SwitchListTile(
+                  title: const Text('إظهار المزيد من خيارات الحساب'),
+                  subtitle: const Text('إظهار الزر في صفحة «حسابي» للجميع'),
+                  secondary: const Icon(Icons.more_horiz),
+                  value: snapshot.data ?? true,
+                  onChanged: _savingAccountOptions || !snapshot.hasData
+                      ? null
+                      : _setAccountOptionsVisible,
+                ),
+              )),
+      ]),
+    ];
+    final query = _normalize(_search.text);
+    final results = <Widget>[];
+    for (final group in groups) {
+      if (query.isEmpty && group != groups[_selected]) continue;
+      final matches = group.$4.where((item) => query.isEmpty ||
+          _normalize('${group.$1} ${item.$1}').contains(query)).toList();
+      if (matches.isEmpty) continue;
+      results.add(Padding(
+        padding: const EdgeInsets.only(top: 18, bottom: 10),
+        child: Row(children: [
+          Icon(group.$2, color: group.$3, size: 21),
+          const SizedBox(width: 8),
+          Expanded(child: Text(group.$1, style: const TextStyle(
+            color: Colors.white, fontWeight: FontWeight.bold, fontSize: 17))),
+          Text('${matches.length}', style: TextStyle(color: group.$3)),
+        ]),
+      ));
+      results.add(Material(
+        key: ValueKey(group.$1),
+        color: const Color(0xFF1B2534),
+        borderRadius: BorderRadius.circular(18),
+        clipBehavior: Clip.antiAlias,
+        child: ListTileTheme(
+          iconColor: group.$3, textColor: Colors.white,
+          child: Column(children: [
+            for (final item in matches) ...[
+              if (item != matches.first) const Divider(height: 1, color: Colors.white12),
+              KeyedSubtree(key: ValueKey(item.$1), child: item.$2),
             ],
-          ),
-        ],
+          ]),
+        ),
+      ));
+    }
+    Widget tile(int index) {
+      final group = groups[index];
+      final active = _selected == index;
+      final color = group.$3;
+      return Material(
+        color: active ? Color.alphaBlend(color.withAlpha(40), const Color(0xFF17202E))
+            : const Color(0xFF192230),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15),
+          side: BorderSide(color: active ? color : color.withAlpha(60))),
+        clipBehavior: Clip.antiAlias,
+        child: Semantics(selected: active, button: true, child: InkWell(
+          onTap: () => setState(() => _selected = index),
+          child: Padding(padding: const EdgeInsets.all(8), child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(group.$2, size: index < 4 ? 28 : 23, color: color),
+              const SizedBox(height: 5),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(group.$1,
+                style: TextStyle(color: active ? color : Colors.white,
+                  fontWeight: FontWeight.w700, fontSize: index < 4 ? 15 : 13))),
+            ],
+          )),
+        )),
+      );
+    }
+    Widget grid(int start, int end, int columns) => GridView.builder(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: columns, mainAxisExtent: start == 0 ? 88 : 76,
+      mainAxisSpacing: 8, crossAxisSpacing: 8,
       ),
-    ),
-  );
-
-  Widget _section(String title, IconData icon, List<Widget> children) {
-    return Card(
-      child: ExpansionTile(
-        key: PageStorageKey(title),
-        leading: Icon(icon),
-        title: Text(title, style: const TextStyle(fontWeight: FontWeight.w800)),
-        children: children,
-      ),
+      shrinkWrap: true, primary: false, physics: const NeverScrollableScrollPhysics(),
+      itemCount: end - start, itemBuilder: (_, i) => tile(start + i),
     );
+    return Align(alignment: Alignment.topCenter, child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 650),
+      child: SafeArea(child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 28),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        children: [
+          TextField(controller: _search, onChanged: (_) => setState(() {}),
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+              filled: true, fillColor: const Color(0xFF1B2534),
+              hintText: 'ابحث عن أداة أو إعداد', hintStyle: const TextStyle(color: Colors.white60),
+              prefixIcon: const Icon(Icons.search, color: Colors.white70),
+              suffixIcon: _search.text.isEmpty ? null : IconButton(
+                tooltip: 'مسح البحث', icon: const Icon(Icons.close, color: Colors.white70),
+                onPressed: () => setState(() => _search.clear())),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(15),
+                borderSide: BorderSide.none),
+            )),
+          if (query.isEmpty) ...[
+            const SizedBox(height: 14),
+            grid(0, 4, 2),
+            const SizedBox(height: 8),
+            grid(4, groups.length, 3),
+          ],
+          ...results,
+          if (results.isEmpty) const Padding(padding: EdgeInsets.all(24),
+            child: Center(child: Text('لا توجد خيارات مطابقة', style: TextStyle(color: Colors.white70)))),
+        ],
+      )),
+    ));
   }
 
   Widget _page(
