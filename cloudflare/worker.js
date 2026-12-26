@@ -1194,9 +1194,9 @@ export default {
     if (path.startsWith('/tribes/')) {
       return reply(await handleTribe(path.slice('/tribes/'.length), user, body, await tribeStore(env)), 200, origin);
     }
-    if (path === '/improv') {
-      const db=await tribeStore(env,body?.action==='start');
-      try { return reply(await improvAction(user,body,env,db),200,origin); }
+    if (path === '/improv' || path === '/truth-mic') {
+      const db=await tribeStore(env,body?.action==='start'||body?.action==='volunteer');
+      try { return reply(await improvAction(user,body,env,db,path==='/truth-mic'),200,origin); }
       finally { await db.rollback(); }
     }
     if (path === '/hidden-game') {
@@ -1374,11 +1374,11 @@ export default {
   }
 }};
 
-async function improvAction(user, body, env, db) {
+async function improvAction(user, body, env, db, truth=false) {
   const {action,roomId,scenario,session} = body || {};
   const owner = user.roqksaOwner === true && (!env.ROQKSA_OWNER_UID || user.sub===env.ROQKSA_OWNER_UID);
   const valid = v => typeof v==='string' && /^[a-zA-Z0-9_-]{1,128}$/.test(v);
-  const configKey='appConfig/improv';
+  const configKey=truth?'appConfig/truthMic':'appConfig/improv';
   const config=await db.read(configKey);
   const state=config ? JSON.parse(config.fields.policy.stringValue) : {mode:'off',rooms:[]};
   if(['settings','policy','add','remove'].includes(action)){
@@ -1401,7 +1401,7 @@ async function improvAction(user, body, env, db) {
     await db.commit([db.write(configKey,config,{policy:{stringValue:JSON.stringify(state)}})]);
     return state;
   }
-  if(!valid(roomId)||!['available','start','stop','part'].includes(action)) throw httpError('طلب غير صالح',400);
+  if(!valid(roomId)||!(truth?['available','start','stop','volunteer']:['available','start','stop','part']).includes(action)) throw httpError('طلب غير صالح',400);
   const allowed=state.mode==='all'||(state.mode==='selected'&&state.rooms.some(r=>r.id===roomId));
   if(action==='available') return {allowed};
   const base='rooms/'+roomId, key='improvPrivate/'+roomId;
@@ -1410,6 +1410,39 @@ async function improvAction(user, body, env, db) {
   if(!fields?.active?.booleanValue) throw httpError('الغرفة مغلقة',403);
   const host=fields.hostId?.stringValue===user.sub;
   const now=Date.now();
+
+  if(truth){
+    const active=fields.truthSession?.stringValue;
+    const actor=fields.truthActor?.stringValue||'';
+    const live=active && Number(fields.truthUntil?.integerValue)>now;
+    if(action==='stop'){
+      if(!active || active!==session || (!host && actor!==user.sub)) throw httpError('لا يمكنك إنهاء هذه الجولة',403);
+      await db.commit([db.write(base,room,{truthSession:{stringValue:''},truthActor:{stringValue:''},
+        truthEntry:{stringValue:''},truthUntil:{integerValue:'0'}})]);
+      return {ok:true};
+    }
+    if(!allowed) throw httpError('اللعبة مخفية في هذه الغرفة',403);
+    if(action==='start'){
+      if(!host) throw httpError('صاحب الغرفة فقط');
+      if(live) throw httpError('هناك جولة جارية',409);
+      await db.commit([db.write(base,room,{truthSession:{stringValue:crypto.randomUUID()},
+        truthActor:{stringValue:''},truthEntry:{stringValue:''},truthUntil:{integerValue:String(now+60000)}})]);
+      return {ok:true};
+    }
+    if(action!=='volunteer'||!live||active!==session||actor) throw httpError('انتهت الدعوة أو انضم متحدث آخر',409);
+    const uid=encodeURIComponent(user.sub);
+    const guest=await db.read(base+'/participants/'+uid);
+    const moderation=await db.read(base+'/moderation/'+uid);
+    const seat=guest?.fields?.seatIndex?.integerValue;
+    const position=guest?.fields?.displaySeatIndex?.integerValue??seat;
+    const entry=guest?.fields?.entryId?.stringValue;
+    if(!entry||seat==null||moderation?.fields?.muted?.booleanValue||moderation?.fields?.kicked?.booleanValue||
+       fields.mutedSeats?.arrayValue?.values?.some(x=>x.integerValue===position)||
+       !(Date.parse(guest.fields.lastSeenAt?.timestampValue)>now-100000))throw httpError('اجلس على مايك متاح أولاً',403);
+    await db.commit([db.write(base,room,{truthActor:{stringValue:user.sub},truthEntry:{stringValue:entry},
+      truthUntil:{integerValue:String(now+90000)}})]);
+    return {ok:true};
+  }
   const current=fields.improvSession?.stringValue;
   const live=current && Number(fields.improvEnd?.integerValue)>now;
   if(action==='part'){

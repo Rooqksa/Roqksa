@@ -4,6 +4,9 @@ import 'dart:js_interop';
 extension type _BrowserRoomVoice._(JSObject _) implements JSObject {
   external _BrowserRoomVoice();
   external void resume();
+  external JSNumber truthPitch(JSNumber uid);
+  external void truthChime();
+  external void clearTruth();
   external void startImprov(JSFunction report, JSNumber milliseconds);
   external void stopImprov();
   external JSPromise<JSAny?> connect(
@@ -35,6 +38,9 @@ class WebRoomVoice {
   final _BrowserRoomVoice _voice = _BrowserRoomVoice();
 
   void resume() => _voice.resume();
+  double truthPitch(int uid)=>_voice.truthPitch(uid.toJS).toDartDouble;
+  void truthChime()=>_voice.truthChime();
+  void clearTruth()=>_voice.clearTruth();
   void startImprov(void Function(String) report,int milliseconds) =>
       _voice.startImprov(((JSString s)=>report(s.toDart)).toJS,milliseconds.toJS);
   void stopImprov()=>_voice.stopImprov();

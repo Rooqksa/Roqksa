@@ -4,6 +4,9 @@ class WebRoomVoice {
   }
 
   void resume() {}
+  double truthPitch(int uid)=>-1;
+  void truthChime(){}
+  void clearTruth(){}
   void startImprov(void Function(String) report,int milliseconds)=>report('unavailable');
   void stopImprov(){}
 

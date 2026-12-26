@@ -390,6 +390,17 @@ class AgoraVoiceService {
     try { _webVoice?.stopImprov(); } catch (_) {}
   }
 
+  double truthPitch(int uid){
+    if(!_joined || _moderatedUids.contains(uid))return -1;
+    try{return _webVoice?.truthPitch(uid) ?? -1;}catch(_){return -1;}
+  }
+  void truthChime(){
+    try{_webVoice?.truthChime();}catch(_){}
+  }
+  void clearTruth(){
+    try{_webVoice?.clearTruth();}catch(_){}
+  }
+
   String? hiddenEffect;
   bool _hadHiddenEffect = false;
 

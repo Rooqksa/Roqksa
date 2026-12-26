@@ -868,6 +868,7 @@ class _SubscriptionControlState extends State<SubscriptionControl> {
               )),
       ]),
       ('الألعاب', Icons.sports_esports_rounded, const Color(0xFF6CDDDC), <(String, Widget)>[
+        ('مايك الحقيقة كشف التوتر الصوتي التحقيق',const ImprovControl(key:ValueKey('truth-mic'),truth:true)),
         ('مسرحية المرتجلين تمثيل أداء صوتي سيناريو',const ImprovControl()),
         ('لعبة الشخصية المخفية الضيف المجهول صدى روبوت تمويه', const HiddenGuestControl()),
         ('إدارة عجلة همس الخليج', _page(
