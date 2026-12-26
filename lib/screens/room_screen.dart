@@ -171,6 +171,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   late final _lastChairOwner = _currentUser?.getIdTokenResult();
   final _speaking = <int, Timer>{};
   final _speechLevels = <int, ValueNotifier<double>>{};
+  final _truthPermit=ValueNotifier<String>('');
   final _micStyles = <String, Stream<({int design, int? rgb})?>>{};
   final _equippedWaves = <String, Stream<int?>>{};
   final _giftedMicWaves = <String, Stream<String?>>{};
@@ -927,6 +928,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _truthPermit.dispose();
     WidgetsBinding.instance.removeObserver(this);
     _voiceRecoveryTimer?.cancel();
     _roomReactionSubscription?.cancel();
@@ -1623,6 +1625,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     (_roomData?['seatCount'] as int? ?? widget.initialSeatCount ?? 16) >= 16;
                 return Column(children: [
                   if (viewport.maxHeight >= 175)
+                  if(_hasSharedChat && _roomData?['truthSession'] is String &&
+                      (_roomData!['truthSession'] as String).isNotEmpty)
+                    TruthBanner(
+                      key:ValueKey('truth-${_roomData!['truthSession']}-${_roomData!['truthUntil']}'),
+                      room:_roomDocumentId,session:_roomData!['truthSession'] as String,
+                      actor:_roomData?['truthActor'] as String? ?? '',
+                      end:_roomData?['truthUntil'] as int? ?? 0,
+                      host:_myRole==RoomRole.host,
+                      mine:_currentUser?.uid==_roomData?['truthActor'],
+                      ready:_hasMicSeat && _publishingMic && !_micMuted && !_moderatorMuted &&
+                          !_mySeatMuted && _mask==null && !_kicked,
+                      permit:_truthPermit,
+                    ),
                     ColoredBox(color: themed.chrome, child: _roomHeader(compact: phone)),
                   if (_hasSharedChat && _roomData?['improvSession'] is String &&
                       (_roomData!['improvSession'] as String).isNotEmpty)
@@ -3356,6 +3371,20 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         ),
                       ),
                     ),
+                  if(member!=null && d>0 && rtcUid!=null && _roomData?['truthActor']==memberUid &&
+                      member['entryId']!=null && member['entryId']==_roomData?['truthEntry'])
+                    Positioned(
+                      left:(box.maxWidth-d)/2, bottom:(frame-d)/2,
+                      width:d,height:d,
+                      child:IgnorePointer(child:ValueListenableBuilder<String>(
+                        valueListenable:_truthPermit,
+                        builder:(_,permit,child)=>permit.isNotEmpty && permit==_roomData?['truthSession']
+                          ? TruthPulse(key:ValueKey('$permit-$rtcUid'),uid:rtcUid,voice:_voiceService,
+                              speaking:speaking,muted:muted || (isMe && (!_publishingMic || _moderatorMuted)),
+                              until:_roomData?['truthUntil'] as int? ?? 0)
+                          : const SizedBox.shrink(),
+                      )),
+                    ),
                   if (occupied && d > 0)
                     Positioned(
                       right: (box.maxWidth - d) / 2 - 2,
@@ -4458,6 +4487,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               const ListTile(title: Text('الأدوات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
               Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 10, children: [
                 for (final item in actions) _toolTile(item.name, item.icon, item.color, () => run(item.action)),
+                if(_hasSharedChat && _myRole==RoomRole.host)
+                  FutureBuilder<bool>(future:truthAvailable(_roomDocumentId),
+                    builder:(_,snapshot)=>snapshot.data==true
+                      ? _toolTile(truthTitle,Icons.monitor_heart_outlined,
+                          const Color(0xFF257967),()=>run(()=>unawaited(truthAction(context,_roomDocumentId,'start'))))
+                      : const SizedBox.shrink()),
                 if(_hasSharedChat && _myRole==RoomRole.host)
                   FutureBuilder<bool>(future:improvAvailable(_roomDocumentId),
                     builder:(_,snapshot)=>snapshot.data==true

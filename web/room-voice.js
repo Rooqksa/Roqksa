@@ -35,6 +35,7 @@
 
     async connect(appId, channel, token, uid, roomMuted,
       onRemoteJoined, onRemoteLeft, onSpeech, onState, onTokenNeeded) {
+      this.truthUid=Number(uid);
       this.rtc = window.AgoraRTC;
       if (!this.rtc) throw new Error("تعذر تحميل خدمة الصوت.");
       this.roomMuted = roomMuted;
@@ -177,6 +178,7 @@
     }
 
     releaseMicrophone() {
+      this.clearTruth();
       this.stopImprov();
       this.microphone?.removeEventListener?.("ended", this.onAudioInterrupted);
       this.microphone?.removeEventListener?.("mute", this.onAudioInterrupted);
@@ -326,6 +328,74 @@
       await this.client.renewToken(token);
     }
 
+    clearTruth() {
+      const meter=this.truthMeter;
+      this.truthMeter=null;
+      if(meter){meter.source.disconnect();meter.analyser.disconnect();}
+    }
+
+    truthPitch(uid) {
+      const ctx=this.audio, own=Number(uid)===this.truthUid;
+      const track=own ? this.local : this.client?.remoteUsers.find(u=>Number(u.uid)===uid)?.audioTrack;
+      const input=track?.getMediaStreamTrack?.();
+      if(this.closed || !input || input.readyState!=="live" || input.muted ||
+          ctx?.state!=="running" || (own ? this.microphoneMuted : this.roomMuted || this.moderatedUids.has(uid))){
+        this.clearTruth();
+        return -1;
+      }
+      if(this.truthMeter?.input!==input){
+        this.clearTruth();
+        const source=ctx.createMediaStreamSource(new MediaStream([input]));
+        const analyser=ctx.createAnalyser();
+        analyser.fftSize=4096;
+        source.connect(analyser);
+        this.truthMeter={input,source,analyser,raw:new Float32Array(4096),samples:new Float32Array(560)};
+      }
+      const {analyser,raw,samples}=this.truthMeter;
+      analyser.getFloatTimeDomainData(raw);
+      const step=Math.max(1,Math.floor(ctx.sampleRate/11025));
+      const rate=ctx.sampleRate/step;
+      const n=Math.min(samples.length,Math.floor(raw.length/step));
+      let sum=0,energy=0;
+      for(let i=0;i<n;i++){
+        let v=0;
+        for(let j=0;j<step;j++)v+=raw[raw.length-(i+1)*step+j];
+        samples[i]=v/step;
+        sum+=samples[i];
+      }
+      for(let i=0;i<n;i++){samples[i]-=sum/n;energy+=samples[i]*samples[i];}
+      if(energy/n<0.00006)return 0;
+      let best=0,period=0,previous=0,rising=false;
+      for(let lag=Math.floor(rate/480);lag<=Math.min(n/2,rate/65);lag++){
+        let xy=0,xx=0,yy=0;
+        for(let j=lag;j<n;j++){
+          const a=samples[j], b=samples[j-lag];
+          xy+=a*b;xx+=a*a;yy+=b*b;
+        }
+        const corr=xy/Math.sqrt(xx*yy+1e-14);
+        if(rising && corr<previous && previous>0.64 && previous>best+0.055){
+          best=previous;period=lag-1;
+        }
+        rising=corr>previous;
+        previous=corr;
+      }
+      return period?rate/period:0;
+    }
+
+    truthChime() {
+      const ctx=this.audio;
+      if(this.closed || this.roomMuted || ctx?.state!=="running")return;
+      const osc=ctx.createOscillator(),gain=ctx.createGain(),t=ctx.currentTime;
+      osc.frequency.setValueAtTime(590,t);
+      osc.frequency.linearRampToValueAtTime(430,t+.16);
+      gain.gain.setValueAtTime(0,t);
+      gain.gain.linearRampToValueAtTime(.034,t+.022);
+      gain.gain.linearRampToValueAtTime(0,t+.20);
+      osc.connect(gain).connect(ctx.destination);
+      osc.onended=()=>{osc.disconnect();gain.disconnect();};
+      osc.start(t);osc.stop(t+.21);
+    }
+
     stopImprov() {
       const state=this.improv;
       this.improv=null;
@@ -447,6 +517,7 @@
     }
 
     async close() {
+      this.clearTruth();
       this.stopImprov();
       this.closed = true;
       if (this.onAudioInterrupted) {

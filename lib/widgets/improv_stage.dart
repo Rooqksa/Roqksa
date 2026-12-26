@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show SystemSound,SystemSoundType;
 import 'dart:convert';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
@@ -38,11 +41,11 @@ String _part(String story,int index){
   return '$place ${index+1} • $task';
 }
 
-Future<Map<String,dynamic>> _call(String action,{String? roomId,String? scenario,String? session,String? mode}) async {
+Future<Map<String,dynamic>> _call(String action,{bool truth=false,String? roomId,String? scenario,String? session,String? mode}) async {
   final user=FirebaseAuth.instance.currentUser;
   if(user==null) throw StateError('سجّل الدخول أولاً');
   final token=await user.getIdToken();
-  final response=await http.post(Uri.https('roqksa-agora.j222j2222.workers.dev','/improv'),
+  final response=await http.post(Uri.https('roqksa-agora.j222j2222.workers.dev',truth?'/truth-mic':'/improv'),
     headers:{'Authorization':'Bearer $token','Content-Type':'application/json'},
     body:jsonEncode({'action':action,'roomId':roomId,'scenario':scenario,'session':session,'mode':mode}))
     .timeout(const Duration(seconds:12));
@@ -54,7 +57,8 @@ Future<Map<String,dynamic>> _call(String action,{String? roomId,String? scenario
 String _error(Object e)=>e is StateError?e.message:'تعذّر الاتصال. حاول مرة أخرى.';
 
 class ImprovControl extends StatefulWidget {
-  const ImprovControl({super.key});
+  const ImprovControl({super.key,this.truth=false});
+  final bool truth;
   @override
   State<ImprovControl> createState()=>_ImprovControlState();
 }
@@ -69,7 +73,7 @@ class _ImprovControlState extends State<ImprovControl>{
     if(busy)return;
     setState((){busy=true;error=null;});
     try{
-      final result=await _call(action,roomId:room,mode:mode);
+      final result=await _call(action,truth:widget.truth,roomId:room,mode:mode);
       if(!mounted)return;
       config=result;
       if(action=='add') number.clear();
@@ -78,7 +82,7 @@ class _ImprovControlState extends State<ImprovControl>{
   }
   @override
   Widget build(BuildContext context)=>ExpansionTile(
-    title:const Text(improvTitle),leading:const Icon(Icons.theater_comedy_outlined),
+    title:Text(widget.truth?truthTitle:improvTitle),leading:Icon(widget.truth?Icons.monitor_heart_outlined:Icons.theater_comedy_outlined),
     subtitle:const Text('إخفاء • غرف محددة • جميع الغرف'),
     onExpansionChanged:(open){if(open)run('settings');},
     childrenPadding:const EdgeInsets.all(12),
@@ -259,5 +263,170 @@ class _ImprovStripState extends State<ImprovStrip> with WidgetsBindingObserver {
             Text(state=='on'?'● التعرّف مفعّل':role==null?'المسرحية ‹':'دوري السري ‹',
               style:const TextStyle(color:Color(0xFFFFD78B),fontSize:12))),
         ]))));
+  }
+}
+
+const truthTitle='مايك الحقيقة';
+const _notice='للتسلية فقط. الألوان تعرض تغيّر النبرة والإيقاع والتوقفات، ولا تكشف الكذب أو التوتر.';
+
+Future<bool> truthAvailable(String room) async {
+  try{return (await _call('available',truth:true,roomId:room))['allowed']==true;}
+  catch(_){return false;}
+}
+
+Future<void> truthAction(BuildContext context,String room,String action,{String? session}) async {
+  if(action!='stop'){
+    final start=action=='start';
+    final ok=await showDialog<bool>(context:context,builder:(dialog)=>AlertDialog(
+      title:Text(start?'تفعيل وضع التحقيق':'المشاركة في مايك الحقيقة'),
+      content:Text(start?'ادعُ متحدثًا للتطوع خلال دقيقة. يسأله الجمهور وتستمر الإجابة ٩٠ ثانية.\n\n$_notice':
+        'خلال ٩٠ ثانية تظهر حول صورتك حلقة تتغير من الأخضر إلى الأصفر ثم الأحمر مع تنبيه خفيف. يُحلّل الصوت على أجهزة الحضور بلا حفظ عيّنات. يمكنك إيقاف الجولة في أي وقت.\n\n$_notice'),
+      actions:[
+        TextButton(onPressed:()=>Navigator.pop(dialog,false),child:const Text('إلغاء')),
+        FilledButton(onPressed:()=>Navigator.pop(dialog,true),child:Text(start?'بدء التحقيق':'أوافق وأشارك')),
+      ]));
+    if(!context.mounted||ok!=true)return;
+  }
+  try{await _call(action,truth:true,roomId:room,session:session);}
+  catch(e){if(context.mounted)ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text(_error(e))));}
+}
+
+class TruthBanner extends StatefulWidget {
+  const TruthBanner({super.key,required this.room,required this.session,required this.actor,
+    required this.end,required this.host,required this.mine,required this.ready,required this.permit});
+  final String room,session,actor;
+  final int end;
+  final bool host,mine,ready;
+  final ValueNotifier<String> permit;
+  @override
+  State<TruthBanner> createState()=>_TruthBannerState();
+}
+class _TruthBannerState extends State<TruthBanner>{
+  late final Timer clock;
+  bool checking=false;
+  int get left=>((widget.end-DateTime.now().millisecondsSinceEpoch)/1000).ceil();
+  @override
+  void initState(){
+    super.initState();
+    check();
+    clock=Timer.periodic(const Duration(seconds:1),(t){
+      if(left<=0){
+        clock.cancel();
+        if(widget.permit.value==widget.session)widget.permit.value='';
+      }else if(t.tick%15==0){check();}
+      if(mounted)setState((){});
+    });
+  }
+  Future<void> check() async {
+    if(checking)return;
+    checking=true;
+    final allowed=await truthAvailable(widget.room);
+    checking=false;
+    if(!mounted)return;
+    widget.permit.value=allowed&&left>0?widget.session:'';
+    setState((){});
+  }
+  @override
+  void dispose(){clock.cancel();super.dispose();}
+  @override
+  Widget build(BuildContext context){
+    if(left<=0||widget.permit.value!=widget.session)return const SizedBox.shrink();
+    final waiting=widget.actor.isEmpty;
+    return Material(color:const Color(0xFF172C35),child:SizedBox(height:40,child:Row(children:[
+      IconButton(tooltip:_notice,icon:const Icon(Icons.monitor_heart_outlined,color:Color(0xFF62EDB7),size:20),
+        onPressed:()=>ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text(_notice)))),
+      Expanded(child:FittedBox(fit:BoxFit.scaleDown,alignment:Alignment.centerRight,
+        child:Text(waiting?'التحقيق • بانتظار متطوع  ${left}ث':'مايك الحقيقة • للتسلية  ${left}ث',
+          style:const TextStyle(color:Colors.white,fontWeight:FontWeight.bold)))),
+      if(waiting && widget.ready) TextButton(
+        onPressed:()=>truthAction(context,widget.room,'volunteer',session:widget.session),child:const Text('أشارك')),
+      if(widget.host || widget.mine) TextButton(
+        onPressed:()=>truthAction(context,widget.room,'stop',session:widget.session),child:const Text('إنهاء')),
+    ])));
+  }
+}
+
+class TruthPulse extends StatefulWidget {
+  const TruthPulse({super.key,required this.uid,required this.voice,required this.speaking,
+    required this.until,required this.muted});
+  final AgoraVoiceService voice;
+  final int uid,until;
+  final bool speaking,muted;
+  @override
+  State<TruthPulse> createState()=>_TruthPulseState();
+}
+
+class _TruthPulseState extends State<TruthPulse>{
+  late final Timer timer;
+  final recent=<int>[];
+  int samples=0,silence=0,voiced=0,lastAlert=-100,band=0;
+  double baseline=0,previousPitch=0,pace=0,score=0;
+  @override
+  void initState(){
+    super.initState();
+    timer=Timer.periodic(const Duration(milliseconds:100),sample);
+  }
+  @override
+  void dispose(){
+    timer.cancel();
+    widget.voice.clearTruth();
+    super.dispose();
+  }
+  void sample(Timer tick){
+    if(!mounted)return;
+    if(DateTime.now().millisecondsSinceEpoch>=widget.until){
+      timer.cancel();widget.voice.clearTruth();
+      setState(()=>band=0);return;
+    }
+    if(widget.muted){
+      widget.voice.clearTruth();
+      baseline=0;previousPitch=0;pace=0;score=0;samples=0;voiced=0;silence=0;recent.clear();
+      if(band!=0)setState(()=>band=0);
+      return;
+    }
+    final hz=kIsWeb?widget.voice.truthPitch(widget.uid):(widget.speaking?1.0:0.0);
+    final now=tick.tick;
+    recent.removeWhere((time)=>now-time>45);
+    if(hz<=0){
+      silence++;
+      previousPitch=0;
+      if(silence>6){score*=.65;band=0;}
+      if(silence>18){recent.clear();voiced=0;}
+    }else{
+      if(silence>=2 && silence<=10 && voiced>=2)recent.add(now);
+      if(silence>=2)voiced=0;
+      silence=0;voiced++;
+      double shift=0;
+      if(kIsWeb){
+        if(baseline==0)baseline=hz;
+        final delta=(math.log(hz/baseline)/math.ln2).abs()*12;
+        final speed=previousPitch>0?(math.log(hz/previousPitch)/math.ln2).abs()*12:0.0;
+        previousPitch=hz;
+        shift=math.max(delta/6,speed/5).clamp(0,1).toDouble();
+        baseline+= (hz-baseline)*(samples < 12 ? .20 : .036);
+      }
+      samples++;
+      final breaks=(recent.length/5).clamp(0,1).toDouble();
+      final signal=math.max(breaks,shift*.9+breaks*.35);
+      score=score*.7+signal*.3;
+      final next=samples<12?1:score>.69?3:score>.34?2:1;
+      if(next==3 && band!=3 && now-lastAlert>=55){
+        lastAlert=now;
+        if(kIsWeb){widget.voice.truthChime();}else{unawaited(SystemSound.play(SystemSoundType.click));}
+      }
+      band=next;
+    }
+    pace+=.48+score*.68;
+    if(band!=0||silence==7)setState((){});
+  }
+  @override
+  Widget build(BuildContext context){
+    if(band==0)return const SizedBox.shrink();
+    final color=const [Colors.transparent,Color(0xFF37EF96),Color(0xFFFFD345),Color(0xFFFF515D)][band];
+    final pulse=(1+math.sin(pace))/2;
+    return Transform.scale(scale:1.02+pulse*.10,child:DecoratedBox(decoration:BoxDecoration(
+      shape:BoxShape.circle,border:Border.all(color:color,width:2+pulse*1.6),
+      boxShadow:[BoxShadow(color:color.withAlpha(150),blurRadius:5+pulse*7,spreadRadius:1,blurStyle:BlurStyle.outer)],
+    )));
   }
 }
