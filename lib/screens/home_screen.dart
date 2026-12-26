@@ -405,7 +405,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildQuickGames() {
     const games = <({String name, String subtitle, IconData icon, Color color, int index, String? artwork})>[
-      (name: 'كيرم', subtitle: 'ضد الكمبيوتر أو لاعبان محليًا', icon: Icons.sports_esports_rounded, color: Color(0xFFFFA64D), index: 0, artwork: 'assets/games/carrom-discover.webp'),
+      (name: 'بلوت', subtitle: 'ضد ٣ بوتات', icon: Icons.style_rounded, color: Color(0xFFEFB45C), index: GameScreen.balootIndex, artwork: 'assets/games/baloot.webp'),
+    (name: 'كيرم', subtitle: 'ضد الكمبيوتر أو لاعبان محليًا', icon: Icons.sports_esports_rounded, color: Color(0xFFFFA64D), index: 0, artwork: 'assets/games/carrom-discover.webp'),
       (name: 'لودو', subtitle: 'ارمِ النرد', icon: Icons.casino_rounded, color: Color(0xFF57D6A2), index: 1, artwork: null),
       (name: 'جاكارو مجنونة', subtitle: 'حماس وتحدي', icon: Icons.bolt_rounded, color: Color(0xFFFF6E9D), index: 2, artwork: 'assets/games/jackaroo-crazy-discover.webp'),
       (name: 'جاكارو عادية', subtitle: 'أونلاين · ٤ لاعبين', icon: Icons.style_rounded, color: Color(0xFF7EABFF), index: 3, artwork: 'assets/games/jackaroo-discover.webp'),

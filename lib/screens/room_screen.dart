@@ -4509,6 +4509,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         : _toolTile('الكرسي الأخير', Icons.chair_alt_outlined,
                             const Color(0xFF6D2238), () => run(_openLastChair)),
                   ),
+                _toolTile('بلوت', Icons.style_rounded, const Color(0xFF945A28), () => run(() {
+                  const page = GameScreen(gameName: 'بلوت', gameIndex: GameScreen.balootIndex);
+                  final browse = widget.onBrowse;
+                  if (browse != null) {
+                    unawaited(browse('GameScreen', page));
+                  } else {
+                    unawaited(Navigator.of(this.context).push<void>(
+                      ThemedPageRoute(page: 'GameScreen', builder: (_) => page)));
+                  }
+                })),
                 for (var i = 0; i < games.length; i++)
                   if (_hasSharedChat || (games[i] != RoomGame.bubbles && games[i] != RoomGame.eightBall))
                   _toolTile(_hasSharedChat && games[i] == RoomGame.jackaroo
