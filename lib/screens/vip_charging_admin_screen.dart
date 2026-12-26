@@ -9,7 +9,8 @@ import '../widgets/member_name.dart';
 const _service = VipChargingService();
 
 class VipChargingAdminScreen extends StatefulWidget {
-  const VipChargingAdminScreen({super.key});
+  const VipChargingAdminScreen({super.key,this.initialLevel=1});
+  final int initialLevel;
 
   @override
   State<VipChargingAdminScreen> createState() => _VipChargingAdminScreenState();
@@ -34,7 +35,7 @@ class _VipChargingAdminScreenState extends State<VipChargingAdminScreen> {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const Center(child: CircularProgressIndicator());
             }
-            return _ChargingEditor(config: snapshot.data);
+            return _ChargingEditor(config: snapshot.data,initialLevel:widget.initialLevel);
           },
         ),
       ),
@@ -43,7 +44,8 @@ class _VipChargingAdminScreenState extends State<VipChargingAdminScreen> {
 }
 
 class _ChargingEditor extends StatefulWidget {
-  const _ChargingEditor({required this.config});
+  const _ChargingEditor({required this.config,required this.initialLevel});
+  final int initialLevel;
   final VipChargingConfig? config;
 
   @override
@@ -111,7 +113,7 @@ class _ChargingEditorState extends State<_ChargingEditor> {
     children: [
       const Text('الحد تراكمي من طلبات الشحن المعتمدة. اجعل كل مستوى أعلى من السابق.'),
       const SizedBox(height: 12),
-      for (var index = 0; index < _thresholds.length; index++)
+      for (final index in [widget.initialLevel-1,for(var i=0;i<_thresholds.length;i++) if(i!=widget.initialLevel-1)i])
         Card(
           child: Padding(
             padding: const EdgeInsets.all(12),
@@ -127,7 +129,7 @@ class _ChargingEditorState extends State<_ChargingEditor> {
                   enabled: !_busy,
                   keyboardType: TextInputType.number,
                   textDirection: TextDirection.ltr,
-                  decoration: const InputDecoration(labelText: 'مجموع الكونزات المطلوبة'),
+                  decoration: const InputDecoration(prefixIcon:Icon(Icons.edit),labelText: 'مجموع الكونزات المطلوبة'),
                 ),
                 const SizedBox(height: 4),
                 Row(

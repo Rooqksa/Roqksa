@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import '../widgets/page_colors.dart';
+import '../widgets/vip_pencil.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -75,12 +76,12 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text(atTop ? 'وصلت إلى VIP 17' : 'التقدّم نحو VIP ${level + 1}'),
+level>=VipChargingConfig.levelCount?const VipLabel('reached','وصلت إلى',suffix:' VIP 17'):VipLabel('towards','التقدّم نحو',suffix:' VIP ${level+1}'),
                   const SizedBox(height: 8),
                   LinearProgressIndicator(value: progress, minHeight: 7),
                   const SizedBox(height: 8),
-                  Text('إجمالي الشحن المعتمد: $total كونز'),
-                  if (!atTop) Text('المتبقي للمستوى التالي: $remaining كونز'),
+VipLabel('approved','إجمالي الشحن المعتمد',suffix:': $total كونز'),
+if(!atTop)VipLabel('left','المتبقي للمستوى التالي',suffix:': $remaining كونز'),
                 ],
               ),
             ),
@@ -91,7 +92,7 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
   );
 
   @override
-  Widget build(BuildContext context) => _VipPage(
+  Widget build(BuildContext context) => VipPencils(child:_VipPage(
     title: 'الزينة',
     child: StreamBuilder<Map<String, dynamic>?>(
       stream: _profile,
@@ -114,8 +115,8 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
               builder: (context, mode) => switch (mode.data) {
                 CoinPurchaseMode.paid => _chargingProgress(earned),
                 CoinPurchaseMode.free => const ListTile(
-                  title: Text('تقدّم VIP متوقف مؤقتًا'),
-                  subtitle: Text('يُحتسب التقدّم عند تفعيل الشحن المدفوع.'),
+title:VipLabel('freeNotice','تقدّم VIP متوقف مؤقتًا'),
+subtitle:VipLabel('freeDetail','يُحتسب التقدّم عند تفعيل الشحن المدفوع.'),
                 ),
                 null => const SizedBox.shrink(),
               },
@@ -123,7 +124,7 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
             if (level == 0)
               const Padding(
                 padding: EdgeInsets.all(20),
-                child: Text('يتاح الإطار عند الحصول على مستوى VIP 1.'),
+child:VipLabel('frameInfo','يتاح الإطار عند الحصول على مستوى VIP 1.'),
               )
             else
               VipColor(
@@ -144,11 +145,11 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
                         const SizedBox(height: 12),
                         VipRankBadge(level: level, color: color),
                         const SizedBox(height: 8),
-                        Text(equipped ? 'إطار VIP مركّب' : 'إطار VIP متاح'),
+VipLabel(equipped?'equipped':'available',equipped?'إطار VIP مركّب':'إطار VIP متاح'),
                         const SizedBox(height: 12),
                         FilledButton(
                           onPressed: _saving ? null : () => _equip(!equipped),
-                          child: Text(equipped ? 'إزالة الإطار' : 'تركيب الإطار'),
+child:VipLabel(equipped?'remove':'equip',equipped?'إزالة الإطار':'تركيب الإطار'),
                         ),
                       ],
                     ),
@@ -156,7 +157,7 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
                 ),
               ),
             ExpansionTile(
-              title: const Text('جميع شارات VIP'),
+title:const VipLabel('allBadges','جميع شارات VIP'),
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
@@ -170,10 +171,14 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
                         runSpacing: 9,
                         children: [
                           for (final (index, rgb) in palette.indexed)
+Column(mainAxisSize:MainAxisSize.min,children:[
                             VipRankBadge(
                               level: index + 1,
                               color: Color(0xFF000000 | rgb),
                             ),
+if(VipCopy.owner(context))VipPen('l${index+1}_rankBadge','شعار VIP ${index+1}'),
+if(VipCopy.of(context)?.labels['l${index+1}_rankBadge'] case final custom?)Text(custom),
+]),
                         ],
                       );
                     },
@@ -185,7 +190,7 @@ class _VipDecorationsScreenState extends State<VipDecorationsScreen> {
         );
       },
     ),
-  );
+));
 }
 
 class VipAdminScreen extends StatefulWidget {
@@ -511,7 +516,7 @@ class _VipPage extends StatelessWidget {
     child: Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
-        appBar: AppBar(title: Text(title)),
+appBar:AppBar(title:title=='الزينة'?VipLabel('decor',title,fit:true):Text(title)),
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 580),

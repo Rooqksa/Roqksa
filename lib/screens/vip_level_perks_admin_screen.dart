@@ -11,7 +11,8 @@ import '../widgets/voice_wave_art.dart';
 import '../widgets/burgundy_theme.dart';
 
 class VipLevelPerksAdminScreen extends StatefulWidget {
-  const VipLevelPerksAdminScreen({super.key});
+  const VipLevelPerksAdminScreen({super.key,this.initialLevel=1});
+  final int initialLevel;
 
   @override
   State<VipLevelPerksAdminScreen> createState() =>
@@ -23,7 +24,7 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
   final _drafts = <int, VipPerkPlan>{};
   final _streams = <int, Stream<VipPerkPlan>>{};
   late final _palette = const VipService().watchColors();
-  int _level = 1;
+  late int _level = widget.initialLevel;
   bool _saving = false;
 
   Future<void> _save() async {
