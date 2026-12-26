@@ -31,7 +31,7 @@ class _GameScreenState extends State<GameScreen> {
           backgroundColor: const Color(0xFF281307),
           appBar: AppBar(
             toolbarHeight: 40,
-            title: const Text('بلوت • ضد ٣ بوتات', style: TextStyle(fontSize: 16)),
+            title: const Text('بلوت الكشتة • ضد ٣ بوتات', style: TextStyle(fontSize: 16)),
             foregroundColor: const Color(0xFFFFE0A8),
             backgroundColor: const Color(0xFF281307),
           ),
