@@ -384,14 +384,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final entries = <(IconData, String, VoidCallback)>[
       if (user != null)
         (Icons.badge_outlined, 'عرض ملفي التعريفي', () {
-          Navigator.of(context).push<void>(ThemedPageRoute(page: 'PublicProfileScreen',
-            builder: (_) => PublicProfileScreen(
-              userId: user.uid,
-              fallbackName: user.displayName,
-              fallbackPhoto: user.photoURL,
-              onJoinRoom: widget.onJoinRoom,
-            ),
-          ));
+          _openMyProfile(user);
         }),
       (Icons.article_outlined, 'منشوراتي', () {
         if (user == null) {
@@ -429,7 +422,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         'المساعدة',
         () => _showInfo(
               'المساعدة',
-              'لتحديث بياناتك اختر «تعديل الملف». لإدارة السماح بتتبّع الغرف افتح «الإعدادات والخصوصية».',
+              'لتحديث بياناتك اختر «تعديل». لإدارة السماح بتتبّع الغرف افتح «الإعدادات والخصوصية».',
             )
       ),
       (Icons.settings_outlined, 'الإعدادات', _openSettings),
@@ -444,7 +437,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           child: ListView(
             padding: const EdgeInsets.only(bottom: 24),
             children: [
-              const _AccountMasthead(),
+              const SizedBox(height: 8),
               Center(
                 child: ConstrainedBox(
                   constraints: const BoxConstraints(maxWidth: 600),
@@ -584,6 +577,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  void _openMyProfile(User user) {
+          Navigator.of(context).push<void>(ThemedPageRoute(page: 'PublicProfileScreen',
+            builder: (_) => PublicProfileScreen(
+              userId: user.uid,
+              fallbackName: displayName,
+              fallbackPhoto: _photoUrl ?? user.photoURL,
+              onJoinRoom: widget.onJoinRoom,
+            ),
+          ));
+  }
+
   Widget _accountCard(BuildContext context, User? user, int vip,
       {int? frameLevel, Color? vipBadgeColor, Color? vipIdColor, Object? nameAppearance}) {
     final palette = RoqksaPalette.of(context);
@@ -596,10 +600,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onTap: _copyMemberId,
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 5),
-            child: Text(
-              'الرقم التعريفي: $memberId',
-              style: TextStyle(color: palette.ink, fontSize: 12),
-            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Flexible(child: Text('ID:$memberId', textDirection: TextDirection.ltr,
+                overflow: TextOverflow.ellipsis, style: TextStyle(color: palette.muted, fontSize: 13, fontWeight: FontWeight.bold))),
+              const SizedBox(width: 5),
+              Icon(Icons.copy_rounded, size: 14, color: palette.muted),
+            ]),
           ),
         ),
       );
@@ -614,6 +620,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
       regularId = const SizedBox.shrink();
     }
     return AccountCard(
+      onPortraitTap: user == null ? null : () => _openMyProfile(user),
+      editAction: OutlinedButton.icon(
+        onPressed: _editProfile,
+        style: OutlinedButton.styleFrom(
+          foregroundColor: palette.muted, side: BorderSide(color: palette.line),
+          minimumSize: const Size(64, 30), shape: const StadiumBorder(),
+          padding: const EdgeInsets.symmetric(horizontal: 9),
+        ),
+        icon: const Icon(Icons.edit_outlined, size: 16),
+        label: const Text('تعديل'),
+      ),
       photo: _photoUrl,
       photoUid: user?.uid,
       showPrivateCpGift: user != null,
@@ -622,17 +639,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
       details: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-        MemberName(
-          displayName,
-          appearance: nameAppearance,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-              color: palette.ink,
-              fontSize: 29,
-              fontWeight: FontWeight.w800,
-              height: 1.18),
-        ),
+        Row(children: [
+            Flexible(child: MemberName(displayName, appearance: nameAppearance,
+              maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: palette.ink, fontSize: 20, fontWeight: FontWeight.w800))),
+            if (gender == 'ذكر' || gender == 'أنثى') ...[
+              const SizedBox(width: 6),
+              CircleAvatar(radius: 8, backgroundColor: gender == 'ذكر' ? Colors.lightBlue : Colors.pink,
+                child: Icon(gender == 'ذكر' ? Icons.male : Icons.female, size: 14, color: Colors.white)),
+            ],
+          ]),
         const SizedBox(height: 4),
         if (user != null)
           PremiumIdLabel(key: ValueKey(user.uid), uid: user.uid, fallback: regularId, vipColor: vipIdColor)
@@ -654,61 +670,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             label: 'VIP',
             onTap: _openVip,
           ),
-        if (bio.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Text(bio,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  color: palette.muted, fontSize: 12)),
+        
         ],
-        if (!hideCountry && country.isNotEmpty)
-          Text(country,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                  color: palette.muted, fontSize: 11)),
-        const SizedBox(height: 9),
-        Tooltip(
-          message: 'تعديل الملف الشخصي',
-          child: OutlinedButton.icon(
-            onPressed: _editProfile,
-            style: OutlinedButton.styleFrom(
-              foregroundColor: palette.ink,
-              backgroundColor: palette.field,
-              side:
-                  BorderSide(color: palette.accent),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 9),
-            ),
-            icon: const Icon(Icons.edit_outlined, size: 16),
-            label: const Text('تعديل الملف',
-                style: TextStyle(fontSize: 13)),
-          ),
-        ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AccountMasthead extends StatelessWidget {
-  const _AccountMasthead();
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = RoqksaPalette.of(context);
-    return ColoredBox(
-      color: palette.chrome,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-        child: Text(
-          'حسابي',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            color: palette.ink, fontSize: 25, fontWeight: FontWeight.w800,
-          ),
-        ),
       ),
     );
   }
