@@ -3332,7 +3332,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           final labelSpace = _seatLabelSpace(context, labelGap);
           final frame = math.min(box.maxWidth, box.maxHeight - labelSpace)
               .clamp(0.0, sixteenGrid ? 78.0 : micFrameDiameter).toDouble();
-          final d = frame * (sixteenGrid ? 58 / 78 : micPortraitDiameter / micFrameDiameter);
+          final seatRank = occupied && vip?.allows(VipPerk.royalFrame) != false ? (vip?.style(VipPerk.royalFrame)??vipLevel) : 0;
+          final d = seatRank >= 1 && seatRank <= 19
+              ? MicVipWings.portraitSize(seatRank, frame)
+              : frame * (sixteenGrid ? 58 / 78 : micPortraitDiameter / micFrameDiameter);
           final reactionSize = d * (reaction?.sticker.isDoubleKiss == true ? 1.34 : 1.2);
           final hasPhoto = photoUrl.startsWith('https://') || photoUrl.startsWith('http://');
           return Column(mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -3349,7 +3352,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     speaking: speaking,
                     level: _speechLevels[rtcUid],
                     vip: vip,
-                    rank: occupied && vip?.allows(VipPerk.royalFrame) != false ? (vip?.style(VipPerk.royalFrame)??vipLevel) : 0,
+                    rank: seatRank,
                     portrait: (waveActive) => compact && !occupied
                         ? SizedBox.square(
                             key: sixteenGrid ? ValueKey('room-grid-portrait-$index') : null,
