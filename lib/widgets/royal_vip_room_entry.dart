@@ -16,6 +16,7 @@ class RoyalVipArrival {
     required this.memberName,
     required this.collection,
     this.createVideo,
+    this.clipLevel,
     this.allowRemote = true,
     this.photoUrl = '',
   });
@@ -26,6 +27,7 @@ class RoyalVipArrival {
   final VipKitCollection collection;
   final VideoPlayerController Function()? createVideo;
   final bool allowRemote;
+  final int? clipLevel;
 }
 
 class RoyalVipRoomEntry extends StatefulWidget {
@@ -34,11 +36,13 @@ class RoyalVipRoomEntry extends StatefulWidget {
     required this.arrival,
     required this.sound,
     this.enabled = true,
+    this.onFinished,
   });
 
   final RoyalVipArrival? arrival;
   final bool sound;
   final bool enabled;
+  final VoidCallback? onFinished;
 
   @override
   State<RoyalVipRoomEntry> createState() => _RoyalVipRoomEntryState();
@@ -46,10 +50,10 @@ class RoyalVipRoomEntry extends StatefulWidget {
 
 class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
     with SingleTickerProviderStateMixin {
-  static const _duration = Duration(seconds: 8);
+  static const _duration = Duration(milliseconds: 7500);
   late final _clock = AnimationController(vsync: this, duration: _duration)
     ..addStatusListener((status) {
-      if (status == AnimationStatus.completed) _stop();
+      if (status == AnimationStatus.completed) _finish();
     });
   VideoPlayerController? _video;
   MomentVideo? _downloadedVideo;
@@ -71,7 +75,7 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
       if (oldWidget.enabled) _stop();
       return;
     }
-    if (widget.arrival?.id != oldWidget.arrival?.id) {
+    if (!oldWidget.enabled || widget.arrival?.id != oldWidget.arrival?.id) {
       if (widget.arrival == null) {
         _stop();
       } else {
@@ -94,6 +98,7 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
     final generation = ++_generation;
     _active = true;
     _showVideo = false;
+    _clock.duration = _duration;
     _clock.forward(from: 0);
     unawaited(_play(arrival, generation));
   }
@@ -106,7 +111,8 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
       final factory = arrival.createVideo;
       if (factory == null && !arrival.allowRemote) return;
       final bytes = factory == null
-          ? await const VipEntranceClips().playback(arrival.collection.level)
+          ? await const VipEntranceClips().playback(arrival.clipLevel ?? arrival.collection.level)
+              .timeout(const Duration(seconds: 5))
           : null;
       if (!_isCurrent(generation) || (bytes == null && factory == null)) return;
       VideoPlayerController video;
@@ -129,9 +135,9 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
       if (!_isCurrent(generation)) return;
       await video.setVolume(widget.sound ? .70 : 0);
       if (!_isCurrent(generation)) return;
-      final elapsed = _duration * _clock.value;
-      if (elapsed >= video.value.duration) return;
-      await video.seekTo(elapsed);
+      final duration = video.value.duration;
+      if (duration <= Duration.zero) return;
+      await video.seekTo(Duration.zero);
       if (!_isCurrent(generation)) return;
       try {
         await video.play();
@@ -141,10 +147,26 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
         if (!_isCurrent(generation)) return;
         await video.play();
       }
-      if (_isCurrent(generation)) setState(() => _showVideo = true);
+      if (_isCurrent(generation)) {
+        video.addListener(_onVideoChanged);
+        _clock.duration = duration < _duration ? duration : _duration;
+        setState(() => _showVideo = true);
+        _clock.forward(from: 0);
+      }
     } catch (_) {
       // A clip failure leaves the entry bar usable.
     }
+  }
+
+  void _onVideoChanged() {
+    if (_active && _video?.value.isCompleted == true) _finish();
+  }
+
+  void _finish() {
+    if (!_active) return;
+    _stop();
+    if (mounted) setState(() {});
+    widget.onFinished?.call();
   }
 
   void _stop() {
@@ -157,6 +179,7 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
   void _releaseVideo() {
     final video = _video;
     final downloaded = _downloadedVideo;
+    video?.removeListener(_onVideoChanged);
     _video = null;
     _downloadedVideo = null;
     if (downloaded != null) {
@@ -188,55 +211,74 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
           builder: (context, bar) {
             if (!_active || _shownId != arrival.id)
               return const SizedBox.shrink();
-            final seconds = _clock.value * 8;
-            final slide = Curves.easeOutCubic.transform(
-              (seconds / .32).clamp(0, 1),
-            );
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                if (!reduced &&
-                    _showVideo &&
-                    video != null &&
-                    video.value.isInitialized &&
-                    !video.value.isCompleted)
-                  Opacity(
-                    key: const ValueKey('royal-vip-entry-cinematic'),
-                    opacity: ((8 - seconds) / .35).clamp(0, 1),
-                    child: ClipRect(
-                      child: FittedBox(
-                        fit: BoxFit.cover,
-                        child: SizedBox(
-                          width: video.value.size.width,
-                          height: video.value.size.height,
-                          child: VideoPlayer(video),
+            final progress = _clock.value;
+            final fadeIn = (progress / .08).clamp(0.0, 1.0).toDouble();
+            final fadeOut = ((1 - progress) / .10).clamp(0.0, 1.0).toDouble();
+            final opacity = reduced ? 1.0 : math.min(fadeIn, fadeOut);
+            final hasVideo = !reduced && _showVideo && video != null &&
+                video.value.isInitialized && !video.value.isCompleted;
+            return Opacity(
+              opacity: opacity,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (hasVideo)
+                    const DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: RadialGradient(
+                          colors: [Color(0x1AD4AF37), Color(0xB8000000)],
                         ),
                       ),
                     ),
-                  ),
-                if (seconds < 4)
-                  Positioned(
-                    top: 5,
-                    left: 10,
-                    right: 10,
-                    child: Align(
-                      alignment: Alignment.topCenter,
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 460),
-                        child: FractionalTranslation(
-                          translation: Offset(
-                            reduced ? 0 : (1 - slide) * .28,
-                            0,
-                          ),
-                          child: Opacity(
-                            opacity: slide * ((4 - seconds) / .40).clamp(0, 1),
-                            child: bar,
+                  LayoutBuilder(builder: (context, bounds) {
+                    return Center(
+                      child: SizedBox(
+                        width: math.min(bounds.maxWidth, 480.0),
+                        height: bounds.maxHeight,
+                        child: Transform.scale(
+                          scale: reduced ? 1.0 : .92 + .08 * fadeIn + .03 * (1 - fadeOut),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (hasVideo)
+                                ShaderMask(
+                                  key: const ValueKey('royal-vip-entry-cinematic'),
+                                  blendMode: BlendMode.dstIn,
+                                  shaderCallback: (rect) => const LinearGradient(
+                                    begin: Alignment.topCenter,
+                                    end: Alignment.bottomCenter,
+                                    colors: [Colors.transparent, Colors.black,
+                                      Colors.black, Colors.transparent],
+                                    stops: [0, .12, .88, 1],
+                                  ).createShader(rect),
+                                  child: ClipRect(
+                                    child: FittedBox(
+                                      fit: BoxFit.cover,
+                                      child: SizedBox(
+                                        width: video.value.size.width,
+                                        height: video.value.size.height,
+                                        child: VideoPlayer(video),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              Positioned(
+                                top: bounds.maxHeight * .13,
+                                left: 12,
+                                right: 12,
+                                child: Align(
+                                  alignment: Alignment.topCenter,
+                                  child: bar!,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
-                    ),
-                  ),
-              ],
+                    );
+                  }),
+                ],
+              ),
             );
           },
         ),
@@ -251,68 +293,32 @@ class _RoyalVipBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final photo = Uri.tryParse(arrival.photoUrl);
-    const fallback = Icon(
-      Icons.person_rounded,
-      color: Color(0xFFFFDC94),
-      size: 17,
-    );
-    return SizedBox(
+    return Container(
       key: const ValueKey('royal-vip-entry-bar'),
-      height: 60,
-      width: double.infinity,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(
-            child: Image.asset(arrival.collection.asset('entry'),
-                fit: BoxFit.fill),
-          ),
-          Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(23, 0, 30, 0),
-            child: Row(
-              textDirection: TextDirection.rtl,
-              children: [
-                Container(
-                  width: 32,
-                  height: 32,
-                  decoration: BoxDecoration(
-                    color: arrival.collection.metal.shade,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: arrival.collection.metal.metal),
-                  ),
-                  child: ClipOval(
-                    child: photo?.scheme == 'https'
-                        ? Image.network(
-                            arrival.photoUrl,
-                            fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) =>
-                                fallback,
-                          )
-                        : fallback,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    'دخل ${arrival.memberName} الغرفة',
-                    textDirection: TextDirection.rtl,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      color: arrival.collection.metal.metal,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w900,
-                      shadows: const [
-                        Shadow(color: Colors.black, blurRadius: 7)
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+      constraints: const BoxConstraints(maxWidth: 440),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(50),
+        gradient: const LinearGradient(colors: [
+          Color(0xEB1A1200), Color(0xFFD4AF37), Color(0xFFFFF1A8),
+          Color(0xFFD4AF37), Color(0xEB1A1200),
+        ]),
+        border: Border.all(color: const Color(0xFFFFF3B0)),
+        boxShadow: const [
+          BoxShadow(color: Color(0xBFD4AF37), blurRadius: 25, offset: Offset(0, 6)),
         ],
+      ),
+      child: Text(
+        'دخل ${arrival.memberName} الغرفة',
+        textDirection: TextDirection.rtl,
+        textAlign: TextAlign.center,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          color: Color(0xFF1A1200),
+          fontSize: 17,
+          fontWeight: FontWeight.w800,
+        ),
       ),
     );
   }

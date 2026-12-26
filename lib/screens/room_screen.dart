@@ -199,7 +199,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   Stream<QuerySnapshot<Map<String, dynamic>>>? _roomMessages;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _royalVipEntries;
   final _seenRoyalVipEntries = <String>{};
-  Timestamp? _lastRoyalVipArrivalAt;
+  final _royalVipQueue = <({RoyalVipArrival arrival, int? svgaLevel})>[];
+  Future<void> _royalVipResolution = Future<void>.value();
+  int _pendingRoyalVipResolutions = 0;
+  Timer? _royalVipQueueTimer;
   RoyalVipArrival? _royalVipArrival;
   ({String id, int level})? _svgaVipArrival;
   late final bool _hasSharedChat =
@@ -763,17 +766,32 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         continue;
       }
       if (_seenRoyalVipEntries.length > 120) _seenRoyalVipEntries.remove(_seenRoyalVipEntries.first);
-      unawaited(_resolveRoyalVipArrival(document.id, uid, name, created));
+      // Resolve concurrently, but enqueue in the observed arrival order.
+      if (_pendingRoyalVipResolutions + _royalVipQueue.length >= 30) continue;
+      _pendingRoyalVipResolutions++;
+      final pending = _resolveRoyalVipArrival(document.id, uid, name);
+      _royalVipResolution = _royalVipResolution.then((_) async {
+        try {
+          final entry = await pending;
+          if (!mounted || _kicked || entry == null) return;
+          _royalVipQueue.add(entry);
+          _playNextRoyalVipArrival();
+        } finally {
+          _pendingRoyalVipResolutions--;
+        }
+      });
     }
   }
 
-  Future<void> _resolveRoyalVipArrival(String id, String uid, String name, Timestamp created) async {
+  Future<({RoyalVipArrival arrival, int? svgaLevel})?> _resolveRoyalVipArrival(
+    String id, String uid, String name,
+  ) async {
     try {
       final snapshot = await FirebaseFirestore.instance.collection('publicProfiles').doc(uid)
           .get(const GetOptions(source: Source.server)).timeout(const Duration(seconds: 4));
       final profile = snapshot.data();
       final level = VipService.levelOf(profile);
-      if (level == 0 || !mounted || _kicked) return;
+      if (level == 0 || !mounted || _kicked) return null;
       final format = const VipEntranceClips().formatOf(level)
           .timeout(const Duration(seconds: 2), onTimeout: () => null)
           .catchError((Object _) => null);
@@ -786,23 +804,51 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           plan.active ? plan.style(VipPerk.entranceEffect) : level,
         );
       }
-      final customSvga = await format == VipEntranceFormat.svga;
-      final last = _lastRoyalVipArrivalAt;
-      if (!mounted || _kicked || (collection == null && !customSvga) ||
-          (last != null && created.compareTo(last) <= 0) ||
-          DateTime.now().difference(created.toDate()) > const Duration(seconds: 12)) return;
+      final clipFormat = await format;
+      final customSvga = clipFormat == VipEntranceFormat.svga;
+      if (!mounted || _kicked || (collection == null && clipFormat == null)) return null;
       final photo = profile?['photoUrl'];
-      setState(() {
-        _lastRoyalVipArrivalAt = created;
-        _svgaVipArrival = customSvga ? (id: id, level: level) : null;
-        _royalVipArrival = collection == null ? null : RoyalVipArrival(
-          id: id, memberName: name, collection: collection,
+      return (
+        arrival: RoyalVipArrival(
+          id: id, memberName: name, collection: collection ?? VipKitCollection.gold,
           photoUrl: photo is String ? photo : '', allowRemote: !customSvga,
-        );
-      });
+          clipLevel: level,
+        ),
+        svgaLevel: customSvga ? level : null,
+      );
     } catch (_) {
       // Only a confirmed profile can trigger an official entry effect.
+      return null;
     }
+  }
+
+  void _playNextRoyalVipArrival() {
+    if (!mounted || _kicked || _royalVipArrival != null ||
+        _royalVipQueueTimer?.isActive == true || _royalVipQueue.isEmpty) return;
+    final entry = _royalVipQueue.removeAt(0);
+    setState(() {
+      _royalVipArrival = entry.arrival;
+      _svgaVipArrival = entry.svgaLevel == null
+          ? null : (id: entry.arrival.id, level: entry.svgaLevel!);
+    });
+    // Fail-safe for a failed decoder, suspended animation or stalled browser.
+    _royalVipQueueTimer = Timer(
+      Duration(seconds: entry.svgaLevel == null ? 20 : 60),
+      () => _finishRoyalVipArrival(entry.arrival.id),
+    );
+  }
+
+  void _finishRoyalVipArrival(String id) {
+    if (!mounted || _kicked || _royalVipArrival?.id != id) return;
+    _royalVipQueueTimer?.cancel();
+    setState(() {
+      _royalVipArrival = null;
+      _svgaVipArrival = null;
+    });
+    _royalVipQueueTimer = Timer(const Duration(milliseconds: 300), () {
+      _royalVipQueueTimer = null;
+      _playNextRoyalVipArrival();
+    });
   }
 
   static const aqua = Color(0xFF31E4D4);
@@ -814,6 +860,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     _voiceRecoveryTimer?.cancel();
     _roomReactionSubscription?.cancel();
     _royalVipEntries?.cancel();
+    _royalVipQueueTimer?.cancel();
+    _royalVipQueue.clear();
     for (final reaction in _reactionsByMember.values) {
       reaction.expiry.cancel();
     }
@@ -1520,33 +1568,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                           Expanded(child: chat),
                         ],
                       ]),
-                      if (_svgaVipArrival case final entry? when _hasSharedChat)
-                        Positioned.fill(
-                          child: Visibility(
-                            visible: !_kicked && !typing && viewport.maxHeight >= 280,
-                            maintainState: true,
-                            maintainAnimation: true,
-                            child: VipSvgaEntrance(
-                              key: ValueKey(entry.id),
-                              load: () => const VipEntranceClips().playback(
-                                entry.level, format: VipEntranceFormat.svga,
-                              ),
-                              onUnavailable: () {
-                                if (_svgaVipArrival?.id == entry.id) {
-                                  setState(() => _svgaVipArrival = null);
-                                }
-                              },
-                            ),
-                          ),
-                        ),
-                      if (_hasSharedChat)
-                        Positioned.fill(
-                          child: RoyalVipRoomEntry(
-                            arrival: _royalVipArrival,
-                            sound: _giftSound,
-                            enabled: !_kicked && !typing && viewport.maxHeight >= 280,
-                          ),
-                        ),
                     ]),
                   ),
                   ColoredBox(color: themed.chrome, child: _roomControls()),
@@ -1619,6 +1640,29 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               events: liveGifts,
               sound: _giftSound,
               typing: typing,
+            ),
+          ),
+        if (_svgaVipArrival case final entry? when _hasSharedChat && !_kicked)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: VipSvgaEntrance(
+                key: ValueKey(entry.id),
+                load: () => const VipEntranceClips().playback(
+                  entry.level, format: VipEntranceFormat.svga,
+                ),
+                onUnavailable: () => _finishRoyalVipArrival(entry.id),
+                onCompleted: () => _finishRoyalVipArrival(entry.id),
+              ),
+            ),
+          ),
+        if (_royalVipArrival case final entry? when _hasSharedChat && !_kicked)
+          Positioned.fill(
+            child: RoyalVipRoomEntry(
+              key: ValueKey('banner-${entry.id}'),
+              arrival: entry,
+              sound: _giftSound,
+              onFinished: _svgaVipArrival == null
+                  ? () => _finishRoyalVipArrival(entry.id) : null,
             ),
           ),
       ]),
