@@ -8,9 +8,11 @@ import 'billiards_screen.dart';
 import 'candy_battle_screen.dart';
 import 'jackaroo_online_screen.dart';
 import 'local_carrom_screen.dart';
+import '../widgets/baloot_game_view.dart';
 
 class GameScreen extends StatefulWidget {
   const GameScreen({super.key, required this.gameName, required this.gameIndex});
+  static const balootIndex = 104;
   final String gameName;
   final int gameIndex;
   @override
@@ -24,7 +26,18 @@ class _GameScreenState extends State<GameScreen> {
   String message = 'ابدأ اللعب واستمتع!';
   static const quiz = roomQuizQuestions;
   @override
-  Widget build(BuildContext context) => widget.gameIndex == 0
+  Widget build(BuildContext context) => widget.gameIndex == GameScreen.balootIndex
+      ? Scaffold(
+          backgroundColor: const Color(0xFF281307),
+          appBar: AppBar(
+            toolbarHeight: 40,
+            title: const Text('بلوت • ضد ٣ بوتات', style: TextStyle(fontSize: 16)),
+            foregroundColor: const Color(0xFFFFE0A8),
+            backgroundColor: const Color(0xFF281307),
+          ),
+          body: const SafeArea(top: false, child: SizedBox.expand(child: BalootGameView())),
+        )
+      : widget.gameIndex == 0
       ? const LocalCarromScreen()
       : widget.gameIndex == BilliardsScreen.gameIndex
       ? const BilliardsScreen()

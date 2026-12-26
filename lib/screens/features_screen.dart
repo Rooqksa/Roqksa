@@ -57,6 +57,7 @@ class _FeaturesScreenState extends State<FeaturesScreen> {
 
   static const games = [
     (name: 'لودو', art: 'ludo', index: 1),
+    (name: 'بلوت', art: 'baloot', index: GameScreen.balootIndex),
     (name: 'كيرم', art: 'carrom', index: 0),
     (name: 'جاكارو عادية', art: 'jackaroo', index: 3),
     (name: 'جاكارو مجنونة', art: 'jackaroo-crazy', index: 2),
