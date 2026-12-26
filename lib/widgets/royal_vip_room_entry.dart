@@ -240,7 +240,7 @@ class _RoyalVipRoomEntryState extends State<RoyalVipRoomEntry>
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
-                              if (hasVideo && video != null)
+                              if (hasVideo)
                                 ShaderMask(
                                   key: const ValueKey('royal-vip-entry-cinematic'),
                                   blendMode: BlendMode.dstIn,
