@@ -474,7 +474,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   builder: (color) => _accountCard(
                                     context, user, vip,
                                     frameLevel: active == null || active.enabled.contains(VipPerk.royalFrame)
-                              ? VipService.equippedFrameLevelOf(profile) : null,
+                              ? (VipService.equippedFrameLevelOf(profile)==null ? null : active?.style(VipPerk.royalFrame)??vip) : null,
                                     vipBadgeColor: active == null
                                         ? color : rankRgb == null ? null : Color(0xFF000000 | rankRgb),
                                     vipIdColor: idRgb == null ? null : Color(0xFF000000 | idRgb),

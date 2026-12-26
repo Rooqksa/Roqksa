@@ -3347,7 +3347,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     speaking: speaking,
                     level: _speechLevels[rtcUid],
                     vip: vip,
-                    rank: occupied && vip?.allows(VipPerk.royalFrame) != false ? vipLevel : 0,
+                    rank: occupied && vip?.allows(VipPerk.royalFrame) != false ? (vip?.style(VipPerk.royalFrame)??vipLevel) : 0,
                     portrait: (waveActive) => compact && !occupied
                         ? SizedBox.square(
                             key: sixteenGrid ? ValueKey('room-grid-portrait-$index') : null,
@@ -3752,9 +3752,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           final photo = profile?['photoUrl'] as String?;
           final vip = VipService.levelOf(profile);
           final perk = VipRoomVisuals.forLevel(vip, visuals[vip]);
-          final bubbleLevel = vip > 0 && perk?.allows(VipPerk.chatBubble) != false ? vip : null;
+          final bubbleLevel = vip > 0 && perk?.allows(VipPerk.chatBubble) != false ? (VipService.bubbleCatalogLevel(perk?.style(VipPerk.chatBubble))??vip) : null;
           final frameLevel = perk?.allows(VipPerk.royalFrame) == false
-              ? null : VipService.equippedFrameLevelOf(profile);
+              ? null : (VipService.equippedFrameLevelOf(profile)==null ? null : perk?.style(VipPerk.royalFrame)??vip);
           final vipColor = vip > 0 ? Color(0xFF000000 | vipColors[vip - 1]) : null;
           final badgeColor = perk == null ? vipColor : perk.badgeColor(perk.theme.first);
           final nameColor = MemberName.assignedEffect(profile)

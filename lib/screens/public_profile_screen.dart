@@ -270,7 +270,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                               ? vipColor
                               : Color(0xFF000000 | rankRgb),
                           vipFrameLevel: active == null || active.enabled.contains(VipPerk.royalFrame)
-                              ? VipService.equippedFrameLevelOf(data) : null,
+                              ? (VipService.equippedFrameLevelOf(data)==null ? null : active?.style(VipPerk.royalFrame)??vip) : null,
                           vipIdColor:
                               idRgb == null ? null : Color(0xFF000000 | idRgb),
                           royalCover: reference,

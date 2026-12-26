@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'page_colors.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
@@ -17,6 +18,12 @@ class _VipPencilsState extends State<VipPencils>{
   Map<String,String> labels=const {};
   String? owner;
   bool editing=false;
+  bool get canEdit{
+    if(widget.testing)return false;
+    final uid=FirebaseAuth.instance.currentUser?.uid;
+    return uid!=null && (uid==owner ||
+      context.getInheritedWidgetOfExactType<PageColorsScope>()?.isOwner==true);
+  }
   @override
   void initState(){
     super.initState();
@@ -34,7 +41,7 @@ class _VipPencilsState extends State<VipPencils>{
   }
   Future<void> request(String? key,String? value) async {
     final user=FirebaseAuth.instance.currentUser;
-    if(user==null||key!=null&&owner!=user.uid)throw StateError('المالك فقط');
+    if(user==null||key!=null&&!canEdit)throw StateError('المالك فقط');
     final token=await user.getIdToken();
     final res=await http.post(Uri.https('roqksa-agora.j222j2222.workers.dev','/vip/labels'),
       headers:{'Authorization':'Bearer $token','Content-Type':'application/json'},
@@ -50,7 +57,7 @@ class _VipPencilsState extends State<VipPencils>{
     });
   }
   Future<void> edit(String key,String original) async {
-    if(editing||owner==null||FirebaseAuth.instance.currentUser?.uid!=owner)return;
+    if(editing||!canEdit)return;
     editing=true;
     final initial=labels[key]??original;
     var draft=initial;
@@ -86,7 +93,11 @@ class _VipPencilsState extends State<VipPencils>{
     }finally{editing=false;}
   }
   @override
-  Widget build(BuildContext context)=>VipCopy(labels:labels,edit:owner==null?null:edit,child:widget.child);
+  Widget build(BuildContext context){
+    final scope=PageColorsScope.of(context);
+    final allowed=!widget.testing && (scope?.isOwner==true || canEdit);
+    return VipCopy(labels:labels,edit:allowed?edit:null,child:widget.child);
+  }
 }
 
 class VipCopy extends InheritedWidget {

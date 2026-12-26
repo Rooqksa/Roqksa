@@ -5,14 +5,16 @@ import 'package:flutter/material.dart';
 import '../services/vip_level_perks.dart';
 import '../services/vip_service.dart';
 import '../services/voice_wave_catalog.dart';
-import '../widgets/vip_avatar_frame.dart';
+import '../widgets/official_rank_art.dart';
 import '../widgets/vip_chat_style.dart';
 import '../widgets/voice_wave_art.dart';
 import '../widgets/burgundy_theme.dart';
 
 class VipLevelPerksAdminScreen extends StatefulWidget {
-  const VipLevelPerksAdminScreen({super.key,this.initialLevel=1});
+  const VipLevelPerksAdminScreen({super.key,this.initialLevel=1,this.focusPerk,this.rename});
   final int initialLevel;
+  final VipPerk? focusPerk;
+  final VoidCallback? rename;
 
   @override
   State<VipLevelPerksAdminScreen> createState() =>
@@ -36,6 +38,7 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
       await _service.save(level, draft);
       if (!mounted) return;
       setState(() => _drafts.remove(level));
+      if(widget.focusPerk!=null){Navigator.pop(context);return;}
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text('تم حفظ مزايا VIP $level.')));
     } catch (_) {
@@ -73,20 +76,12 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
   Map<int, String> _options(VipPerk perk) => switch (perk) {
         VipPerk.royalFrame => {
             for (var i = 1; i <= VipService.officialLevelCount; i++)
-              i: switch (i) {
-                18 => 'الذهبي الناري',
-                19 => 'الثلجي',
-                _ => 'إطار $i'
-              },
+              i: 'إطار VIP $i',
           },
         VipPerk.soundWave => _waves,
         VipPerk.chatBubble => {
             for (var i = 1; i <= VipService.officialLevelCount; i++)
-              VipService.bubbleCatalogStyle(i): switch (i) {
-                18 => 'فقاعة الذهبي الناري',
-                19 => 'فقاعة الثلجي',
-                _ => 'فقاعة VIP $i'
-              },
+              VipService.bubbleCatalogStyle(i): 'فقاعة VIP $i',
           },
         VipPerk.specialId || VipPerk.rankBadge => _colors,
         VipPerk.entranceEffect => _entrances,
@@ -244,12 +239,27 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
                   ),
                 ),
               if (value != null && perk == VipPerk.royalFrame)
-                VipAvatarFramePreview(frame: value, size: 55),
+                RankPortrait(value, 55),
               if (value != null && perk == VipPerk.soundWave)
                 VoiceWaveArt(id: value, size: 55),
             ],
           ),
       ],
+    );
+  }
+
+  Widget _frameChoice(VipPerkPlan plan,int id){
+    final chosen=plan.style(VipPerk.royalFrame)==id;
+    return OutlinedButton(
+      style:OutlinedButton.styleFrom(
+        padding:const EdgeInsets.all(6),
+        side:BorderSide(color:chosen?const Color(0xFFFFD478):Colors.white24,width:chosen?2:1),
+      ),
+      onPressed:_saving?null:()=>_change(plan,VipPerk.royalFrame,style:id),
+      child:Column(mainAxisSize:MainAxisSize.min,children:[
+        SizedBox.square(dimension:52,child:RankArt(id,RankPart.frame)),
+        Text(chosen?'✓ $id':'$id'),
+      ]),
     );
   }
 
@@ -259,11 +269,13 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
         child: Theme(
           data: BurgundyTheme.of(context),
           child: Scaffold(
-            appBar: AppBar(title: const Text('مزايا مستويات VIP')),
+            appBar: AppBar(title: Text(widget.focusPerk==null?'مزايا مستويات VIP':'${widget.focusPerk!.label} • VIP $_level')),
             body: ListView(
               padding: const EdgeInsets.all(16),
               children: [
-                DropdownButtonFormField<int>(
+                if(widget.rename!=null)
+                  TextButton.icon(onPressed:widget.rename,icon:const Icon(Icons.edit),label:const Text('تعديل اسم المربع')),
+                if(widget.focusPerk==null) DropdownButtonFormField<int>(
                   initialValue: _level,
                   decoration: const InputDecoration(labelText: 'مستوى VIP'),
                   items: [
@@ -305,7 +317,12 @@ class _VipLevelPerksAdminScreenState extends State<VipLevelPerksAdminScreen> {
                             child: const Text('تفعيل مزايا هذا المستوى'),
                           ),
                         for (final perk in VipPerk.values)
-                          _perkTile(selected, perk),
+                          if(widget.focusPerk==null || widget.focusPerk==perk) _perkTile(selected, perk),
+                        if(widget.focusPerk==VipPerk.royalFrame)
+                          Wrap(alignment:WrapAlignment.center,spacing:6,runSpacing:6,children:[
+                            for(var i=1;i<=VipService.officialLevelCount;i++)
+                              _frameChoice(selected,i),
+                          ]),
                         const SizedBox(height: 12),
                         FilledButton(
                           onPressed: _saving || !_drafts.containsKey(_level)
