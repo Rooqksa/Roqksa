@@ -4,6 +4,8 @@ import 'dart:js_interop';
 extension type _BrowserRoomVoice._(JSObject _) implements JSObject {
   external _BrowserRoomVoice();
   external void resume();
+  external void startImprov(JSFunction report, JSNumber milliseconds);
+  external void stopImprov();
   external JSPromise<JSAny?> connect(
     JSString appId,
     JSString channel,
@@ -33,6 +35,9 @@ class WebRoomVoice {
   final _BrowserRoomVoice _voice = _BrowserRoomVoice();
 
   void resume() => _voice.resume();
+  void startImprov(void Function(String) report,int milliseconds) =>
+      _voice.startImprov(((JSString s)=>report(s.toDart)).toJS,milliseconds.toJS);
+  void stopImprov()=>_voice.stopImprov();
 
   Future<void> connect({
     required String appId,

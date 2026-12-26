@@ -5,6 +5,7 @@ import '../widgets/roqksa_palette.dart';
 import '../widgets/page_colors.dart';
 import 'dart:async';
 import '../widgets/hidden_guest_game.dart';
+import '../widgets/improv_stage.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show ImageFilter;
@@ -1623,6 +1624,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 return Column(children: [
                   if (viewport.maxHeight >= 175)
                     ColoredBox(color: themed.chrome, child: _roomHeader(compact: phone)),
+                  if (_hasSharedChat && _roomData?['improvSession'] is String &&
+                      (_roomData!['improvSession'] as String).isNotEmpty)
+                    ImprovStrip(
+                      key: ValueKey(_roomData!['improvSession']),
+                      room:_roomDocumentId,
+                      session:_roomData!['improvSession'] as String,
+                      story:_roomData?['improvScenario'] as String? ?? '',
+                      end:_roomData?['improvEnd'] as int? ?? 0,
+                      host:_myRole==RoomRole.host,
+                      speaking:_hasMicSeat && _publishingMic && !_micMuted &&
+                          !_mySeatMuted && !_moderatorMuted && _mask==null && !_kicked,
+                      voice:_voiceService,
+                    ),
                   Expanded(
                     child: Stack(fit: StackFit.expand, children: [
                       Column(children: [
@@ -4444,6 +4458,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               const ListTile(title: Text('الأدوات', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold))),
               Wrap(alignment: WrapAlignment.center, spacing: 9, runSpacing: 10, children: [
                 for (final item in actions) _toolTile(item.name, item.icon, item.color, () => run(item.action)),
+                if(_hasSharedChat && _myRole==RoomRole.host)
+                  FutureBuilder<bool>(future:improvAvailable(_roomDocumentId),
+                    builder:(_,snapshot)=>snapshot.data==true
+                      ? _toolTile(improvTitle,Icons.theater_comedy_outlined,
+                          const Color(0xFF795090),()=>run(()=>unawaited(chooseImprov(context,_roomDocumentId))))
+                      : const SizedBox.shrink()),
                 if (_currentUser case final user?)
                   StreamBuilder<bool>(
                     stream: _subscriptionVisible,

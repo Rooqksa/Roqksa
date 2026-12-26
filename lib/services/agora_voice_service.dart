@@ -380,6 +380,16 @@ class AgoraVoiceService {
     }
   }
 
+  void startImprov(void Function(String) report,int milliseconds) {
+    final web=_webVoice;
+    if(web==null || !_publishing || hiddenEffect!=null) { report('unavailable'); return; }
+    try { web.startImprov(report,milliseconds); } catch (_) { report('unavailable'); }
+  }
+
+  void stopImprov() {
+    try { _webVoice?.stopImprov(); } catch (_) {}
+  }
+
   String? hiddenEffect;
   bool _hadHiddenEffect = false;
 
