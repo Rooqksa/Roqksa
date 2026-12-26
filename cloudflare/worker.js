@@ -1,3 +1,4 @@
+import {roomBaloot} from './room-baloot.js';
 import { gameThemes, themeOwner } from './game-themes.js';
 import { RoyalConvoyArena } from './royal-convoy.js';
 import { awardRoyalConvoy } from './royal-prizes.js';
@@ -1128,6 +1129,11 @@ export default {
       } finally {
         await store.rollback().catch(() => {});
       }
+    }
+    if(path==='/room-baloot'){
+      const db=await tribeStore(env,true);
+      try{return reply(await roomBaloot(user.sub,body,db),200,origin);}
+      finally{await db.rollback().catch(()=>{});}
     }
     if (path.startsWith('/jackaroo/')) {
       const store = await tribeStore(env, true);

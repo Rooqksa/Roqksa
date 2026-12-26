@@ -79,6 +79,7 @@ import 'room_appearance_screen.dart';
 import 'public_profile_screen.dart';
 import 'game_screen.dart';
 import 'local_carrom_screen.dart';
+import '../widgets/room_baloot.dart';
 import 'last_chair_admin_screen.dart';
 import 'last_chair_screen.dart';
 import 'mic_subscription_screen.dart';
@@ -335,6 +336,15 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _ownModerationSubscription;
   Map<String, Map<String, dynamic>> _roomControlsByUid = {};
   bool _moderatorMuted = false;
+  bool _balootOpen = false;
+  void _openBaloot(){
+    if(!_hasSharedChat||_kicked){
+      _notifyRoom('ادخل غرفة بحسابك للعب مع أربعة أعضاء');
+      return;
+    }
+    _messageFocus.unfocus();
+    setState(()=>_balootOpen=true);
+  }
   bool _kicked = false;
   int? _mySeatIndex;
   Set<int> get _mutedSeats => ((_roomData?['mutedSeats'] as List?) ?? const [])
@@ -1664,7 +1674,13 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                               style: TextStyle(color: Colors.white, fontSize: 11,
                                 shadows: [Shadow(color: Colors.black, blurRadius: 8)])),
                           ),
-                        if (grid16)
+                        if (_balootOpen && !_kicked && _hasSharedChat) ...[
+                          if(viewport.maxHeight>=270)
+                            _balootMics(participants.data,visuals),
+                          Expanded(flex:typing?2:4,child:RoomBaloot(_roomDocumentId,
+                            ()=>setState(()=>_balootOpen=false),key:ValueKey(_roomDocumentId))),
+                          Expanded(child:chat),
+                        ] else if (grid16)
                           Expanded(
                             child: _sixteenSeatBody(
                               participants,
@@ -1692,7 +1708,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             ),
           ),
         ),
-        if (_hasSharedChat && !_kicked && !typing)
+        if (_hasSharedChat && !_kicked && !typing && !_balootOpen)
           Positioned(
             left: 8,
             top: MediaQuery.paddingOf(context).top + 76,
@@ -1702,6 +1718,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    BalootInvite(_roomDocumentId,_openBaloot),
                     for (final entry in _jackarooTables.entries)
                       StreamBuilder<JackarooData?>(
                         stream: entry.value,
@@ -2312,6 +2329,27 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         ),
       ]),
     );
+  }
+
+  Widget _balootMics(QuerySnapshot<Map<String,dynamic>>? snapshot,
+      Map<int,Map<String,dynamic>> visuals){
+    final count=(_roomData?['seatCount'] as int? ?? _seatPoints(seatLayout).length).clamp(1,20).toInt();
+    final seats=List<Map<String,dynamic>?>.filled(count,null);
+    final columns=<String,double>{};
+    for(final member in _activeRoomMembers(snapshot)){
+      final i=member['displaySeatIndex']??member['seatIndex'];
+      if(i is int && i>=0 && i<count){
+        seats[i]=member;
+        columns[member['uid'] as String]=-i.toDouble();
+      }
+    }
+    final order=List.generate(count,(i)=>i)
+      ..sort((a,b)=>seats[a]==null&&seats[b]!=null?1:seats[b]==null&&seats[a]!=null?-1:a.compareTo(b));
+    return SizedBox(height:68,child:LayoutBuilder(builder:(_,bounds)=>ListView(
+      scrollDirection:Axis.horizontal,
+      children:[for(final i in order)SizedBox(width:bounds.maxWidth/5,
+        child:_seat(i,seats[i],seatColumns:columns,visuals:visuals,compact:true))],
+    )));
   }
 
   Widget _typingSeats(
@@ -4509,16 +4547,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                         : _toolTile('الكرسي الأخير', Icons.chair_alt_outlined,
                             const Color(0xFF6D2238), () => run(_openLastChair)),
                   ),
-                _toolTile('بلوت', Icons.style_rounded, const Color(0xFF945A28), () => run(() {
-                  const page = GameScreen(gameName: 'بلوت', gameIndex: GameScreen.balootIndex);
-                  final browse = widget.onBrowse;
-                  if (browse != null) {
-                    unawaited(browse('GameScreen', page));
-                  } else {
-                    unawaited(Navigator.of(this.context).push<void>(
-                      ThemedPageRoute(page: 'GameScreen', builder: (_) => page)));
-                  }
-                })),
+                _toolTile('بلوت', Icons.style_rounded, const Color(0xFF945A28), () => run(_openBaloot)),
                 for (var i = 0; i < games.length; i++)
                   if (_hasSharedChat || (games[i] != RoomGame.bubbles && games[i] != RoomGame.eightBall))
                   _toolTile(_hasSharedChat && games[i] == RoomGame.jackaroo

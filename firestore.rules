@@ -2210,6 +2210,17 @@ service cloud.firestore {
               && request.resource.data.reactionSticker == 12 && validKissPartner()));
       }
 
+      match /baloot/live {
+        function canWatchBaloot() {
+          return canReadRoom(roomId) && notKicked()
+            && get(/databases/$(database)/documents/rooms/$(roomId)).data.active == true;
+        }
+        allow get: if canWatchBaloot();
+        match /hands/{uid} {
+          allow get: if isSelf(uid) && canWatchBaloot();
+        }
+      }
+
       match /jackaroo/{tableId} {
         function canWatchJackaroo() {
           return tableId in ['live', 'wild'] && canReadRoom(roomId) && notKicked()
