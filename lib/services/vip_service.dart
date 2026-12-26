@@ -67,7 +67,7 @@ class VipService {
       officialLevelOf(profile) ?? chargedLevelOf(profile);
 
   static int? equippedFrameLevelOf(Map<String, dynamic>? profile) {
-    final level = frameLevelOf(profile);
+    final level = levelOf(profile);
     return level > 0 && profile?['vipFrameEquipped'] != false ? level : null;
   }
 

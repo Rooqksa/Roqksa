@@ -473,9 +473,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                                   level: vip,
                                   builder: (color) => _accountCard(
                                     context, user, vip,
-                                    frameLevel: active == null
-                                        ? VipService.equippedFrameLevelOf(profile) : null,
-                                    frameDesign: active?.style(VipPerk.royalFrame),
+                                    frameLevel: active == null || active.enabled.contains(VipPerk.royalFrame)
+                              ? VipService.equippedFrameLevelOf(profile) : null,
                                     vipBadgeColor: active == null
                                         ? color : rankRgb == null ? null : Color(0xFF000000 | rankRgb),
                                     vipIdColor: idRgb == null ? null : Color(0xFF000000 | idRgb),
@@ -586,7 +585,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _accountCard(BuildContext context, User? user, int vip,
-      {int? frameLevel, int? frameDesign, Color? vipBadgeColor, Color? vipIdColor, Object? nameAppearance}) {
+      {int? frameLevel, Color? vipBadgeColor, Color? vipIdColor, Object? nameAppearance}) {
     final palette = RoqksaPalette.of(context);
     final Widget regularId;
     if (memberId.isNotEmpty) {
@@ -619,7 +618,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       photoUid: user?.uid,
       showPrivateCpGift: user != null,
       vipFrameLevel: frameLevel,
-      vipFrameDesign: frameDesign,
+      
       details: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

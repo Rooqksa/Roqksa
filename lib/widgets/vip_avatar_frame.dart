@@ -2,8 +2,8 @@
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
+import '../widgets/official_rank_art.dart';
 
-import '../services/vip_avatar_frames_service.dart';
 import '../vip_kit/vip_kit_collection.dart';
 import '../services/vip_entrance_clips.dart';
 import 'vip_svga_entrance.dart';
@@ -25,19 +25,9 @@ class VipAvatarFrame extends StatefulWidget {
 }
 
 class _VipAvatarFrameState extends State<VipAvatarFrame> {
-  late final _frames = Firebase.apps.isEmpty
-      ? null
-      : const VipAvatarFramesService().watch();
-
   @override
-  Widget build(BuildContext context) => StreamBuilder<List<int>>(
-    stream: _frames,
-    builder: (context, snapshot) => VipAvatarFramePreview(
-      frame: (snapshot.data ?? VipAvatarFramesService.defaults)[widget.level - 1],
-      size: widget.size,
-      portrait: widget.portrait,
-    ),
-  );
+  Widget build(BuildContext context) =>
+      RankPortrait(widget.level, widget.size, portrait: widget.portrait);
 }
 
 class VipAvatarFramePreview extends StatelessWidget {
