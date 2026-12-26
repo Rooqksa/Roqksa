@@ -3,6 +3,7 @@ import '../widgets/page_colors.dart';
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import '../widgets/official_rank_art.dart';
 import '../widgets/vip_pencil.dart';
 import 'vip_level_perks_admin_screen.dart';
 import 'vip_charging_admin_screen.dart';
@@ -210,6 +211,7 @@ child:const VipLabel('support','دعم VIP'),
                                       ],
                                     ),
                                   ),
+                          TickerMode(enabled: widget._profileStream == null, child: RankPreview(previewLevel)),
                           if(VipCopy.owner(context))
                             _LevelTools(level:previewLevel),
                                   if (catalog.hasError)
@@ -218,11 +220,11 @@ child:const VipLabel('support','دعم VIP'),
                                   else if (!catalog.hasData)
                                     const LinearProgressIndicator(color: _gold)
                                   else
-                                    _RoyalPrivileges(
+                                    TickerMode(enabled: widget._profileStream == null, child: _RoyalPrivileges(
                                       level: previewLevel,
                                       plan: catalog.data![previewLevel] ??
                                           const VipPerkPlan(),
-                                    ),
+                                    )),
                                   GoldChatFramePicker(uid: widget.uid, vipLevel: level),
                                 ],
                               );
@@ -652,8 +654,13 @@ class _RoyalTile extends StatelessWidget {
           child: Stack(
             fit: StackFit.expand,
             children: [
-              _art(asset),
-if(custom) Align(alignment:Alignment.bottomCenter,child:Container(
+              if (perk == VipPerk.rankBadge || perk == VipPerk.royalFrame || perk == VipPerk.chatBubble)
+                Padding(padding: const EdgeInsets.fromLTRB(7, 3, 7, 24),
+                  child: perk == VipPerk.royalFrame
+                    ? FittedBox(child: RankPortrait(level, 62))
+                    : RankArt(level, perk == VipPerk.rankBadge ? RankPart.badge : RankPart.bubble))
+              else _art(asset),
+if(custom || perk == VipPerk.chatBubble || perk == VipPerk.royalFrame || (perk == VipPerk.rankBadge && level == 10)) Align(alignment:Alignment.bottomCenter,child:Container(
   width:double.infinity,height:24,color:const Color(0xFF191522),alignment:Alignment.center,
   child:FittedBox(fit:BoxFit.scaleDown,child:Text(label,style:_text.copyWith(fontSize:12)))))
 else if (perk == VipPerk.rankBadge && level != 10)
@@ -733,7 +740,7 @@ class _RoomEffectsState extends State<_RoomEffects>
     final frame = widget.effects.contains(VipPerk.royalFrame);
     final wave = widget.effects.contains(VipPerk.soundWave);
     final bubble = widget.effects.contains(VipPerk.chatBubble);
-    final frameId = widget.plan.style(VipPerk.royalFrame);
+
     final waveId = widget.plan.style(VipPerk.soundWave);
     final bubbleStyle = widget.plan.style(VipPerk.chatBubble);
     final bubbleLevel = VipService.bubbleCatalogLevel(bubbleStyle);
@@ -785,19 +792,6 @@ const SizedBox(
               flex: 5,
               child: Column(
                 children: [
-                  if (frame && wave && frameId == null && waveId == null)
-                    AspectRatio(
-                      aspectRatio: 373 / 192,
-                      child: AnimatedBuilder(
-                        animation: _wave,
-                        child: _art('mic'),
-                        builder: (_, child) => Opacity(
-                          opacity: 1 - .12 * _wave.value,
-                          child: child,
-                        ),
-                      ),
-                    )
-                  else
                     SizedBox(
                       height: 69,
                       child: Stack(
@@ -824,13 +818,7 @@ const SizedBox(
                                 ),
                               ),
                             ),
-                          if (frame && frameId != null)
-                            VipAvatarFramePreview(
-                              frame: frameId,
-                              size: 58,
-                              portrait: mic,
-                            )
-                          else if (frame)
+                          if (frame)
                             VipAvatarFrame(
                               level: widget.level,
                               size: 58,

@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import '../widgets/official_rank_art.dart';
 
 import '../services/vip_service.dart';
 
@@ -52,67 +53,9 @@ class VipRankBadge extends StatelessWidget {
     if (level < 1 || level > VipService.defaultColors.length) {
       return const SizedBox.shrink();
     }
-    final accent = Color.lerp(color, Colors.white, .38)!;
-    final rim = StadiumBorder(side: BorderSide(color: accent, width: .85));
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        shape: rim,
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Color.lerp(const Color(0xFF10131C), color, .30)!,
-            const Color(0xFF08090E),
-            Color.lerp(const Color(0xFF10131C), color, .20)!,
-          ],
-          stops: const [0, .48, 1],
-        ),
-        shadows: [
-          if (!compact && level >= 9)
-            BoxShadow(color: accent.withValues(alpha: .30), blurRadius: 5),
-        ],
-      ),
-      child: Padding(
-        padding: EdgeInsets.all(compact ? 1 : 2),
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: StadiumBorder(
-              side: BorderSide(color: accent.withValues(alpha: .22), width: .6),
-            ),
-          ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 3 : 6,
-              vertical: compact ? 1 : 2,
-            ),
-            child: ShaderMask(
-              blendMode: BlendMode.srcIn,
-              shaderCallback: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [
-                  Colors.white,
-                  accent,
-                  const Color(0xFFAAB4C8),
-                  Colors.white,
-                ],
-                stops: const [0, .33, .68, 1],
-              ).createShader,
-              child: Text(
-                compact ? 'V$level' : 'VIP $level',
-                semanticsLabel: compact ? 'VIP $level' : null,
-                textDirection: TextDirection.ltr,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 10,
-                  fontWeight: FontWeight.w800,
-                  height: 1.1,
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
+    return Semantics(label: 'VIP $level', child: SizedBox(
+      width: compact ? 25 : 42, height: compact ? 16 : 28,
+      child: RankArt(level, RankPart.badge),
+    ));
   }
 }

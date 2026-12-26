@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:flutter/material.dart';
+import '../widgets/official_rank_art.dart';
 
 import '../services/direct_chat_service.dart';
 import '../services/room_tracking_service.dart';
@@ -254,7 +255,7 @@ class _DirectChatScreenState extends State<DirectChatScreen> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Flexible(
-                        child: MemberName(
+                        child: vip > 0 ? RankName(vip, widget.name) : MemberName(
                           widget.name,
                           appearance: MemberName.appearanceOf(profile),
                           maxLines: 1,
@@ -452,7 +453,10 @@ class _VipMessageCard extends StatelessWidget {
       stream: plans,
       builder: (context, settings) {
         final rgb = VipPerkPlan.automaticStyle(settings.data ?? const {}, member.data, VipPerk.chatBubble);
-        final bubbleLevel = VipService.bubbleCatalogLevel(rgb);
+        final rank = VipService.levelOf(member.data);
+        final plan = settings.data?[rank];
+        final bubbleLevel = rank > 0 && (plan?.active != true || plan!.enabled.contains(VipPerk.chatBubble))
+            ? rank : null;
         if (bubbleLevel != null) {
           return StreamBuilder<List<int>>(
             stream: palette,

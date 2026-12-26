@@ -14,6 +14,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/material.dart';
+import '../widgets/official_rank_art.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:agora_rtc_engine/agora_rtc_engine.dart';
 import '../services/agora_voice_service.dart';
@@ -3308,7 +3309,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     speaking: speaking,
                     level: _speechLevels[rtcUid],
                     vip: vip,
-                    royalFrame: occupied ? VipKitCollection.forLevel(vip?.plan == null ? vipLevel : vip?.style(VipPerk.royalFrame)) : null,
+                    rank: occupied && vip?.allows(VipPerk.royalFrame) != false ? vipLevel : 0,
                     portrait: (waveActive) => compact && !occupied
                         ? SizedBox.square(
                             key: sixteenGrid ? ValueKey('room-grid-portrait-$index') : null,
@@ -3462,21 +3463,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       ),
     );
     if (vipLevel == 0) return label(Colors.white);
-    return VipColor(
-      level: vipLevel,
-      builder: (color) {
-        if (vip == null || (color.toARGB32() & 0xFFFFFF) != VipService.defaultColors[vipLevel - 1]) {
-          return label(color);
-        }
-        return ShaderMask(
-          blendMode: BlendMode.srcIn,
-          shaderCallback: LinearGradient(
-            colors: vip.theme.map((color) => Color.lerp(color, Colors.white, .35)!).toList(),
-          ).createShader,
-          child: label(Colors.white),
-        );
-      },
-    );
+    return RankName(vipLevel, name, size: 11);
   }
 
   Widget _styledMicSeat({
@@ -3485,13 +3472,13 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required bool speaking,
     required ValueNotifier<double>? level,
     required VipRoomVisuals? vip,
-    required VipKitCollection? royalFrame,
+    required int rank,
     required Widget Function(bool waveActive) portrait,
   }) {
     if (uid == null || uid.isEmpty || Firebase.apps.isEmpty || frame == 0) {
       return _buildMicSeat(
         uid: uid, frame: frame, speaking: speaking, level: level,
-        vip: vip, royalFrame: royalFrame, portrait: portrait,
+        vip: vip, rank: rank, portrait: portrait,
       );
     }
     return StreamBuilder<String?>(
@@ -3499,7 +3486,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       stream: _giftedMicWaves.putIfAbsent(uid, () => const GiftedMicWaveService().watch(uid)),
       builder: (context, snapshot) => _buildMicSeat(
         uid: uid, frame: frame, speaking: speaking, level: level,
-        vip: vip, royalFrame: royalFrame, portrait: portrait, giftedLabel: snapshot.data,
+        vip: vip, rank: rank, portrait: portrait, giftedLabel: snapshot.data,
       ),
     );
   }
@@ -3510,7 +3497,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     required bool speaking,
     required ValueNotifier<double>? level,
     required VipRoomVisuals? vip,
-    required VipKitCollection? royalFrame,
+    required int rank,
     required Widget Function(bool waveActive) portrait,
     String? giftedLabel,
   }) {
@@ -3606,11 +3593,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
               ),
             ),
           styled,
-          if (frame > 0 && royalFrame != null)
-            RoyalVipMicFrame(size: frame, collection: royalFrame)
-          else if (vip?.style(VipPerk.royalFrame) case final frameId?)
-            if (frame > 0)
-              VipAvatarFramePreview(frame: frameId, size: frame),
+          if (frame > 0 && rank > 0) RankPortrait(rank, frame),
           if (giftedLabel != null && frame > 0)
             Positioned.fill(
               child: IgnorePointer(
@@ -3706,8 +3689,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           final vipLevel = VipService.levelOf(snapshot.data);
           final effect = VipRoomVisuals.forLevel(vipLevel, visuals[vipLevel])
               ?.style(VipPerk.entranceEffect);
-          if (effect == null) return notice;
-          return VipEntranceEffect(style: effect, child: notice);
+          if (vipLevel == 0 || VipRoomVisuals.forLevel(vipLevel, visuals[vipLevel])
+              ?.allows(VipPerk.entranceEffect) == false) return notice;
+          final entry = RankEntry(vipLevel, name, snapshot.data?['photoUrl'] as String?);
+          return effect == null ? entry : VipEntranceEffect(style: effect, child: entry);
         },
       );
     }
@@ -3729,11 +3714,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           final photo = profile?['photoUrl'] as String?;
           final vip = VipService.levelOf(profile);
           final perk = VipRoomVisuals.forLevel(vip, visuals[vip]);
-          final frame = perk?.style(VipPerk.royalFrame);
-          final bubbleLevel = VipService.bubbleCatalogLevel(
-            perk?.style(VipPerk.chatBubble),
-          ) ?? (perk?.plan == null ? VipKitCollection.forLevel(vip)?.level : null);
-          final frameLevel = perk?.plan == null ? VipService.equippedFrameLevelOf(profile) : null;
+          final bubbleLevel = vip > 0 && perk?.allows(VipPerk.chatBubble) != false ? vip : null;
+          final frameLevel = perk?.allows(VipPerk.royalFrame) == false
+              ? null : VipService.equippedFrameLevelOf(profile);
           final vipColor = vip > 0 ? Color(0xFF000000 | vipColors[vip - 1]) : null;
           final badgeColor = perk == null ? vipColor : perk.badgeColor(perk.theme.first);
           final nameColor = MemberName.assignedEffect(profile)
@@ -3751,9 +3734,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 InkWell(
                   onTap: () => _openRoomMember(uid, name, photo),
                   customBorder: const CircleBorder(),
-                  child: frame != null
-                      ? VipAvatarFramePreview(frame: frame, size: 42, portrait: avatar)
-                      : frameLevel != null
+                  child: frameLevel != null
                       ? VipAvatarFrame(level: frameLevel, size: 42, portrait: avatar)
                       : DecoratedBox(
                           decoration: BoxDecoration(
@@ -3775,7 +3756,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       runSpacing: 3,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
-                        MemberName(
+                        if (vip > 0) RankName(vip, name) else MemberName(
                           name,
                           appearance: nameColor,
                           style: TextStyle(

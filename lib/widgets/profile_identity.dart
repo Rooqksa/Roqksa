@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'package:flutter/material.dart';
+import '../widgets/official_rank_art.dart';
 import 'package:flutter/services.dart';
 
 import '../services/vip_service.dart';
@@ -185,7 +186,7 @@ class ProfileIdentity extends StatelessWidget {
       return Column(children: [
         neon.NeonPortrait(frame == null && frameLevel == null ? portrait : avatar),
         const SizedBox(height: 10),
-        MemberName(name, appearance: nameColor, maxLines: 1,
+        if (rank != null && rank > 0) RankName(rank, name, size: 26) else MemberName(name, appearance: nameColor, maxLines: 1,
           overflow: TextOverflow.ellipsis,
           style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800)),
         const SizedBox(height: 6),
@@ -213,7 +214,7 @@ class ProfileIdentity extends StatelessWidget {
               ? CrossAxisAlignment.center
               : CrossAxisAlignment.start,
       children: [
-        MemberName(
+        if (rank != null && rank > 0) RankName(rank, name, size: 24) else MemberName(
           name,
           appearance: nameColor,
           maxLines: royalCover ? 1 : 2,

@@ -7,7 +7,7 @@ import 'package:roqksa/widgets/vip_chat_style.dart';
 import 'package:roqksa/services/vip_service.dart';
 
 void main() {
-  testWidgets('all 17 glass badges show their rank without emblems', (tester) async {
+  testWidgets('all 19 artwork badges expose the correct rank', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: SizedBox(
@@ -16,7 +16,7 @@ void main() {
             spacing: 8,
             runSpacing: 8,
             children: [
-              for (var level = 1; level <= 17; level++)
+              for (var level = 1; level <= 19; level++)
                 VipRankBadge(
                   level: level,
                   color: level.isEven ? Colors.black : Colors.white,
@@ -27,11 +27,11 @@ void main() {
       ),
     ));
 
-    for (var level = 1; level <= 17; level++) {
-      expect(find.text('VIP $level'), findsOneWidget);
+    for (var level = 1; level <= 19; level++) {
+      expect(find.bySemanticsLabel('VIP $level'), findsOneWidget);
     }
     expect(find.byType(Icon), findsNothing);
-    expect(find.byType(ShaderMask), findsNWidgets(17));
+    expect(find.byType(Image), findsNWidgets(19));
     expect(tester.takeException(), isNull);
   });
 
@@ -61,18 +61,17 @@ void main() {
         ),
       ),
     );
-    expect(find.text('V17'), findsOneWidget);
-    expect(tester.widget<Text>(find.text('V17')).semanticsLabel, 'VIP 17');
+    expect(find.bySemanticsLabel('VIP 17'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
-  test('VIP frames follow approved charging and respect member opt-out', () {
+  test('VIP frames follow effective VIP rank and respect member opt-out', () {
     const profile = {'chargeVipLevel': 5, 'vipLevel': 17};
     expect(VipService.levelOf(profile), 17);
     expect(VipService.chargedLevelOf(profile), 5);
-    expect(VipService.equippedFrameLevelOf(profile), 5);
+    expect(VipService.equippedFrameLevelOf(profile), 17);
     expect(VipService.equippedFrameLevelOf({'chargeVipLevel': 17}), 17);
-    expect(VipService.equippedFrameLevelOf({'vipLevel': 5}), isNull);
+    expect(VipService.equippedFrameLevelOf({'vipLevel': 5}), 5);
     expect(VipService.equippedFrameLevelOf({'vipFrameEquipped': true}), isNull);
     expect(
       VipService.equippedFrameLevelOf({...profile, 'vipFrameEquipped': false}),
