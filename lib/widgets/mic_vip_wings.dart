@@ -1,6 +1,10 @@
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
-import 'official_rank_art.dart';
+
+const micRankColors = [0xff589d98,0xff599992,0xff579b94,0xff21ba62,
+    0xff24c368,0xff00f67c,0xff12f960,0xff77e8a5,0xff428dff,0xff418aff,
+    0xff98caff,0xffdfacff,0xffffd253,0xffffbc52,0xffff3838,0xffff5159,
+    0xffff83bd,0xffdc74ff,0xffff6223];
 
 class MicVipWings extends StatefulWidget {
   const MicVipWings({super.key, required this.level, required this.diameter});
@@ -34,7 +38,7 @@ class _MicVipWingsState extends State<MicVipWings>
 
   @override
   Widget build(BuildContext context) {
-    final color = RankArt.ink(widget.level);
+    final color = Color(micRankColors[widget.level - 1]);
     final span = widget.diameter * 1.58;
     return IgnorePointer(child: OverflowBox(
       minWidth: span, maxWidth: span, minHeight: span, maxHeight: span,
@@ -95,6 +99,9 @@ class _Metal extends CustomPainter {
       }
       return;
     }
+    c.clipPath(Path()..fillType = PathFillType.evenOdd
+      ..addRect(const Rect.fromLTWH(-79,-79,158,158))
+      ..addOval(const Rect.fromLTWH(-51,-51,102,102)));
     final t = (1 - math.cos(beat!.value * 2 * math.pi)) / 2;
     final glow = Paint()..color = color.withAlpha((90 + 95*t).round())
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, 2.1 + 2.9*t);
@@ -111,7 +118,7 @@ class _Metal extends CustomPainter {
         final a = (-36 + i*11) * math.pi / 180;
         final x = 51*math.cos(a), y = 51*math.sin(a);
         final lift = (9-i)/9;
-        final tx = 72.5*math.cos(a-.11) + t*(2.5 + 3*lift);
+        final tx = 72.5*math.cos(a-.11);
         final ty = 62*math.sin(a) - 17 - t*(2+6*lift);
         final p = Path()..moveTo(x,y)
           ..cubicTo(x+3,y-13,tx-4,ty+13,tx,ty)

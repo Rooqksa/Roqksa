@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'mic_vip_wings.dart';
 
 enum RankPart { badge, sample, jewel, frame, bubble, entry }
 
@@ -9,10 +10,7 @@ class RankArt extends StatelessWidget {
   final RankPart part;
   static const edges = [10,69,129,188,247,306,366,424,483,542,
     601,660,719,778,840,899,959,1018,1078,1147];
-  static const inks = [0xff589d98,0xff599992,0xff579b94,0xff21ba62,
-    0xff24c368,0xff00f67c,0xff12f960,0xff77e8a5,0xff428dff,0xff418aff,
-    0xff98caff,0xffdfacff,0xffffd253,0xffffbc52,0xffff3838,0xffff5159,
-    0xffff83bd,0xffdc74ff,0xffff6223];
+  static const inks = micRankColors;
   static Color ink(int level) => Color(inks[level-1]);
 
   @override
@@ -43,47 +41,22 @@ class RankArt extends StatelessWidget {
   }
 }
 
-class RankPortrait extends StatefulWidget {
+class RankPortrait extends StatelessWidget {
   const RankPortrait(this.level, this.size, {super.key, this.portrait});
   final int level;
   final double size;
   final Widget? portrait;
-  @override
-  State<RankPortrait> createState() => _RankPortraitState();
-}
 
-class _RankPortraitState extends State<RankPortrait> with SingleTickerProviderStateMixin {
-  late final pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1450));
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      pulse.stop();
-      pulse.value = 0;
-    } else if (!pulse.isAnimating) {
-      pulse.repeat(reverse: true);
-    }
-  }
-  @override
-  void dispose() {
-    pulse.dispose();
-    super.dispose();
-  }
   @override
   Widget build(BuildContext context) {
-    final size = widget.size;
+    final diameter = size * .68;
     return SizedBox.square(dimension: size, child: Stack(
       alignment: Alignment.center, clipBehavior: Clip.none,
       children: [
-        if (widget.portrait != null)
-          SizedBox.square(dimension: size * (widget.level < 10 ? .68 : .56),
-            child: ClipOval(child: widget.portrait)),
-        Positioned.fill(child: IgnorePointer(child: AnimatedBuilder(
-          animation: pulse,
-          child: Transform.scale(scale: 1.22, child: RankArt(widget.level, RankPart.frame)),
-          builder: (_, child) => Transform.rotate(angle: (pulse.value-.5)*.10,
-            child: Transform.scale(scale: 1 + .045*pulse.value, child: child)),
-        ))),
+        if (portrait != null)
+          SizedBox.square(dimension: diameter, child: ClipOval(child: portrait)),
+        if (level >= 1 && level <= 19)
+          Positioned.fill(child: MicVipWings(level: level, diameter: diameter)),
       ],
     ));
   }
