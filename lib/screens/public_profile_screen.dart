@@ -14,12 +14,10 @@ import '../widgets/burgundy_theme.dart';
 import '../widgets/profile_badges.dart';
 import '../widgets/profile_identity.dart';
 import '../widgets/profile_supporters.dart';
-import '../widgets/pearl_profile_details.dart';
 import '../widgets/member_name.dart';
 import '../widgets/received_profile_gifts.dart';
 import '../widgets/room_tracking_panel.dart';
 import '../widgets/room_tribe_badge.dart';
-import '../widgets/royal_public_profile.dart';
 import '../services/vip_service.dart';
 import '../services/vip_level_perks.dart';
 import '../widgets/vip_color.dart';
@@ -64,7 +62,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
   Stream<DocumentSnapshot<Map<String, dynamic>>>? _friendship;
   bool _sending = false;
   bool _sent = false;
-  bool _details = false;
   int _tab = 0;
   late final _latest = FirebaseFirestore.instance.collection('profilePosts')
       .doc(widget.userId).collection('entries')
@@ -106,24 +103,76 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
     }
   }
 
+  Future<List<QueryDocumentSnapshot<Map<String, dynamic>>>> _joinedRooms() async {
+    final viewer = FirebaseAuth.instance.currentUser?.uid;
+    if (viewer == null) return [];
+    final rooms = FirebaseFirestore.instance.collection('rooms');
+    final joined = rooms.where('memberIds', arrayContains: widget.userId);
+    if (viewer == widget.userId) return (await joined.get()).docs;
+    try {
+      return (await joined.where('visibility', isEqualTo: 'public').get()).docs;
+    } on FirebaseException catch (error) {
+      if (error.code != 'failed-precondition') rethrow;
+      final visible = await rooms.where('visibility', isEqualTo: 'public').get();
+      return visible.docs.where((doc) {
+        final ids = doc.data()['memberIds'];
+        return ids is List && ids.contains(widget.userId);
+      }).toList();
+    }
+  }
+
+  Future<void> _showRooms() async {
+    final result = _joinedRooms();
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      backgroundColor: neon.night,
+      showDragHandle: true,
+      builder: (sheet) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: SafeArea(child: FutureBuilder<List<QueryDocumentSnapshot<Map<String, dynamic>>>>(
+          future: result,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Center(child: Text('تعذّر تحميل الغرف', style: TextStyle(color: Colors.white)));
+            }
+            final rooms = snapshot.data;
+            if (rooms == null) return const Center(child: CircularProgressIndicator());
+            if (rooms.isEmpty) {
+              return const Center(child: Text('لا توجد غرف لعرضها', style: TextStyle(color: Colors.white)));
+            }
+            return ListView.builder(
+              itemCount: rooms.length,
+              itemBuilder: (_, index) {
+                final room = rooms[index];
+                final title = room.data()['title'];
+                return ListTile(
+                  leading: const Icon(Icons.mic_none, color: neon.cyan),
+                  title: Text(title is String && title.isNotEmpty ? title : 'غرفة صوتية',
+                    style: const TextStyle(color: Colors.white)),
+                  onTap: widget.onJoinRoom == null ? null : () => Navigator.pop(sheet, room.id),
+                );
+              },
+            );
+          },
+        )),
+      ),
+    );
+    if (mounted && selected != null) await widget.onJoinRoom?.call(selected);
+  }
+
   @override
   Widget build(BuildContext context) => Directionality(
         textDirection: TextDirection.rtl,
         child: Theme(
           data: BurgundyTheme.of(context),
           child: Scaffold(
-            backgroundColor: _details ? null : neon.night,
+            backgroundColor: neon.night,
             appBar: AppBar(
-              backgroundColor: _details ? RoqksaPalette.of(context).chrome : neon.night,
-              foregroundColor: _details ? RoqksaPalette.of(context).ink : Colors.white,
+              backgroundColor: neon.night,
+              foregroundColor: Colors.white,
               toolbarHeight: 44,
               centerTitle: true,
               actions: [
-                IconButton(
-                  tooltip: _details ? 'الملف التعريفي' : 'تفاصيل العضو',
-                  icon: Icon(_details ? Icons.person_outline : Icons.more_horiz),
-                  onPressed: () => setState(() => _details = !_details),
-                ),
                 if (FirebaseAuth.instance.currentUser != null)
                   IconButton(
                     tooltip: 'المنشورات',
@@ -227,7 +276,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                           vipIdColor:
                               idRgb == null ? null : Color(0xFF000000 | idRgb),
                           royalCover: reference,
-                          neonProfile: !_details,
+                          neonProfile: true,
                           country: country,
                           tribe: reference && viewer != null
                               ? RoomTribeBadge(
@@ -299,7 +348,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                               showLegacy: false,
                             );
 
-                      if (!_details) {
                         const white = TextStyle(color: Colors.white, fontSize: 15);
                         void posts() => Navigator.of(context).push<void>(ThemedPageRoute(
                           page: 'ProfilePostsScreen',
@@ -320,7 +368,7 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                               if (viewer != null) neon.NeonPanel(badges()),
                               Row(mainAxisAlignment:MainAxisAlignment.spaceBetween,children:[
                                 const Text('غرفتي',style:TextStyle(color:Colors.white,fontSize:19,fontWeight:FontWeight.bold)),
-                                TextButton(onPressed:()=>setState(()=>_details=true),
+                                TextButton(onPressed: _showRooms,
                                   child:const Text('المزيد ‹',style:white)),
                               ]),
                               neon.NeonPanel(SizedBox(height:54,child:Row(children:[
@@ -366,236 +414,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                             ],
                           ),
                         ));
-                      }
-                      if (reference) {
-                        return ColoredBox(
-                          color: RoqksaPalette.of(context).background,
-                          child: Align(
-                            alignment: Alignment.topCenter,
-                            child: ConstrainedBox(
-                              constraints: const BoxConstraints(maxWidth: 430),
-                              child: ListView(
-                                padding: const EdgeInsets.only(bottom: 20),
-                                children: [
-                                  identityWithPerks(),
-                                  if (snapshot.connectionState ==
-                                      ConnectionState.waiting)
-                                    const LinearProgressIndicator(),
-                                  if (snapshot.hasError)
-                                    const Text(
-                                      'تعذّر تحميل بعض بيانات الملف.',
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  if (data?['staffTitle']
-                                      case final String title
-                                      when title.isNotEmpty)
-                                    Center(
-                                      child: Chip(
-                                        avatar: const Icon(
-                                          Icons.verified_user_outlined,
-                                          size: 16,
-                                        ),
-                                        label: Text(title),
-                                      ),
-                                    ),
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 12,
-                                    ),
-                                    child: PearlProfileDetails(
-                                      supporters: viewer == null ? null : ProfileSupporters(uid: widget.userId),
-                                      level: level is int && level >= 0
-                                          ? level
-                                          : null,
-                                      about: Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 4,
-                                          vertical: 6,
-                                        ),
-                                        child: Row(
-                                          children: [
-                                            Icon(
-                                              Icons.graphic_eq_rounded,
-                                              color: RoqksaPalette.of(context)
-                                                  .accent,
-                                              size: 18,
-                                            ),
-                                            const SizedBox(width: 6),
-                                            Expanded(
-                                              child: Text(
-                                                [
-                                                  bio.isEmpty
-                                                      ? 'لا توجد نبذة بعد.'
-                                                      : bio,
-                                                  if (country != null &&
-                                                      country.isNotEmpty)
-                                                    country,
-                                                ].join('\n'),
-                                                style: const TextStyle(
-                                                  fontSize: 12,
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                      posts: TextButton(
-                                        onPressed: viewer == null
-                                            ? null
-                                            : () => Navigator.of(context)
-                                                    .push<void>(
-                                                  ThemedPageRoute(
-                                                    page: 'ProfilePostsScreen',
-                                                    builder: (_) =>
-                                                        ProfilePostsScreen(
-                                                      uid: widget.userId,
-                                                    ),
-                                                  ),
-                                                ),
-                                        child: const Text('عرض المنشورات'),
-                                      ),
-                                      relationship: StreamBuilder<
-                                          DocumentSnapshot<
-                                              Map<String, dynamic>>>(
-                                        stream: _friendship,
-                                        builder: (context, relationship) =>
-                                            Text(
-                                          relationship.data
-                                                      ?.data()?['status'] ==
-                                                  'accepted'
-                                              ? 'صديق'
-                                              : _sent
-                                                  ? 'طلب مرسل'
-                                                  : 'لا توجد علاقة معك',
-                                          textAlign: TextAlign.center,
-                                          style: const TextStyle(
-                                            fontSize: 10,
-                                          ),
-                                        ),
-                                      ),
-                                      achievements: viewer == null
-                                          ? const SizedBox.shrink()
-                                          : ProfileBadges(
-                                              uid: widget.userId,
-                                              pearlRail: true,
-                                            ),
-                                      onOpenAchievements: viewer == null
-                                          ? null
-                                          : () => showModalBottomSheet<void>(
-                                                context: context,
-                                                isScrollControlled: true,
-                                                builder: (sheet) => SafeArea(
-                                                  child: ConstrainedBox(
-                                                    constraints: BoxConstraints(
-                                                      maxHeight:
-                                                          MediaQuery.sizeOf(
-                                                                      sheet)
-                                                                  .height *
-                                                              .72,
-                                                    ),
-                                                    child:
-                                                        SingleChildScrollView(
-                                                      padding:
-                                                          const EdgeInsets.all(
-                                                        12,
-                                                      ),
-                                                      child: badges(),
-                                                    ),
-                                                  ),
-                                                ),
-                                              ),
-                                      room: widget.roomName,
-                                      onOpenRoom: widget.roomName == null
-                                          ? null
-                                          : () => Navigator.maybePop(context),
-                                      roomTools: tracking(),
-                                      gifts: viewer != null
-                                          ? gifts()
-                                          : const SizedBox.shrink(),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-
-                      return DecoratedBox(
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topRight,
-                            end: Alignment.bottomLeft,
-                            colors: [
-                              RoqksaPalette.of(context).background,
-                              RoqksaPalette.of(context).chrome,
-                            ],
-                          ),
-                        ),
-                        child: ListView(
-                          padding: EdgeInsets.fromLTRB(12, 8, 12, 18),
-                          children: [
-                            identityWithPerks(),
-                            if (data?['staffTitle'] case final String title
-                                when title.isNotEmpty)
-                              Align(
-                                alignment: AlignmentDirectional.centerStart,
-                                child: Chip(
-                                  avatar: const Icon(
-                                    Icons.verified_user_outlined,
-                                    size: 16,
-                                  ),
-                                  label: Text(title),
-                                ),
-                              ),
-                            if (snapshot.connectionState ==
-                                ConnectionState.waiting)
-                              const LinearProgressIndicator(),
-                            if (snapshot.hasError)
-                              const Padding(
-                                padding: EdgeInsets.only(top: 10),
-                                child: Text('تعذر تحميل بعض بيانات الملف.'),
-                              ),
-                            if (tracking() case final panel?) panel,
-                            if (viewer != null) ...[
-                              badges(),
-                              Card(child: ListTile(
-                                title: const Text('الداعمون'),
-                                leading: const Icon(Icons.group_outlined),
-                                subtitle: ProfileSupporters(uid: widget.userId),
-                              )),
-                              gifts(),
-                            ],
-                            if (widget.roomName case final String room)
-                              Card(
-                                margin: const EdgeInsets.only(top: 12),
-                                child: ListTile(
-                                  leading: const Icon(
-                                    Icons.graphic_eq_rounded,
-                                    color: ProfileIdentity.gold,
-                                  ),
-                                  title: const Text('الروم الحالي'),
-                                  subtitle: Text(room),
-                                ),
-                              ),
-                            if (bio.isNotEmpty ||
-                                (country?.isNotEmpty ?? false))
-                              Card(
-                                margin: const EdgeInsets.only(top: 12),
-                                child: ListTile(
-                                  title: const Text('نبذة'),
-                                  subtitle: Text(
-                                    [
-                                      if (bio.isNotEmpty) bio,
-                                      if (country != null && country.isNotEmpty)
-                                        country,
-                                    ].join('\n'),
-                                  ),
-                                ),
-                              ),
-                          ],
-                        ),
-                      );
                     },
                   ),
                 );
@@ -667,7 +485,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                                     : 'إضافة صديق',
                       ),
                     );
-                    if (!_details) {
                       return SafeArea(top:false,child:Padding(
                         padding:const EdgeInsets.fromLTRB(14,8,14,8),
                         child:Row(children:[
@@ -678,11 +495,6 @@ class _PublicProfileScreenState extends State<PublicProfileScreen> {
                               icon:const Icon(Icons.card_giftcard,color:neon.cyan))),
                           ],
                         ])));
-                    }
-                    return RoyalProfileActions(
-                      contact: contact,
-                      onGift: gift == null ? null : () => gift(context),
-                    );
                   },
                 );
               },
