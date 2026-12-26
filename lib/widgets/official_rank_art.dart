@@ -134,9 +134,10 @@ class RankPreview extends StatelessWidget {
 }
 
 class MicVipWings extends StatelessWidget {
-  const MicVipWings({super.key, required this.level, required this.diameter});
+  const MicVipWings({super.key, required this.level, required this.diameter, this.frameScale});
   final int level;
   final double diameter;
+  final double? frameScale;
   static const openings = [124,124,124,124,119,119,119,119,117,117,117,117,112,112,112,112,111,111,106];
   static double portraitSize(int level, double size) {
     if (level < 1 || level > 19) return size;
@@ -148,8 +149,9 @@ class MicVipWings extends StatelessWidget {
   Widget build(BuildContext context) {
     if (level < 1 || level > 19 || diameter <= 0) return const SizedBox.shrink();
     // Match the opening in each original ring to the stationary portrait.
-    final span = diameter * 236 / openings[level-1];
+    final span = diameter * (frameScale ?? (236 / openings[level-1]));
     return IgnorePointer(child: OverflowBox(
+      alignment: Alignment.center,
       minWidth: span, maxWidth: span, minHeight: span, maxHeight: span,
       child: RepaintBoundary(child: _WingMovie(level, key: ValueKey(level))),
     ));
